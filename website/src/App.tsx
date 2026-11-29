@@ -1,7 +1,9 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowRight,
+  BarChart2,
+  BookOpen,
   Check,
   ClipboardCheck,
   Database,
@@ -12,6 +14,7 @@ import {
   Server,
   ShieldCheck,
   Terminal,
+  TrendingUp,
   Wrench,
 } from 'lucide-react';
 import {
@@ -38,7 +41,7 @@ const NAV = [
   ['one-hour', 'One-hour test'],
   ['tools', 'Tools'],
   ['tutorial', 'Tutorial'],
-  ['proof', 'Proof'],
+  ['proof', 'Validation'],
 ] as const;
 
 const PERSONA_LABEL: Record<PersonaId, string> = {
@@ -51,6 +54,14 @@ const STATUS_STYLE = {
   ok: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
   denied: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
   abstained: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+} as const;
+
+const PERSONA_ICON = {
+  cto: Terminal,
+  quant: BarChart2,
+  coo: ClipboardCheck,
+  pm: TrendingUp,
+  security: ShieldCheck,
 } as const;
 
 const FACTS = [
@@ -131,8 +142,30 @@ function Card({ children, className = '' }: { children: ReactNode; className?: s
 }
 
 function Header() {
+  const [activeId, setActiveId] = useState('');
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting);
+        if (visible.length > 0) {
+          const topmost = visible.reduce((a, b) =>
+            a.boundingClientRect.top < b.boundingClientRect.top ? a : b,
+          );
+          setActiveId(topmost.target.id);
+        }
+      },
+      { rootMargin: '-10% 0px -80% 0px', threshold: 0 },
+    );
+    NAV.forEach(([id]) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#080B10]/80 backdrop-blur-md">
+    <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#080B10]/90 backdrop-blur-xl">
       <nav className="mx-auto flex h-18 max-w-6xl items-center justify-between gap-6 px-6">
         <a href="#top" className="flex items-center gap-3">
           <Logo className="h-11 w-auto drop-shadow-[0_0_12px_rgba(16,185,129,0.35)]" />
@@ -145,21 +178,44 @@ function Header() {
             </span>
           </span>
         </a>
-        <ul className="hidden items-center gap-7 text-sm text-slate-400 lg:flex">
+        <ul className="hidden items-center gap-6 text-sm xl:flex">
           {NAV.map(([id, label]) => (
-            <li key={id}>
-              <a href={`#${id}`} className="transition hover:text-white">
+            <li key={id} className="relative py-1">
+              <a
+                href={`#${id}`}
+                className={`transition ${activeId === id ? 'text-white' : 'text-slate-400 hover:text-white'}`}
+              >
                 {label}
               </a>
+              <span
+                className={`absolute bottom-0 left-0 h-px w-full bg-emerald-400/70 transition-opacity duration-200 ${activeId === id ? 'opacity-100' : 'opacity-0'}`}
+              />
             </li>
           ))}
         </ul>
         <a
           href="#demo"
-          className="hidden items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 sm:inline-flex"
+          className="hidden items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-200 transition hover:border-emerald-300/60 hover:bg-emerald-400/15 sm:inline-flex"
         >
           <Play size={14} /> Run the demo
         </a>
+      </nav>
+      <nav aria-label="Page sections" className="overflow-x-auto border-t border-white/[0.05] px-6 py-2 xl:hidden">
+        <ul className="mx-auto flex min-w-max max-w-6xl items-center gap-6 text-xs">
+          {NAV.map(([id, label]) => (
+            <li key={id} className="relative py-1">
+              <a
+                href={`#${id}`}
+                className={`transition ${activeId === id ? 'text-white' : 'text-slate-400 hover:text-white'}`}
+              >
+                {label}
+              </a>
+              <span
+                className={`absolute bottom-0 left-0 h-px w-full bg-emerald-400/70 transition-opacity duration-200 ${activeId === id ? 'opacity-100' : 'opacity-0'}`}
+              />
+            </li>
+          ))}
+        </ul>
       </nav>
     </header>
   );
@@ -167,41 +223,61 @@ function Header() {
 
 function Hero() {
   return (
-    <div id="top" className="relative overflow-hidden">
-      <div className="pointer-events-none absolute -top-40 right-[-10%] h-[38rem] w-[38rem] rounded-full bg-emerald-500/10 blur-3xl" />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 pt-20 pb-16 lg:grid-cols-[1.25fr_1fr] lg:pt-28">
+    <div id="top" className="relative isolate overflow-hidden">
+      <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[42rem] bg-[radial-gradient(ellipse_at_72%_18%,rgba(16,185,129,0.13),transparent_38%),linear-gradient(to_bottom,rgba(255,255,255,0.025),transparent_72%)]" />
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-grid-pattern opacity-30" />
+      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 pt-20 pb-14 lg:grid-cols-[1.2fr_0.8fr] lg:pt-28">
         <div>
-          <Pill>Self-hosted · source-available · read-only by default</Pill>
-          <h1 className="mt-6 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.4rem]">
-            Your AI clients, connected to <span className="text-emerald-400">your own</span> Python tools, data,
-            and cited research.
+          <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-emerald-300">
+            <span className="h-px w-7 bg-emerald-400/70" /> Quantitative intelligence infrastructure
+          </p>
+          <h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.55rem]">
+            Bring governed quantitative tools to the AI clients your firm already uses.
           </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-400">
-            Start from tested quantitative applications, own the code, and serve it over MCP, REST, and a Python
-            SDK on infrastructure you run. Numbers are computed, claims are cited, and every call is audited.
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-300/80">
+            Quant-Agent-OS connects Claude, Cursor, and other clients to your firm’s Python, datasets, and research.
+            Your team owns the applications and runs the server inside its own environment.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             <a
               href="#demo"
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-black transition hover:bg-emerald-400"
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_8px_30px_rgba(16,185,129,0.16)] transition hover:bg-emerald-300"
             >
               <Play size={16} /> Try the live demo
             </a>
             <a
               href="#tutorial"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-5 py-3 text-sm transition hover:border-white/35 hover:bg-white/5"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]"
             >
               <Wrench size={16} /> Follow the tutorial
             </a>
           </div>
         </div>
         <div className="relative mx-auto w-full max-w-md">
-          <div className="absolute inset-8 rounded-full bg-emerald-400/15 blur-2xl" />
-          <Logo className="relative w-full drop-shadow-[0_0_40px_rgba(16,185,129,0.35)]" />
+          <div className="absolute inset-8 rounded-full bg-emerald-400/10 blur-3xl" />
+          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0B1016]/90 p-7 shadow-2xl shadow-black/30">
+            <div className="flex items-center justify-between border-b border-white/10 pb-5">
+              <div className="flex items-center gap-3"><Logo className="h-10 w-auto" /><span className="text-sm font-semibold">Firm platform</span></div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.08] px-2.5 py-1 font-mono text-[10px] text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> PRIVATE ENVIRONMENT</span>
+            </div>
+            <div className="mt-6 space-y-3">
+              {[
+                ['01', 'AI client', 'MCP · REST · Python SDK'],
+                ['02', 'Policy & execution', 'Caller access · approvals · audit'],
+                ['03', 'Firm capabilities', 'Python · datasets · research'],
+              ].map(([n, title, detail]) => (
+                <div key={n} className="flex items-center gap-4 rounded-xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
+                  <span className="font-mono text-xs text-emerald-400">{n}</span>
+                  <span className="min-w-0"><span className="block text-sm font-medium">{title}</span><span className="mt-0.5 block text-xs text-slate-500">{detail}</span></span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-5 border-t border-white/10 pt-4 text-xs leading-relaxed text-slate-500">The client chooses the tools. The firm’s server applies its configured policy and records the call.</p>
+          </div>
         </div>
       </div>
       <div className="relative mx-auto max-w-6xl px-6 pb-20">
-        <dl className="grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 shadow-xl shadow-black/10 sm:grid-cols-2 lg:grid-cols-4">
           {FACTS.map((f) => (
             <div key={f.label} className="bg-[#0A0E14] p-6">
               <dt className="text-xs uppercase tracking-[0.16em] text-slate-500">{f.label}</dt>
@@ -321,7 +397,9 @@ function Demo() {
           <Pill className="border-white/15 bg-white/5 text-slate-300">{PERSONA_LABEL[active.persona]}</Pill>
           <Pill className={STATUS_STYLE[active.expectedStatus]}>expected: {active.expectedStatus}</Pill>
         </div>
-        <p className="mt-4 text-xl leading-snug">“{active.prompt}”</p>
+        <blockquote className="mt-4 border-l-2 border-emerald-500/50 pl-4 text-xl leading-snug text-slate-100">
+          {active.prompt}
+        </blockquote>
         <p className="mt-3 text-sm leading-relaxed text-slate-400">{active.summary}</p>
         <div className="mt-5 overflow-hidden rounded-xl border border-white/10 bg-black/40">
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-xs text-slate-500">
@@ -530,7 +608,7 @@ function Tutorial() {
           <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2 text-xs text-slate-500">
             <Terminal size={13} /> Run
           </div>
-          <pre className="whitespace-pre-wrap break-all p-4 text-xs leading-relaxed text-emerald-200">
+          <pre className="whitespace-pre-wrap break-words p-4 text-xs leading-relaxed text-emerald-200">
             <span className="select-none text-slate-600">$ </span>
             {lab.command}
           </pre>
@@ -550,11 +628,21 @@ function Proof() {
   return (
     <div className="space-y-20">
       <div>
-        <h3 className="text-xl font-medium">Who it is for</h3>
+        <div className="flex items-center gap-3">
+          <span className="h-px w-5 bg-emerald-400/40" />
+          <h3 className="text-xl font-medium">Who it is for</h3>
+        </div>
         <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {PERSONAS.map((p) => (
+          {PERSONAS.map((p) => {
+            const Icon = PERSONA_ICON[p.id as keyof typeof PERSONA_ICON];
+            return (
             <Card key={p.id} className="flex flex-col">
-              <h4 className="font-medium">{p.role}</h4>
+              <div className="flex items-center gap-3">
+                <span className="rounded-lg border border-white/10 bg-white/5 p-2">
+                  <Icon size={16} className="text-emerald-400" />
+                </span>
+                <h4 className="font-medium">{p.role}</h4>
+              </div>
               <p className="mt-3 text-xs uppercase tracking-wider text-slate-500">Asks about</p>
               <p className="mt-1 text-sm leading-relaxed text-slate-400">{p.concern}</p>
               <p className="mt-3 text-xs uppercase tracking-wider text-slate-500">Gets</p>
@@ -568,12 +656,16 @@ function Proof() {
                 </span>
               </p>
             </Card>
-          ))}
+            );
+          })}
         </div>
       </div>
       <div>
-        <h3 className="text-xl font-medium">Tried at five mock funds</h3>
-        <p className="mt-2 text-sm text-slate-400">Fictional firms, each with a different cloud, database, and sign-in.</p>
+        <div className="flex items-center gap-3">
+          <span className="h-px w-5 bg-emerald-400/40" />
+          <h3 className="text-xl font-medium">Five fund profiles for release validation</h3>
+        </div>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-400">These fictional environments define the 1.0 adoption rounds: each candidate is installed from a built wheel, exercised against the fund’s own checks, and its findings recorded before release.</p>
         <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {MOCK_FUNDS.map((f) => (
             <Card key={f.name}>
@@ -588,7 +680,10 @@ function Proof() {
         </div>
       </div>
       <div>
-        <h3 className="text-xl font-medium">Against the alternatives</h3>
+        <div className="flex items-center gap-3">
+          <span className="h-px w-5 bg-emerald-400/40" />
+          <h3 className="text-xl font-medium">Against the alternatives</h3>
+        </div>
         <div className="mt-6 overflow-hidden rounded-2xl border border-white/10">
           <div className="hidden grid-cols-4 gap-6 border-b border-white/10 bg-white/[0.03] px-6 py-3 text-xs uppercase tracking-wider text-slate-500 md:grid">
             <span>Alternative</span>
@@ -602,13 +697,52 @@ function Proof() {
               className="grid gap-3 border-t border-white/5 bg-[#0B1016]/80 px-6 py-5 first:border-t-0 md:grid-cols-4 md:gap-6"
             >
               <div className="font-medium">{c.alternative}</div>
-              <div className="text-sm leading-relaxed text-slate-400">{c.strength}</div>
-              <div className="text-sm leading-relaxed text-slate-400">{c.gap}</div>
+              <div className="text-sm leading-relaxed text-slate-400">
+                <span className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-600 md:hidden">Good at</span>
+                {c.strength}
+              </div>
+              <div className="text-sm leading-relaxed text-slate-400">
+                <span className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-slate-600 md:hidden">Leaves to you</span>
+                {c.gap}
+              </div>
               <div className="text-sm leading-relaxed text-emerald-200">
+                <span className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-emerald-700 md:hidden">Quant-Agent-OS</span>
                 <Rich text={c.qaosEdge} />
               </div>
             </div>
           ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CallToAction() {
+  return (
+    <div className="border-t border-white/[0.06]">
+      <div className="relative isolate overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_0%,rgba(16,185,129,0.09),transparent_55%)]" />
+        <div className="mx-auto max-w-6xl px-6 py-20 text-center">
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-emerald-400">Get started</p>
+          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Start in one hour.</h2>
+          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-slate-400">
+            Run the tutorial locally on synthetic data with no sign-up. Take your first real
+            report from a CSV before the end of Lab 2.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <a
+              href="#tutorial"
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_8px_30px_rgba(16,185,129,0.14)] transition hover:bg-emerald-300"
+            >
+              <BookOpen size={16} /> Follow the tutorial
+            </a>
+            <a
+              href="#demo"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]"
+            >
+              <Play size={16} /> Try the live demo
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -690,13 +824,14 @@ export default function App() {
         <Section
           id="proof"
           index="06"
-          eyebrow="Evidence"
-          title="Proof"
-          lead="Who it is for, where it was tried, and how it compares with what a firm would otherwise use."
+          eyebrow="Validation"
+          title="Designed for institutional adoption"
+          lead="See the operating model, evaluation evidence, and the fund profiles used to guide release validation."
         >
           <Proof />
         </Section>
       </main>
+      <CallToAction />
       <Footer />
     </div>
   );

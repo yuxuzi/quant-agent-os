@@ -1,8 +1,7 @@
 # 1.0: robust at five mock funds
 
-Status: proposed on 2026-11-23. 1.0 is tagged only on the owner's word, after the mock-fund rounds in
-[part 3](#3-mock-fund-rounds) stop finding generic gaps. Until then each finished piece ships as a pull
-request against `main`, and the version stays 0.9.x.
+Status: released as `1.0.0` on 2026-11-24. The tag and
+[decision 0035](../decisions/0035-what-1.0-promises.md) record the owner's release decision.
 
 0.8.0 showed that one fund could adopt the platform. The four mock funds that followed recorded thirteen
 generic gaps, and 0.8.0 and 0.9.0 closed six. 1.0 is the release a fund can rely on: its public surfaces
@@ -74,7 +73,7 @@ at all five and writes down what it finds.
    the next round. Anything else is written down with a next step.
 
 **Exit.** A round in which no fund meets a new generic finding that blocks adoption, every fund's tests and
-the Kestrel drill pass from built wheels on Linux CI, and C1 to C9 hold. Then W7, W8, and W9.
+the Kestrel drill pass from built wheels on Linux CI, and C1 to C10 hold. Then W7, W8, and W9.
 
 **Round 1** (2026-11-24, on `integration/1.0-r1`; findings in each fund's `FINDINGS.md` on the
 `round1/*` branches). Every fund's tests and the Kestrel drill passed. Generic findings that blocked adoption:

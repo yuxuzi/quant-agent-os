@@ -480,58 +480,58 @@ export const MOCK_FUNDS = [
     name: 'Kestrel Point Capital',
     profile: 'Multi-Asset Pilot Fund',
     stack: 'SQLite Warehouse · Legacy Python · RFC 7662 IdP',
-    outcome: 'Passed full 8-step pilot drill, legacy wrapping (26 -> 8 services), and known-answer signal parity.',
+    outcome: 'Round focus: install from a candidate wheel, run the firm’s own server and tests, and exercise legacy Python wrappers.',
   },
   {
     name: 'Sablecroft Credit',
     profile: 'CLO Manager · Azure',
     stack: 'Azure Container Apps · SQL Server · Entra JWKS',
-    outcome: 'Validated `/readyz` SQL probes, driver image build (`Dockerfile.firm`), and service error isolation.',
+    outcome: 'Round focus: deploy readiness checks, JSON logs, and file-based secrets in an Azure container environment.',
   },
   {
     name: 'Larchmere Equity',
     profile: 'Long-Only Equity · AWS',
     stack: 'AWS ECS Fargate · Snowflake · Admin Excel Recon',
-    outcome: 'Validated `performance-report` workbook reconciliation (`[reference]`) and per-book benchmarks.',
+    outcome: 'Round focus: reconcile returns against an administrator workbook, including units, title rows, and reported breaks.',
   },
   {
     name: 'Corvane Allocators',
     profile: 'Alternatives Allocator · Azure',
     stack: 'Azure · Databricks · Multi-Series Analytics',
-    outcome: 'Validated `analyze_risk` carried-forward price warnings and MCP App `performance.html` layout.',
+    outcome: 'Round focus: check risk analysis conventions and the performance view in a client that supports MCP Apps.',
   },
   {
     name: 'Wrenfield Partners',
     profile: 'Credit Hedge Fund · AWS',
     stack: 'AWS · PostgreSQL + DuckDB · Cognito JWKS',
-    outcome: 'Validated `SqlDatasetStore` missing-column diagnostics, JSON logs, and `NAME_FILE` container secrets.',
+    outcome: 'Round focus: exercise SQL dataset diagnostics, JSON logs, and file-based secrets in an AWS deployment.',
   },
 ];
 
 export const COMPETITIVE_MATRIX = [
   {
     alternative: 'DIY MCP Server (FastMCP / SDK)',
-    strength: 'First tool takes a couple days; you own the code.',
-    gap: 'Per-user dataset guards, single-use approvals, audit trail, numerical acceptance tests, and retrieval evals remain unbuilt.',
-    qaosEdge: 'Ships per-caller access, approvals, audit, and known-answer financial tests already built.',
+    strength: 'Flexible foundation for connecting an AI client to firm-owned services.',
+    gap: 'Policy, per-caller data access, approvals, audit, and quantitative acceptance tests are designed and maintained by the firm.',
+    qaosEdge: 'Provides a typed tool contract, execution controls, and tested quantitative application patterns.',
   },
   {
     alternative: 'Generic MCP Gateways (Kong / MintMCP)',
-    strength: 'Access control and logging in front of any MCP endpoint.',
-    gap: 'Zero financial formulas, zero cited research retrieval, zero administrator reconciliation, zero app templates.',
-    qaosEdge: 'Complementary—you can place a gateway in front of QAOS, while QAOS delivers the verified financial tools.',
+    strength: 'Central controls for identity, access, and traffic across connected services.',
+    gap: 'Quantitative logic, research retrieval, and administrator reconciliation remain in application services.',
+    qaosEdge: 'Can sit behind a gateway while providing the firm’s quantitative tools and application scaffolds.',
   },
   {
     alternative: 'Free Libraries (QuantStats / pyfolio / alphalens)',
-    strength: 'Quick tear sheets or factor plots at zero license cost.',
-    gap: 'Not a firm standard: inconsistent conventions, no admin reconciliation, no MCP governance, sparse maintenance.',
-    qaosEdge: 'Quant Toolbox locks `empyrical` & `numpy` parity to `1e-12` and wraps every metric in governed tools & tested apps.',
+    strength: 'Useful building blocks for metrics, tear sheets, and factor analysis.',
+    gap: 'Conventions, acceptance tests, data access, and production integration are project-specific.',
+    qaosEdge: 'Quant Toolbox documents metric conventions and tests parity across supported backends.',
   },
   {
     alternative: 'Coding Assistant Alone (Claude / Cursor)',
-    strength: 'Fast blank-page Python prototypes.',
-    gap: 'Plausible code without known-answer tests, bias checks, or multi-user MCP permissions & audit.',
-    qaosEdge: 'Templates give your assistant working code, stated conventions, and `pytest` guardrails that catch math regressions.',
+    strength: 'Helps developers explore ideas and write application code quickly.',
+    gap: 'Generated code still needs review, quantitative validation, integration, and operational controls.',
+    qaosEdge: 'Templates provide tested starting points with stated conventions and known-answer checks.',
   },
 ];
 
@@ -541,7 +541,7 @@ export const PERSONAS = [
     role: 'CTO / Head of Tech',
     concern: 'Architecture, zero vendor lock-in, maintainability, and fast integration of existing Python.',
     value: 'Clean layered Python (`uv`), 3-line `FirmApp.expose`, `qaos legacy scan`, Docker/ECS/ACA ready with `/readyz` & JSON logs.',
-    proof: '1.0.0 Semver Promise (Decision 0035) + Continuity Clause on perpetual internal source rights.',
+    proof: 'The 1.0 release plan makes a documented stability promise and change process an exit criterion.',
   },
   {
     id: 'quant',
@@ -569,7 +569,7 @@ export const PERSONAS = [
     role: 'Security & Compliance Lead',
     concern: 'Sensitive positions/alpha leaving the firm, unauthorized access, and auditability.',
     value: '100% customer-hosted (zero vendor telemetry/access), read-only default, Entra/Cognito JWKS, `qaos runs report`.',
-    proof: 'Third security review completed for 1.0.0; refused datasets look non-existent to callers.',
+    proof: 'A third security review is planned for the 1.0 release; refused datasets are presented as missing to callers.',
   },
 ];
 

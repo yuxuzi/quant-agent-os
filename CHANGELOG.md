@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-29
+
+### Added
+
+- **Website** (`website/`): interactive product demonstration with a live demo, tools catalogue, one-hour
+  test guide, tutorial labs, mock-fund validation, and competitive matrix. The logo mark appears as the
+  header logo and browser favicon. Pricing section is hidden; demo scenarios use the demo fund's real
+  asset names.
+- **`docs/agent-products.md`**: product-by-product reference for agents working inside a specific product.
+  Linked from `AGENTS.md`.
+- **`docs/agent-layout.md`**: internal layer map of `src/quant_agent_os/` and the test directory
+  structure, extracted from `AGENTS.md` for easier navigation.
+- **`docs/plans/release-1.1.md`**: proposed plan for 1.1 — make customer data usable with less glue
+  (mapped dataset store, validate/preview, trustworthy result context, and cross-fund proof at Corvane and
+  Sablecroft).
+
+### Changed
+
+- **`AGENTS.md`** is shorter: per-product detail moved to `docs/agent-products.md` and the layer map to
+  `docs/agent-layout.md`; references updated.
+- **`docs/ENGINEERING_REVIEW_PLAN.md`** references the 1.1 plan and adds the data-mapping backlog item.
+- **`docs/plans/release-1.0.md`** marked released (`1.0.0` on 2026-11-24).
+
 ## [1.0.0] - 2026-11-24
 
 1.0 is the release a fund can rely on ([plan](docs/plans/release-1.0.md)). It speaks MCP 2026-07-28 as well as the
