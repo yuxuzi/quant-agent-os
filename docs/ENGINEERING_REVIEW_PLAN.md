@@ -2,16 +2,20 @@
 
 What is still open. How the system works is in [architecture.md](architecture.md), and why is in
 [decisions/](decisions/). Finished plans are in [plans/archive/](plans/archive/), including
-[the earlier engineering plan](plans/archive/engineering-plan.md) that defines the `B-` backlog ids.
+[the earlier engineering plan](plans/archive/engineering-plan.md), which defines the `B-` backlog ids
+but is historical; current product direction is in the architecture and accepted decisions.
 The most recent plan was [0.3.0, ready for a first pilot](plans/archive/pilot-ready-release.md),
 released as 0.3.0. [Templates as starting points](plans/templates.md) followed it, then
 [0.8.0, a pilot at a mock multi-asset fund](plans/proposals-0.8.md), which also carries the earlier proposals as a
-backlog. The current plan is [1.0: robust at five mock funds](plans/release-1.0.md).
+backlog. The 1.0 release plan is [here](plans/release-1.0.md).
+
+The proposed next release is [1.1: make customer data usable with less glue](plans/release-1.1.md).
 
 ## Open backlog
 
 | Item | State | Next step |
 | --- | --- | --- |
+| Data mapping and first-use path (1.1; [decision 0037](decisions/0037-a-standard-data-model-by-mapping.md)) | The standard table model is in Quant Toolbox, but the mapping layer and `MappedDatasetStore` still need cross-fund proof. Mock funds report 240–500 lines of repeated dataset-store plumbing | Follow [the 1.1 plan](plans/release-1.1.md): implement mapping plus validate/preview, then measure code and setup time at Corvane and Sablecroft |
 | Name availability (B-22) | All names are provisional | Check names before any public launch |
 | Dataset limits | 20 MB, 200,000 rows, and 500 columns may be small for a firm's data | Decide with a real use |
 | Hosted embedders | No measured score floor (still 0.2), so off-topic questions can return passages | Measure one if a user chooses hosted embeddings |
@@ -22,10 +26,10 @@ backlog. The current plan is [1.0: robust at five mock funds](plans/release-1.0.
 ## Waiting for a named design partner
 
 Not started, and each needs a user asking for it: market-data connectors, an LLM extractor, `.ipynb` or
-`.docx` loaders, and any model provider. `run_backtest` as a platform tool and OAuth sign-in on `qaos serve` left
-this list by the owner's choice; both are in the [0.8.0 plan](plans/proposals-0.8.md), and sign-in is built, opt-in
-([decision 0028](decisions/0028-oauth-sign-in-on-a-firms-server.md)). Decision 0016 closes server-side synthesis, spec drafting, and code generation (B-12, B-15, B-16,
-and B-20) until then.
+`.docx` loaders, and any model provider. `run_backtest` as a platform tool remains deferred. OAuth sign-in
+left this list and is built as an opt-in feature ([decision 0028](decisions/0028-oauth-sign-in-on-a-firms-server.md)).
+Decision 0016 closes server-side synthesis, spec drafting, and code generation (B-12, B-15, B-16, and B-20)
+until a design partner asks for them.
 
 ## Open questions
 
@@ -35,6 +39,3 @@ Question numbers are the ones used in the earlier plan.
   second product that needs those settings.
 - **O-12:** Will pytemplate-uv's roadmap include generic pack authoring that `template fork` can delegate
   to? That is tracked in pytemplate-uv's repository.
-
-OAuth sign-in on `qaos serve` is workstream W2 of the [0.8.0 plan](plans/proposals-0.8.md): opt-in, off by
-default, as the owner approved on 2026-11-17.
