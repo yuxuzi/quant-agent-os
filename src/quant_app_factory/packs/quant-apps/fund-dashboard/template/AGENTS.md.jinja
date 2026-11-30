@@ -1,0 +1,36 @@
+# {{ project_name }}: instructions for coding assistants
+
+This application starts from a Quant-Agent-OS template, and the firm owns it. It works as
+generated, and it is meant to be changed. Change it in the smallest way that does the job.
+
+## Where a change belongs, simplest first
+
+1. **`config.toml`**: data files, alerts, the refresh, and which panels appear.
+2. **`{{ package_name }}/firm/panels.py`**: a new panel. A built-in's name replaces it.
+3. **`{{ package_name }}/firm/loaders.py`**: a new file format, as a function that returns a `Table`.
+4. **Any other file**, if those cannot do it. Keep such changes small and tested.
+
+This project is yours: no command upgrades it from a newer template. To take a later fix,
+generate a fresh project from the newer template and compare; `.pytemplate.toml` records the
+template, its version, and your answers.
+
+## Rules that protect the numbers
+
+- This application reads and shows. It must never place orders, change positions, or connect to
+  a broker or order system.
+- `serve` listens on 127.0.0.1 only. Do not bind it to another address; publish the page the way
+  the firm publishes internal pages instead.
+- Do not loosen an alert to clear a flag. A drawdown stop belongs to the firm's risk owner.
+- A book with no returns is flagged, never shown as fine. Keep it that way.
+- Formulas, tables, and pages come from Quant Toolbox (`quant_toolbox`, from `quant-toolbox`,
+  MIT) at the version `pyproject.toml` pins. Do not copy and edit them here.
+- Use no data dated after the as-of date.
+- The page holds computed figures only. Do not write interpretation or trading advice into it.
+
+## Check your work
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run mypy {{ package_name }} tests && uv run pytest
+```
+
+See `LIMITATIONS.md` for what this application does not do.

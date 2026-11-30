@@ -20,12 +20,13 @@ AppSpec (TOML) ─▶ ArchitecturePlanner ─▶ ScaffoldProvider.plan ─▶ op
 | `quant-apps`, `strategy-backtest` | the `quant-apps` pack: signals or target weights to net returns, with purged walk-forward and the cost drag and break-even cost | No |
 | `quant-apps`, `risk-monitor` | the `quant-apps` pack: positions to exposures, value at risk, stress (including twelve historical windows), and limit checks | No |
 | `quant-apps`, `performance-report` | the `quant-apps` pack: returns to horizon tables, risk basics, tear sheets, Excel, and reconciliation | No |
+| `quant-apps`, `fund-dashboard` | the `quant-apps` pack: one page for the books a team watches (status, stale books, drawdown stops, growth, drawdown, rolling Sharpe, exposures), rebuilt when its files change and served on 127.0.0.1 | No |
 | `quant-baseline`, `quant-lab` | the `quant-baseline` pack: one project with `study` (IC, rank IC, spreads, decay), `backtest` (lagged trades, drift, rebalancing, costs, delistings), and `report` commands, sharing one `config.toml` | No (optional `agent-tools`) |
 | `path/to/pack`, your profile | your own pack | Up to the pack |
 
 On the command line, every template is `pack/profile`, such as `qaos app new quant-apps/risk-monitor my-risk`.
 `qaos app template list` prints those names. A built-in profile's own name also works: `alpha-research`,
-`strategy-backtest`, `risk-monitor`, `performance-report`, `agent-tool`, `quant-lab`, `python`, `library`, and `fastapi`.
+`strategy-backtest`, `risk-monitor`, `performance-report`, `fund-dashboard`, `agent-tool`, `quant-lab`, `python`, `library`, and `fastapi`.
 
 The `release` component adds a PyPI trusted-publishing workflow for `v*` tags. To see which files of a
 generated project changed since it was created, run `uvx pytemplate-uv status` in it; it never writes.
@@ -62,6 +63,8 @@ alpha-research ──▶ strategy-backtest ──▶ performance-report
 ```
 
 The stages exchange ordinary CSV files with a date column, so you can use one alone or replace any of them.
+`fund-dashboard` sits beside them: it reads the same returns and weights files and shows them on one page that
+`serve` rebuilds when a file changes. A firm adds a panel in `firm/panels.py`.
 
 | Level | What you do | Where |
 | --- | --- | --- |

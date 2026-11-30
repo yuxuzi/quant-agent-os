@@ -327,6 +327,7 @@ SHORTCUTS = {
     "strategy-backtest": ("quant-apps", "strategy-backtest"),
     "risk-monitor": ("quant-apps", "risk-monitor"),
     "performance-report": ("quant-apps", "performance-report"),
+    "fund-dashboard": ("quant-apps", "fund-dashboard"),
     "python": ("bundled", "python"),
     "library": ("bundled", "library"),
     "fastapi": ("bundled", "fastapi"),
@@ -373,7 +374,8 @@ def new(
         str | None,
         typer.Argument(
             help="What to build: performance-report, risk-monitor, strategy-backtest, "
-            "alpha-research, quant-lab, agent-tool, TEMPLATE/PROFILE, or a template."
+            "alpha-research, fund-dashboard, quant-lab, agent-tool, TEMPLATE/PROFILE, "
+            "or a template."
         ),
     ] = None,
     name: Annotated[str | None, typer.Argument(help="Project name, a lowercase slug.")] = None,

@@ -1,0 +1,17 @@
+contract = 1
+id = "fund-dashboard"
+name = "Fund dashboard"
+description = "One page for the books a team watches: growth, drawdown, rolling Sharpe, exposures, stale data, and drawdown stops, rebuilt when the files change. Choose the panels; add your own."
+version = "1"
+kind = "cli"
+status = "experimental"
+supported_python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+lifecycle_commands = ["uv sync", "uv run ruff check .", "uv run ruff format --check .", "uv run mypy {package} tests", "uv run pytest"]
+default_components = []
+optional_components = []
+dependencies = ["numpy>=1.26", "quant-toolbox[charts]", "typer>=0.12"]
+questions = ["description", "author", "email", "python_version", "license", "quant_agent_os_source"]
+security_posture = "Reads local return and position files only; serves the page on 127.0.0.1 only; no orders, broker connectivity, or credentials in the project."
+
+[dependency_groups]
+dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6"]

@@ -8,6 +8,7 @@ profile:
   help: Which application to build
   choices:
     - alpha-research
+    - fund-dashboard
     - performance-report
     - risk-monitor
     - strategy-backtest
@@ -84,7 +85,7 @@ frequency:
     - daily
     - weekly
     - monthly
-  when: "{{ profile != 'performance-report' }}"
+  when: "{{ profile not in ['performance-report', 'fund-dashboard'] }}"
 
 periods_per_year:
   type: str

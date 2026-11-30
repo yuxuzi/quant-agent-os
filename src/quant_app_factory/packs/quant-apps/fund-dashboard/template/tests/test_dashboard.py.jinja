@@ -1,0 +1,150 @@
+"""Flags, panels, the as-of cut, the page end to end, and a rebuild that keeps the last page."""
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from quant_toolbox.data import Table, TableError, business_days, save_table
+from quant_toolbox.report import TableBlock
+from typer.testing import CliRunner
+
+from {{ package_name }}.cli import app
+from {{ package_name }}.dashboard import View, build_document, open_view, rebuild_if_changed
+from {{ package_name }}.firm.panels import PANELS
+from {{ package_name }}.panels import BUILT_IN, available, flags
+from {{ package_name }}.settings import Settings, SettingsError, load_settings
+
+runner = CliRunner()
+DAYS = business_days(30, dt.date(2024, 1, 2))
+
+
+@pytest.fixture(autouse=True)
+def _elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # no config.toml unless a test writes one
+    for name in list(PANELS):  # the firm's own panels have their own tests
+        monkeypatch.delitem(PANELS, name)
+
+
+def _view(
+    values: np.ndarray, settings: Settings | None = None, *, as_of: dt.date | None = None
+) -> View:
+    books = Table(DAYS, [f"B{i}" for i in range(values.shape[1])], values)
+    return View(books, settings or Settings(), as_of or DAYS[-1], 252)
+
+
+def test_drawdown_now_is_from_the_running_peak() -> None:
+    values = np.zeros((30, 1))
+    values[-2, 0], values[-1, 0] = 0.10, -0.20
+
+    (flag,) = flags(_view(values, Settings(alerts={"drawdown_stop": -0.05})))
+
+    assert flag.drawdown == pytest.approx(1.1 * 0.8 / 1.1 - 1.0)
+    assert flag.reasons == ["drawdown stop: -20.00% at or below -5.00%"]
+
+
+def test_a_book_behind_the_as_of_date_is_flagged_stale() -> None:
+    values = np.full((30, 2), 0.001)
+    values[20:, 1] = np.nan  # B1 stops reporting ten days before the end
+
+    fresh, stale = flags(_view(values))
+
+    assert fresh.reasons == []
+    assert stale.last == DAYS[19].isoformat()
+    assert stale.reasons and stale.reasons[0].startswith("stale")
+
+
+def test_a_book_with_no_returns_is_flagged_never_fine() -> None:
+    values = np.full((30, 2), 0.001)
+    values[:, 1] = np.nan
+
+    assert flags(_view(values))[1].reasons == ["no returns"]
+
+
+def test_returns_after_the_as_of_date_are_not_used(tmp_path: Path) -> None:
+    values = np.full((30, 1), 0.001)
+    save_table(tmp_path / "returns.csv", Table(DAYS, ["Fund"], values), made_by="test")
+    settings = Settings(returns="returns.csv")
+
+    view = open_view(settings, tmp_path, as_of=DAYS[9])
+
+    assert view.books.dates[-1] == DAYS[9]
+    assert view.periods_per_year == 252
+
+
+def test_the_benchmark_column_is_compared_against_not_shown_as_a_book(tmp_path: Path) -> None:
+    values = np.full((30, 2), 0.001)
+    save_table(tmp_path / "returns.csv", Table(DAYS, ["Fund", "Index"], values), made_by="test")
+
+    view = open_view(Settings(returns="returns.csv", benchmark="Index"), tmp_path, as_of=DAYS[-1])
+
+    assert view.books.columns == ["Fund"]
+    assert view.benchmark is not None
+
+
+def test_a_firm_panel_is_added_and_a_built_in_can_be_replaced() -> None:
+    def status(view: View) -> list[TableBlock]:
+        """The firm's own status."""
+        return [TableBlock("Ours", [], [])]
+
+    PANELS["status"] = status
+
+    assert available()["status"] is status
+    assert set(BUILT_IN) <= set(available())
+
+
+def test_an_unknown_panel_or_setting_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(TableError, match="unknown panels nope"):
+        build_document(_view(np.zeros((30, 1)), Settings(panels=["nope"])), available())
+    (tmp_path / "config.toml").write_text("refesh_seconds = 5\n", "utf-8")
+    with pytest.raises(SettingsError, match="unknown keys refesh_seconds"):
+        load_settings(tmp_path / "config.toml")
+    with pytest.raises(SettingsError, match="unknown alerts"):
+        Settings(alerts={"drawdown": -0.1})
+
+
+def test_the_demo_page_is_built_with_every_default_panel(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["build", "--out", str(tmp_path / "out")])
+
+    assert result.exit_code == 0, result.output
+    page = (tmp_path / "out" / "index.html").read_text("utf-8")
+    for title in ("Status", "Headline", "Growth of 1", "Drawdown from peak", "Exposures"):
+        assert title in page
+    results = json.loads((tmp_path / "out" / "results.json").read_text("utf-8"))
+    assert results["provenance"]["returns_fingerprint"].startswith("sha256:")
+
+
+def test_check_exits_1_when_a_book_is_flagged(tmp_path: Path) -> None:
+    values = np.full((30, 1), -0.01)  # a steady loss passes any drawdown stop
+    save_table(tmp_path / "returns.csv", Table(DAYS, ["Fund"], values), made_by="test")
+    (tmp_path / "config.toml").write_text(
+        'returns = "returns.csv"\n[alerts]\ndrawdown_stop = -0.05\n', "utf-8"
+    )
+
+    result = runner.invoke(app, ["check", "--as-of", DAYS[-1].isoformat()])
+
+    assert result.exit_code == 1
+    assert "FLAG: Fund: drawdown stop" in result.output
+
+
+def test_a_rebuild_runs_only_on_a_change_and_a_bad_file_keeps_the_last_page(
+    tmp_path: Path,
+) -> None:
+    returns = tmp_path / "returns.csv"
+    save_table(returns, Table(DAYS, ["Fund"], np.full((30, 1), 0.001)), made_by="test")
+    config = tmp_path / "config.toml"
+    config.write_text('returns = "returns.csv"\n', "utf-8")
+    out = tmp_path / "out"
+
+    first, message = rebuild_if_changed(config, out, None)
+    assert message.startswith("Rebuilt")
+    same, message = rebuild_if_changed(config, out, first)
+    assert same == first and message == ""
+
+    good = (out / "index.html").read_text("utf-8")
+    returns.write_text("date,Fund\nnot a date,0.1\n", "utf-8")
+    kept, message = rebuild_if_changed(config, out, first)
+    assert message.startswith("Kept the last page")
+    assert kept == first  # tried again on the next change
+    assert (out / "index.html").read_text("utf-8") == good
