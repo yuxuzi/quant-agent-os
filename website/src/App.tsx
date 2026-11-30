@@ -8,25 +8,38 @@ import {
   ClipboardCheck,
   Database,
   FileSearch,
+  FlaskConical,
+  GitFork,
+  Hammer,
+  KeyRound,
+  LayoutTemplate,
   Lock,
   MessagesSquare,
+  Package,
   Play,
+  Plug,
+  ScrollText,
   Server,
   ShieldCheck,
   Terminal,
   TrendingUp,
+  Users,
   Wrench,
 } from 'lucide-react';
 import {
+  BUILD_PATHS,
   COMPETITIVE_MATRIX,
+  CUSTOMIZATION_LEVELS,
   DEMO_SCENARIOS,
   FALLBACK_TOOLS,
   MOCK_FUNDS,
-  ONE_HOUR_TEST_DATA,
+  PERFORMANCE_REPORT_SAMPLE,
   PERSONAS,
+  SERVE_STEPS,
+  TEMPLATE_SOURCES,
   TUTORIAL_LABS,
 } from './data/qaosData';
-import type { DemoScenario, PersonaId } from './data/qaosData';
+import type { BuildPathId, DemoScenario, PersonaId } from './data/qaosData';
 
 interface CallResult {
   duration_ms: number;
@@ -38,7 +51,7 @@ interface CallResult {
 const NAV = [
   ['how', 'How it works'],
   ['demo', 'Live demo'],
-  ['one-hour', 'One-hour test'],
+  ['adopt', 'Build & serve'],
   ['tools', 'Tools'],
   ['tutorial', 'Tutorial'],
   ['proof', 'Validation'],
@@ -85,6 +98,36 @@ function Rich({ text }: { text: string }) {
         ),
       )}
     </>
+  );
+}
+
+/** A terminal window: a title bar, the command, and optionally what it prints. */
+function TerminalBlock({
+  label = 'Run',
+  command,
+  output,
+  prompt = true,
+}: {
+  label?: string;
+  command: string;
+  output?: string;
+  prompt?: boolean;
+}) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-white/10 bg-black/40">
+      <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2 text-xs text-slate-500">
+        <Terminal size={13} /> {label}
+      </div>
+      <pre className="overflow-x-auto p-4 text-xs leading-relaxed text-emerald-200">
+        {prompt && <span className="select-none text-slate-600">$ </span>}
+        {command}
+      </pre>
+      {output && (
+        <pre className="whitespace-pre-wrap break-words border-t border-white/10 p-4 text-xs leading-relaxed text-slate-400">
+          {output}
+        </pre>
+      )}
+    </div>
   );
 }
 
@@ -236,7 +279,8 @@ function Hero() {
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-300/80">
             Quant-Agent-OS connects Claude, Cursor, and other clients to your firm’s Python, datasets, and research.
-            Your team owns the applications and runs the server inside its own environment.
+            Start from tested templates you can make your own, or wrap the code you already have. Your team owns the
+            applications and runs the server inside its own environment.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             <a
@@ -264,7 +308,7 @@ function Hero() {
               {[
                 ['01', 'AI client', 'MCP · REST · Python SDK'],
                 ['02', 'Policy & execution', 'Caller access · approvals · audit'],
-                ['03', 'Firm capabilities', 'Python · datasets · research'],
+                ['03', 'Firm tools', 'Generated apps · legacy Python · datasets · research'],
               ].map(([n, title, detail]) => (
                 <div key={n} className="flex items-center gap-4 rounded-xl border border-white/[0.07] bg-white/[0.025] px-4 py-3">
                   <span className="font-mono text-xs text-emerald-400">{n}</span>
@@ -294,23 +338,32 @@ function Hero() {
 function HowItWorks() {
   const steps = [
     {
-      icon: MessagesSquare,
-      title: 'Your AI client',
-      body: 'Claude, Cursor, or VS Code asks a question and picks the tools. The platform has no planner and calls no model.',
-      items: ['MCP over stdio or HTTP', 'REST and Python SDK', 'Skills as guidance only'],
+      icon: Hammer,
+      step: 'Build',
+      title: 'Your tools, your way',
+      body: 'Plain Python your firm owns, started from whatever fits: a tested template, your own, or the code you already run.',
+      items: ['Generate an app per stage', 'Start from the research baseline', 'Fork or write your own template', 'Wrap legacy Python as tools'],
+      href: '#build',
+      cta: 'Four ways to build',
     },
     {
       icon: Server,
-      title: 'Quant-Agent-OS server',
+      step: 'Serve',
+      title: 'On your own server',
       body: 'Runs on your infrastructure. Every call passes the same executor, whatever the client.',
       items: ['Declared permissions, checked', 'Per-caller access, fails closed', 'Single-use approvals', 'Audit trail of every run'],
+      href: '#serve',
+      cta: 'How serving works',
       highlight: true,
     },
     {
-      icon: Database,
-      title: 'Your tools and data',
-      body: 'Numbers stay by reference: tools take dataset ids, so returns never pass through the model.',
-      items: ['Quant Toolbox metrics', "Your firm's own Python", 'SQL datasets', 'Cited research corpus'],
+      icon: MessagesSquare,
+      step: 'Ask',
+      title: 'From your AI client',
+      body: 'Claude, Cursor, or VS Code asks and picks the tools. The platform has no planner and calls no model.',
+      items: ['MCP, REST, and Python SDK', 'Numbers stay by dataset reference', 'Skills as guidance only'],
+      href: '#demo',
+      cta: 'Try the live demo',
     },
   ];
   return (
@@ -322,8 +375,13 @@ function HowItWorks() {
               <ArrowRight size={22} />
             </div>
           )}
-          <Card className={s.highlight ? 'border-emerald-500/40 bg-emerald-500/[0.06]' : ''}>
-            <s.icon size={22} className="text-emerald-400" />
+          <Card className={`flex flex-col ${s.highlight ? 'border-emerald-500/40 bg-emerald-500/[0.06]' : ''}`}>
+            <div className="flex items-center justify-between">
+              <s.icon size={22} className="text-emerald-400" />
+              <span className="font-mono text-xs uppercase tracking-[0.18em] text-slate-500">
+                {String(i + 1).padStart(2, '0')} · {s.step}
+              </span>
+            </div>
             <h3 className="mt-4 text-lg font-medium">{s.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">{s.body}</p>
             <ul className="mt-4 space-y-1.5 text-sm text-slate-300">
@@ -333,6 +391,12 @@ function HowItWorks() {
                 </li>
               ))}
             </ul>
+            <a
+              href={s.href}
+              className="mt-auto inline-flex items-center gap-1.5 pt-5 text-sm font-medium text-emerald-300 transition hover:text-emerald-200"
+            >
+              {s.cta} <ArrowRight size={14} />
+            </a>
           </Card>
         </Fragment>
       ))}
@@ -444,14 +508,15 @@ function Demo() {
   );
 }
 
-function OneHourTest() {
-  const d = ONE_HOUR_TEST_DATA;
+function PerformanceReportSample() {
+  const d = PERFORMANCE_REPORT_SAMPLE;
   const th = 'px-4 py-3 text-right font-medium text-slate-400 first:text-left';
   const td = 'px-4 py-3 text-right tabular-nums';
   const tone = (v: string) => (v.startsWith('-') ? 'text-rose-300' : v.startsWith('+') ? 'text-emerald-300' : '');
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <div className="flex flex-wrap gap-2 text-xs">
+        <Pill className="border-white/15 bg-white/5 text-slate-300">Sample output · fictional fund</Pill>
         <Pill className="border-white/15 bg-white/5 font-mono text-slate-300">{d.template}</Pill>
         <Pill className="border-white/15 bg-white/5 text-slate-300">as of {d.asOfDate}</Pill>
         <Pill className="border-white/15 bg-white/5 text-slate-300">
@@ -488,7 +553,7 @@ function OneHourTest() {
       <div>
         <div className="flex items-center gap-2">
           <ClipboardCheck size={18} className="text-emerald-400" />
-          <h3 className="text-lg font-medium">Reconciled against the administrator</h3>
+          <h4 className="font-medium">Reconciled against the administrator</h4>
         </div>
         <p className="mt-2 text-sm text-slate-400">
           {d.reconciliation.comparisons} comparisons at a tolerance of {d.reconciliation.toleranceBps} bp against{' '}
@@ -534,6 +599,263 @@ function OneHourTest() {
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+type AdoptTab = 'build' | 'serve';
+
+const BUILD_ICON: Record<BuildPathId, typeof Wrench> = {
+  generate: Package,
+  baseline: FlaskConical,
+  custom: GitFork,
+  legacy: Wrench,
+};
+
+const SERVE_ICON = [Server, KeyRound, Users, Plug, ScrollText] as const;
+
+const STAGE_APPS = ['alpha-research', 'strategy-backtest', 'performance-report', 'risk-monitor'];
+
+function Build() {
+  const [open, setOpen] = useState<BuildPathId>(BUILD_PATHS[0].id);
+  const path = BUILD_PATHS.find((p) => p.id === open) ?? BUILD_PATHS[0];
+  return (
+    <div className="space-y-10">
+      <div>
+        <div className="flex items-center gap-2">
+          <LayoutTemplate size={18} className="text-emerald-400" />
+          <h3 className="text-lg font-medium">Templates that bend to the fund</h3>
+        </div>
+        <ol className="mt-5 grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
+          {TEMPLATE_SOURCES.map((t, i) => (
+            <Fragment key={t.step}>
+              {i > 0 && (
+                <li aria-hidden className="hidden items-center justify-center text-emerald-500/50 md:flex">
+                  <ArrowRight size={18} />
+                </li>
+              )}
+              <li className="rounded-xl border border-white/10 bg-[#0B1016]/80 p-5">
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-emerald-400">{t.step}</p>
+                <p className="mt-2 font-medium">{t.title}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{t.body}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {t.names.map((n) => (
+                    <Pill key={n} className="border-white/15 bg-white/5 font-mono text-slate-300">
+                      {n}
+                    </Pill>
+                  ))}
+                </div>
+              </li>
+            </Fragment>
+          ))}
+        </ol>
+        <p className="mt-4 text-sm text-slate-400">
+          Every template is a{' '}
+          <a href="https://pypi.org/project/pytemplate-uv/" className="text-emerald-300 underline-offset-2 hover:underline">
+            pytemplate-uv
+          </a>{' '}
+          pack. Whichever you start from, the generated project is yours from the first commit.
+        </p>
+      </div>
+
+      <div>
+        <h3 className="text-lg font-medium">Choose a starting point</h3>
+        <div role="tablist" aria-label="Starting points" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {BUILD_PATHS.map((p, i) => {
+            const Icon = BUILD_ICON[p.id];
+            const selected = p.id === open;
+            return (
+              <button
+                key={p.id}
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setOpen(p.id)}
+                className={`flex flex-col rounded-xl border p-4 text-left transition ${
+                  selected
+                    ? 'border-emerald-500/50 bg-emerald-500/[0.08]'
+                    : 'border-white/10 hover:border-white/25 hover:bg-white/[0.03]'
+                }`}
+              >
+                <span className="flex items-center justify-between">
+                  <Icon size={18} className={selected ? 'text-emerald-300' : 'text-slate-400'} />
+                  <span className="font-mono text-xs text-slate-500">{String(i + 1).padStart(2, '0')}</span>
+                </span>
+                <span className="mt-3 block text-sm font-medium">{p.title}</span>
+                <span className="mt-1 block text-xs leading-relaxed text-slate-500">{p.useWhen}</span>
+              </button>
+            );
+          })}
+        </div>
+        <Card className="mt-4 min-w-0">
+          <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+            <div className="min-w-0">
+              <TerminalBlock command={path.command} output={path.sampleOutput} />
+            </div>
+            <div>
+              <h4 className="text-xl font-semibold tracking-tight">{path.title}</h4>
+              <p className="mt-1 text-sm text-slate-400">{path.useWhen}</p>
+              {path.id === 'generate' && (
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs">
+                  {STAGE_APPS.map((a, i) => (
+                    <Fragment key={a}>
+                      {i > 0 && i < 3 && <ArrowRight size={12} className="text-slate-600" />}
+                      {i === 3 && <span className="text-slate-600">·</span>}
+                      <Pill className="border-white/15 bg-white/5 font-mono text-slate-300">{a}</Pill>
+                    </Fragment>
+                  ))}
+                </div>
+              )}
+              <ul className="mt-5 space-y-3 text-sm leading-relaxed text-slate-300">
+                {path.points.map((pt) => (
+                  <li key={pt} className="flex gap-2">
+                    <Check size={16} className="mt-0.5 shrink-0 text-emerald-400" />
+                    <span>
+                      <Rich text={pt} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          {path.id === 'generate' && (
+            <div className="mt-8 border-t border-white/10 pt-8">
+              <PerformanceReportSample />
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div>
+        <h3 className="text-lg font-medium">Then change what you need</h3>
+        <dl className="mt-5 grid gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
+          {CUSTOMIZATION_LEVELS.map((l) => (
+            <div key={l.level} className="bg-[#0A0E14] p-5">
+              <dt className="font-mono text-xs text-emerald-400">Level {l.level}</dt>
+              <dd className="mt-1.5 text-sm font-medium">{l.what}</dd>
+              <dd className="mt-1 text-xs text-slate-400">
+                <Rich text={l.where} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function Serve() {
+  return (
+    <div className="space-y-4">
+      <ol className="relative space-y-4">
+        {SERVE_STEPS.map((s, i) => {
+          const Icon = SERVE_ICON[i];
+          return (
+            <li key={s.title}>
+              <Card className="grid min-w-0 gap-6 lg:grid-cols-[1fr_1.35fr]">
+                <div>
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-500/40 bg-emerald-500/10 font-mono text-xs text-emerald-300">
+                      {i + 1}
+                    </span>
+                    <Icon size={18} className="text-emerald-400" />
+                  </div>
+                  <h4 className="mt-4 text-lg font-medium">{s.title}</h4>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                    <Rich text={s.body} />
+                  </p>
+                  {s.chips && (
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {s.chips.map((c) => (
+                        <Pill key={c} className="border-white/15 bg-white/5 text-slate-300">
+                          {c}
+                        </Pill>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <TerminalBlock
+                    label={s.file ?? 'Run'}
+                    command={s.command}
+                    output={s.sampleOutput}
+                    prompt={!s.file}
+                  />
+                </div>
+              </Card>
+            </li>
+          );
+        })}
+      </ol>
+      <a
+        href="#demo"
+        className="inline-flex items-center gap-2 pt-2 text-sm font-medium text-emerald-300 transition hover:text-emerald-200"
+      >
+        See these rules answer live in the demo <ArrowRight size={14} />
+      </a>
+    </div>
+  );
+}
+
+function Adopt() {
+  const fromHash = (): AdoptTab => (window.location.hash === '#serve' ? 'serve' : 'build');
+  const [tab, setTab] = useState<AdoptTab>(fromHash);
+
+  useEffect(() => {
+    function onHash() {
+      const h = window.location.hash;
+      if (h === '#build' || h === '#serve') {
+        setTab(fromHash());
+        document.getElementById('adopt')?.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+    onHash();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const tabs = [
+    { id: 'build', n: '1', title: 'Build', sub: 'Write the code', icon: Hammer },
+    { id: 'serve', n: '2', title: 'Serve', sub: 'Connect AI clients', icon: Plug },
+  ] as const;
+
+  return (
+    <div>
+      <div role="tablist" aria-label="Build and serve" className="grid gap-2 rounded-2xl border border-white/10 bg-black/30 p-1.5 sm:grid-cols-2">
+        {tabs.map((t) => {
+          const selected = t.id === tab;
+          return (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={selected}
+              onClick={() => {
+                setTab(t.id);
+                history.replaceState(null, '', `#${t.id}`);
+              }}
+              className={`flex items-center gap-4 rounded-xl px-5 py-4 text-left transition ${
+                selected
+                  ? 'bg-emerald-500/[0.12] ring-1 ring-emerald-500/40'
+                  : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+              }`}
+            >
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border font-mono text-sm ${
+                  selected ? 'border-emerald-400/60 text-emerald-300' : 'border-white/15 text-slate-500'
+                }`}
+              >
+                {t.n}
+              </span>
+              <span>
+                <span className="flex items-center gap-2 text-base font-semibold text-white">
+                  <t.icon size={16} className={selected ? 'text-emerald-300' : 'text-slate-500'} /> {t.title}
+                </span>
+                <span className="mt-0.5 block text-sm text-slate-400">{t.sub}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-10">{tab === 'build' ? <Build /> : <Serve />}</div>
     </div>
   );
 }
@@ -604,17 +926,8 @@ function Tutorial() {
         </div>
         <h3 className="mt-4 text-2xl font-semibold tracking-tight">{lab.title}</h3>
         <p className="mt-2 leading-relaxed text-slate-400">{lab.goal}</p>
-        <div className="mt-6 overflow-hidden rounded-xl border border-white/10 bg-black/40">
-          <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2 text-xs text-slate-500">
-            <Terminal size={13} /> Run
-          </div>
-          <pre className="whitespace-pre-wrap break-words p-4 text-xs leading-relaxed text-emerald-200">
-            <span className="select-none text-slate-600">$ </span>
-            {lab.command}
-          </pre>
-          <pre className="whitespace-pre-wrap break-words border-t border-white/10 p-4 text-xs leading-relaxed text-slate-400">
-            {lab.sampleOutput}
-          </pre>
+        <div className="mt-6">
+          <TerminalBlock command={lab.command} output={lab.sampleOutput} />
         </div>
         <p className="mt-5 flex gap-2 text-sm leading-relaxed text-slate-300">
           <Check size={16} className="mt-0.5 shrink-0 text-emerald-400" /> {lab.whatThisShows}
@@ -724,7 +1037,7 @@ function CallToAction() {
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_0%,rgba(16,185,129,0.09),transparent_55%)]" />
         <div className="mx-auto max-w-6xl px-6 py-20 text-center">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-emerald-400">Get started</p>
-          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Start in one hour.</h2>
+          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Start with the tutorial.</h2>
           <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-slate-400">
             Run the tutorial locally on synthetic data with no sign-up. Take your first real
             report from a CSV before the end of Lab 2.
@@ -778,7 +1091,7 @@ export default function App() {
           index="01"
           eyebrow="Architecture"
           title="How it works"
-          lead="Your AI client orchestrates; the server only runs tools you registered, under rules you set. Business logic stays in Python, not in the protocol."
+          lead="Build tools the way your fund works, serve them under your rules, and let the AI client your team already uses call them. Business logic stays in your Python, not in the protocol."
           shaded
         >
           <HowItWorks />
@@ -793,14 +1106,14 @@ export default function App() {
           <Demo />
         </Section>
         <Section
-          id="one-hour"
+          id="adopt"
           index="03"
-          eyebrow="Operations"
-          title="The one-hour test"
-          lead="Monthly returns in; a horizon table and a reconciliation against the fund administrator out, with every break explained."
+          eyebrow="Adopt"
+          title="Adopt it your way"
+          lead="Build in whichever way fits the fund: a tested template, your own template, or the Python you already run. Then serve it once, under one set of keys, access rules, approvals, and audit."
           shaded
         >
-          <OneHourTest />
+          <Adopt />
         </Section>
         <Section
           id="tools"

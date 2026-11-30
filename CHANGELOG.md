@@ -9,6 +9,10 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - **Website**: redrawn logo mark, a brain with a clock and rising bars, wired like a chip.
+- **Website**: "The one-hour test" is replaced by "Adopt it your way", with a Build tab (generate an
+  app, start from the baseline, use your firm's template, wrap legacy Python) and a Serve tab (server
+  file, keys, access rules, client connection, approvals and audit). "How it works" now follows build,
+  serve, ask.
 
 ## [1.0.1] - 2026-11-29
 

@@ -217,7 +217,7 @@ export const DEMO_SCENARIOS: DemoScenario[] = [
   },
 ];
 
-export const ONE_HOUR_TEST_DATA = {
+export const PERFORMANCE_REPORT_SAMPLE = {
   project: 'kestrel-perf-report',
   template: 'quant-apps/performance-report',
   periodsPerYear: 12,
@@ -240,6 +240,188 @@ export const ONE_HOUR_TEST_DATA = {
     ],
   },
 };
+
+export const TEMPLATE_SOURCES = [
+  {
+    step: 'Built in',
+    title: 'Tested templates',
+    body: 'One application per stage of a fund’s work, an all-in-one research lab, and agent tools.',
+    names: ['quant-apps', 'quant-baseline', 'agent-tool', 'python · library · fastapi'],
+  },
+  {
+    step: 'Fork',
+    title: 'Make one yours',
+    body: 'Copy a built-in template into your repository, edit it by hand or with a coding assistant, and check it.',
+    names: ['qaos app template fork', 'qaos app template check'],
+  },
+  {
+    step: 'Your own',
+    title: 'Your firm’s pack',
+    body: 'Any pack directory, or a git pack pinned to a commit and a digest, so every desk gets the same files.',
+    names: ['packs/desk-research', 'gh:your-org/quant-packs'],
+  },
+];
+
+export const CUSTOMIZATION_LEVELS = [
+  { level: 1, what: 'Conventions and data', where: '`config.toml`' },
+  { level: 2, what: 'What appears, per audience', where: '`config.toml`' },
+  { level: 3, what: 'Your signals, rules, checks', where: '`firm/`' },
+  { level: 4, what: 'Anything else', where: 'any file, guarded by tests' },
+];
+
+export type BuildPathId = 'generate' | 'baseline' | 'custom' | 'legacy';
+
+export interface BuildPath {
+  id: BuildPathId;
+  title: string;
+  useWhen: string;
+  command: string;
+  sampleOutput: string;
+  points: string[];
+}
+
+export const BUILD_PATHS: BuildPath[] = [
+  {
+    id: 'generate',
+    title: 'Generate an app',
+    useWhen: 'You want a working application for one stage of the fund’s work.',
+    command: `uv run qaos app new performance-report kestrel-perf-report --defaults
+cd kestrel-perf-report
+uv run kestrel-perf-report report
+uv run kestrel-perf-report reconcile admin_returns.xlsx --tolerance-bps 1`,
+    sampleOutput: `Created kestrel-perf-report (quant-apps/performance-report)
+  ok  uv sync
+  ok  uv run ruff check .
+  ok  uv run mypy kestrel_perf_report tests
+  ok  uv run pytest`,
+    points: [
+      'Four applications, one per stage, exchanging plain CSV files: use one alone or replace any of them.',
+      'Formulas come from Quant Toolbox, pinned to a release, so numbers change only when you move the tag.',
+      'Known-answer tests ship with the project and fail if someone later breaks a metric.',
+    ],
+  },
+  {
+    id: 'baseline',
+    title: 'Start from the baseline',
+    useWhen: 'You are starting a research project and want study, backtest, and report in one place.',
+    command: `uv run qaos app new quant-lab rev-lab --defaults
+cd rev-lab
+uv run rev-lab study
+uv run rev-lab backtest
+uv run rev-lab walk-forward
+uv run rev-lab report`,
+    sampleOutput: `Mean rank IC -0.0161 (Newey-West t -1.58) over 500 bars.
+Net Sharpe 0.90, max drawdown -2.79%, average turnover 3.14%
+results/20261101T134801Z-backtest-reversal/
+  results.json   metrics, parameters, data fingerprint, code version
+  config.toml    the exact parameters; --config repeats the run`,
+    points: [
+      'Bias tests ship with the project: no look-ahead, a real trade lag, and costs that only cost.',
+      'One `config.toml` drives every command; each run writes its own folder and none overwrites another.',
+      'The sample is random walks, so finding no edge is the expected result.',
+    ],
+  },
+  {
+    id: 'custom',
+    title: 'Use your firm’s template',
+    useWhen: 'Your desks should all start from the fund’s own conventions and layout.',
+    command: `uv run qaos app template fork quant-baseline/quant-lab packs/desk-research --profile-id desk
+uv run qaos app template check desk-research   # after each edit
+uv run qaos app new desk-research q4-momentum --defaults
+
+# or share a pack from git, pinned
+uv run qaos app template add gh:your-org/quant-packs --name firm \\
+  --ref v1.0.0 --commit SHA --digest HASH`,
+    sampleOutput: `  ok  desk (31 files)
+Registered template 'desk-research': use template = "desk-research" in a spec.`,
+    points: [
+      'Every template is a pytemplate-uv pack: questions in `questions.yml`, files in `template/`, extras in `components/`.',
+      'A git pack is fetched once and held to its commit and digest; a moved tag is refused.',
+      'A generated project is yours from the first commit. No command rewrites it from a newer template.',
+    ],
+  },
+  {
+    id: 'legacy',
+    title: 'Wrap legacy Python',
+    useWhen: 'The fund already has the code: signals, risk engines, report scripts.',
+    command: `uv run qaos legacy scan src/firm_quant --write legacy.toml
+uv run qaos legacy wrap legacy.toml --out legacy_tools
+uv run pytest legacy_tools/test_tools.py   # fix, rerun, until it passes`,
+    sampleOutput: `expose   typed, documented, pure        -> app.expose(...) in server.py
+facade   untyped, prints, reads settings -> a thin typed function in facades.py
+service  keeps state or starts slowly    -> service/app.py + stubs.py
+wrote legacy_tools/  (server.py, facades.py, conftest.py, test_tools.py)`,
+    points: [
+      'The scan reads code with `ast` and never imports it, so code that needs the fund’s database still scans.',
+      'The legacy code stays unchanged; facades add types, docstrings, and data by reference.',
+      'The result is a draft: TODOs say what to decide, and its test fails until none are left. On the test fixture: 7 tools, 44 TODOs.',
+    ],
+  },
+];
+
+export interface ServeStep {
+  title: string;
+  body: string;
+  /** Set when `command` is a file's contents rather than a shell command. */
+  file?: string;
+  command: string;
+  sampleOutput?: string;
+  chips?: string[];
+}
+
+export const SERVE_STEPS: ServeStep[] = [
+  {
+    title: 'Name what you serve',
+    body: 'A short server file in your own code lists every tool. `include` adds generated tools; `expose` turns an existing function into one. There is no plugin discovery.',
+    file: 'serve.py',
+    command: `from quant_agent_os.registration import FirmApp, Series
+from quant_platform import serve_apps
+from quant_toolbox.performance import max_drawdown
+from desk_risk.tools import registry
+
+risk = FirmApp("risk", instructions="Report the figures as computed.")
+risk.include(registry())  # the tools the template generated
+risk.expose(max_drawdown, returns=Series,  # a function you already have
+            convention="Compounded wealth, peak to trough")
+
+serve_apps([risk], datasets=datasets, port=8765)`,
+    sampleOutput: 'Serving 9 tools at http://127.0.0.1:8765/mcp (MCP) and /v1 (REST) to 1 key.',
+  },
+  {
+    title: 'Decide who gets in',
+    body: 'Hashed API keys with scopes, revoked without a restart, or your identity provider’s OAuth tokens through Entra or Cognito JWKS.',
+    command: 'PM=$(uv run qaos keys new --principal pm --scope tools:list --scope tools:call)',
+    sampleOutput: `Anonymous GET /v1/tools          -> 401 Unauthorized
+Read-only key POST /v1/approvals -> 403 Forbidden (missing runs:approve)`,
+  },
+  {
+    title: 'Decide what each caller sees',
+    body: 'An access file gives each desk its tools and datasets. Anything not listed is refused, a refused dataset looks missing, and an invalid file allows nothing.',
+    file: 'access.toml',
+    command: `[groups.risk]
+tools = ["list_datasets", "check_risk_limits", "risk_report", "analyze_risk"]
+datasets = ["portfolio"]
+
+[groups.research]
+tools = ["list_datasets", "analyze_performance", "max_drawdown"]
+datasets = ["fund"]`,
+  },
+  {
+    title: 'Connect the AI client',
+    body: 'The same server answers MCP, REST, and the Python SDK. The client chooses the tools; numbers travel as dataset references.',
+    command: `claude mcp add --transport http desk-risk http://127.0.0.1:8765/mcp \\
+  --header "Authorization: Bearer $PM"`,
+    chips: ['Claude Code', 'Cursor', 'VS Code', 'MCP', 'REST', 'Python SDK'],
+  },
+  {
+    title: 'Approve and audit',
+    body: 'Tools are read-only by default. A consequential call waits for a single-use human approval, and every call is recorded under its caller.',
+    command: 'uv run qaos runs report --from 2026-11-01 --to 2026-12-01',
+    sampleOutput: `Principal  Tool                 Calls  Refused  Approvals
+pm         check_risk_limits        3        0          0
+bob        analyze_performance      2        1          0`,
+  },
+];
 
 export interface ToolCatalogEntry {
   name: string;
@@ -470,7 +652,7 @@ Abstention check: "municipal bond duration" -> 0 hits (abstained=true)`,
   - 14 expose as is
   -  4 needs facade (panel -> as_of row)
   -  8 needs isolated service (stateful engine)
-Generated legacy_tools/server.py + test_app.py (check_app)`,
+Generated legacy_tools/server.py + test_tools.py (check_app)`,
     whatThisShows: 'Your existing VaR, pricing, and factor libraries become governed MCP tools in minutes instead of rewrites.',
   },
 ];
@@ -554,7 +736,7 @@ export const PERSONAS = [
     id: 'coo',
     role: 'COO / Investor Relations',
     concern: 'Numbers matching the fund administrator before investor letters or board decks go out.',
-    value: 'The One-Hour Test: `performance-report` turns returns CSV/Excel into horizon tables & bps break reconciliation.',
+    value: 'A generated `performance-report` turns returns CSV/Excel into horizon tables and a bps reconciliation against the administrator.',
     proof: 'Dated `reconcile.json` audit folder tracks every restatement and break down to 0.1 bps.',
   },
   {
@@ -580,7 +762,7 @@ export const COMMERCIAL_LADDER = [
     price: '$0',
     cadence: 'BSL 1.1 + MIT Templates',
     scope: 'Full source inspection, MIT Quant Toolbox & App Factory templates, and the local Portfolio Intelligence sandbox.',
-    deliverable: 'Run the One-Hour Test on synthetic or local returns in your own environment.',
+    deliverable: 'Generate a performance report from synthetic or local returns in your own environment.',
     highlight: false,
   },
   {
