@@ -189,8 +189,8 @@ def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = No
     except UnicodeDecodeError as error:
         raise DatasetError(f"Dataset '{dataset_id}' is not UTF-8 text.") from error
     rows = [row for row in csv.reader(io.StringIO(text)) if any(cell.strip() for cell in row)]
-    if len(rows) < 3:
-        raise DatasetError(f"Dataset '{dataset_id}' needs a header row and at least two rows.")
+    if len(rows) < 2:
+        raise DatasetError(f"Dataset '{dataset_id}' needs a header row and at least one row.")
     header, body = [cell.strip() for cell in rows[0]], rows[1:]
     if len(body) > MAX_ROWS or len(header) > MAX_COLUMNS:
         raise DatasetError(

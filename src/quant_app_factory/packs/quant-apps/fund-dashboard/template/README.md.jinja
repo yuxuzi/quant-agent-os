@@ -1,0 +1,49 @@
+# {{ project_name }}
+
+{{ description }}
+
+One page for the books a team watches: status and flags, headline figures, growth, drawdown,
+rolling Sharpe, and exposures. It runs as generated, and it is yours to change.
+
+```bash
+uv sync
+uv run {{ project_name }} build    # a demo page, dashboard/index.html
+uv run {{ project_name }} serve    # rebuild when the files change; open http://127.0.0.1:8050/
+uv run {{ project_name }} check    # each book's flags; exits 1 on any, so a scheduler can alert
+uv run {{ project_name }} panels   # what you can put on the page
+```
+
+## Use your books
+
+Point `config.toml` at your files. Returns are simple returns per period, one column per book (a
+fund, a pod, a strategy, a share class), with an empty cell where a book has no return yet:
+
+```text
+date,Pod A,Pod B,Index
+2024-03-27,0.0012,-0.0031,0.0008
+2024-03-28,-0.0004,,0.0015
+```
+
+Set `benchmark = "Index"` to compare against a column instead of showing it as a book. `positions`
+has the same shape as weights of NAV and turns on the exposure panel.
+
+`serve` checks the files every few seconds and rebuilds the page only when one changes; an open
+page reloads every `refresh_seconds`. A failed rebuild, such as a half-written file, keeps the last
+good page and says why. It listens on 127.0.0.1 only: to share the page, copy `index.html`, which
+is self-contained, or publish the folder the way your firm publishes internal pages.
+
+## Make it yours
+
+| Level | What you do | Where |
+| --- | --- | --- |
+| 1 | Set files, alerts, and the refresh | `config.toml` |
+| 2 | Choose the page's panels | `panels` in `config.toml` |
+| 3 | Add your own panels and file formats | `{{ package_name }}/firm/` |
+| 4 | Change anything else; you own the code | Everywhere, with the tests to catch mistakes |
+
+Measures, charts, the page format, and run records come from
+[Quant Toolbox](https://github.com/yuxuzi/quant-agent-os) (`quant_toolbox`, MIT), pinned in
+`pyproject.toml`. Charts are static SVG; set `charts = "interactive"` in `config.toml`, after
+`uv add "quant-toolbox[charts,interactive]"`, for plotly charts.
+
+`AGENTS.md` tells a coding assistant the same rules. See `LIMITATIONS.md` for what this does not do.

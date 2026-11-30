@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **App Factory**: a `fund-dashboard` application in the `quant-apps` pack (2.5.0), and the
+  `qaos app new fund-dashboard` shortcut. It puts the books a team watches on one page: status with
+  stale books and drawdown stops, headline figures, growth, drawdown, rolling Sharpe, and exposures.
+  `build` writes a self-contained `index.html`; `serve` rebuilds it when a file changes and serves it on
+  127.0.0.1 only, keeping the last good page when a rebuild fails; `check` exits 1 when a book is
+  flagged. A firm adds or replaces panels in `firm/panels.py`. No new dependency.
+- **`docs/plans/release-1.0.2.md`**: the 1.0.2 evolution plan: three more fund shapes, the dashboard,
+  Quant Toolbox 1.1.0, and a measured answer to whether a cache or a queue is needed.
+
+### Fixed
+
+- **Datasets** may hold one row, such as a collateral or holdings table with one account; a header and
+  no rows is still refused. A tool that needs a series refuses a one-row dataset itself, saying so
+  (round 3, Ostley).
+
 ### Changed
 
 - **Website**: redrawn logo mark, a brain with a clock and rising bars, wired like a chip.

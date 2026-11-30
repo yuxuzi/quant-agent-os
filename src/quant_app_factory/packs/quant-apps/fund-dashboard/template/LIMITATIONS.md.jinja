@@ -1,0 +1,22 @@
+# Limitations
+
+This application is a tested starting point, not a system of record.
+
+- **Returns are taken as given.** It reads your file. Reconciling them to your administrator is a
+  separate job; the `performance-report` application does it.
+- **The example alerts are examples.** Set yours with whoever owns risk at your firm.
+- **Not real time.** It rebuilds when a file changes, on the files it is given. It does not stream
+  prices or compute intraday P&L.
+- **One machine.** `serve` is a small local server for one team's screen, not a web service: no
+  sign-in, no access rules, no TLS. It listens on 127.0.0.1 only.
+- **Exposures are sums of weights.** Options and other non-linear positions need a delta, which
+  you can add in a firm panel.
+- **A missing return is a gap.** Growth and drawdown carry the last level across it; a book's
+  figures start at its first return.
+- **It places no orders** and connects to no broker.
+- **Later fixes.** The formulas, charts, and page come from Quant Toolbox at the version
+  `pyproject.toml` pins. The rest of the code is this project's own: a later template fix does not
+  reach it by itself.
+
+What the tests guard: flags for stale books, drawdown stops, and books with no returns; panels a
+firm adds or replaces; no data after the as-of date; and a rebuild that keeps the last good page.

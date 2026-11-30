@@ -20,11 +20,14 @@ BUILT_IN_PACKS = {
 }
 # One application per stage of a fund's investment process (decision 0022).
 QUANT_APP_PROFILES = ("alpha-research", "strategy-backtest", "risk-monitor", "performance-report")
+# Applications beside the stages: a page that watches what the stages produce.
+QUANT_APP_EXTRAS = ("fund-dashboard",)
 
 # Optional components each built-in profile accepts. User packs are checked by pytemplate-uv.
 _QUANT_DATA = frozenset({"data-parquet", "data-database", "agent-tools"})
 _COMPONENTS: dict[tuple[str, str], frozenset[str]] = {
     **{("quant-apps", profile): frozenset({"agent-tools"}) for profile in QUANT_APP_PROFILES},
+    **{("quant-apps", profile): frozenset() for profile in QUANT_APP_EXTRAS},
     ("agent-tool", "agent-tool"): frozenset(),
     ("bundled", "python"): frozenset({"container", "devcontainer", "mcp", "release"}),
     ("bundled", "library"): frozenset({"devcontainer", "mcp", "release"}),

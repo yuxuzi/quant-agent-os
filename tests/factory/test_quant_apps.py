@@ -19,7 +19,12 @@ from typer.testing import CliRunner
 
 from quant_app_factory import AppFactory, AppSpec, PlanningError, PytemplateUvScaffolder
 from quant_app_factory import cli as factory_cli
-from quant_app_factory.domain.planner import BUILT_IN_PACKS, QUANT_APP_PROFILES, QUANT_APPS_PACK
+from quant_app_factory.domain.planner import (
+    BUILT_IN_PACKS,
+    QUANT_APP_EXTRAS,
+    QUANT_APP_PROFILES,
+    QUANT_APPS_PACK,
+)
 
 PACKAGE = "{{ package_name }}"
 
@@ -68,17 +73,20 @@ def _app(project: Path, *args: str, cwd: Path) -> subprocess.CompletedProcess[st
     return _run_python(project, "-c", code, *args, cwd=cwd)
 
 
+EVERY_APP = (*QUANT_APP_PROFILES, *QUANT_APP_EXTRAS)
+
+
 # The catalogue
 
 
 def test_the_pack_offers_one_application_per_stage() -> None:
     profiles = sorted(path.parent.name for path in QUANT_APPS_PACK.glob("*/profile.toml"))
 
-    assert profiles == sorted(QUANT_APP_PROFILES)
+    assert profiles == sorted(EVERY_APP)
     assert BUILT_IN_PACKS["quant-apps"] == QUANT_APPS_PACK
 
 
-@pytest.mark.parametrize("profile", QUANT_APP_PROFILES)
+@pytest.mark.parametrize("profile", EVERY_APP)
 def test_every_application_can_be_customized_and_explains_how(tmp_path: Path, profile: str) -> None:
     _, preview = AppFactory(PytemplateUvScaffolder()).preview(_spec(tmp_path, profile))
     files = set(preview.files)
@@ -105,7 +113,7 @@ def test_a_component_the_application_does_not_offer_is_refused(tmp_path: Path) -
         AppFactory(PytemplateUvScaffolder()).preview(spec)
 
 
-@pytest.mark.parametrize("profile", QUANT_APP_PROFILES)
+@pytest.mark.parametrize("profile", EVERY_APP)
 def test_the_new_command_knows_each_application(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: str
 ) -> None:
@@ -270,7 +278,7 @@ def test_applications_import_only_the_toolbox_public_names(pack: Path) -> None:
 @pytest.mark.parametrize(
     ("relative", "profiles"),
     [
-        (f"{PACKAGE}/firm/loaders.py", QUANT_APP_PROFILES),
+        (f"{PACKAGE}/firm/loaders.py", EVERY_APP),
         ("pyproject.toml.jinja", QUANT_APP_PROFILES),
         (f"{PACKAGE}/data.py", ("alpha-research", "strategy-backtest")),
         (f"{PACKAGE}/signals.py", ("alpha-research", "strategy-backtest")),
@@ -296,7 +304,7 @@ def test_the_default_source_pins_this_release() -> None:
 # Each application's own tests, and the chain between them
 
 
-@pytest.mark.parametrize("profile", QUANT_APP_PROFILES)
+@pytest.mark.parametrize("profile", EVERY_APP)
 def test_each_generated_application_passes_its_own_tests(tmp_path: Path, profile: str) -> None:
     project = _render(tmp_path, profile)
 

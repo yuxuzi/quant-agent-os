@@ -82,3 +82,33 @@ model notes. The generic rows:
 **Round 2 verification.** Round 1's fixes at each fund were checked by the round-1 tests passing in the round's full
 run: readiness holds at Kestrel, Corvane, and Wrenfield, and does not hold at Larchmere and Sablecroft; Wrenfield's
 service-error fix holds; Wrenfield's stale-price warning does not. The per-book benchmark and periods auto were not verified.
+
+## Three more shapes (round 3)
+
+Round 3 (2026-11-30, the [1.0.2 plan](../../docs/plans/release-1.0.2.md)) added three fund shapes the first
+five do not cover. Each was built on 1.0.1 and serves its data through the SQL dataset store of decision 0032.
+
+| Fund | Kind | Cloud and database | Its own tools |
+| --- | --- | --- | --- |
+| [Halyard Systematic Macro](halyard/README.md) | Systematic macro and managed futures, 24 futures in 5 currencies | Own servers, SQLite | Calendar roll with back-adjustment, carry, trend signal, volatility-targeted sizing, futures P&L in USD |
+| [Merrow Partners](merrow/README.md) | Multi-manager platform, 8 equity long-short pods | AWS, PostgreSQL (SQLite stand-in) | Pod limit check, firm exposure netted across pods, allocation by trailing Sharpe, drawdown stop |
+| [Ostley Pension Investments](ostley/README.md) | A pension scheme's liability-driven investing | Azure, Azure SQL (SQLite stand-in) | Liability PV, PV01 and IE01, hedge ratios, collateral headroom under +100bp, cash-flow matching |
+
+| # | Finding | Funds | Evidence | Next step |
+| --- | --- | --- | --- | --- |
+| R3-G1 | A shared result cache or a job queue is not needed at these sizes | Merrow, Ostley, Halyard | Merrow: repeat calls 0.4 to 54 ms, the slowest cold call 371 ms; 8 pods by 30 users refreshing every 5 minutes is about 1% of one core. Ostley's slowest median 10.8 ms, Halyard's slowest call 53.7 ms | None. Revisit when a fund measures a call over 2 s or datasets near their limits |
+| R3-G2 | The SQL store leaves only the fund's own SQL and logic | all three | Stores of 120 (Ostley), 121 (Merrow), and 237 lines (Halyard, 114 of them futures logic), against Corvane's 355 before 0032 | None; the 1.1 mapping layer is measured against these |
+| R3-G3 | Analytics each shape needed that Quant Toolbox lacks | all three | Volatility-targeted sizing (Halyard), netting positions across books (Merrow), cash-flow PV and PV01 from a zero curve (Ostley) | Quant Toolbox 1.1.0. Futures roll and carry, hedge ratios, and allocation stay fund-owned until a second fund needs them |
+| R3-G4 | A one-row table is refused | Ostley | A collateral table with one account: "needs a header row and at least two rows"; the fund added an empty account | Allow one row; tools that need a series refuse a short one themselves |
+| R3-G5 | No result names its currency, and restated figures need a dataset per vintage | Halyard, Ostley (and Larchmere, Sablecroft before) | No currency field in any output; Ostley serves `valuations_latest` and `valuations_first` | 1.1 workstream W3 |
+| R3-G6 | Access by dataset id multiplies datasets and groups | Merrow | 21 datasets (16 pod-private) and 10 groups for 8 pods | Cross-fund row 7: an owner decision on finer access |
+| R3-G7 | The standard tables hold no static contract terms or payment-dated cash flows | Halyard, Ostley | `securities` has no multiplier, expiry, or margin (`validate` accepts them as extra columns); liability cash flows fit `measures` only by putting the payment date in `date` | Record for the 1.1 mapping round; extra columns stay accepted, so a fund can carry its own terms |
+| R3-G8 | An unknown tool's error lists every tool | Merrow | Shown beside a denied tool's error | Not a new disclosure: `tools/list` already lists every tool to every caller. Filtering the listing per caller is an owner decision |
+
+Round 3b had the three funds adopt the new Quant Toolbox functions, keeping every served output the same (each
+fund's known answers unchanged, and a parity test against its old formula to 1e-9). It saved conventions, not
+lines: Ostley's tools went from 437 to 436 lines, Merrow's from 267 to 266, and Halyard's grew by 10, for an
+explicit refusal of a flat price. It found two gaps, both closed before release: `pv01` took only a rise, so
+Ostley's IE01 now passes `bump=-BASIS_POINT`, and the scale hid the volatility it used, so
+`research.rolling_volatility` is public and Halyard reads it directly. A fund still sums its nominal and real
+curves itself, one call each.

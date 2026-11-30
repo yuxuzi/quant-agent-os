@@ -1,0 +1,52 @@
+[project]
+name = "{{ project_name }}"
+version = "0.1.0"
+description = "{{ description }}"
+readme = "README.md"
+requires-python = ">={{ python_version }}"
+license = "{{ license }}"
+authors = [{ name = "{{ author }}", email = "{{ email }}" }]
+dependencies = [
+    "numpy>=1.26",
+    "quant-toolbox[charts]",
+    "typer>=0.12",
+]
+
+[project.scripts]
+{{ project_name }} = "{{ package_name }}.cli:app"
+
+[dependency-groups]
+dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6"]
+
+[tool.uv.sources]
+{#- Quant Toolbox is its own package in the Quant-Agent-OS repository (packages/quant-toolbox). #}
+{%- if quant_agent_os_source.startswith('git+') %}
+{%- set pin = quant_agent_os_source[4:].rpartition('@') %}
+{%- if pin[1] and '/' not in pin[2] %}
+quant-toolbox = { git = "{{ pin[0] }}", rev = "{{ pin[2] }}", subdirectory = "packages/quant-toolbox" }
+{%- else %}
+quant-toolbox = { git = "{{ quant_agent_os_source[4:] }}", subdirectory = "packages/quant-toolbox" }
+{%- endif %}
+{%- else %}
+quant-toolbox = { path = "{{ quant_agent_os_source }}/packages/quant-toolbox", editable = true }
+{%- endif %}
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "{{ package_name }}"
+module-root = ""
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

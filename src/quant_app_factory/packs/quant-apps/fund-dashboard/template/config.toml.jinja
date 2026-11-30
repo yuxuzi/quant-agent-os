@@ -1,0 +1,17 @@
+# Settings for {{ project_name }}. This file is yours to change.
+
+returns = "demo"      # a CSV of returns: a date column, then one column per book; or "demo"
+benchmark = ""        # a column of the returns file to compare against; it is not shown as a book
+positions = ""        # a CSV of weights of NAV by date and asset, for the exposure panel
+periods_per_year = 0  # 0 reads it from the dates (252 daily, 52 weekly, 12 monthly, 4 quarterly)
+title = "Fund dashboard"
+charts = "static"     # static SVG; "interactive" needs `uv add "quant-toolbox[charts,interactive]"`
+refresh_seconds = 300 # how often an open page reloads under `serve`; 0 never
+
+# Your choice of panels, in your order. `{{ project_name }} panels` lists them.
+panels = ["status", "headline", "growth", "drawdown", "rolling_sharpe", "exposures"]
+
+# Flags on the status panel. Examples only: set your own.
+[alerts]
+drawdown_stop = -0.05  # a book at or below this drawdown from its peak is flagged
+stale_periods = 2      # a book whose last return is more periods than this before the as-of date

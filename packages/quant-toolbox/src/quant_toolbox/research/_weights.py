@@ -103,3 +103,44 @@ def long_only_weights(signal: FloatArray, quantiles: int = 5) -> FloatArray:
         top = valid[np.argsort(signal[bar, valid], kind="mergesort")[-count:]]
         weights[bar, top] = 1.0 / count
     return weights
+
+
+def rolling_volatility(returns: FloatArray, periods_per_year: int, window: int) -> FloatArray:
+    """Annualised volatility over the ``window`` returns ending at each bar.
+
+    The sample standard deviation (n - 1) times ``sqrt(periods_per_year)``, per column. NaN before a
+    full window and where a window holds a missing return. Known at the close of its bar.
+    """
+    if window < 2 or periods_per_year < 1:
+        raise ValueError("window must be at least 2, and periods_per_year at least 1.")
+    values = np.asarray(returns, dtype=np.float64)
+    flat = values.ndim == 1
+    columns = values[:, None] if flat else values
+    vol: FloatArray = np.full(columns.shape, np.nan)
+    if columns.shape[0] >= window:
+        windows = np.lib.stride_tricks.sliding_window_view(columns, window, axis=0)
+        vol[window - 1 :] = windows.std(axis=-1, ddof=1) * np.sqrt(periods_per_year)
+    return vol[:, 0] if flat else vol
+
+
+def volatility_scale(
+    returns: FloatArray,
+    target: float,
+    periods_per_year: int,
+    window: int,
+    *,
+    cap: float = 2.0,
+) -> FloatArray:
+    """The multiplier ``min(cap, target / vol)`` that sizes each column to ``target`` volatility.
+
+    ``vol`` is `rolling_volatility`. Each column is sized alone: correlations are ignored, so a book
+    of several scaled columns is not at ``target``. NaN before a full window, where a window holds a
+    missing return, or where vol is 0. Known at the close of bar t: apply it from bar t + 1 so it
+    never looks ahead.
+    """
+    if target <= 0.0 or cap <= 0.0:
+        raise ValueError("target and cap must be positive.")
+    vol = rolling_volatility(returns, periods_per_year, window)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        scale: FloatArray = np.where(vol > 0.0, np.minimum(cap, target / vol), np.nan)
+    return scale

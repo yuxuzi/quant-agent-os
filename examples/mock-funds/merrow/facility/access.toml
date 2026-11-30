@@ -1,0 +1,75 @@
+# Merrow Partners (fictional): who reaches what, in the platform's access-file format (decision
+# 0021). Groups are the sign-in's groups. Anything not listed is refused, and a refused dataset
+# looks like a missing one.
+#
+# Access is by dataset id, so a pod's PM is one group per pod: w_pod_NN and r_pod_NN are that pod's
+# own, and the market data is shared. Central risk sees everything. That is ten groups where the
+# shape asked for four to six; facility/../FINDINGS.md records why (question a).
+
+[groups.pm-pod-01]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_01", "r_pod_01", "px_ret", "factors", "ref_security"]
+
+[groups.pm-pod-02]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_02", "r_pod_02", "px_ret", "factors", "ref_security"]
+
+[groups.pm-pod-03]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_03", "r_pod_03", "px_ret", "factors", "ref_security"]
+
+[groups.pm-pod-04]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_04", "r_pod_04", "px_ret", "factors", "ref_security"]
+
+[groups.pm-pod-05]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_05", "r_pod_05", "px_ret", "factors", "ref_security"]
+
+[groups.pm-pod-06]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_06", "r_pod_06", "px_ret", "factors", "ref_security"]
+
+[groups.pm-pod-07]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_07", "r_pod_07", "px_ret", "factors", "ref_security"]
+
+[groups.pm-pod-08]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "merrow_limit_check", "merrow_drawdown_stop",
+  "find_related_signals", "get_source_passage", "research_report",
+]
+datasets = ["w_pod_08", "r_pod_08", "px_ret", "factors", "ref_security"]
+
+# Central risk sees every pod and runs every tool.
+[groups.risk]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "find_related_signals", "get_source_passage",
+  "research_report", "merrow_*",
+]
+datasets = ["*"]
+
+# Operators check the server is up and read no data.
+[groups.operators]
+tools = ["server_info", "list_datasets"]

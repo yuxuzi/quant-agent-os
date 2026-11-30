@@ -56,6 +56,13 @@ def test_a_text_first_column_is_the_index_and_the_rest_are_numbers() -> None:
     assert dataset.fingerprint == hashlib.sha256(PRICES).hexdigest()
 
 
+def test_a_one_row_table_is_a_dataset() -> None:
+    """A collateral or holdings table can hold one account; a tool that needs a series refuses."""
+    dataset = parse_dataset("collateral", b"account,cash,gilts\nCSA-1,120.5,880.0\n")
+
+    assert dataset.rows == 1 and dataset.index == ["CSA-1"]
+
+
 def test_an_all_numeric_table_has_no_index() -> None:
     dataset = parse_dataset("plain", b"a,b\n1,2\n3,4\n")
 
@@ -65,7 +72,7 @@ def test_an_all_numeric_table_has_no_index() -> None:
 @pytest.mark.parametrize(
     ("data", "message"),
     [
-        (b"a,b\n1,2\n", "at least two rows"),
+        (b"a,b\n", "at least one row"),
         (b"a,a\n1,2\n3,4\n", "unique"),
         (b"d,a\nx,1\ny,oops\n", "line 3, column 'a': 'oops'"),
         (b"a,b\n1,2\n3\n", "line 3 has 1 cells"),
@@ -444,7 +451,7 @@ def test_memory_store_keeps_a_named_index_that_is_not_dates() -> None:
         (lambda pd: pd.DataFrame({"fund": ["a", "b"]}), "no numeric column"),
         (lambda pd: pd.DataFrame({"fund": ["a", "b"]}, index=DAY_LABELS), "not a number"),
         (lambda pd: pd.DataFrame({"fund": [0.1, math.inf]}, index=DAY_LABELS), "not a number"),
-        (lambda pd: pd.DataFrame({"fund": [0.1]}), "at least two rows"),
+        (lambda pd: pd.DataFrame({"fund": []}, dtype=float), "at least one row"),
         (
             lambda pd: pd.DataFrame(
                 {"fund": [0.1, 0.2]}, index=pd.to_datetime(["2024-01-03", "2024-01-02"])

@@ -1,7 +1,7 @@
 contract = 1
 id = "quant-apps"
 name = "Quant-Agent-OS applications"
-description = "One customizable application for each stage of a fund's investment process: alpha research, strategy backtest, risk monitor, and performance report."
-version = "2.4.0"
+description = "One customizable application for each stage of a fund's investment process: alpha research, strategy backtest, risk monitor, performance report, and a fund dashboard."
+version = "2.5.0"
 categories = ["quant"]
-keywords = ["alpha", "backtest", "risk", "performance", "report", "factor", "signals", "portfolio"]
+keywords = ["alpha", "backtest", "risk", "performance", "report", "dashboard", "factor", "signals", "portfolio"]
