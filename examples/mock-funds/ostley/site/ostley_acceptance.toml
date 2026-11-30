@@ -1,0 +1,57 @@
+# Ostley Pension Investments (fictional): the cases the scheme agreed before using the platform. Run
+# as the operator: OSTLEY_SQL_URL=sqlite:///<file> python site/ostley_server.py acceptance <this file>
+# The numbers come from the default estate (seed 20261130); another seed changes them.
+
+[[numeric]]
+name = "liability PV01 at 2026-11-30 (both curves up 1 bp)"
+tool = "ostley_liability_risk"
+arguments = { cashflows = { dataset = "liability_cf" }, nominal = { dataset = "curve_nominal" }, real = { dataset = "curve_real" }, as_of = "2026-11-30" }
+value = "pv01"
+expected = -6.77362033
+tolerance = 1e-6
+caller = { principal = "sam", groups = ["ldi-strategist"] }
+
+[[numeric]]
+name = "interest-rate hedge ratio: gilts and swaps over liabilities"
+tool = "ostley_hedge_ratios"
+arguments = { cashflows = { dataset = "liability_cf" }, gilt_cf = { dataset = "gilt_cf" }, gilt_positions = { dataset = "gilt_positions" }, swap_positions = { dataset = "swap_positions" }, nominal = { dataset = "curve_nominal" }, real = { dataset = "curve_real" }, as_of = "2026-11-30" }
+value = "interest_rate_hedge_ratio"
+expected = 0.993420309
+tolerance = 1e-6
+caller = { principal = "raj", groups = ["risk"] }
+
+[[numeric]]
+name = "inflation hedge ratio is under half: linked gilt IE01 over liability IE01"
+tool = "ostley_hedge_ratios"
+arguments = { cashflows = { dataset = "liability_cf" }, gilt_cf = { dataset = "gilt_cf" }, gilt_positions = { dataset = "gilt_positions" }, swap_positions = { dataset = "swap_positions" }, nominal = { dataset = "curve_nominal" }, real = { dataset = "curve_real" }, as_of = "2026-11-30" }
+value = "inflation_hedge_ratio"
+expected = 0.497673669
+tolerance = 1e-6
+caller = { principal = "raj", groups = ["risk"] }
+
+[[numeric]]
+name = "collateral headroom under +100bp (the 2022-style stress)"
+tool = "ostley_collateral_headroom"
+arguments = { swap_positions = { dataset = "swap_positions" }, nominal = { dataset = "curve_nominal" }, collateral = { dataset = "collateral" }, as_of = "2026-11-30", shock_bp = 100 }
+value = "headroom"
+expected = 203.677872510
+tolerance = 1e-6
+caller = { principal = "sam", groups = ["ldi-strategist"] }
+
+[[numeric]]
+name = "cash-flow matching: 2035 surplus is negative (assets less liabilities)"
+tool = "ostley_cashflow_match"
+arguments = { cashflows = { dataset = "liability_cf" }, gilt_cf = { dataset = "gilt_cf" }, gilt_positions = { dataset = "gilt_positions" }, nominal = { dataset = "curve_nominal" }, real = { dataset = "curve_real" }, as_of = "2026-11-30" }
+value = "years.8.surplus"
+expected = -6.932613376
+tolerance = 1e-6
+caller = { principal = "sam", groups = ["ldi-strategist"] }
+
+[[numeric]]
+name = "the trustee's funded ratio at the last valuation, on the latest vintage"
+tool = "ostley_funded_status"
+arguments = { valuations = { dataset = "valuations_latest" } }
+value = "latest_funded_ratio"
+expected = 1.0491210272576497
+tolerance = 1e-9
+caller = { principal = "tara", groups = ["trustee-reporting"] }

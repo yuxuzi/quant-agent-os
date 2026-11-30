@@ -1,0 +1,32 @@
+# Ostley Pension Investments (fictional): who reaches what, in the platform's access-file format
+# (decision 0021). Groups are the Entra ID groups in the token's claims. Anything not listed is
+# refused, and a refused dataset looks like a missing one.
+#
+# Datasets (see site/ostley_store.py): curve_nominal, curve_real, liability_cf, gilt_cf,
+# gilt_positions, swap_positions, growth_returns, valuations_latest, valuations_first, collateral.
+# Tools: the platform's, and ostley_* (site/ostley_server.py).
+
+# Strategy: every ldi tool and every dataset.
+[groups.ldi-strategist]
+tools = ["server_info", "list_datasets", "analyze_performance", "ostley_*"]
+datasets = ["*"]
+
+# Risk: the same as the strategist, plus the analytics on the growth portfolio.
+[groups.risk]
+tools = ["server_info", "list_datasets", "analyze_*", "ostley_*"]
+datasets = ["*"]
+
+# Actuary: liabilities and valuations, and no positions or collateral.
+[groups.actuary]
+tools = ["server_info", "list_datasets", "ostley_liability_risk", "ostley_funded_status"]
+datasets = ["curve_*", "liability_cf", "valuations_*"]
+
+# Trustee reporting: the funded status series on the valuation basis, and nothing else.
+[groups.trustee-reporting]
+tools = ["server_info", "list_datasets", "ostley_funded_status"]
+datasets = ["valuations_latest"]
+
+# Operators check the server is up; they read no data.
+[groups.operators]
+tools = ["server_info", "list_datasets"]
+datasets = []
