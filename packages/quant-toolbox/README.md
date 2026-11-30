@@ -12,7 +12,7 @@ platform. MIT licensed.
 Releases are tagged in the Quant-Agent-OS repository; install with uv:
 
 ```bash
-uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.1#subdirectory=packages/quant-toolbox"
+uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.2#subdirectory=packages/quant-toolbox"
 ```
 
 | Extra | Adds | For |
@@ -68,10 +68,10 @@ with every extra and under both metrics backends.
 
 ## Stability
 
-From 1.0, the public names in `tests/api.lock.json` follow semantic versioning. A patch release changes
-no public name or signature. A minor release may add names. Removing or renaming a name, or changing a
-signature, happens only in a major release. Behaviour changes that keep every name and signature are
-stated in the changelog.
+From 1.0.2, Quant Toolbox is released with Quant-Agent-OS under the same version number. A release may
+add public names; no public name or signature in `tests/api.lock.json` is removed, renamed, or changed
+except in a major release. Behaviour changes that keep every name and signature are stated in the
+changelog.
 
 To change a public name or signature: change the code, rewrite the lock with
 `QUANT_TOOLBOX_UPDATE_LOCK=1 uv run pytest packages/quant-toolbox/tests/test_api_lock.py`, and add a

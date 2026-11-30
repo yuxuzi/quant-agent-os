@@ -652,7 +652,7 @@ def test_a_firm_tool_reads_only_what_the_caller_may(store: WrenfieldDatasetStore
     with acting_as(_caller("risk")):
         assert executor.execute(call).status == "ok"
     with acting_as(_caller("treasury")):
-        assert executor.execute(call).status in ("denied", "error")
+        assert executor.execute(call).status in ("unknown_tool", "error")
 
 
 # ---- the platform's own analytics on this fund's data ---------------------------------------

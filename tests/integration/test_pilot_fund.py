@@ -413,7 +413,7 @@ def test_research_sees_signals_but_no_positions(day: Day) -> None:
     )
     denied = _call(day, researcher, "kpc_desk_pnl", desk="eq_ls")
     assert refused["status"] != "ok" and "desk_returns_eq_ls" not in refused["error"].split(";")[-1]
-    assert denied["status"] == "denied"
+    assert denied["http_status"] == 404 and "kpc_desk_pnl" in denied["detail"]  # as if missing
 
 
 def test_an_api_key_still_works_beside_sign_in(day: Day) -> None:
@@ -508,7 +508,7 @@ def test_the_legacy_facades_and_the_risk_engine_service_answer(day: Day) -> None
     assert var["output"]["var_usd"] > 0 and var["output"]["as_of"] == "2025-12-31"
     assert stress["status"] == "ok" and len(stress["output"]["result"]) == 5
     pm = _token(day, "pm-macro")
-    assert _call(day, pm, "risk_desk_var", desk="macro")["status"] == "denied"
+    assert _call(day, pm, "risk_desk_var", desk="macro")["http_status"] == 404
 
 
 # Research over the fund's documents (B4)
@@ -615,7 +615,7 @@ def test_the_ai_use_report_names_each_user_their_refusals_and_approvals(day: Day
         "analyze_performance",
         returns={"dataset": "desk_returns_eq_ls", "column": "gross_return"},
     )
-    _call(day, researcher, "kpc_desk_pnl", desk="eq_ls")  # denied outright
+    _call(day, researcher, "kpc_desk_pnl", desk="eq_ls")  # refused outright, as if missing
     _call(day, risk, "risk_desk_var", desk="macro", method="factor")  # approved in standing
     _call(day, _token(day, "pm-macro"), "kpc_desk_pnl", desk="macro")
     _call(day, _token(day, "operator"), "list_datasets")

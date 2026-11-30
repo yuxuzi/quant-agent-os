@@ -103,7 +103,7 @@ five do not cover. Each was built on 1.0.1 and serves its data through the SQL d
 | R3-G5 | No result names its currency, and restated figures need a dataset per vintage | Halyard, Ostley (and Larchmere, Sablecroft before) | No currency field in any output; Ostley serves `valuations_latest` and `valuations_first` | 1.1 workstream W3 |
 | R3-G6 | Access by dataset id multiplies datasets and groups | Merrow | 21 datasets (16 pod-private) and 10 groups for 8 pods | Cross-fund row 7: an owner decision on finer access |
 | R3-G7 | The standard tables hold no static contract terms or payment-dated cash flows | Halyard, Ostley | `securities` has no multiplier, expiry, or margin (`validate` accepts them as extra columns); liability cash flows fit `measures` only by putting the payment date in `date` | Record for the 1.1 mapping round; extra columns stay accepted, so a fund can carry its own terms |
-| R3-G8 | An unknown tool's error lists every tool | Merrow | Shown beside a denied tool's error | Not a new disclosure: `tools/list` already lists every tool to every caller. Filtering the listing per caller is an owner decision |
+| R3-G8 | An unknown tool's error lists every tool | Merrow | Shown beside a denied tool's error | Fixed in 1.0.2: a refused tool answers as a missing one, and an unknown name's error lists only the caller's own tools (decision 0021, amended) |
 
 Round 3b had the three funds adopt the new Quant Toolbox functions, keeping every served output the same (each
 fund's known answers unchanged, and a parity test against its old formula to 1e-9). It saved conventions, not

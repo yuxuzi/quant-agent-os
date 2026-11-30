@@ -374,7 +374,7 @@ class _Runner:
         record = self.call(caller, case.tool, case.arguments)
         if record.status == "ok":
             return CaseResult(**verdict, passed=False, actual="ok: the call was allowed")
-        if record.status in NOT_REFUSALS:
+        if record.status in NOT_REFUSALS and not record.refused:
             # A misspelt tool or argument fails here, so it cannot pass as a refusal.
             return CaseResult(
                 **verdict, passed=False, actual=f"{record.status}, not a refusal: {record.error}"

@@ -6,8 +6,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
-Additions only, for a 1.1.0 minor release: what round 3's mock funds (managed futures, a pod platform, and a
-pension scheme's liability hedging) each had to write themselves.
+## [1.0.2] - 2026-11-30
+
+From this release Quant Toolbox's version is the platform's: it is released with Quant-Agent-OS 1.0.2, so
+it moves from 1.0.0 to 1.0.2 (there is no toolbox 1.0.1). Additions only: what round 3's mock funds
+(managed futures, a pod platform, and a pension scheme's liability hedging) each had to write themselves.
 
 ### Added
 

@@ -174,8 +174,7 @@ def call_result(executor: ToolExecutor, record: ToolCallRecord) -> dict[str, Any
             "structuredContent": record.output,
             "isError": False,
         }
-    available = [spec.name for spec in executor.registry.specs() if executor.serves(spec.name)]
-    details = failure_details(record, available)
+    details = failure_details(record, executor.served())
     return {
         "content": [
             {"type": "text", "text": f"{record.status}: {record.error}\nHint: {details['hint']}"}

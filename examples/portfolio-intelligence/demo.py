@@ -210,7 +210,7 @@ async def drive(url: str, keys: Keys, say: Say = print) -> dict[str, Any]:
             f"maximum drawdown {report['metrics']['max_drawdown']:.2%}"
         )
 
-        step(6, "Refuse: another desk's data looks missing, and another desk's tool is denied")
+        step(6, "Refuse: another desk's data and another desk's tool both look missing")
         refused = await _call(
             growth, "analyze_performance", {"returns": {"dataset": "value-book", "column": "book"}}
         )
@@ -221,7 +221,7 @@ async def drive(url: str, keys: Keys, say: Say = print) -> dict[str, Any]:
         say(f"  growth-pm asks book_var for it: {through_firm_tool['error']}")
         denied = await _call(value, "book_var", {"book": "value"})
         seen["denied_tool"] = denied
-        say(f"  value-analyst calls book_var: {denied['status']}")
+        say(f"  value-analyst calls book_var: {denied['status']}: {denied['error']}")
 
         step(7, "Abstain: a question the research cannot answer")
         abstained = await _call(growth, "find_related_signals", {"query": UNANSWERABLE})
@@ -234,7 +234,7 @@ async def drive(url: str, keys: Keys, say: Say = print) -> dict[str, Any]:
     for call in seen["audit"]:
         refusal = f", refused {', '.join(call['refused'])}" if call["refused"] else ""
         say(
-            f"  {call['principal']:<14} {call['tool']:<21} v{call['version']:<6} "
+            f"  {call['principal']:<14} {call['tool']:<21} v{call['version'] or '-':<6} "
             f"{call['status']:<7} input {call['input'][:8]}, "
             f"data versions: {len(call['data_versions'])}{refusal}"
         )

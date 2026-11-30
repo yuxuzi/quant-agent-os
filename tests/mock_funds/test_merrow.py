@@ -188,9 +188,11 @@ def test_firm_tools_are_refused_to_a_pod_pm(catalog: Any) -> None:
         names_beta=BETA,
         as_of=AS_OF,
     )
-    assert record.status == "denied"
+    # A refused tool looks like a missing one (decision 0021), and the auditor sees the refusal.
+    assert record.status == "unknown_tool" and record.refused == ["tool.call merrow_firm_exposure"]
+    assert "merrow_firm_exposure" not in (record.error or "").split("Available:")[-1]
     allocation = _run(catalog, "merrow_allocate", PM7, returns={"dataset": "r_pods"}, as_of=AS_OF)
-    assert allocation.status == "denied"
+    assert allocation.status == "unknown_tool" and allocation.refused
 
 
 def test_the_acceptance_cases_pass(estate: Path) -> None:
