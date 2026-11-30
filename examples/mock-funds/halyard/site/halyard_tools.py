@@ -18,6 +18,8 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
+from quant_toolbox.research import volatility_scale
+
 LOOKBACKS = (21, 63, 126)
 TRADING_DAYS = 252
 CALENDAR_DAYS_PER_YEAR = 365.25
@@ -127,13 +129,21 @@ def vol_target_weights(
     j = _position(prices, as_of)
     if j < window:
         raise ToolInputError(f"{window} returns end on {as_of}; it has {j}; choose a later date.")
-    weights: dict[str, float] = {}
-    vols: dict[str, float] = {}
-    for root in _roots(prices):
-        logs = np.log(prices[root].astype(float).to_numpy())
-        vol = float(np.std(np.diff(logs[j - window : j + 1]), ddof=1)) * math.sqrt(TRADING_DAYS)
-        vols[root] = vol
-        weights[root] = trend.signals[root]["combined"] * min(cap, target_vol / vol)
+    roots = _roots(prices)
+    # returns[i] is the log return into price row i + 1, so the window of ``window`` returns
+    # ending on row j is returns[j - window : j], and its last entry is at i = j - 1.
+    returns = np.diff(np.log(prices[roots].astype(float).to_numpy()), axis=0)
+    sized = volatility_scale(returns, target_vol, TRADING_DAYS, window, cap=cap)[j - 1]
+    # The toolbox returns the scale only, so the vol is read back from target / (uncapped scale).
+    unclipped = volatility_scale(returns, target_vol, TRADING_DAYS, window, cap=math.inf)[j - 1]
+    for k, root in enumerate(roots):
+        if not math.isfinite(float(unclipped[k])):
+            raise ToolInputError(
+                f"{root} has no volatility over the {window} returns ending {as_of} (a flat or "
+                "missing price); choose a later date or leave the root out."
+            )
+    weights = {r: trend.signals[r]["combined"] * float(sized[k]) for k, r in enumerate(roots)}
+    vols = {r: target_vol / float(unclipped[k]) for k, r in enumerate(roots)}
     return VolTargetWeights(as_of=as_of, target_vol=target_vol, weights=weights, annual_vol=vols)
 
 
