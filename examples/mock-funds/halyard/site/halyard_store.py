@@ -20,6 +20,8 @@ import os
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy.pool import NullPool
+
 from quant_platform import SqlDatasetStore
 from quant_toolbox.data import Rows, SqlDataset
 from quant_toolbox.data.sql import connect
@@ -220,7 +222,9 @@ def build_store(
     url: str | None = None, *, clock: Callable[[], float] | None = None
 ) -> DatasetStore:
     """Return the fund's `SqlDatasetStore`; the database URL comes from ``HALYARD_SQL_URL``."""
-    engine = connect(url or os.environ[URL_VARIABLE])
+    # NullPool: the SQLite stand-in opens and closes a connection per read, so no file handle
+    # outlives a call (the pooled default keeps one open until garbage collection).
+    engine = connect(url or os.environ[URL_VARIABLE], poolclass=NullPool)
     kwargs: dict[str, Any] = {}
     if clock is not None:
         kwargs["clock"] = clock

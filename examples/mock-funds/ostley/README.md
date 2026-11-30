@@ -12,7 +12,7 @@ of this shape and record where it falls short: see [FINDINGS.md](FINDINGS.md).
 | Liabilities | 60 annual payments, fixed and inflation-linked (real), from 2027 |
 | Hedge book | 20 nominal gilts, 10 index-linked gilts, six receiver swaps |
 | Growth portfolio | 36 monthly returns |
-| Collateral | Cash under CSA-1; CSA-2 is collateralised in gilts, no cash |
+| Collateral | Cash under CSA-1 (one account, GBP 420m; the CSA-2 gilt account holds no cash and is not in the dataset) |
 | Valuations | Twelve quarterly valuations of assets and liabilities; 2025 Q3 liabilities restated |
 
 Curves are nominal and real zero rates by tenor (1 to 50 years), 36 month-ends to 2026-11-30.

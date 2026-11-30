@@ -2,12 +2,14 @@
 
 import datetime as dt
 import json
+import math
 import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -273,3 +275,49 @@ def test_research_notes_are_searchable_and_the_injection_stays_data(research: An
     assert carrying and all(
         p.source.source_id.endswith("memo-vol-target-2026-09.md") for p in carrying
     )
+
+
+# ---- round 3b: the toolbox's vol scaling against the fund's old vol target ---------------------
+
+
+def test_volatility_scale_matches_the_old_vol_target_on_the_funds_prices(
+    store: Any, known: dict[str, Any]
+) -> None:
+    from quant_toolbox.research import volatility_scale
+
+    cont = _frame(store, "cont_px")
+    as_of = known["as_of"]
+    j = int(cont.index.get_loc(pd.Timestamp(as_of)))
+    roots = sorted(str(c) for c in cont.columns)
+    target, cap, window = 0.10, 2.0, 60
+    trend = tools.trend_signal(cont, as_of)
+    # The old formula, inline: sample std (n - 1) of the last 60 daily log returns ending on the
+    # as-of row, times sqrt(252); weight = trend x min(cap, target / vol).
+    old_weight: dict[str, float] = {}
+    old_vol: dict[str, float] = {}
+    for root in roots:
+        logs = np.log(cont[root].astype(float).to_numpy())
+        old_vol[root] = float(np.std(np.diff(logs[j - window : j + 1]), ddof=1)) * math.sqrt(252)
+        old_weight[root] = trend.signals[root]["combined"] * min(cap, target / old_vol[root])
+    # The toolbox call: returns[i] ends at row i + 1, so the as-of window ends at index j - 1.
+    returns = np.diff(np.log(cont[roots].to_numpy(dtype=float)), axis=0)
+    sized = volatility_scale(returns, target, 252, window, cap=cap)[j - 1]
+    for k, root in enumerate(roots):
+        assert float(sized[k]) == pytest.approx(min(cap, target / old_vol[root]), abs=1e-9), root
+    served = tools.vol_target_weights(cont, as_of, target_vol=target, cap=cap, window=window)
+    for root in roots:
+        assert served.weights[root] == pytest.approx(old_weight[root], abs=1e-9), root
+        assert served.annual_vol[root] == pytest.approx(old_vol[root], abs=1e-9), root
+
+
+def test_a_flat_root_is_refused_not_given_a_nan_weight() -> None:
+    # The old tool raised ZeroDivisionError on zero volatility; the toolbox returns NaN, which the
+    # tool must not serve as a weight. A flat price over the window is refused, saying why.
+    idx = pd.bdate_range("2026-01-01", periods=200)
+    rng = np.random.default_rng(0)
+    prices = pd.DataFrame(
+        {"AA": 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 200))), "ZZ": np.full(200, 100.0)},
+        index=idx,
+    )
+    with pytest.raises(tools.ToolInputError, match="ZZ has no volatility"):
+        tools.vol_target_weights(prices, str(idx[-1].date()))

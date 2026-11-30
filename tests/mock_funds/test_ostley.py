@@ -5,9 +5,11 @@ import re
 import sqlite3
 import sys
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from quant_agent_os.runtime import ToolCall, ToolExecutor
@@ -205,8 +207,6 @@ def test_the_legacy_pack_agrees_with_the_tools(
     flows = db.execute(
         "SELECT payment_date, leg, amount_gbp_m FROM liability_cashflow ORDER BY payment_date"
     ).fetchall()
-    from datetime import date
-
     as_of = date.fromisoformat(AS_OF)
     years = [
         ((date.fromisoformat(d) - as_of).days / 365.25, leg, amount) for d, leg, amount in flows
@@ -430,3 +430,90 @@ def test_research_finds_the_policy_and_marks_the_injection_as_data(research_serv
         p.source.source_id.endswith("note-curve-construction.md") for p in carrying
     )
     assert all(item.kind == "retrieved" for item in hostile.evidence)
+
+
+# ---- round 3b: the toolbox's discounting against the fund's old formula ------------------------
+
+BP_OLD = 1e-4
+
+
+def test_toolbox_discounting_matches_the_old_formula_on_the_funds_data(
+    db: sqlite3.Connection,
+) -> None:
+    from quant_toolbox.risk import discount_factors, present_value, pv01
+
+    tenors = np.array(build_ostley.TENORS, dtype=float)
+    curves = {
+        curve: np.array(
+            [
+                r[0]
+                for r in db.execute(
+                    "SELECT zero_rate FROM curve_point WHERE curve_date = ? AND curve = ? "
+                    "ORDER BY tenor_years",
+                    (AS_OF, curve),
+                )
+            ]
+        )
+        for curve in ("nominal", "real")
+    }
+    as_of = date.fromisoformat(AS_OF)
+    rows = db.execute(
+        "SELECT payment_date, leg, amount_gbp_m FROM liability_cashflow ORDER BY payment_date"
+    ).fetchall()
+    t = np.array([(date.fromisoformat(d) - as_of).days / 365.25 for d, _, _ in rows])
+    fixed = np.array([a if leg == "fixed" else 0.0 for _, leg, a in rows])
+    linked = np.array([a if leg == "linked" else 0.0 for _, leg, a in rows])
+    nom, real = curves["nominal"], curves["real"]
+
+    # The old formula, inline: linear interpolation in tenor, flat ends, exp(-r t).
+    def old_pv(n_shift: float, r_shift: float) -> float:
+        rn = np.interp(t, tenors, nom) + n_shift
+        rr = np.interp(t, tenors, real) + r_shift
+        return float(np.sum(fixed * np.exp(-rn * t)) + np.sum(linked * np.exp(-rr * t)))
+
+    old_base = old_pv(0.0, 0.0)
+    old_pv01 = old_pv(BP_OLD, BP_OLD) - old_base
+    old_ie01 = old_pv(0.0, -BP_OLD) - old_base
+    # The toolbox calls the fund now makes.
+    new_base = present_value(t, fixed, tenors, nom) + present_value(t, linked, tenors, real)
+    new_pv01 = pv01(t, fixed, tenors, nom) + pv01(t, linked, tenors, real)
+    new_ie01 = present_value(t, linked, tenors, real, shift=-BP_OLD) - present_value(
+        t, linked, tenors, real
+    )
+    assert new_base == pytest.approx(old_base, abs=1e-9)
+    assert new_pv01 == pytest.approx(old_pv01, abs=1e-9)
+    assert new_ie01 == pytest.approx(old_ie01, abs=1e-9)
+
+    # Swap MTM at integer years: the old exp(-(r + shift) k) against the toolbox's factors.
+    swaps = db.execute("SELECT notional_gbp_m, fixed_rate, maturity_years FROM swap").fetchall()
+    for notional, rate, years in swaps:
+        k = np.arange(1, years + 1, dtype=float)
+        old_dfs = np.exp(-(np.interp(k, tenors, nom)) * k)
+        new_dfs = discount_factors(k, tenors, nom)
+        assert np.max(np.abs(new_dfs - old_dfs)) < 1e-9
+        old_mtm = notional * (rate * old_dfs.sum() - (1.0 - old_dfs[-1]))
+        new_mtm = notional * (rate * new_dfs.sum() - (1.0 - new_dfs[-1]))
+        assert new_mtm == pytest.approx(old_mtm, abs=1e-9)
+
+    # Linked amounts index by breakeven: the old exp((r_nom - r_real) t) against the factor ratio.
+    old_index = np.exp((np.interp(t, tenors, nom) - np.interp(t, tenors, real)) * t)
+    new_index = discount_factors(t, tenors, real) / discount_factors(t, tenors, nom)
+    assert np.max(np.abs(new_index - old_index)) < 1e-9
+
+
+def test_a_one_row_collateral_table_serves_without_a_second_account(
+    catalog: Any, db: sqlite3.Connection
+) -> None:
+    accounts = db.execute("SELECT account FROM collateral").fetchall()
+    assert accounts == [("CSA-1",)]
+    shock = _run(
+        catalog,
+        "ostley_collateral_headroom",
+        swap_positions=ds("swap_positions"),
+        nominal=ds("curve_nominal"),
+        collateral=ds("collateral"),
+        as_of=AS_OF,
+        shock_bp=100,
+    )
+    assert shock.status == "ok", shock.error
+    assert shock.output["cash_held"] == 420.0

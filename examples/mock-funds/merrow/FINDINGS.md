@@ -83,3 +83,17 @@ Gap: `analyze_risk` on the firm needs a netted dataset (row 14). The template sh
 - `uv run ruff check` and `uv run ruff format --check` on the fund and its test: clean.
 - `uv run mypy`: no issues in 251 files.
 - Acceptance: all five numeric cases pass (`merrow_server.py acceptance`).
+
+## Round 3b: adopting the toolbox's netting
+
+`firm_exposure` now calls `quant_toolbox.risk.net_books`. Tests: `tests/mock_funds/test_merrow.py`, 15
+passed (14 before, plus the parity test); the known answers are unchanged. Code: `site/merrow_tools.py`
+267 lines before, 266 after (`git diff`: 12 removed, 13 added, the import included). `site/merrow_store.py`
+is unchanged (121 lines).
+
+| # | Finding | Evidence | Measured or inferred | Generic or own | Severity |
+| --- | --- | --- | --- | --- | --- |
+| R1 | `net_books` reproduces the old netting on the firm's own weights | `test_net_books_matches_the_old_netting_on_the_funds_weights` at 2026-10-08: gross, sum of pods' gross, offset, and net agree to 1e-9; offset > 0 | Measured | Generic (quant_toolbox) | none |
+| R2 | `NettedBooks` holds only firm totals, so the per-pod gross and beta are still the fund's own code | `firm_exposure` keeps a per-pod loop for `gross`, `net`, `beta_ex_ante` (the pods summary is served output) | Measured | Generic gap (quant_toolbox) | minor |
+| R3 | Firm beta is still a weighted sum on the netted weights (no helper in `net_books`) | `firm_beta_ex_ante` computed from `netted.weights` and the beta series | Measured | Own | minor |
+| R4 | NaN handling is not exercised: the firm dataset has no NaN (480 columns, 0 NaN), so the "NaN is no position" rule of `net_books` matches the old pandas `add` only by inference | count of NaN in `w_firm` = 0 (run on a fresh build) | Measured (no NaN); the NaN case is inferred | Generic | minor |

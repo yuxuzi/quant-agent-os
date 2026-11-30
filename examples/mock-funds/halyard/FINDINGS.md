@@ -47,3 +47,22 @@ momentum, FX). The declarations and `build_store` are the platform's plumbing, a
 3. `vol_target_size(returns, target=0.10, window=60, cap=2.0)`: unlevered per root.
 4. `futures_pnl(quantities, prices, multiplier, fx)`: positions held at t-1, FX on day t.
 5. `peak_initial_margin(quantities, margin_local, fx)`.
+
+## Round 3b: adopting the toolbox's vol scaling
+
+`vol_target_weights` now sizes with `quant_toolbox.research.volatility_scale`. The fund passes the same
+daily log returns (`np.diff` of the log prices) and the same 60-return window ending on the as-of row,
+and reads the as-of row at index j - 1. Tests: `tests/mock_funds/test_halyard.py`, 17 passed (15 before,
+plus the parity test and the flat-price refusal); the known answers are unchanged. Code:
+`site/halyard_tools.py` 213 lines before, 223 after (`git diff`: 17 added, 7 removed). The net growth
+is the explicit refusal of a root with no volatility, which the old code did not have. `site/halyard_store.py`
+is unchanged (238 lines).
+
+| # | Finding | Evidence | Measured or inferred | Generic or own | Severity |
+| --- | --- | --- | --- | --- | --- |
+| R1 | `volatility_scale` reproduces the old vol target on the fund's prices | `test_volatility_scale_matches_the_old_vol_target_on_the_funds_prices` at 2026-10-30: each root's scale and weight, and `annual_vol`, agree to 1e-9 | Measured | Generic (quant_toolbox) | none |
+| R2 | The toolbox returns the scale only, not the vol; the fund reads vol back as target / (uncapped scale) | `cap=math.inf` gives target / vol; agreement is in R1 (1e-9) | Measured | Generic gap: no vol output | minor |
+| R3 | Zero volatility: the old code raised `ZeroDivisionError`; the toolbox returns NaN, which would have been served as a NaN weight | Flat-price history (200 rows, one root flat): old tool raised ZeroDivisionError; toolbox scale for that root = NaN; the new tool now refuses (`ToolInputError`, test `test_a_flat_root_is_refused_not_given_a_nan_weight`) | Measured | Generic convention (quant_toolbox NaN), own refusal | moderate |
+| R4 | The toolbox's NaN means both "no full window" and "no variance" and a missing return; the fund must add its own check to tell a refusal from a missing value | `volatility_scale` docstring: NaN for each case; the fund checks `isfinite` on the uncapped scale | Measured | Generic gap | minor |
+| R5 | Continuous prices in this estate have no NaN, so the missing-return NaN case is inferred, not run | `test_continuous_series_is_back_adjusted_with_no_gaps` (no NaN in 300 x 24) | Measured for the estate; the NaN case inferred | Own data | minor |
+| R6 | The fund's pooled SQLite engine kept a file handle open until garbage collection, which failed the next test in the run (Merrow's, with warnings as errors); present at 210f9f4 (1 failed, 43 passed) | Before the fix: `pytest test_halyard.py test_merrow.py` gave 31 passed, 1 error at Merrow's setup; after `NullPool` in `build_store` (as Merrow does): 32 passed, and all 49 fund tests pass | Measured | Own (fund store), the fix follows Merrow's | minor |
