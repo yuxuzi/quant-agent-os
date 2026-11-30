@@ -9,7 +9,7 @@ import statistics
 import numpy as np
 import pytest
 
-from quant_toolbox.research import volatility_scale
+from quant_toolbox.research import rolling_volatility, volatility_scale
 from quant_toolbox.risk import BASIS_POINT, discount_factors, net_books, present_value, pv01
 
 # Zero-curve valuation
@@ -109,6 +109,21 @@ def test_the_scale_divides_the_target_by_the_trailing_sample_volatility() -> Non
         assert scale[t] == pytest.approx(0.10 / vol, rel=1e-12)
 
 
+def test_rolling_volatility_is_the_annualised_sample_deviation() -> None:
+    returns = np.random.default_rng(4).normal(0.0, 0.02, 15)
+
+    vol = rolling_volatility(returns, 12, 6)
+
+    assert np.isnan(vol[:5]).all()
+    assert vol[14] == pytest.approx(statistics.stdev(returns[9:15].tolist()) * math.sqrt(12))
+
+
+def test_ie01_is_the_change_for_one_basis_point_down_on_the_real_curve() -> None:
+    expected = 100.0 * (math.exp(-(0.01 - BASIS_POINT) * 10.0) - math.exp(-0.01 * 10.0))
+
+    assert pv01([10.0], [100.0], [5.0], [0.01], bump=-BASIS_POINT) == pytest.approx(expected)
+
+
 def test_the_scale_is_capped_and_undefined_without_variance() -> None:
     calm = np.array([0.0001, -0.0001] * 10)
     flat = np.zeros(20)
@@ -137,7 +152,7 @@ def test_the_scale_never_looks_ahead_and_a_gap_leaves_it_undefined() -> None:
 
 
 def test_bad_sizing_inputs_are_refused() -> None:
-    with pytest.raises(ValueError, match="window at least 2"):
+    with pytest.raises(ValueError, match="window must be at least 2"):
         volatility_scale(np.zeros(5), 0.1, 252, 1)
     with pytest.raises(ValueError, match="positive"):
         volatility_scale(np.zeros(5), 0.0, 252, 2)

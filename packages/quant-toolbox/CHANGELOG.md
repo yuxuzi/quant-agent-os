@@ -14,9 +14,11 @@ pension scheme's liability hedging) each had to write themselves.
 - `risk.present_value`, `risk.pv01`, and `risk.discount_factors` value cash flows on a zero curve: rates
   interpolated linearly between tenors and held flat beyond them, continuous or annual compounding
   (`risk.COMPOUNDING`), flows at or before the valuation date left out. PV01 is `PV(r + 1bp) - PV(r)`
-  (`risk.BASIS_POINT`), negative for positive flows.
+  (`risk.BASIS_POINT`) by default, negative for positive flows; `bump=-BASIS_POINT` gives IE01 on a real curve.
 - `risk.net_books` sums several books' weights by instrument and returns a `risk.NettedBooks`: the netted
   weights, their gross, the sum of the books' own gross, the offset netting removes, and net.
+- `research.rolling_volatility` is the annualised sample standard deviation over a trailing window, per
+  column, known at the close of its bar.
 - `research.volatility_scale` is the multiplier `min(cap, target / vol)` that sizes each column to a target
   annualised volatility, from the sample standard deviation of a trailing window. It is known at the close
   of its bar, and NaN before a full window, across a missing return, or with no variance.

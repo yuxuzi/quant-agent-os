@@ -7,7 +7,8 @@ Conventions:
   valuation date, and a flow at ``t <= 0`` is already paid and left out.
 - PV01 is the change in present value for a parallel rise of one basis point in every zero rate:
   ``PV(r + 0.0001) - PV(r)``. It is negative for positive flows. An inflation-linked flow's IE01 is
-  the same calculation on a real curve, with the sign the caller's convention needs.
+  the same calculation on a real curve with ``bump=-0.0001``, since higher breakeven inflation
+  means a lower real rate for a given nominal one.
 """
 
 from __future__ import annotations
@@ -84,9 +85,14 @@ def pv01(
     tenors: Sequence[float] | FloatArray,
     rates: Sequence[float] | FloatArray,
     *,
+    bump: float = BASIS_POINT,
     compounding: str = "continuous",
 ) -> float:
-    """``PV(r + 1bp) - PV(r)``: the value change for a parallel one basis point rise."""
+    """``PV(r + bump) - PV(r)``: the value change for a parallel shift, by default 1bp up.
+
+    Pass ``bump=-BASIS_POINT`` for a fall, such as IE01 on a real curve when breakeven inflation
+    rises by one basis point.
+    """
     base = present_value(times, flows, tenors, rates, compounding=compounding)
-    bumped = present_value(times, flows, tenors, rates, shift=BASIS_POINT, compounding=compounding)
+    bumped = present_value(times, flows, tenors, rates, shift=bump, compounding=compounding)
     return bumped - base

@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from quant_toolbox.research import volatility_scale
+from quant_toolbox.research import rolling_volatility, volatility_scale
 
 LOOKBACKS = (21, 63, 126)
 TRADING_DAYS = 252
@@ -134,16 +134,15 @@ def vol_target_weights(
     # ending on row j is returns[j - window : j], and its last entry is at i = j - 1.
     returns = np.diff(np.log(prices[roots].astype(float).to_numpy()), axis=0)
     sized = volatility_scale(returns, target_vol, TRADING_DAYS, window, cap=cap)[j - 1]
-    # The toolbox returns the scale only, so the vol is read back from target / (uncapped scale).
-    unclipped = volatility_scale(returns, target_vol, TRADING_DAYS, window, cap=math.inf)[j - 1]
+    vol = rolling_volatility(returns, TRADING_DAYS, window)[j - 1]
     for k, root in enumerate(roots):
-        if not math.isfinite(float(unclipped[k])):
+        if not float(vol[k]) > 0.0:
             raise ToolInputError(
                 f"{root} has no volatility over the {window} returns ending {as_of} (a flat or "
                 "missing price); choose a later date or leave the root out."
             )
     weights = {r: trend.signals[r]["combined"] * float(sized[k]) for k, r in enumerate(roots)}
-    vols = {r: target_vol / float(unclipped[k]) for k, r in enumerate(roots)}
+    vols = {r: float(vol[k]) for k, r in enumerate(roots)}
     return VolTargetWeights(as_of=as_of, target_vol=target_vol, weights=weights, annual_vol=vols)
 
 

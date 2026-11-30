@@ -177,12 +177,11 @@ def liability_risk(
     base = present_value(t, fixed, n_tenors, n_rates) + present_value(t, linked, r_tenors, r_rates)
     # PV01 bumps both curves up 1 bp; IE01 bumps only the real curve down 1 bp (nominal fixed).
     sensitivity = pv01(t, fixed, n_tenors, n_rates) + pv01(t, linked, r_tenors, r_rates)
-    real_down = present_value(t, linked, r_tenors, r_rates, shift=-BP)
     return LiabilityRisk(
         as_of=as_of,
         pv=base,
         pv01=sensitivity,
-        ie01=real_down - present_value(t, linked, r_tenors, r_rates),
+        ie01=pv01(t, linked, r_tenors, r_rates, bump=-BP),
         flows_used=len(flows),
         flows_excluded_on_or_before_as_of=dropped,
     )
