@@ -55,3 +55,14 @@ for a slow tool a fund actually runs (finding F-2).
 The same as the 1.1 plan's section 5: no hosted service, no server-side model calls, no widening of
 permissions or defaults, and no new browser dashboard in the platform. The dashboard template is a
 generated application the firm owns and runs on its own machine.
+
+## Progress
+
+| Step | State |
+| --- | --- |
+| E1 | Done: Halyard, Merrow, and Ostley, 44 tests, each fund's `FINDINGS.md` |
+| E2 | Done: rows R3-G1 to R3-G8 in [the mock funds' README](../../examples/mock-funds/README.md#three-more-shapes-round-3) |
+| E3 | Built: `risk.present_value`, `risk.pv01`, `risk.discount_factors`, `risk.net_books`, `research.volatility_scale`, with known answers and the API lock. The version moves to 1.1.0 on the release decision. Round 3b has the three funds adopt them |
+| E4 | Done: `fund-dashboard` in `quant-apps` 2.5.0 |
+| E5 | Done: a dataset may hold one row (R3-G4) |
+| E6 | Answered: no cache and no queue (R3-G1). Merrow's repeat calls take 0.4 to 54 ms and its peak load is about 1% of one core |
