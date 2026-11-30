@@ -22,6 +22,8 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel
 
+from quant_toolbox.risk import discount_factors, present_value, pv01
+
 BP = 1e-4
 DAYS_PER_YEAR = 365.25
 
@@ -135,9 +137,8 @@ def _years(index: pd.DatetimeIndex, as_of: str) -> np.ndarray:
     return np.asarray((index - pd.Timestamp(as_of)).days, dtype=float) / DAYS_PER_YEAR
 
 
-def _rates(curve: pd.Series, t: np.ndarray) -> np.ndarray:
-    tenors, rates = _tenors(curve)
-    return np.asarray(np.interp(t, tenors, rates), dtype=float)
+def _amounts(flows: pd.DataFrame, leg: str, t: np.ndarray) -> np.ndarray:
+    return flows[leg].to_numpy(dtype=float) if leg in flows else np.zeros(len(t))
 
 
 def _flows(cashflows: pd.DataFrame, as_of: str) -> tuple[pd.DataFrame, int]:
@@ -146,26 +147,10 @@ def _flows(cashflows: pd.DataFrame, as_of: str) -> tuple[pd.DataFrame, int]:
     return cashflows.loc[later].fillna(0.0), int((~later).sum())
 
 
-def _liability(
-    flows: pd.DataFrame,
-    t: np.ndarray,
-    nominal: pd.Series,
-    real: pd.Series,
-    n_shift: float,
-    r_shift: float,
-) -> float:
-    fixed = flows["fixed"].to_numpy(dtype=float) if "fixed" in flows else np.zeros(len(t))
-    linked = flows["linked"].to_numpy(dtype=float) if "linked" in flows else np.zeros(len(t))
-    fixed_rate = _rates(nominal, t) + n_shift
-    linked_rate = _rates(real, t) + r_shift
-    return float(
-        np.sum(fixed * np.exp(-fixed_rate * t)) + np.sum(linked * np.exp(-linked_rate * t))
-    )
-
-
 def _swap_mtm(notional: float, rate: float, years: int, nominal: pd.Series, shift: float) -> float:
     k = np.arange(1, years + 1, dtype=float)
-    dfs = np.exp(-(_rates(nominal, k) + shift) * k)
+    tenors, rates = _tenors(nominal)
+    dfs = discount_factors(k, tenors, rates, shift=shift)
     return float(notional * (rate * dfs.sum() - (1.0 - dfs[-1])))
 
 
@@ -186,14 +171,18 @@ def liability_risk(
     if flows.empty:
         raise ToolInputError(f"No liability cash flows after {as_of}.")
     t = _years(flows.index, as_of)
-    base = _liability(flows, t, nom, rea, 0.0, 0.0)
-    pv01 = _liability(flows, t, nom, rea, BP, BP) - base
-    ie01 = _liability(flows, t, nom, rea, 0.0, -BP) - base
+    fixed, linked = _amounts(flows, "fixed", t), _amounts(flows, "linked", t)
+    n_tenors, n_rates = _tenors(nom)
+    r_tenors, r_rates = _tenors(rea)
+    base = present_value(t, fixed, n_tenors, n_rates) + present_value(t, linked, r_tenors, r_rates)
+    # PV01 bumps both curves up 1 bp; IE01 bumps only the real curve down 1 bp (nominal fixed).
+    sensitivity = pv01(t, fixed, n_tenors, n_rates) + pv01(t, linked, r_tenors, r_rates)
+    real_down = present_value(t, linked, r_tenors, r_rates, shift=-BP)
     return LiabilityRisk(
         as_of=as_of,
         pv=base,
-        pv01=pv01,
-        ie01=ie01,
+        pv01=sensitivity,
+        ie01=real_down - present_value(t, linked, r_tenors, r_rates),
         flows_used=len(flows),
         flows_excluded_on_or_before_as_of=dropped,
     )
@@ -224,12 +213,18 @@ def _gilt_values(
 ) -> float:
     later, linked = _gilt_legs(gilt_cf, positions, as_of)
     t = _years(later.index, as_of)
-    n_rate = _rates(nominal, t) + n_shift
-    r_rate = _rates(real, t) + r_shift
+    n_tenors, n_rates = _tenors(nominal)
+    r_tenors, r_rates = _tenors(real)
     total = 0.0
     for name in later.columns:
-        rate = r_rate if bool(linked[name]) else n_rate
-        total += float(np.sum(later[name].to_numpy(dtype=float) * np.exp(-rate * t)))
+        if bool(linked[name]):
+            total += present_value(
+                t, later[name].to_numpy(dtype=float), r_tenors, r_rates, shift=r_shift
+            )
+        else:
+            total += present_value(
+                t, later[name].to_numpy(dtype=float), n_tenors, n_rates, shift=n_shift
+            )
     return total
 
 
@@ -409,12 +404,16 @@ def _nominal_by_year(
     if flows.empty:
         return totals
     t = _years(flows.index, as_of)
-    breakeven = _rates(nom, t) - _rates(rea, t)
+    # exp((r_nominal - r_real) t) is the real discount factor over the nominal one, so the
+    # indexation to the payment date is the ratio of the two curves' discount factors.
+    n_tenors, n_rates = _tenors(nom)
+    r_tenors, r_rates = _tenors(rea)
+    indexation = discount_factors(t, r_tenors, r_rates) / discount_factors(t, n_tenors, n_rates)
     for leg in legs:
         if leg not in flows.columns:
             continue
         amounts = flows[leg].to_numpy(dtype=float)
-        factor = np.exp(breakeven * t) if leg == "linked" else np.ones(len(t))
+        factor = indexation if leg == "linked" else np.ones(len(t))
         for stamp, value in zip(flows.index, amounts * factor, strict=True):
             year = int(pd.Timestamp(stamp).year)
             totals[year] = totals.get(year, 0.0) + float(value)

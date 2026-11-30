@@ -355,7 +355,7 @@ def build(out: Path, seed: int = DEFAULT_SEED) -> dict[str, Any]:
         )
         db.executemany(
             "INSERT INTO collateral VALUES (?, ?)",
-            [("CSA-1", 420.0), ("CSA-2", 0.0)],  # CSA-2 is collateralised in gilts, no cash
+            [("CSA-1", 420.0)],
         )
     finally:
         db.commit()

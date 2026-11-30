@@ -72,3 +72,20 @@ not run). Times are `time.perf_counter`, warm, median of 20 runs.
 Inferred, not run: `analyze_risk` on the hedge book (no test here). The gilt cash flows are nominal for
 fixed gilts and real for linked ones; the tools index the linked side by breakeven. The legacy headroom
 floors per swap (finding 13), which the tools do not.
+
+## Round 3b: adopting the toolbox's risk and rates functions
+
+Tools output unchanged: all 15 original tests pass with the same known answers. Lines of code:
+`site/ostley_tools.py` 437 lines before, 436 after (`git diff`: 31 removed, 32 added, because the
+per-leg toolbox calls are longer than the old one-line formulas);
+`site/ostley_store.py` 120, unchanged (it has no discounting or collateral account logic to drop).
+Removed: `_rates`, the old `_liability`, the PV01/IE01 bumps as separate formula calls, and the CSA-2
+row (generator 1 line, README 1 line).
+
+| # | Finding | Evidence | Measured or inferred | Generic or own | Severity |
+| --- | --- | --- | --- | --- | --- |
+| R1 | Toolbox discounting reproduces the fund's old formula on its own data | `test_toolbox_discounting_matches_the_old_formula_on_the_funds_data`: liability PV, PV01, IE01, swap MTM, and breakeven index agree to 1e-9 | Measured | Generic (quant_toolbox) | none |
+| R2 | `pv01` bumps only up, so IE01 (real curve down 1 bp) needs `present_value(shift=-1bp)` | `liability_risk` calls `present_value(..., shift=-BP)` for IE01; `pv01` has no sign or curve option | Measured | Generic (quant_toolbox) | minor |
+| R3 | One curve per call: a liability with a nominal fixed leg and a real linked leg needs two calls per measure | `liability_risk`, `_gilt_values`: each sums a nominal and a real `present_value` | Measured | Generic (quant_toolbox) | minor |
+| R4 | No breakeven or indexation helper; the fund writes indexation as a ratio of two discount-factor sets | `_nominal_by_year`: `discount_factors(real)/discount_factors(nominal)` equals `exp((r_n - r_r) t)`, to 1e-9 in the parity test | Measured | Generic (quant_toolbox), would be a one-line helper | minor |
+| R5 | A one-row collateral table now serves; CSA-2 removed | `test_a_one_row_collateral_table_serves_without_a_second_account`: one row, status ok, cash held 420.0; the headroom known answer is unchanged | Measured | Generic (platform fix) | resolved (was finding 9) |
