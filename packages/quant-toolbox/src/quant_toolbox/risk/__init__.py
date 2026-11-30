@@ -7,14 +7,19 @@ to volatility, risk shares to one, and factor plus specific variance shares to o
 Also here: liquidity by Form PF bucket, historical scenario windows, risk under a vendor's factor
 model (`factor_risk`), returns-based style regression with HAC t-statistics, correlation
 summaries, expected-shortfall contributions, and EWMA covariance for `euler_contributions`.
+
+`net_books` sums several books' weights by instrument and reports the gross that netting removes.
+`present_value`, `pv01`, and `discount_factors` value cash flows on a zero curve.
 """
 
 from quant_toolbox.performance import expected_shortfall, value_at_risk
 from quant_toolbox.risk._book import (
     UNGROUPED,
     Exposures,
+    NettedBooks,
     exposures,
     group_exposures,
+    net_books,
     risk_shares,
     simulated_returns,
     stress_return,
@@ -38,6 +43,13 @@ from quant_toolbox.risk._portfolio import (
     ewma_covariance,
     expected_shortfall_contributions,
 )
+from quant_toolbox.risk._rates import (
+    BASIS_POINT,
+    COMPOUNDING,
+    discount_factors,
+    present_value,
+    pv01,
+)
 from quant_toolbox.risk._scenarios import (
     MAX_GAP_DAYS,
     SCENARIOS,
@@ -47,6 +59,8 @@ from quant_toolbox.risk._scenarios import (
 from quant_toolbox.risk._style import StyleRegression, style_regression
 
 __all__ = [
+    "BASIS_POINT",
+    "COMPOUNDING",
     "CONVENTIONS",
     "EWMA_DECAY",
     "FACTOR_CONVENTIONS",
@@ -63,9 +77,11 @@ __all__ = [
     "FactorBreakdown",
     "FactorRisk",
     "Liquidity",
+    "NettedBooks",
     "StyleRegression",
     "VolatilityBreakdown",
     "correlation_summary",
+    "discount_factors",
     "euler_contributions",
     "ewma_covariance",
     "expected_shortfall",
@@ -76,6 +92,9 @@ __all__ = [
     "group_exposures",
     "historical_stress",
     "liquidity",
+    "net_books",
+    "present_value",
+    "pv01",
     "risk_shares",
     "scenario_shocks",
     "simulated_returns",

@@ -6,6 +6,21 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+Additions only, for a 1.1.0 minor release: what round 3's mock funds (managed futures, a pod platform, and a
+pension scheme's liability hedging) each had to write themselves.
+
+### Added
+
+- `risk.present_value`, `risk.pv01`, and `risk.discount_factors` value cash flows on a zero curve: rates
+  interpolated linearly between tenors and held flat beyond them, continuous or annual compounding
+  (`risk.COMPOUNDING`), flows at or before the valuation date left out. PV01 is `PV(r + 1bp) - PV(r)`
+  (`risk.BASIS_POINT`), negative for positive flows.
+- `risk.net_books` sums several books' weights by instrument and returns a `risk.NettedBooks`: the netted
+  weights, their gross, the sum of the books' own gross, the offset netting removes, and net.
+- `research.volatility_scale` is the multiplier `min(cap, target / vol)` that sizes each column to a target
+  annualised volatility, from the sample standard deviation of a trailing window. It is known at the close
+  of its bar, and NaN before a full window, across a missing return, or with no variance.
+
 ## [1.0.0] - 2026-11-24
 
 The first stable release: from here the names in `tests/api.lock.json` follow semantic versioning (see the

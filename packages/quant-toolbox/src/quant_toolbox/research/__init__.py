@@ -9,7 +9,8 @@ describes what a backtest of the same signal can earn. A delisted asset earns
   `demean_by_group`, `neutralize`), each per bar, so none looks ahead.
 - Evaluation: information coefficients and their HAC t-statistics, IC decay and IR, quantile
   returns and spreads, and signal autocorrelation.
-- Portfolios and backtests: dollar-neutral, beta-neutral, and long-only weights; the backtest
+- Portfolios and backtests: dollar-neutral, beta-neutral, and long-only weights; `volatility_scale`,
+  the multiplier that sizes a series to a target volatility; the backtest
   engine, with one cost rate or one per asset, and `cost_drag`; walk-forward and purged k-fold
   splits, with a purge and an embargo.
 """
@@ -43,6 +44,7 @@ from quant_toolbox.research._weights import (
     long_only_weights,
     market_returns,
     rolling_betas,
+    volatility_scale,
 )
 
 __all__ = [
@@ -74,6 +76,7 @@ __all__ = [
     "rolling_betas",
     "run_backtest",
     "signal_autocorrelation",
+    "volatility_scale",
     "walk_forward_splits",
     "winsorize",
     "zscore",

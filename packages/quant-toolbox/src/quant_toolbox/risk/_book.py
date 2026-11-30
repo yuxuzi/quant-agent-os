@@ -11,10 +11,14 @@ Conventions:
   shares sum to 1 (Euler). A book with no variance, or only rounding left over from an exact
   hedge (see `FLAT`), has shares of 0.
 - A stress is a return per asset applied to today's weights, linearly: no second-order effects.
+- Books net by instrument: the firm's weight in a name is the sum of every book's weight in it, so
+  one book's long and another's short cancel. The netting offset is the sum of the books' own gross
+  less the gross of the netted weights. Net does not change with netting.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -99,3 +103,39 @@ def risk_shares(weights: FloatArray, asset_returns: FloatArray) -> FloatArray:
 def stress_return(weights: FloatArray, shocks: FloatArray) -> float:
     """The book's return when each asset moves by its shock: the weights times the shocks."""
     return float(np.nan_to_num(np.asarray(weights, dtype=np.float64)) @ np.asarray(shocks))
+
+
+@dataclass(frozen=True)
+class NettedBooks:
+    """Several books' weights summed by instrument, and what the netting removed."""
+
+    weights: dict[str, float]  # the firm's weight per instrument, sorted by name
+    gross: float  # gross of the netted weights
+    gross_of_books: float  # the sum of each book's own gross
+    offset: float  # gross_of_books - gross: exposure one book's position cancels in another's
+    net: float
+
+
+def net_books(books: Mapping[str, Mapping[str, float]]) -> NettedBooks:
+    """Net several books' weights by instrument; NaN counts as no position.
+
+    ``books`` maps a book (a pod, a sleeve, an account) to its weights by instrument, each as a
+    fraction of the same capital, such as the firm's NAV.
+    """
+    netted: dict[str, float] = {}
+    gross_of_books = 0.0
+    for weights in books.values():
+        for name, weight in weights.items():
+            value = float(weight)
+            if np.isfinite(value):
+                netted[name] = netted.get(name, 0.0) + value
+                gross_of_books += abs(value)
+    ordered = dict(sorted(netted.items()))
+    gross = float(sum(abs(value) for value in ordered.values()))
+    return NettedBooks(
+        weights=ordered,
+        gross=gross,
+        gross_of_books=gross_of_books,
+        offset=gross_of_books - gross,
+        net=float(sum(ordered.values())),
+    )
