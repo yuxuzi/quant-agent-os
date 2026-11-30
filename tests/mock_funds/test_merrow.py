@@ -8,6 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from quant_agent_os.runtime import ToolCall, ToolExecutor
@@ -229,3 +230,34 @@ def test_access_has_the_groups_the_findings_name() -> None:
     assert len(groups) == 10
     assert groups["pm-pod-03"]["datasets"][:2] == ["w_pod_03", "r_pod_03"]
     assert "risk" in groups
+
+
+# ---- round 3b: the toolbox's netting against the fund's old netting ----------------------------
+
+
+def test_net_books_matches_the_old_netting_on_the_funds_weights(estate: Path) -> None:
+    from quant_toolbox.risk import net_books
+
+    data = build_store(estate / "estate.sqlite").get("w_firm")
+    frame = pd.DataFrame(data.columns, index=pd.to_datetime(data.index), dtype=float)
+    row = frame.loc[pd.Timestamp(AS_OF)]
+    books: dict[str, dict[str, float]] = {}
+    for column, value in row.items():
+        pod, _, name = str(column).partition("|")
+        books.setdefault(pod, {})[name] = float(value)
+
+    # The old netting, inline: a pandas add over the pods, and each pod's own absolute sum.
+    old_net = pd.Series(0.0, index=sorted({n for b in books.values() for n in b}))
+    old_sum_of_pods = 0.0
+    for weights in books.values():
+        held = pd.Series(weights, dtype=float)
+        old_net = old_net.add(held, fill_value=0.0)
+        old_sum_of_pods += float(held.abs().sum())
+    old_gross = float(old_net.abs().sum())
+
+    netted = net_books(books)
+    assert netted.gross == pytest.approx(old_gross, abs=1e-9)
+    assert netted.gross_of_books == pytest.approx(old_sum_of_pods, abs=1e-9)
+    assert netted.offset == pytest.approx(old_sum_of_pods - old_gross, abs=1e-9)
+    assert netted.net == pytest.approx(float(old_net.sum()), abs=1e-9)
+    assert netted.offset > 0.0  # the firm nets some shared names on this day

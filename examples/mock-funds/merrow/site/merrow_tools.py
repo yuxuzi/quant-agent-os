@@ -16,6 +16,8 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
+from quant_toolbox.risk import net_books
+
 ANNUAL = 250
 GROSS_MAX, GROSS_WARN = 2.0, 1.8
 NET_MAX, NET_WARN = 0.30, 0.25
@@ -154,33 +156,30 @@ def firm_exposure(
         as_of: The day to aggregate, such as 2026-07-15.
     """
     row = _row(weights, as_of, "weights")
-    per_pod: dict[str, pd.Series] = {}
+    per_pod: dict[str, dict[str, float]] = {}
     for column, value in row.items():
         pod, _, name = str(column).partition("|")
         if not name:
             raise ToolInputError(f"Column '{column}' is not pod|instrument; check the dataset.")
-        per_pod.setdefault(pod, pd.Series(dtype=float))
-        per_pod[pod].loc[name] = value
-    netted = pd.Series(0.0, index=sorted({n for s in per_pod.values() for n in s.index}))
+        per_pod.setdefault(pod, {})[name] = float(value)
+    netted = net_books(per_pod)
     summary: dict[str, dict[str, float]] = {}
     for pod in sorted(per_pod):
-        held = per_pod[pod]
-        netted = netted.add(held, fill_value=0.0)
+        held = pd.Series(per_pod[pod], dtype=float)
         summary[pod] = {
             "gross": float(held.abs().sum()),
             "net": float(held.sum()),
             "beta_ex_ante": float((held * names_beta.reindex(held.index).fillna(0.0)).sum()),
         }
-    gross_sum = sum(s["gross"] for s in summary.values())
-    gross_netted = float(netted.abs().sum())
+    firm = pd.Series(netted.weights, dtype=float)
     return FirmExposure(
         as_of=as_of,
         pods=summary,
-        firm_gross_netted=gross_netted,
-        firm_gross_sum_of_pods=gross_sum,
-        netting_offset=gross_sum - gross_netted,
-        firm_net=float(netted.sum()),
-        firm_beta_ex_ante=float((netted * names_beta.reindex(netted.index).fillna(0.0)).sum()),
+        firm_gross_netted=netted.gross,
+        firm_gross_sum_of_pods=netted.gross_of_books,
+        netting_offset=netted.offset,
+        firm_net=netted.net,
+        firm_beta_ex_ante=float((firm * names_beta.reindex(firm.index).fillna(0.0)).sum()),
     )
 
 
