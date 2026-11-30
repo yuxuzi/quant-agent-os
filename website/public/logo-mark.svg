@@ -1,73 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Quant-Agent-OS">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 3 138 94" role="img" aria-label="Quant-Agent-OS">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#34f5a8"/>
-      <stop offset="1" stop-color="#10b981"/>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="128" y2="92">
+      <stop offset="0" stop-color="#60a5fa"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <radialGradient id="body" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#16294a"/>
+      <stop offset="1" stop-color="#0a1322"/>
+    </radialGradient>
+    <linearGradient id="bars" gradientUnits="userSpaceOnUse" x1="0" y1="71" x2="0" y2="46">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="0.55" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="trend" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.2"/>
+      <stop offset="0.5" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#a3e635"/>
     </linearGradient>
   </defs>
 
-  <!-- ── Brain silhouette ─────────────────────────────────────────────── -->
-  <!-- Full brain, top-down view, two lobes per side clearly visible.     -->
-  <!-- Filled dark so internal elements float against a clean background. -->
-  <path d="
-    M 50,17
-    C 48,9  40,6  33,9
-    C 25,5  16,11 12,20
-    C 7,29  7,42  11,53
-    C 11,63 16,71 22,77
-    C 29,83 40,86 50,85
-    C 60,86 71,83 78,77
-    C 84,71 89,63 89,53
-    C 93,42 93,29 88,20
-    C 84,11 75,5  67,9
-    C 60,6  52,9  50,17 Z"
-    fill="#06100d" stroke="url(#g)" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Chip pins: evenly spaced on all four sides, drawn under the brain -->
+  <g fill="none" stroke="url(#edge)" stroke-width="2.2" stroke-linecap="round">
+    <path d="M40 34 V12 M56 34 V12 M72 34 V12 M88 34 V12"/>
+    <path d="M40 70 V88 M56 70 V88 M72 70 V88 M88 70 V88"/>
+    <path d="M24 42 H2 M24 54 H2 M24 66 H2"/>
+    <path d="M104 42 H126 M104 54 H126 M104 66 H126"/>
+  </g>
+  <g fill="#0a1322" stroke="url(#edge)" stroke-width="2">
+    <circle cx="40" cy="9" r="2.6"/><circle cx="56" cy="9" r="2.6"/>
+    <circle cx="72" cy="9" r="2.6"/><circle cx="88" cy="9" r="2.6"/>
+    <circle cx="40" cy="91" r="2.6"/><circle cx="56" cy="91" r="2.6"/>
+    <circle cx="72" cy="91" r="2.6"/><circle cx="88" cy="91" r="2.6"/>
+    <circle cx="-1" cy="42" r="2.6"/><circle cx="-1" cy="54" r="2.6"/>
+    <circle cx="-1" cy="66" r="2.6"/>
+    <circle cx="129" cy="42" r="2.6"/><circle cx="129" cy="54" r="2.6"/>
+    <circle cx="129" cy="66" r="2.6"/>
+  </g>
 
-  <!-- Central sulcus -->
-  <line x1="50" y1="17" x2="50" y2="85"
-    stroke="url(#g)" stroke-width="2.2"/>
+  <!-- Brain, side view: frontal lobe left, gyri across the top, cerebellum bottom right -->
+  <path d="M20 66 C11 60 11 44 21 38 C21 28 33 21 42 26 C46 19 58 17 63 23
+           C68 17 81 17 85 24 C93 21 104 27 104 36 C113 40 117 52 111 60
+           C115 66 111 76 101 76 C96 79 89 78 86 74 C80 79 66 81 58 77
+           C50 81 36 80 32 74 C28 76 22 73 20 66 Z"
+        fill="url(#body)" stroke="url(#edge)" stroke-width="3.6" stroke-linejoin="round"/>
 
-  <!-- ── Gyri (fold lines inside each hemisphere) ─────────────────────── -->
+  <!-- Sulci: short folds dropping from the valleys -->
+  <g fill="none" stroke="url(#edge)" stroke-width="2.2" stroke-linecap="round" opacity="0.55">
+    <path d="M42 26 C43 29 45 31 47 32"/>
+    <path d="M63 23 C63 27 61 30 58 31"/>
+    <path d="M85 24 C85 28 87 31 90 32"/>
+    <path d="M104 36 C104 40 102 43 99 44"/>
+  </g>
 
-  <!-- Left — upper gyrus, above clock -->
-  <path d="M18,27 C24,22 33,19 42,18"
-    fill="none" stroke="url(#g)" stroke-width="2" stroke-linecap="round"/>
-  <!-- Left — lower gyrus, temporal area left of clock -->
-  <path d="M12,67 C17,62 22,56 25,50"
-    fill="none" stroke="url(#g)" stroke-width="2" stroke-linecap="round"/>
+  <!-- Clock -->
+  <circle cx="40" cy="56" r="12.5" fill="none" stroke="#93c5fd" stroke-width="2.6"/>
+  <g stroke="#93c5fd" stroke-width="1.6" stroke-linecap="round" opacity="0.7">
+    <path d="M40 46 V48 M40 64 V66 M30 56 H32 M48 56 H50"/>
+  </g>
+  <path d="M40 56 V49.5 M40 56 L44.5 60" fill="none" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="40" cy="56" r="1.7" fill="#e2e8f0"/>
 
-  <!-- Right — upper gyrus, above bars -->
-  <path d="M82,27 C76,22 67,19 58,18"
-    fill="none" stroke="url(#g)" stroke-width="2" stroke-linecap="round"/>
-  <!-- Right — lower gyrus, below bars -->
-  <path d="M55,79 C61,74 66,68 70,63"
-    fill="none" stroke="url(#g)" stroke-width="2" stroke-linecap="round"/>
+  <!-- Rising bars -->
+  <g fill="url(#bars)">
+    <rect x="61" y="64" width="6.5" height="7" rx="1.5"/>
+    <rect x="70.5" y="59" width="6.5" height="12" rx="1.5"/>
+    <rect x="80" y="53" width="6.5" height="18" rx="1.5"/>
+    <rect x="89.5" y="47" width="6.5" height="24" rx="1.5"/>
+  </g>
 
-  <!-- ── Clock — left hemisphere, centre (28, 51) ─────────────────────── -->
-
-  <circle cx="28" cy="51" r="16"
-    fill="none" stroke="url(#g)" stroke-width="2.2"/>
-  <!-- Tick 12 -->
-  <line x1="28" y1="35" x2="28" y2="38"
-    stroke="url(#g)" stroke-width="1.5" stroke-linecap="round"/>
-  <!-- Tick 3 -->
-  <line x1="44" y1="51" x2="41" y2="51"
-    stroke="url(#g)" stroke-width="1.5" stroke-linecap="round"/>
-  <!-- Hour hand (~2 o'clock) -->
-  <line x1="28" y1="51" x2="37" y2="44"
-    stroke="url(#g)" stroke-width="2.5" stroke-linecap="round"/>
-  <!-- Minute hand (~10 o'clock) -->
-  <line x1="28" y1="51" x2="20" y2="41"
-    stroke="url(#g)" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="28" cy="51" r="2.2" fill="url(#g)"/>
-
-  <!-- ── Bar chart — right hemisphere, baseline y=68 ─────────────────── -->
-
-  <line x1="57" y1="68" x2="83" y2="68"
-    stroke="url(#g)" stroke-width="1.5" stroke-linecap="round"/>
-  <!-- Bell-curve height distribution: low · tall · tall · low -->
-  <rect x="58" y="60" width="5" height="8"  fill="url(#g)"/>
-  <rect x="65" y="51" width="5" height="17" fill="url(#g)"/>
-  <rect x="72" y="54" width="5" height="14" fill="url(#g)"/>
-  <rect x="79" y="60" width="5" height="8"  fill="url(#g)"/>
+  <!-- Trend arrow -->
+  <path d="M57 54 C70 52 81 47 90 38" fill="none" stroke="url(#trend)" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M93.5 34.5 L84.5 37 L91 43 Z" fill="#a3e635" stroke="#a3e635" stroke-width="1" stroke-linejoin="round"/>
 </svg>

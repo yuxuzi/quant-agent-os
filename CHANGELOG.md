@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Website**: redrawn logo mark, a brain with a clock and rising bars, wired like a chip.
+
 ## [1.0.1] - 2026-11-29
 
 ### Added

@@ -168,7 +168,7 @@ function Header() {
     <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#080B10]/90 backdrop-blur-xl">
       <nav className="mx-auto flex h-18 max-w-6xl items-center justify-between gap-6 px-6">
         <a href="#top" className="flex items-center gap-3">
-          <Logo className="h-11 w-auto drop-shadow-[0_0_12px_rgba(16,185,129,0.35)]" />
+          <Logo className="h-11 w-auto drop-shadow-[0_0_12px_rgba(59,130,246,0.35)]" />
           <span className="leading-tight">
             <span className="block text-lg font-semibold tracking-tight">
               Quant-Agent-<span className="text-emerald-400">OS</span>
