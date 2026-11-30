@@ -1,0 +1,49 @@
+# Merrow Partners (fictional): the cases the fund agreed before using the platform. Run as the
+# operator: MERROW_ESTATE=<estate.sqlite> python site/merrow_server.py acceptance <this file>.
+# The numbers come from the default estate (seed 20261130); another seed changes them, which is the
+# point: a changed number fails the case. Cases name callers, to check entitlements too.
+
+[[numeric]]
+name = "pod 7 ex-ante beta on 2026-10-08"
+tool = "merrow_limit_check"
+arguments = { portfolio = { dataset = "w_pod_07" }, names_beta = { dataset = "ref_security", column = "beta" }, returns = { dataset = "r_pod_07", column = "ret" }, market = { dataset = "factors", column = "MKT" }, as_of = "2026-10-08" }
+value = "beta_ex_ante"
+expected = 0.28850103201254995
+tolerance = 1e-9
+caller = { principal = "pm7", groups = ["pm-pod-07"] }
+
+[[numeric]]
+name = "pod 7 realised beta, 60 days to 2026-10-08"
+tool = "merrow_limit_check"
+arguments = { portfolio = { dataset = "w_pod_07" }, names_beta = { dataset = "ref_security", column = "beta" }, returns = { dataset = "r_pod_07", column = "ret" }, market = { dataset = "factors", column = "MKT" }, as_of = "2026-10-08" }
+value = "beta_realised"
+expected = 0.3896074362927244
+tolerance = 1e-9
+caller = { principal = "pm7", groups = ["pm-pod-07"] }
+
+[[numeric]]
+name = "pod 7 drawdown on 2026-10-08"
+tool = "merrow_limit_check"
+arguments = { portfolio = { dataset = "w_pod_07" }, names_beta = { dataset = "ref_security", column = "beta" }, returns = { dataset = "r_pod_07", column = "ret" }, market = { dataset = "factors", column = "MKT" }, as_of = "2026-10-08" }
+value = "drawdown"
+expected = -0.41179951088007016
+tolerance = 1e-9
+caller = { principal = "pm7", groups = ["pm-pod-07"] }
+
+[[numeric]]
+name = "firm netting offset on 2026-10-08"
+tool = "merrow_firm_exposure"
+arguments = { weights = { dataset = "w_firm" }, names_beta = { dataset = "ref_security", column = "beta" }, as_of = "2026-10-08" }
+value = "netting_offset"
+expected = 2.8710810878389985
+tolerance = 1e-9
+caller = { principal = "raj", groups = ["risk"] }
+
+[[numeric]]
+name = "pod 4 capital share by trailing Sharpe on 2026-10-08"
+tool = "merrow_allocate"
+arguments = { returns = { dataset = "r_pods" }, as_of = "2026-10-08" }
+value = "share.pod_04"
+expected = 0.8747295760520175
+tolerance = 1e-9
+caller = { principal = "raj", groups = ["risk"] }
