@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-30
+
+### Security
+
+- **Per-caller access**: a tool a caller's access refuses now answers as a missing one (decision 0021,
+  amended): status `unknown_tool` over MCP and HTTP 404 over REST, with the same message as an unknown
+  name, so a caller cannot learn that a tool it may not call exists. An unknown name's error lists only
+  the tools that caller is served, no longer every registered tool (round 3, Merrow). The refusal stays on
+  the call's record (`refused`) for an auditor. A tool the server's permission policy refuses still
+  answers `denied`.
+
 ### Added
 
 - **App Factory**: a `fund-dashboard` application in the `quant-apps` pack (2.5.0), and the
@@ -15,7 +26,10 @@ All notable changes to this project are documented here. The format follows
   127.0.0.1 only, keeping the last good page when a rebuild fails; `check` exits 1 when a book is
   flagged. A firm adds or replaces panels in `firm/panels.py`. No new dependency.
 - **`docs/plans/release-1.0.2.md`**: the 1.0.2 evolution plan: three more fund shapes, the dashboard,
-  Quant Toolbox 1.1.0, and a measured answer to whether a cache or a queue is needed.
+  Quant Toolbox additions, and a measured answer to whether a cache or a queue is needed.
+- **Quant Toolbox 1.0.2**: `risk.present_value`, `risk.pv01`, `risk.discount_factors`, `risk.net_books`,
+  `research.rolling_volatility`, and `research.volatility_scale`. From this release the toolbox's version
+  is the platform's.
 
 ### Fixed
 

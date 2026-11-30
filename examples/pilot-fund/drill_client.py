@@ -278,7 +278,12 @@ def main(argv: list[str] | None = None) -> int:
         positions["status"],
     )
     denied = researcher.call("kpc_desk_pnl", desk="eq_ls")
-    check("researcher", "refused the desk P&L tool", denied["status"] == "denied", denied["status"])
+    check(
+        "researcher",
+        "refused the desk P&L tool, as if it were missing",
+        denied["status"] == "http 404",
+        denied["status"],
+    )
     search = researcher.call(
         "find_related_signals", query="vendor factor model file format change", k=5
     )
@@ -354,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     check(
         "pm-macro",
         "the risk service is for the risk team only",
-        denied["status"] == "denied",
+        denied["status"] == "http 404",
         denied["status"],
     )
     try:

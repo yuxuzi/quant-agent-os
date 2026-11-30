@@ -222,9 +222,8 @@ def build_app(
     ) -> Any:
         surface = surface_of(key)
         executor = surface.executor
-        # A tool this caller may not reach is still a call: it is refused and recorded.
-        if name not in executor.registry or not executor.policy.allows_tool(name):
-            raise HTTPException(404, f"No tool named '{name}' is served here.")
+        missing = HTTPException(404, f"No tool named '{name}' is served here.")
+        # The body is checked first, so a refused tool and a missing one fail at the same step.
         body = await _read_body(request, max_request_bytes)
         if body is None:
             return JSONResponse({"detail": "The request body is too large."}, status_code=413)
@@ -234,9 +233,11 @@ def build_app(
             raise HTTPException(
                 422, 'The body must be a JSON object: {"arguments": {...}}.'
             ) from None
+        if name not in executor.registry or not executor.policy.allows_tool(name):
+            raise missing
         step = ToolCall(tool=name, arguments=arguments)
         with acting_as(key.caller()):
-            served = [spec.name for spec in executor.registry.specs() if executor.serves(spec.name)]
+            served = executor.served()
             if surface.run_store is None:
                 record = await run_in_threadpool(executor.execute, step)
             else:
@@ -248,6 +249,9 @@ def build_app(
                     toolsets=surface.toolsets,
                 )
                 record = await run_in_threadpool(recorder.call, executor, step)
+        if record.status == "unknown_tool":
+            # Refused by the caller's access (decision 0021): recorded, and answered as missing.
+            raise missing
         failure = failure_details(record, served) if record.status != "ok" else {}
         response = CallResponse(
             run_id=record.run_id,

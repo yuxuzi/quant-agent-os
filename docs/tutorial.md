@@ -840,9 +840,7 @@ call "$BOB" max_drawdown '{"returns": {"dataset": "nosuch", "column": "equities"
 ```
 
 ```text
-status: denied
-error: Your access does not include tool 'check_risk_limits'; ask the server's operator.
-hint: The server's operator has not allowed this call. Do not retry; tell the user what the error says.
+refused: No tool named 'check_risk_limits' is served here.
 status: error
 error: UnknownDatasetError: No dataset 'portfolio'; the datasets are fund.
 hint: The tool failed. The same arguments will fail the same way; change them or report the error to the user.
@@ -882,7 +880,7 @@ which the database refuses to change or delete.
 | Try this | What you should see |
 | --- | --- |
 | Add `"portfolio"` to the research group's `datasets`, save, and repeat Bob's portfolio call | It succeeds, with no restart |
-| Append a line such as `oops` to `access.toml`, then call as Alice | `denied`: while the file is invalid, nothing is allowed. Remove the line afterwards |
+| Append a line such as `oops` to `access.toml`, then call as Alice | `refused: No tool named ...`: while the file is invalid, nothing is allowed. Remove the line afterwards |
 | In `$TUT/work/desk-risk`, run `claude mcp remove desk-risk`, then Lab 5's `claude mcp add` command with `$BOB` in place of `$PM`, then `claude` | Claude is offered only Bob's three tools |
 
 When you finish, stop the server with Ctrl+C in Terminal 2. You can close Terminal 2.

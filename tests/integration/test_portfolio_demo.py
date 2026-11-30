@@ -149,7 +149,7 @@ def test_step_5_the_report_links_computed_and_retrieved_evidence(
     assert report["metrics"]["max_drawdown"] == pytest.approx(drawdown)
 
 
-def test_step_6_another_desks_data_looks_missing_and_its_tool_is_denied(
+def test_step_6_another_desks_data_and_its_tool_look_missing(
     walkthrough: tuple[dict[str, Any], str],
 ) -> None:
     seen, _ = walkthrough
@@ -163,7 +163,9 @@ def test_step_6_another_desks_data_looks_missing_and_its_tool_is_denied(
     through_firm_tool = seen["refused_by_firm_tool"]
     assert through_firm_tool["is_error"]
     assert "No dataset 'value-weights'" in through_firm_tool["error"]
-    assert seen["denied_tool"]["status"] == "denied"
+    assert seen["denied_tool"]["status"] == "unknown_tool"
+    assert "Unknown tool 'book_var'" in seen["denied_tool"]["error"]
+    assert "book_var" not in seen["denied_tool"]["error"].split("Available:")[-1]
 
 
 def test_step_7_a_question_outside_the_research_abstains(
@@ -194,13 +196,14 @@ def test_step_8_every_call_is_on_record_under_its_caller(
         "find_related_signals",
     ]
     assert all(re.fullmatch("[0-9a-f]{64}", call["input"]) for call in audit)
-    assert all(call["version"] for call in audit)
+    # A refused tool records no version, as a missing one would not have one.
+    assert all(call["version"] for call in audit[:7] + audit[8:])
     read, through_firm_tool, called = audit[5:8]
     assert (read["principal"], read["refused"]) == ("growth-pm", ["dataset.read value-book"])
     assert through_firm_tool["principal"] == "growth-pm"
     assert through_firm_tool["refused"] == ["dataset.read value-weights"]
     assert (called["principal"], called["refused"]) == ("value-analyst", ["tool.call book_var"])
-    assert called["status"] == "denied"
+    assert called["status"] == "unknown_tool"
     assert audit[1]["data_versions"].keys() == {"dataset:growth-weights", "dataset:growth-assets"}
 
 

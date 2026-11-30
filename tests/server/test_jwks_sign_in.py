@@ -487,9 +487,9 @@ def test_too_many_groups_are_read_as_none_so_access_fails_closed(
     token = entra.sign(claims)
 
     with caplog.at_level(logging.WARNING):
-        result = server.call(token, "equity-book").json()
+        result = server.call(token, "equity-book")
 
-    assert result["status"] == "denied"  # signed in, but with no group, reaches nothing
+    assert result.status_code == 404  # signed in, but with no group, reaches nothing
     assert "too many groups" in caplog.text
     assert token not in caplog.text
 

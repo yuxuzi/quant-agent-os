@@ -165,9 +165,10 @@ def call(
     async def main() -> dict[str, Any]:
         async with _client(server, who) as client:
             if interface == "rest":
-                body = (
-                    await client.post(f"/v1/tools/{name}/call", json={"arguments": args})
-                ).json()
+                answer = await client.post(f"/v1/tools/{name}/call", json={"arguments": args})
+                body = answer.json()
+                if answer.status_code == 404:
+                    return {"status": "404", "output": None, "error": body["detail"], "text": ""}
                 return {
                     "status": body["status"],
                     "output": body["output"],
@@ -236,26 +237,32 @@ def test_a_listed_tool_runs_for_its_caller(server: Server, interface: str) -> No
 
 @pytest.mark.parametrize("interface", INTERFACES)
 @pytest.mark.parametrize("who", ["bob", "carol", "dave"])
-def test_a_tool_outside_a_callers_rights_is_denied(
+def test_a_tool_outside_a_callers_rights_answers_exactly_as_a_missing_one(
     server: Server, who: str, interface: str
 ) -> None:
-    result = call(server, who, interface, "research_report", {"focus": "momentum"})
+    refused = call(server, who, interface, "research_report", {"focus": "momentum"})
+    missing = call(server, who, interface, "no_such_tool", {"focus": "momentum"})
 
-    assert result["status"] == "denied"
-    assert "does not include tool 'research_report'" in result["error"]
+    assert (
+        refused["status"] == missing["status"] == ("404" if interface == "rest" else "unknown_tool")
+    )
+    assert refused["error"].replace("research_report", "X") == missing["error"].replace(
+        "no_such_tool", "X"
+    )
+    assert refused["text"].count("research_report") == (0 if interface == "rest" else 1)
 
 
-def test_a_denied_tool_is_recorded_with_who_tried(server: Server) -> None:
-    run_id = call(server, "bob", "rest", "research_report", {"focus": "momentum"})["run_id"]
+def test_a_refused_tool_is_recorded_with_who_tried(server: Server) -> None:
+    call(server, "bob", "rest", "research_report", {"focus": "momentum"})
 
-    stored = server.runs.get_run(run_id)
+    (run,) = [run for run in server.runs.list_runs(50) if run.principal == "bob"]
+    stored = server.runs.get_run(run.run_id)
     assert stored is not None
-    assert stored.run.principal == "bob"
-    assert stored.calls[0].status == "denied"
+    assert stored.calls[0].status == "unknown_tool"
     assert stored.calls[0].refused == ["tool.call research_report"]
     called = next(event for event in stored.events if event.event == "tool.called")
     assert called.principal == "bob"
-    assert called.details["status"] == "denied"
+    assert called.details["status"] == "unknown_tool"
     assert called.details["refused"] == ["tool.call research_report"]
 
 
@@ -450,7 +457,7 @@ def test_the_executor_refuses_when_no_caller_is_bound(store: DirectoryDatasetSto
 
     executor = ToolExecutor(ToolRegistry([whoami]), PermissionPolicy(), access=AllowAll())
 
-    assert executor.execute(ToolCall(tool="whoami")).status == "denied"
+    assert executor.execute(ToolCall(tool="whoami")).status == "unknown_tool"
     assert not executor.serves("whoami")
     with acting_as(Caller("alice")):
         assert executor.execute(ToolCall(tool="whoami")).status == "ok"
@@ -471,7 +478,7 @@ def test_a_failing_access_policy_refuses(answer: str, store: DirectoryDatasetSto
     executor = ToolExecutor(ToolRegistry([whoami]), PermissionPolicy(), access=Broken())
     with acting_as(Caller("alice")):
         record = executor.execute(ToolCall(tool="whoami"))
-        assert record.status == "denied"
+        assert record.status == "unknown_tool"
         assert "entitlement" not in (record.error or "")
         assert GuardedDatasetStore(store, Broken()).ids() == []
 

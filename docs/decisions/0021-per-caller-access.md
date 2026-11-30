@@ -24,8 +24,7 @@ person may use which tool and read which data, and needs to connect that to its 
 - **Tools are checked in the executor, and datasets where they are read,** in `GuardedDatasetStore`, because references
   sit inside tool arguments and nested calls such as `research_report`.
 - **A caller sees only what it may reach:** in tool lists, resources, `list_datasets`, `server_info`, and error messages.
-- **A refused dataset answers as a missing one.** A refused tool answers `denied`, because a client needs a clear
-  refusal, so a caller can tell that a tool name it guessed exists.
+- **A refused dataset answers as a missing one,** and so does a refused tool (amended in 1.0.2, below).
 - **Refusals go on the call's record** (`refused`) and its audit event, including those inside a nested call.
   Interfaces do not return them to callers, so an auditor can see what a caller cannot.
 
@@ -44,3 +43,12 @@ person may use which tool and read which data, and needs to connect that to its 
 - `qaos hosted serve` does not read an access file, and OAuth tokens carry no groups yet. That comes with single
   sign-on, if a firm needs it.
 - stdio and the SDK are unchanged, and `serve_stdio` refuses a catalog with an access policy.
+
+## Amendment (1.0.2, 2026-11-30)
+
+A refused tool first answered `denied`, so a caller could tell that a tool name it guessed exists, and an unknown
+name's error listed every registered tool (Merrow's finding 12). From 1.0.2 a refused tool answers as a missing one,
+as a tool outside a tenant's plan already did ([decision 0015](0015-metering-quotas-and-entitlements.md)): status
+`unknown_tool`, the same message, and a list of only the tools this caller is served. Over REST both are HTTP 404
+with the same detail. The refusal stays on the call's record for an auditor. A tool the server's permission policy
+refuses still answers `denied`: that policy is the same for every caller, so it discloses nothing per caller.

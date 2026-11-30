@@ -160,7 +160,10 @@ class ToolExecutor:
     records ``quota_exceeded``. ``max_output_bytes`` caps every tool's own output limit.
 
     With ``access`` (decision 0021), a call needs the current caller to be allowed the tool, and
-    no bound caller is a refusal. The caller is carried onto the thread the tool runs on.
+    no bound caller is a refusal. A refused tool looks like a missing one: it records
+    ``unknown_tool`` with the same message, which names only the tools this caller is served,
+    and the refusal is noted on the record for an auditor. The caller is carried onto the
+    thread the tool runs on.
 
     Every call is traced and counted through OpenTelemetry (`telemetry.call_span`) under
     ``tenant``, the tenant this executor serves.
@@ -194,6 +197,13 @@ class ToolExecutor:
             self.access is None or permits(self.access, "tool.call", tool_name)
         )
 
+    def served(self) -> list[str]:
+        """Return the names of the tools served to the current caller, in registry order."""
+        return [spec.name for spec in self.registry.specs() if self.serves(spec.name)]
+
+    def _unknown(self, name: str) -> str:
+        return f"Unknown tool '{name}'. Available: {', '.join(sorted(self.served())) or 'none'}."
+
     def execute(self, step: ToolCall, *, run_id: str | None = None) -> ToolCallRecord:
         """Run ``step`` and return its record; failures are recorded, never raised."""
         # An unregistered name comes from the caller, so it never becomes a span or metric label.
@@ -226,21 +236,15 @@ class ToolExecutor:
 
         try:
             spec = self.registry.get(step.tool)
-        except UnknownToolError as error:
-            return record("unknown_tool", error=str(error))
+        except UnknownToolError:
+            return record("unknown_tool", error=self._unknown(step.tool))
         try:
             self.policy.check(spec.name, spec.permissions)
         except PermissionDeniedError as error:
             return record("denied", tool_version=spec.version, error=str(error))
         if self.access is not None and not permits(self.access, "tool.call", spec.name):
             note_refusal("tool.call", spec.name)
-            return record(
-                "denied",
-                tool_version=spec.version,
-                error=(
-                    f"Your access does not include tool '{spec.name}'; ask the server's operator."
-                ),
-            )
+            return record("unknown_tool", error=self._unknown(spec.name))
         try:
             params = spec.input_model.model_validate(step.arguments)
         except ValidationError as error:
