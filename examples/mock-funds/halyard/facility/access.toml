@@ -1,0 +1,33 @@
+# Halyard Systematic Macro (fictional): who reaches what, in the platform's access-file format
+# (decision 0021). Groups are the sign-in's groups. Anything not listed is refused, and a refused
+# dataset looks like a missing one.
+#
+# Datasets (see site/halyard_store.py):
+#   market:  px_contract, fx_daily, fx_contract, cont_px, ref_contract
+#   book:    holdings_qty (the macro book's positions)
+# Tools: the platform's, and halyard_* (site/halyard_server.py).
+
+[groups.pm-systematic]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "run_backtest",
+  "find_related_signals", "get_source_passage", "research_report", "halyard_*",
+]
+datasets = ["*"]
+
+[groups.risk]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "run_backtest",
+  "find_related_signals", "get_source_passage", "research_report", "halyard_*",
+]
+datasets = ["*"]
+
+# Rates analysts: market data and the trend signal; no book and no P&L.
+[groups.analyst-rates]
+tools = [
+  "server_info", "list_datasets", "analyze_*", "find_related_signals",
+  "get_source_passage", "research_report", "halyard_trend_signal",
+]
+datasets = ["px_*", "fx_*", "cont_*", "ref_*"]
+
+[groups.operators]
+tools = ["server_info", "list_datasets"]

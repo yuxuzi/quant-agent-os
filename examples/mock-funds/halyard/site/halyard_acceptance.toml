@@ -1,0 +1,58 @@
+# Halyard Systematic Macro (fictional): the cases the fund agreed before using the platform. Run as
+# the operator: HALYARD_SQL_URL=sqlite:///<estate>/halyard.sqlite python site/halyard_server.py
+# acceptance site/halyard_acceptance.toml. The numbers come from the default estate (seed
+# 20261130); a changed seed changes them, and a changed number fails its case.
+
+[[numeric]]
+name = "ES trend combined sign on 2026-10-30"
+tool = "halyard_trend_signal"
+arguments = { prices = { dataset = "cont_px" }, as_of = "2026-10-30" }
+value = "signals.ES.combined"
+expected = -0.3333333333333333
+tolerance = 1e-9
+caller = { principal = "priya", groups = ["pm-systematic"] }
+
+[[numeric]]
+name = "ES volatility-targeted weight on 2026-10-30"
+tool = "halyard_vol_target_weights"
+arguments = { prices = { dataset = "cont_px" }, as_of = "2026-10-30" }
+value = "weights.ES"
+expected = -0.17659820031133103
+tolerance = 1e-9
+caller = { principal = "raj", groups = ["risk"] }
+
+[[numeric]]
+name = "ES carry between its March and September 2026 contracts on 2026-02-02"
+tool = "halyard_contract_carry"
+arguments = { prices = { dataset = "px_contract" }, expiry = { dataset = "ref_contract", column = "expiry_yyyymmdd" }, as_of = "2026-02-02" }
+value = "carry.ES.annual"
+expected = 0.03500788166563686
+tolerance = 1e-9
+caller = { principal = "raj", groups = ["risk"] }
+
+[[numeric]]
+name = "rates analyst reads the trend signal of a rates root"
+tool = "halyard_trend_signal"
+arguments = { prices = { dataset = "cont_px" }, as_of = "2026-10-30" }
+value = "signals.ZN.lookback_21"
+expected = 1.0
+tolerance = 0
+caller = { principal = "ines", groups = ["analyst-rates"] }
+
+[[numeric]]
+name = "macro book P&L in USD over the window"
+tool = "halyard_book_pnl_usd"
+arguments = { prices = { dataset = "px_contract" }, quantities = { dataset = "holdings_qty" }, multiplier = { dataset = "ref_contract", column = "multiplier" }, fx = { dataset = "fx_contract" }, initial_margin_local = { dataset = "ref_contract", column = "initial_margin_local" } }
+value = "pnl_usd_total"
+expected = 16977564.351943962
+tolerance = 1e-3
+caller = { principal = "raj", groups = ["risk"] }
+
+[[numeric]]
+name = "macro book peak initial margin in USD"
+tool = "halyard_book_pnl_usd"
+arguments = { prices = { dataset = "px_contract" }, quantities = { dataset = "holdings_qty" }, multiplier = { dataset = "ref_contract", column = "multiplier" }, fx = { dataset = "fx_contract" }, initial_margin_local = { dataset = "ref_contract", column = "initial_margin_local" } }
+value = "peak_margin_usd"
+expected = 56203432.45868085
+tolerance = 1e-3
+caller = { principal = "raj", groups = ["risk"] }
