@@ -4,6 +4,10 @@ A template that quietly leaks future data does more harm than none, because it l
 These checks catch the common ways: a signal that reads later prices, a strategy whose past
 returns move when the future changes, costs that ever add return, and an edge on data that cannot
 have one. Each raises ``AssertionError`` with a message saying what failed.
+
+`assert_channel_contract` checks a firm's own notification channel (Slack, Teams, a pager) against
+the `notify.Channel` contract: a name, a send that returns nothing for any notice, and a failure
+that a `Notifier` records instead of raising. A firm runs it with a fake transport.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import numpy as np
 
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data import random_walk_panel
+from quant_toolbox.notify import Channel, Notice, Notifier, Severity
 from quant_toolbox.research import look_ahead_bars
 
 Signal = Callable[[FloatArray], FloatArray]
@@ -23,6 +28,7 @@ Strategy = Callable[[FloatArray], FloatArray]  # prices (bars by assets) to retu
 __all__ = [
     "Signal",
     "Strategy",
+    "assert_channel_contract",
     "assert_costs_only_cost",
     "assert_future_does_not_change_the_past",
     "assert_no_edge_on_random_walks",
@@ -78,3 +84,61 @@ def assert_no_edge_on_random_walks(
         f"Mean return {average:.2e} on random walks is more than three standard errors "
         f"({error:.2e}) from zero: the strategy finds an edge where none can exist."
     )
+
+
+def assert_channel_contract(
+    make_channel: Callable[[], Channel], *, broken: Callable[[], Channel] | None = None
+) -> None:
+    """A channel meets the notify contract: a name, a send that returns nothing, and no escape.
+
+    ``make_channel`` builds the channel. It must accept a WARNING notice and an INFO notice with a
+    unicode subject and many facts, and a `Notifier` must report one "sent" delivery for it. With
+    ``broken``, a channel whose transport fails must make the notifier report "failed" with an
+    error, and must not raise.
+    """
+    channel = make_channel()
+    assert isinstance(channel, Channel), (
+        "The channel lacks a name property or a send(notice) method, so it is not a notify.Channel."
+    )
+    assert isinstance(channel.name, str) and channel.name.strip(), (
+        f"The channel's name must be a non-empty string, not {channel.name!r}."
+    )
+    warning = Notice(
+        "Contract check",
+        "A warning for the contract test.",
+        Severity.WARNING,
+        source="contract",
+        facts=(("Level", "high"),),
+        link="https://example.com/contract",
+    )
+    info = Notice(
+        "Δ NAV ≥ 2%",
+        "An information notice with a unicode subject and many facts.",
+        Severity.INFO,
+        facts=tuple((f"fact {number}", f"value {number} >= 0") for number in range(50)),
+    )
+    for notice in (warning, info):
+        try:
+            channel.send(notice)
+        except Exception as error:
+            raise AssertionError(
+                f"send() raised {type(error).__name__} for a {notice.severity.name} notice: {error}"
+            ) from error
+    deliveries = Notifier([channel]).notify(warning)
+    assert [delivery.status for delivery in deliveries] == ["sent"], (
+        f"A notifier sending one warning should report one 'sent' delivery, got {deliveries}."
+    )
+    if broken is None:
+        return
+    failing = broken()
+    assert isinstance(failing, Channel), "The broken channel is not a notify.Channel."
+    try:
+        failures = Notifier([failing]).notify(warning)
+    except Exception as error:
+        raise AssertionError(
+            f"A failing send must be recorded, not raised; got {type(error).__name__}: {error}"
+        ) from error
+    assert [delivery.status for delivery in failures] == ["failed"], (
+        f"A failing channel should give one 'failed' delivery, got {failures}."
+    )
+    assert failures[0].error.strip(), "A failed delivery must say why, but its error is empty."

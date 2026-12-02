@@ -16,12 +16,21 @@ Standard library only. Nothing here is an agent tool: sending is the job's own a
 """
 
 from quant_toolbox.notify._channels import FileChannel, LogChannel, MemoryChannel
-from quant_toolbox.notify._notice import Notice, NoticeError, Severity, redact, render_text
+from quant_toolbox.notify._email import EmailChannel
+from quant_toolbox.notify._notice import (
+    Notice,
+    NoticeError,
+    Severity,
+    redact,
+    render_markdown,
+    render_text,
+)
 from quant_toolbox.notify._notifier import Channel, Delivery, Notifier, Status
 
 __all__ = [
     "Channel",
     "Delivery",
+    "EmailChannel",
     "FileChannel",
     "LogChannel",
     "MemoryChannel",
@@ -31,5 +40,6 @@ __all__ = [
     "Severity",
     "Status",
     "redact",
+    "render_markdown",
     "render_text",
 ]
