@@ -1,7 +1,7 @@
 # Releasing
 
 The platform is one wheel, `quant-agent-os`, at one version ([decision 0018](decisions/0018-one-wheel.md)).
-Quant Toolbox is a second distribution, `quant-toolbox`, a workspace member with its own version, released
+Quant Toolbox is a second distribution, `quant-toolbox`, a workspace member at the platform's version from 1.0.2 (before, with its own), released
 by the same tag ([decision 0027](decisions/0027-quant-toolbox-package.md)); the platform's extras pin it
 exactly, and `tests/contract/test_release.py` holds the pin to the toolbox's version.
 `tests/contract/test_release.py` checks that the plugin and the changelog name it, and the
@@ -49,7 +49,8 @@ platform's wheel; changing the workflow needs the owner's approval.
 1. **Check main.** CI is green on every OS and Python version, and
    `uv run python tests/evaluation/agent_efficiency.py` shows no unintended delta.
 2. **Set the version** in `pyproject.toml` and `.claude-plugin/plugin.json`, and the toolbox's in
-   `packages/quant-toolbox/pyproject.toml` with the four pins in the platform's extras. Then run `uv lock` and
+   `packages/quant-toolbox/pyproject.toml` with the four pins in the platform's extras. Then run `uv lock`,
+   `uv run python scripts/tool_lock.py --update` (every served tool takes the release version, decision 0039), and
    `uv run pytest tests/contract/test_release.py tests/server/test_client_bundles.py`.
 3. **Changelogs.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`
    (0.1.0's is already dated; correct the date if the tag is later), add a new empty

@@ -3,6 +3,8 @@
 - Status: accepted (direction from the owner, 2026-11-17)
 - Date: 2026-11-17
 - Amends: [0018](0018-one-wheel.md), [0026](0026-quant-toolbox.md)
+- Amended by: [0039](0039-tool-versions-follow-the-release.md). From 1.0.2 the toolbox's version is the
+  platform's, released together; see "One tag releases both" below.
 
 ## Context
 
@@ -31,9 +33,9 @@ showed that this no longer applies to one workspace member:
 - **The platform depends on it by extra, at an exact version.** `quant-agent-os`'s `toolbox`, `interactive`,
   `excel`, and `empyrical` extras pin `quant-toolbox[<same purpose>]==<version>`, so the extras users already
   install keep working, and Core still runs without numpy.
-- **One tag releases both.** A `v<version>` tag builds and attaches both wheels. The two versions may differ;
-  `tests/contract/test_release.py` holds the platform's pin equal to the toolbox's version. A toolbox-only fix
-  can still ship as a platform patch release.
+- **One tag releases both.** A `v<version>` tag builds and attaches both wheels. Until 1.0.2 the two
+  versions could differ; from 1.0.2 they are the same (decision 0039), so a toolbox-only fix ships as a
+  release of both. `tests/contract/test_release.py` holds the platform's pin equal to the toolbox's version.
 - **Generated applications depend on `quant-toolbox` alone,** from
   `git+https://github.com/yuxuzi/quant-agent-os@v<version>` with `subdirectory = "packages/quant-toolbox"`,
   and on `quant-agent-os` only when they add the `agent-tools` component. `quant_agent_os_source` still names

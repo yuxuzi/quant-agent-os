@@ -5,8 +5,9 @@ Factory generates: tables and price panels, performance and risk metrics, signal
 reports and charts, and run records. A formula, a table reader, or a report renderer exists once, here
 ([decision 0026](../decisions/0026-quant-toolbox.md)). It is MIT licensed, imports nothing of the platform,
 and needs only numpy. It is its own package, `quant-toolbox`, in `packages/quant-toolbox`, with its own
-version and [changelog](../../packages/quant-toolbox/CHANGELOG.md)
-([decision 0027](../decisions/0027-quant-toolbox-package.md)):
+[changelog](../../packages/quant-toolbox/CHANGELOG.md)
+([decision 0027](../decisions/0027-quant-toolbox-package.md)). From 1.0.2 its version is the platform's, and
+one tag releases both ([decision 0039](../decisions/0039-tool-versions-follow-the-release.md)):
 
 ```bash
 uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.2#subdirectory=packages/quant-toolbox"
@@ -151,7 +152,7 @@ every extra.
 A generated project pins the release that generated it, so its numbers change only when its owner moves the
 tag. `packages/quant-toolbox/tests/api.lock.json` records every public name and signature, and a change fails the test
 until the lock is rewritten and [CHANGELOG.md](../../packages/quant-toolbox/CHANGELOG.md) says what changed. While the toolbox is
-0.x, a removed or changed name is a minor version bump; after 1.0, a major one.
+0.x, a removed or changed name is a minor version bump; after 1.0, a major one. A patch release may add names.
 
 To take a newer toolbox in a generated project, edit the `rev` under `[tool.uv.sources]` in its
 `pyproject.toml`, then run `uv sync` and its tests.

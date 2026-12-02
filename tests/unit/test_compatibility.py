@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from quant_agent_os.tools import Permission, tool
+from quant_agent_os.tools import Permission, ToolSpec, tool
 from quant_agent_os.tools.compatibility import bump, check_lock, classify, lock_entry
 
 
@@ -30,14 +30,20 @@ def search(params: Query) -> Hits:
 BASE = lock_entry(search)
 
 
-def entry_for(
+def spec_for(
     input_model: type[BaseModel], output_model: type[BaseModel], **options: object
-) -> dict[str, object]:
+) -> ToolSpec[BaseModel, BaseModel]:
     def function(params: BaseModel) -> BaseModel:
         raise NotImplementedError
 
     function.__annotations__ = {"params": input_model, "return": output_model}
-    return lock_entry(tool(name="search", description="Search.", **options)(function))  # type: ignore[arg-type]
+    return tool(name="search", description="Search.", **options)(function)  # type: ignore[arg-type]
+
+
+def entry_for(
+    input_model: type[BaseModel], output_model: type[BaseModel], **options: object
+) -> dict[str, object]:
+    return lock_entry(spec_for(input_model, output_model, **options))
 
 
 def test_identical_schemas_are_no_change() -> None:
@@ -165,3 +171,59 @@ def test_the_lock_check_names_every_disagreement() -> None:
     assert "update the lock" in stale
     assert "is new" in check_lock({}, [search])[0]
     assert "not served" in check_lock({"search": BASE, "gone": BASE}, [search])[0]
+
+
+def test_release_mode_takes_every_tool_at_the_release_version() -> None:
+    [problem] = check_lock({"search": BASE}, [search], release="1.0.2")
+    assert problem == "search is version 1.0.0; a served tool takes the release version 1.0.2."
+    assert check_lock({"search": BASE}, [search], release="1.0.0") == []
+
+
+def test_release_mode_asks_only_for_a_lock_update_on_an_additive_change() -> None:
+    class MoreOptions(BaseModel):
+        text: str
+        limit: int = 5
+        since: str | None = None
+
+    [problem] = check_lock(
+        {"search": BASE}, [spec_for(MoreOptions, Hits, version="1.0.2")], release="1.0.2"
+    )
+    assert problem == "search: changed; update the lock."
+
+
+def test_release_mode_refuses_a_major_change_in_the_same_major() -> None:
+    class Renamed(BaseModel):
+        query: str
+        limit: int = 5
+
+    [problem] = check_lock(
+        {"search": BASE}, [spec_for(Renamed, Hits, version="1.0.2")], release="1.0.2"
+    )
+    assert "a major schema change breaks clients" in problem
+    assert "decision 0035" in problem
+
+
+def test_release_mode_allows_a_major_change_in_a_greater_major() -> None:
+    class Renamed(BaseModel):
+        query: str
+        limit: int = 5
+
+    assert check_lock(
+        {"search": BASE}, [spec_for(Renamed, Hits, version="2.0.0")], release="2.0.0"
+    ) == ["search: changed; update the lock."]
+
+
+def test_release_mode_treats_a_version_only_difference_as_a_lock_update() -> None:
+    released = tool(name="search", description="Search.", version="1.0.2")(search.function)
+    locked = {**BASE, "version": "3.0.1"}
+    assert check_lock({"search": locked}, [released], release="1.0.2") == [
+        "search: version 3.0.1 -> 1.0.2; update the lock."
+    ]
+
+
+def test_release_mode_refuses_removing_a_tool_in_the_same_major() -> None:
+    [problem] = check_lock({"search": BASE}, [], release="1.0.2")
+    assert "removing a served tool breaks clients" in problem
+
+    [allowed] = check_lock({"search": BASE}, [], release="2.0.0")
+    assert "is in the lock but not served" in allowed

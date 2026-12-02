@@ -24,6 +24,10 @@ All notable changes to this project are documented here. The format follows
 - **Quant Toolbox reports** read better after a UX audit over 20 seeded report scenarios: frequency-aware
   grids and labels, warnings above the numbers, chart data in Markdown and Excel, accessible HTML, and
   PDF fixes. See `packages/quant-toolbox/CHANGELOG.md`.
+- **Served tools take the platform's version** (decision 0039). Every served tool is at the release version,
+  1.0.2, so the tool versions are reset once: eight tools go down (`research_report` was 3.0.1, `analyze_risk`
+  3.0.0, and so on) and three go up. No schema changed. The list is in [the tools changelog](docs/tools-changelog.md).
+  Firms' own tools keep their own semver.
 
 ## [1.0.2] - 2026-11-30
 
