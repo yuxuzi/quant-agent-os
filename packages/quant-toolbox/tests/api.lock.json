@@ -101,7 +101,7 @@
     "Notice": "dataclass(subject: str, summary: str, severity: Severity, source: str, facts: tuple[tuple[str, str], ...], link: str, key: str, created: dt.datetime)",
     "NoticeError": "class",
     "Notifier": "class(channels: 'Sequence[Channel]', *, minimum: 'Severity' = <Severity.WARNING: 30>, mute_repeats_for: 'dt.timedelta | None' = None, state: 'Path | None' = None, secrets: 'Sequence[str]' = (), clock: 'Callable[[], dt.datetime] | None' = None) -> 'None'",
-    "Severity": "class(*values)",
+    "Severity": "enum: INFO=20, WARNING=30, ERROR=40, CRITICAL=50",
     "Status": "def(*args, **kwargs)",
     "redact": "def(text: 'str', secrets: 'Sequence[str]') -> 'str'",
     "render_markdown": "def(notice: 'Notice') -> 'str'",
