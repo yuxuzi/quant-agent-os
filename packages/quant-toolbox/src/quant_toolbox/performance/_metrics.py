@@ -60,16 +60,21 @@ def simple_returns(prices: FloatArray) -> FloatArray:
     return result
 
 
-def bar_returns(prices: FloatArray, delisting_return: float = 0.0) -> tuple[FloatArray, BoolArray]:
+def bar_returns(
+    prices: FloatArray, delisting_return: float | FloatArray = 0.0
+) -> tuple[FloatArray, BoolArray]:
     """Return ``(returns, exits)``, both bars by assets, with no NaN in ``returns``.
 
     Asset returns never look through a missing price: ``returns[t]`` is the return over bar t
     (row 0 is 0); inside a gap it is 0, and on the bar prices resume it is the price over the
     last known price, minus 1. An asset whose prices stop before the panel ends is delisted:
     ``exits[t]`` is True on its first missing bar, where ``returns[t]`` is ``delisting_return``,
-    and later bars return 0.
+    and later bars return 0, as do the bars after a price of 0 (a total loss). ``delisting_return``
+    is one return, or one per asset (column), such as 0 for a future that expires at its last
+    settlement and a deal's premium for a cash merger.
     """
     values = np.asarray(prices, dtype=np.float64)
+    exit_returns = _per_asset(delisting_return, values.shape[-1])
     valid = np.isfinite(values)
     rows = np.arange(values.shape[0])[:, None]
     last_seen = np.maximum.accumulate(np.where(valid, rows, -1), axis=0)
@@ -80,13 +85,27 @@ def bar_returns(prices: FloatArray, delisting_return: float = 0.0) -> tuple[Floa
     previous = last_seen[:-1]
     priced = valid[1:] & (previous >= 0)
     known = np.take_along_axis(values, np.maximum(previous, 0), axis=0)
+    priced &= known != 0.0  # after a total loss there is nothing left to gain or lose: 0
     returns[1:][priced] = values[1:][priced] / known[priced] - 1.0
     final = last_seen[-1]
     delisted = (final >= 0) & (final < values.shape[0] - 1)
     for asset in np.nonzero(delisted)[0]:
-        returns[final[asset] + 1, asset] = delisting_return
+        returns[final[asset] + 1, asset] = exit_returns[asset]
         exits[final[asset] + 1, asset] = True
     return returns, exits
+
+
+def _per_asset(delisting_return: float | FloatArray, assets: int) -> FloatArray:
+    """The delisting return of each asset, from one return or one per asset, all finite."""
+    rates = np.asarray(delisting_return, dtype=np.float64)
+    if rates.ndim not in (0, 1) or (rates.ndim == 1 and rates.size != assets):
+        raise ValueError(
+            f"delisting_return must be one return, or one per asset ({assets}); got shape "
+            f"{rates.shape}."
+        )
+    if not np.isfinite(rates).all():
+        raise ValueError("delisting_return must be finite.")
+    return np.broadcast_to(rates, (assets,))
 
 
 def annualized_return(

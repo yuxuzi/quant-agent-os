@@ -146,8 +146,8 @@ def cap_weights(weights: FloatArray, max_weight: float) -> FloatArray:
 def scale_gross(weights: FloatArray, gross: float = 1.0) -> FloatArray:
     """Rescale each bar with nonzero gross exposure so its absolute weights sum to ``gross``.
 
-    A bar with no position stays zero. Its net exposure is kept, so a dollar-neutral book stays
-    dollar-neutral.
+    A bar with no position stays zero. Net exposure scales by the same factor, so a dollar-neutral
+    book stays dollar-neutral and a long-only book of net 1 scaled to gross 2 has net 2.
     """
     if not (math.isfinite(gross) and gross > 0.0):
         raise ValueError(f"gross must be positive and finite; got {gross}.")
@@ -196,8 +196,9 @@ def volatility_scale(
 
     ``vol`` is `rolling_volatility`. Each column is sized alone: correlations are ignored, so a book
     of several scaled columns is not at ``target``. NaN before a full window, where a window holds a
-    missing return, or where vol is 0. Known at the close of bar t: apply it from bar t + 1 so it
-    never looks ahead.
+    missing return, or where vol is 0. Known at the close of bar t, so it never looks ahead: as a
+    weight at bar t in `run_backtest`, it is held over bar t + 1 + ``lag``. ``returns`` may be
+    simple or log returns; the scale follows whichever the caller passes.
     """
     if target <= 0.0 or cap <= 0.0:
         raise ValueError("target and cap must be positive.")

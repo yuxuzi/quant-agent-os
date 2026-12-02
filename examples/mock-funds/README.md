@@ -112,3 +112,18 @@ explicit refusal of a flat price. It found two gaps, both closed before release:
 Ostley's IE01 now passes `bump=-BASIS_POINT`, and the scale hid the volatility it used, so
 `research.rolling_volatility` is public and Halyard reads it directly. A fund still sums its nominal and real
 curves itself, one call each.
+
+## Round 5: backtest basics
+
+Round 5 adopted 1.0.2's backtest basics (long-short weights, caps, gross scaling, universe masks,
+calendar rebalancing, and the `run_backtest` options) at Corvane, Merrow, and Halyard. Each fund's
+`FINDINGS.md` has a "Round 5" table; the tests are `tests/mock_funds/test_*_round5.py`. The tool's
+monthly capped book matched a hand replica to 1e-12.
+
+| # | Gap | Funds | Evidence | Outcome |
+| --- | --- | --- | --- | --- |
+| R5-G1 | Each fund turned returns into prices itself, and two priced a late listing before it listed, so `has_history` passed it early | Corvane, Merrow | US0301 passed a 21-bar history test 30 bars early (R5-C5, R5-M7) | 1.0.2: `research.prices_from_returns` |
+| R5-G2 | One `delisting_return` for every asset: a future's expiry or a cash merger took -30% | Halyard, Corvane | 12 forced exits; net -0.781 against -0.572 with the fund's guard (R5-H1, R5-C6) | 1.0.2: one return per asset |
+| R5-G3 | A served tool drops an argument it does not take, so a misspelt or unsupported option runs as if absent | Corvane, Merrow | `universe` accepted, summary identical (R5-C1, R5-M3) | Owner decision: refusing narrows every served schema |
+| R5-G4 | The tool has no gross target, no book-level volatility sizing, and no annual rebalance | Merrow, Halyard, Corvane | Pod at gross 2 out of reach; per-contract sizing gives gross 22 and 66% vol (R5-M1, R5-H2, R5-C2) | Later: an annual value widens an output enum |
+| R5-G5 | Two docstrings disagreed with behaviour | Merrow, Halyard | `scale_gross` net; `volatility_scale` lag (R5-M2, R5-H4) | 1.0.2: fixed |

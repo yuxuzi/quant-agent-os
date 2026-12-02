@@ -6,8 +6,17 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-02
+
 ### Added
 
+- `research.prices_from_returns`: the prices of a returns panel, with nothing priced before a column's
+  first return, for `run_backtest` and `has_history` (the platform's own helper, now public). Mock funds
+  used `performance.wealth`, which carries wealth through missing returns, and so priced a late listing
+  at 1.0 before it listed (round 5, Corvane and Merrow).
+- `delisting_return` in `run_backtest` and `performance.bar_returns` takes one return per asset, as
+  `cost_bps` does: 0 for a future that expires at its last settlement, a premium for a cash merger
+  (round 5, Halyard and Corvane).
 - `TableBlock.row_kinds`: one kind per row (percent, ratio, number, or text) for a table's non-text
   columns, so each row of metrics is formatted in its own kind in every format; JSON emits `row_kinds`
   only when it is set, and `TableBlock` rejects a `row_kinds` list of the wrong length.
@@ -54,6 +63,18 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   applied with `screen`; and `rebalance_dates`, the `rebalance_on` mask for weekly, monthly, quarterly,
   or yearly rebalancing on a calendar's last sessions.
 
+- `risk.present_value`, `risk.pv01`, and `risk.discount_factors` value cash flows on a zero curve: rates
+  interpolated linearly between tenors and held flat beyond them, continuous or annual compounding
+  (`risk.COMPOUNDING`), flows at or before the valuation date left out. PV01 is `PV(r + 1bp) - PV(r)`
+  (`risk.BASIS_POINT`) by default, negative for positive flows; `bump=-BASIS_POINT` gives IE01 on a real curve.
+- `risk.net_books` sums several books' weights by instrument and returns a `risk.NettedBooks`: the netted
+  weights, their gross, the sum of the books' own gross, the offset netting removes, and net.
+- `research.rolling_volatility` is the annualised sample standard deviation over a trailing window, per
+  column, known at the close of its bar.
+- `research.volatility_scale` is the multiplier `min(cap, target / vol)` that sizes each column to a target
+  annualised volatility, from the sample standard deviation of a trailing window. It is known at the close
+  of its bar, and NaN before a full window, across a missing return, or with no variance.
+
 ### Changed
 
 - Metric tables list metrics as rows, one column per series (the headline, the benchmark comparison,
@@ -78,25 +99,16 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   - A number below 100 that is not whole shows two decimals ("0.50", not "0").
   - Charts have ten colours, each at least 3:1 against white.
 
-## [1.0.2] - 2026-11-30
+### Fixed
 
-From this release Quant Toolbox's version is the platform's: it is released with Quant-Agent-OS 1.0.2, so
-it moves from 1.0.0 to 1.0.2 (there is no toolbox 1.0.1). Additions only: what round 3's mock funds
-(managed futures, a pod platform, and a pension scheme's liability hedging) each had to write themselves.
-
-### Added
-
-- `risk.present_value`, `risk.pv01`, and `risk.discount_factors` value cash flows on a zero curve: rates
-  interpolated linearly between tenors and held flat beyond them, continuous or annual compounding
-  (`risk.COMPOUNDING`), flows at or before the valuation date left out. PV01 is `PV(r + 1bp) - PV(r)`
-  (`risk.BASIS_POINT`) by default, negative for positive flows; `bump=-BASIS_POINT` gives IE01 on a real curve.
-- `risk.net_books` sums several books' weights by instrument and returns a `risk.NettedBooks`: the netted
-  weights, their gross, the sum of the books' own gross, the offset netting removes, and net.
-- `research.rolling_volatility` is the annualised sample standard deviation over a trailing window, per
-  column, known at the close of its bar.
-- `research.volatility_scale` is the multiplier `min(cap, target / vol)` that sizes each column to a target
-  annualised volatility, from the sample standard deviation of a trailing window. It is known at the close
-  of its bar, and NaN before a full window, across a missing return, or with no variance.
+- `performance.bar_returns` returns 0 after a price of 0 (a total loss) instead of NaN, which made a
+  backtest's returns NaN from there on. `rebalance_dates` reads a calendar known only from inside the
+  last period from its first day instead of raising `CalendarError`.
+- Docstrings: `scale_gross` scales the net exposure by the same factor (it said the net was kept);
+  `volatility_scale` states the `run_backtest` lag and that either simple or log returns work.
+- `research.rebalance_dates` flags the last date when its period's last session is on or before it,
+  so monthly data stamped on a weekend month end, or a Saturday bar, ends its period; it was left
+  unflagged.
 
 ## [1.0.0] - 2026-11-24
 

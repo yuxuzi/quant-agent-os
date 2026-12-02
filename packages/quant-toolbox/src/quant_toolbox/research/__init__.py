@@ -12,9 +12,10 @@ describes what a backtest of the same signal can earn. A delisted asset earns
 - Portfolios and backtests: dollar-neutral, beta-neutral, long-only, and long-short quantile
   weights; `cap_weights` and `scale_gross`; `rolling_volatility`, and `volatility_scale`, which
   sizes a series to a target volatility; universe masks (`top_n_universe`, `has_history`) and
-  `screen`, which blanks a signal outside a universe; the backtest engine, with one cost rate or
-  one per asset, `cost_drag`, and `rebalance_dates` for calendar rebalancing; walk-forward and
-  purged k-fold splits, with a purge and an embargo.
+  `screen`, which blanks a signal outside a universe; `prices_from_returns`, the prices of a
+  returns panel; the backtest engine, with one cost rate or one per asset, `cost_drag`, and
+  `rebalance_dates` for calendar rebalancing; walk-forward and purged k-fold splits, with a purge
+  and an embargo.
 """
 
 from quant_toolbox._hac import newey_west_lags
@@ -22,6 +23,7 @@ from quant_toolbox.research._backtest import (
     BacktestResult,
     CostDrag,
     cost_drag,
+    prices_from_returns,
     purged_kfold_splits,
     rebalance_dates,
     run_backtest,
@@ -79,6 +81,7 @@ __all__ = [
     "momentum",
     "neutralize",
     "newey_west_lags",
+    "prices_from_returns",
     "purged_kfold_splits",
     "quantile_returns",
     "quantile_spread",

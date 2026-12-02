@@ -2615,7 +2615,7 @@ wheels = [
 
 [[package]]
 name = "pytemplate-uv"
-version = "3.6.0"
+version = "3.7.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "copier" },
@@ -2623,9 +2623,9 @@ dependencies = [
     { name = "rich" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/12/8f/1cf91420de427a7a8eb53131add5e1614db8caee2d667e54c474331a82f9/pytemplate_uv-3.6.0.tar.gz", hash = "sha256:396c3eb632e141f0eef00558faa45d41dac0660f772aab716947c90187f96fa7", size = 148448, upload-time = "2026-11-25T22:54:00.92Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/3c/56b3da853f37b1eb9df848a4823452fae597794cc081b7329e70ec89b127/pytemplate_uv-3.7.2.tar.gz", hash = "sha256:a4eee05e1d36a2119e528b259645234df4c7b81244bed35d9f9fdb12c7c45d1d", size = 151418, upload-time = "2026-11-29T15:33:40.733Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dc/82/12830dd4a9250812f51031c83b3c749b1db800a88dfe8e311bc524b6dc87/pytemplate_uv-3.6.0-py3-none-any.whl", hash = "sha256:379673835a01a3c272efb718bb51811465396b0e517ab49edc2cd4ba9cb6d3e3", size = 162646, upload-time = "2026-11-25T22:53:59.416Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/c7/a83242bedab5a03c6ef338269b85cfebf313cef1d35cd8298ae0057e7914/pytemplate_uv-3.7.2-py3-none-any.whl", hash = "sha256:378fe7265d667ff703053018cc05e117de185d49b106e784020d1b2171159f2e", size = 163679, upload-time = "2026-11-29T15:33:39.039Z" },
 ]
 
 [[package]]
