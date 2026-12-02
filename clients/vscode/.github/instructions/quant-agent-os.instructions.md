@@ -36,7 +36,9 @@ Pass series **by reference**, never by copying values:
   by instruments with the same column names. Quote its `summary` first: rank IC, IR, HAC
   t-statistic, and the top-minus-bottom spread.
 - **Backtests:** `run_backtest` with the same frames, `cost_bps` (ask the user; never assume
-  zero), and `weighting` ("dollar_neutral" or "long_only"). Keep the default `lag`.
+  zero), and `weighting` ("dollar_neutral", "long_short", or "long_only"). Keep the default `lag`.
+  Pass `max_weight` or `rebalance` ("W", "M", or "Q") only when the user asks for a position
+  limit or a calendar rebalance.
 
 Inline number lists are accepted only for small examples the user typed. If the data is not
 there, the user adds it: `qaos data add FILE --id ID`. Adding data is never a

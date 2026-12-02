@@ -50,6 +50,13 @@ schema or permission changed. Eight tools go down, and three go up:
 
 Run records keep the version they were written with. Firms' own tools keep their own versions.
 
+`run_backtest` also adds `weighting` "long_short" (the top and bottom `quantiles`, which must be at
+least 2), an optional `max_weight` that clips each absolute target weight without redistributing it
+(held weights can drift past it between rebalances), and an optional `rebalance` ("W", "M", or "Q")
+that, after the first position, trades only on the last date of each period the data has; it cannot
+be combined with `rebalance_every` other than 1. The output's `book` reports `max_weight` and
+`rebalance`. These are additions, so they ship in 1.0.2.
+
 ## 1.0.0
 
 No served tool's schema changed. `analyze_performance` links its performance view for MCP Apps clients in its

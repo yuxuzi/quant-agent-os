@@ -20,6 +20,7 @@ from quant_agent_os.runtime import ToolCall, ToolExecutor
 from quant_agent_os.testing import check_tool
 from quant_agent_os.tools import Permission, PermissionPolicy
 from quant_analytics.tools import analytics_tools
+from quant_toolbox import research
 
 DAYS = [d for d in (date(2024, 1, 1) + timedelta(days=n) for n in range(200)) if d.weekday() < 5]
 NAMES = [f"S{i}" for i in range(10)]
@@ -51,6 +52,15 @@ def _call(store: DirectoryDatasetStore, tool: str, **arguments: Any) -> Any:
     )
     assert record.status == "ok", record.error
     return record.output
+
+
+def _refused(store: DirectoryDatasetStore, tool: str, **arguments: Any) -> str:
+    policy = PermissionPolicy(granted=PermissionPolicy().granted | {Permission.READ_LOCAL_DATA})
+    record = ToolExecutor(analytics_tools(store), policy).execute(
+        ToolCall(tool=tool, arguments=arguments)
+    )
+    assert record.status == "invalid_input", f"{record.status}: {record.error}"
+    return record.error or ""
 
 
 def _random_returns(seed: int, days: int = 120, names: int = 10) -> Rows:
@@ -279,6 +289,115 @@ def test_a_dollar_neutral_pair_earns_half_the_spread_and_pays_its_rebalancing(
     assert costs["cost_drag"] == pytest.approx(statistics.mean(turnover) * 10 / 10_000 * 252)
     assert output["book"]["mean_net_exposure"] == pytest.approx(0.0)
     assert output["book"]["mean_positions"] == pytest.approx(2.0)
+
+
+def test_a_long_short_book_is_gross_one_and_dollar_neutral(tmp_path: Path) -> None:
+    days = DAYS[:120]
+    store = _store(
+        tmp_path,
+        {
+            "signal": (_random_returns(16), NAMES, days),
+            "returns": (_random_returns(17), NAMES, days),
+        },
+    )
+
+    output = _call(store, "run_backtest", **FRAMES, weighting="long_short", quantiles=5, cost_bps=0)
+
+    book = output["book"]
+    assert book["weighting"] == "long_short"
+    assert book["mean_gross_exposure"] == pytest.approx(1.0)
+    assert book["mean_net_exposure"] == pytest.approx(0.0, abs=1e-12)
+    assert book["mean_positions"] == pytest.approx(4.0)  # two names in each of two legs
+    assert book["max_weight"] is None
+    assert book["rebalance"] is None
+
+
+def test_a_max_weight_cap_clips_each_held_weight_and_is_reported(tmp_path: Path) -> None:
+    rng = random.Random(18)
+    days = DAYS[:80]
+    returns = [[0.0, round(rng.gauss(0.001, 0.01), 6)] for _ in days]
+    signal = [[0.0, 1.0] for _ in days]  # the pair of the dollar-neutral test, halves cut to 0.3
+    store = _store(
+        tmp_path, {"signal": (signal, ["A", "B"], days), "returns": (returns, ["A", "B"], days)}
+    )
+
+    output = _call(store, "run_backtest", **FRAMES, cost_bps=0, max_weight=0.3)
+
+    b = [row[1] for row in returns[2:]]
+    assert output["book"]["max_weight"] == pytest.approx(0.3)
+    assert output["book"]["mean_gross_exposure"] == pytest.approx(0.6)
+    assert output["book"]["mean_net_exposure"] == pytest.approx(0.0)
+    assert output["book"]["mean_positions"] == pytest.approx(2.0)
+    assert output["costs"]["gross_return"] == pytest.approx(
+        statistics.mean(0.3 * v for v in b) * 252
+    )
+    assert any("lowered mean gross exposure to 0.60" in w for w in output["warnings"])
+
+
+def test_a_monthly_rebalance_trades_only_on_the_flagged_bars(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    days = DAYS[:120]
+    store = _store(
+        tmp_path,
+        {
+            "signal": (_random_returns(19), NAMES, days),
+            "returns": (_random_returns(20), NAMES, days),
+        },
+    )
+    seen: dict[str, Any] = {}
+    original = research.run_backtest
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        found = original(*args, **kwargs)
+        seen["turnover"] = found.turnover
+        seen["flags"] = kwargs["rebalance_on"]
+        return found
+
+    monkeypatch.setattr(research, "run_backtest", spy)
+
+    output = _call(store, "run_backtest", **FRAMES, cost_bps=5, rebalance="M")
+
+    assert output["book"]["rebalance"] == "M"
+    flagged = [i for i, flag in enumerate(seen["flags"]) if flag]
+    assert len(flagged) == 5  # the month ends of January to May in the window
+    traded = [i for i, value in enumerate(seen["turnover"]) if value > 1e-12]
+    assert len(traded) > 1
+    # A trade at a flagged close shows on the bar it is held, one bar later at lag 1; the first
+    # position is the only trade that need not sit on a flagged close.
+    assert {i - 1 for i in traded[1:]} <= set(flagged)
+
+
+def test_a_rebalance_and_a_rebalance_every_are_refused(tmp_path: Path) -> None:
+    days = DAYS[:40]
+    store = _store(
+        tmp_path,
+        {
+            "signal": (_random_returns(21, days=40), NAMES, days),
+            "returns": (_random_returns(22, days=40), NAMES, days),
+        },
+    )
+
+    error = _refused(store, "run_backtest", **FRAMES, cost_bps=5, rebalance="M", rebalance_every=5)
+
+    assert "rebalance_every" in error
+
+
+def test_a_long_short_book_with_one_quantile_is_refused(tmp_path: Path) -> None:
+    days = DAYS[:40]
+    store = _store(
+        tmp_path,
+        {
+            "signal": (_random_returns(23, days=40), NAMES, days),
+            "returns": (_random_returns(24, days=40), NAMES, days),
+        },
+    )
+
+    error = _refused(
+        store, "run_backtest", **FRAMES, cost_bps=5, weighting="long_short", quantiles=1
+    )
+
+    assert "quantiles" in error
 
 
 def test_a_longer_lag_starts_the_backtest_later(tmp_path: Path) -> None:
