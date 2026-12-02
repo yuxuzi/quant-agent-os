@@ -104,7 +104,7 @@ def _scaled(estate: Path, folder: Path, store: Any, contract: str, factor: float
 def test_the_clean_estate_passes_the_fund_config(store: Any, fund_config: QualityConfig) -> None:
     report = job.run_job(store, AS_OF, fund_config)
     assert report.findings == ()
-    assert len(report.checked) == 46  # 43 in round 4, plus price_jumps, position_limit, weights_sum
+    assert len(report.checked) == 47  # round 4 ran 43; four checks were added since
     assert report.passed(Severity.ERROR)
     assert report.to_notice().severity == Severity.INFO
 
