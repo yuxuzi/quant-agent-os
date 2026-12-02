@@ -69,10 +69,10 @@ def main(argv: list[str]) -> int:
     blocking = [
         problem
         for problem in problems
-        if "major schema change" in problem or "takes the release version" in problem
+        if "breaks clients" in problem or "takes the release version" in problem
     ]
     if blocking:
-        print("Not updated: fix the versions or the major change above first.")
+        print("Not updated: fix the versions, major changes, or removals above first.")
         return 1
     LOCK.write_text(render(tools), "utf-8", newline="\n")
     print(f"Wrote {LOCK.relative_to(ROOT)} ({len(tools)} tools).")

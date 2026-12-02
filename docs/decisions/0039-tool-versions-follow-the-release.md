@@ -1,7 +1,8 @@
 # 0039: Tool versions follow the release
 
 - Status: accepted, on the owner's decision of 2026-12-02; amends [decision 0015](0015-metering-quotas-and-entitlements.md),
-  section 3, for served tools, and [decision 0035](0035-what-1.0-promises.md)'s "Served tools" row
+  section 3, for served tools, [decision 0035](0035-what-1.0-promises.md)'s "Served tools" row, and
+  [decision 0027](0027-quant-toolbox-package.md)'s release of the toolbox
 - Date: 2026-12-02
 
 ## Context

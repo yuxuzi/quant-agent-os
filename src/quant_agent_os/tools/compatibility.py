@@ -6,8 +6,9 @@ A checked-in lock records each tool's version, permissions, and schemas (decisio
   a bump smaller than the change. A firm's own tools use this mode.
 - **Release versions** (``release`` given, decision 0039): every served tool is at the release's
   version. A schema change needs a lock update, whatever its size, and a major change is refused
-  unless the release's major is greater than the locked one. A version-only difference only
-  asks for a lock update.
+  unless the release's major is greater than the locked one, and so is a removed tool. A
+  version-only difference only asks for a lock update. A change in a result's meaning with the
+  same schemas cannot be seen here; it is held to the same rule by review (decision 0039).
 
 `classify` reads two JSON Schemas the way a client would:
 - **Major:** an input that is new and required, or newly required; a removed field; a changed
@@ -86,6 +87,12 @@ def check_lock(
     problems: list[str] = []
     current = {spec.name: lock_entry(spec) for spec in specs}
     for name in sorted(set(lock) - set(current)):
+        if release is not None and not _new_major(release, lock[name]["version"]):
+            problems.append(
+                f"{name}: removing a served tool breaks clients; deprecate it and remove it in a "
+                "major release (decision 0035)."
+            )
+            continue
         problems.append(
             f"{name} is in the lock but not served. Update the lock if intended, and add the "
             "removal to docs/tools-changelog.md."
@@ -125,12 +132,17 @@ def _release_problem(
     """Return the problem with ``name`` in release mode, where ``entry`` differs from ``old``."""
     if change is None:
         return f"{name}: version {old['version']} -> {entry['version']}; update the lock."
-    if change == "major" and parse_version(release)[0] <= parse_version(old["version"])[0]:
+    if change == "major" and not _new_major(release, old["version"]):
         return (
             f"{name}: a major schema change breaks clients; ship it as a new tool beside the old "
             "one (decision 0035) or in a major release."
         )
     return f"{name}: changed; update the lock."
+
+
+def _new_major(release: str, locked: str) -> bool:
+    """Return whether ``release`` starts a major version past the ``locked`` one."""
+    return parse_version(release)[0] > parse_version(locked)[0]
 
 
 def _most(changes: Iterable[Change | None]) -> Change | None:

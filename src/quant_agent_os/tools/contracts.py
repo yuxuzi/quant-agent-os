@@ -59,8 +59,9 @@ class ToolSpec(Generic[InputT, OutputT]):
 
     ``deterministic`` means the same input and data versions give the same output;
     ``idempotent`` means a call can be repeated without additional side effects. ``version``
-    is ``MAJOR.MINOR.PATCH``: major for a breaking schema or meaning change, minor for
-    additions, patch for fixes (decision 0015).
+    is ``MAJOR.MINOR.PATCH``. A firm's own tool keeps its own semver: major for a breaking
+    schema or meaning change, minor for additions, patch for fixes (decision 0015). A tool the
+    platform serves takes the platform's version instead (decision 0039).
     """
 
     name: str

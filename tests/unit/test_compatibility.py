@@ -219,3 +219,11 @@ def test_release_mode_treats_a_version_only_difference_as_a_lock_update() -> Non
     assert check_lock({"search": locked}, [released], release="1.0.2") == [
         "search: version 3.0.1 -> 1.0.2; update the lock."
     ]
+
+
+def test_release_mode_refuses_removing_a_tool_in_the_same_major() -> None:
+    [problem] = check_lock({"search": BASE}, [], release="1.0.2")
+    assert "removing a served tool breaks clients" in problem
+
+    [allowed] = check_lock({"search": BASE}, [], release="2.0.0")
+    assert "is in the lock but not served" in allowed
