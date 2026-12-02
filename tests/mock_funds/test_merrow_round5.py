@@ -117,14 +117,10 @@ def test_long_short_then_scale_gross_hand_case() -> None:
     assert weights.sum() == pytest.approx(0.0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="R5-M2: scale_gross's docstring says the net exposure is kept; it is scaled",
-)
-def test_scale_gross_keeps_the_net_exposure_of_a_book() -> None:
-    # A long-only book of net 1 scaled to gross 2 is net 2: the docstring says the net is kept.
+def test_scale_gross_scales_the_net_exposure_by_the_same_factor() -> None:
+    # R5-M2, fixed in 1.0.2 in the docstring: a long-only book of net 1 at gross 2 is net 2.
     weights = scale_gross(np.array([[0.5, 0.5, 0.0, 0.0]]), 2.0)
-    assert weights.sum() == pytest.approx(1.0)
+    assert weights.sum() == pytest.approx(2.0)
 
 
 def test_the_pod_book_is_at_gross_two_and_dollar_neutral_on_every_held_bar(

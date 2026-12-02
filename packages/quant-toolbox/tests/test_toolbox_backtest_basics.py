@@ -7,10 +7,12 @@ import numpy as np
 import pytest
 
 from quant_toolbox.data import as_calendar, business_days, random_walk_panel
+from quant_toolbox.performance import bar_returns
 from quant_toolbox.research import (
     cap_weights,
     has_history,
     long_short_weights,
+    prices_from_returns,
     rebalance_dates,
     run_backtest,
     scale_gross,
@@ -337,3 +339,44 @@ def test_a_screened_capped_book_runs_on_calendar_month_ends() -> None:
     rebalanced[1:] = mask[:-1]
     assert rebalanced.sum() == 2
     assert np.abs(result.held[rebalanced]).max() <= 0.3 + 1e-12
+
+
+def test_prices_from_returns_prices_nothing_before_a_listing_and_bridges_a_gap() -> None:
+    returns = np.array([[0.10, NAN, NAN], [NAN, NAN, NAN], [0.20, 0.50, NAN], [-0.50, 0.10, NAN]])
+
+    prices = prices_from_returns(returns)
+
+    assert prices.shape == (5, 3)
+    np.testing.assert_allclose(prices[:, 0], [1.0, 1.1, NAN, 1.32, 0.66])  # a gap, then bridged
+    np.testing.assert_allclose(prices[:, 1], [NAN, NAN, 1.0, 1.5, 1.65])  # listed on bar 2
+    assert np.isnan(prices[:, 2]).all()  # never listed
+    assert not has_history(prices, 2)[:3, 1].any() and has_history(prices, 2)[3, 1]
+
+
+def test_prices_from_returns_refuses_a_single_series() -> None:
+    with pytest.raises(ValueError, match="one row per bar and one column per asset"):
+        prices_from_returns(np.array([0.1, 0.2]))
+
+
+def test_a_delisting_return_per_asset_closes_each_exit_at_its_own_return() -> None:
+    # Both names stop after bar 1: a future at its last settlement (0) and a cash deal (+5%).
+    prices = np.array([[1.0, 1.0], [1.1, 1.2], [NAN, NAN]])
+
+    returns, exits = bar_returns(prices, np.array([0.0, 0.05]))
+    result = run_backtest(
+        prices, np.full((3, 2), 0.5), cost_bps=0.0, lag=0, delisting_return=np.array([0.0, 0.05])
+    )
+
+    np.testing.assert_allclose(returns[2], [0.0, 0.05])
+    assert exits[2].all()
+    # The book trades back to 0.5 each at bar 1's close, so bar 2 earns half of each exit return.
+    assert result.gross[2] == pytest.approx(0.5 * 0.0 + 0.5 * 0.05)
+    assert result.forced_exits[2] == 2.0
+
+
+def test_a_delisting_return_of_the_wrong_shape_or_not_finite_is_refused() -> None:
+    prices = np.array([[1.0, 1.0], [1.1, NAN]])
+    with pytest.raises(ValueError, match="one per asset \\(2\\)"):
+        bar_returns(prices, np.array([0.0, 0.0, 0.0]))
+    with pytest.raises(ValueError, match="must be finite"):
+        bar_returns(prices, np.array([0.0, NAN]))

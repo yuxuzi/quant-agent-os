@@ -85,15 +85,16 @@ def run_backtest(
     cost_bps: float | FloatArray,
     lag: int = TRADE_LAG,
     rebalance_every: int = 1,
-    delisting_return: float = DELISTING_RETURN,
+    delisting_return: float | FloatArray = DELISTING_RETURN,
     rebalance_on: BoolArray | None = None,
 ) -> BacktestResult:
     """Return per-bar gross and net returns, turnover, the weights held, and forced exits.
 
     ``cost_bps`` is charged per unit of one-way turnover, on actual trades: one rate, or an
-    array with one rate per asset. ``rebalance_on``, one flag per bar, marks the closes that also
-    rebalance; it replaces ``rebalance_every``, which must then stay 1. The first close with a
-    position always trades.
+    array with one rate per asset. ``delisting_return`` is likewise one return or one per asset
+    (see `quant_toolbox.performance.bar_returns`). ``rebalance_on``, one flag per bar, marks the
+    closes that also rebalance; it replaces ``rebalance_every``, which must then stay 1. The first
+    close with a position always trades.
     """
     if np.ndim(weights) != 2 or np.shape(prices) != np.shape(weights):
         raise ValueError(
@@ -166,6 +167,36 @@ def run_backtest(
     return BacktestResult(
         gross=gross, net=net, turnover=traded, held=held, forced_exits=forced, costs=costs
     )
+
+
+def prices_from_returns(returns: FloatArray) -> FloatArray:
+    """A wealth index with one more row than ``returns``, for `run_backtest` and `has_history`.
+
+    Row j + 1 is the close of bar j, row 0 the close before. Each column is priced from the close
+    before its first finite return, and is NaN before it, so a late listing has no price until it
+    lists; a missing return is a missing price, bridged by the last one when returns resume, and
+    returns that stop make prices that stop. A column with no return is NaN throughout. Unlike
+    `quant_toolbox.performance.wealth`, which carries wealth through a gap, nothing is priced that
+    did not trade.
+    """
+    values = np.asarray(returns, dtype=np.float64)
+    if values.ndim != 2:
+        raise ValueError(
+            f"returns need one row per bar and one column per asset; got {values.shape}."
+        )
+    valid = np.isfinite(values)
+    wealth = np.cumprod(1.0 + np.where(valid, values, 0.0), axis=0)
+    prices: FloatArray = np.vstack([np.ones((1, values.shape[1])), wealth])
+    prices[1:][~valid] = np.nan
+    listed = valid.any(axis=0)
+    first = np.argmax(valid, axis=0)
+    for column in np.flatnonzero(listed):
+        prices[: first[column], column] = np.nan
+        prices[first[column], column] = (
+            1.0 if first[column] == 0 else wealth[first[column] - 1, column]
+        )
+    prices[:, ~listed] = np.nan
+    return prices
 
 
 def cost_drag(result: BacktestResult, periods_per_year: int) -> CostDrag:

@@ -37,6 +37,7 @@ from quant_toolbox.research import (  # noqa: E402
     cost_drag,
     has_history,
     long_only_weights,
+    prices_from_returns,
     rebalance_dates,
     run_backtest,
 )
@@ -123,18 +124,17 @@ def test_a_late_listing_is_out_until_21_priced_bars_on_the_masked_prices(
     assert int(np.argmax(found)) == listing_row + 20  # 21 priced bars: rows 49..69
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="R5-C5: wealth() prices a name before its listing, so has_history counts those bars",
-)
-def test_wealth_does_not_price_a_name_before_its_listing(
+def test_the_toolbox_prices_no_name_before_its_listing(
     frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame],
 ) -> None:
-    # The toolbox's own wealth index, used as the fund's prices, gives a late name a price of 1.0
-    # on every bar before its listing; has_history then passes it 30 bars early.
-    returns = frames[0][LATE_NAME].to_numpy(dtype=float)
-    prices = np.concatenate([[1.0], wealth(returns)]).reshape(-1, 1)
+    # R5-C5, answered in 1.0.2: `wealth` carries wealth through missing returns, so it priced a late
+    # name at 1.0 before its listing; `research.prices_from_returns` is the price helper.
+    returns = frames[0][[LATE_NAME]].to_numpy(dtype=float)
+    assert not np.isnan(np.concatenate([[1.0], wealth(returns[:, 0])])[:49]).all()
+    prices = prices_from_returns(returns)
     assert np.isnan(prices[:49]).all()  # nothing is priced before the listing (row 49)
+    assert prices[49, 0] == 1.0
+    assert not has_history(prices, 21)[:69].any()
 
 
 def test_the_book_takes_the_stated_positions_and_no_nan_weight(book: cb.Book) -> None:
@@ -324,15 +324,13 @@ def test_a_cash_merger_held_through_its_last_price_earns_minus_thirty_percent(
     assert res.gross[exit_bar] == pytest.approx(-0.30)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="R5-C6: delisting_return is one scalar, so a cash merger cannot pay its deal price",
-)
 def test_a_delisting_return_can_be_given_per_name() -> None:
+    # R5-C6, fixed in 1.0.2: a cash merger pays its premium while another name takes -30%.
     prices = np.array([[1.0, 1.0], [1.1, 1.2], [np.nan, 1.3]])
     weights = np.array([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]])
     res = run_backtest(prices, weights, cost_bps=0.0, lag=0, delisting_return=np.array([0.1, -0.3]))
-    assert res.gross[2] == pytest.approx(0.5 * 0.1 + 0.5 * -0.3)
+    # Only the first name exits; the second is still priced and earns 1.3 / 1.2 - 1.
+    assert res.gross[2] == pytest.approx(0.5 * 0.1 + 0.5 * (1.3 / 1.2 - 1.0))
 
 
 def test_the_monthly_book_holds_no_cash_merger_name_at_its_exit(book: cb.Book) -> None:

@@ -100,25 +100,8 @@ class Panel:
     sources: list[SourceRef]
 
 
-def prices_from_returns(returns: FloatArray) -> FloatArray:
-    """A wealth index with one more row: row j + 1 is the close of bar j, row 0 the close before.
-
-    An instrument is priced from the close before its first return; a missing return is a
-    missing price, bridged by the last one, and returns that stop make prices that stop.
-    """
-    valid = np.isfinite(returns)
-    wealth = np.cumprod(1.0 + np.where(valid, returns, 0.0), axis=0)
-    prices = np.vstack([np.ones((1, returns.shape[1])), wealth])
-    prices[1:][~valid] = np.nan
-    listed = valid.any(axis=0)
-    first = np.argmax(valid, axis=0)
-    for column in np.flatnonzero(listed):
-        prices[: first[column], column] = np.nan
-        prices[first[column], column] = (
-            1.0 if first[column] == 0 else wealth[first[column] - 1, column]
-        )
-    prices[:, ~listed] = np.nan
-    return prices
+# The wealth index the backtest and the forward returns read; in Quant Toolbox since 1.0.2.
+prices_from_returns = research.prices_from_returns
 
 
 def _padded(values: FloatArray) -> FloatArray:

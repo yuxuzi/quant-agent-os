@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from quant_toolbox import research
 from quant_toolbox.research import (
     BacktestResult,
     has_history,
@@ -49,10 +50,10 @@ def pod_universe(store: Any, pod: str, columns: pd.Index) -> pd.Series:
 
 
 def prices_from_returns(returns: pd.DataFrame) -> pd.DataFrame:
-    """Wealth from returns with a base row of 1.0 one bar before the first return."""
+    """Quant Toolbox's prices of the returns, with a base row one business day before the first."""
     base_day = pd.Timestamp(returns.index[0]) - pd.tseries.offsets.BDay(1)
-    base = pd.DataFrame(1.0, index=[base_day], columns=returns.columns)
-    return pd.concat([base, (1.0 + returns.fillna(0.0)).cumprod()])
+    values = research.prices_from_returns(returns.to_numpy(dtype=float))
+    return pd.DataFrame(values, index=[base_day, *returns.index], columns=returns.columns)
 
 
 def reversal_signal(returns: pd.DataFrame, window: int = 5) -> pd.DataFrame:

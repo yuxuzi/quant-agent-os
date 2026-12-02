@@ -156,15 +156,11 @@ def test_the_expiry_guard_takes_every_forced_exit_out(guarded: Any) -> None:
     assert result.net.sum() > -0.6  # the guarded book loses less than the -0.78 unguarded one
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="R5-H1: a futures expiry is a delisting in the toolbox, so a held contract is -30%",
-)
 def test_run_backtest_can_close_an_expiring_contract_at_its_last_price(
     prices: pd.DataFrame, expiries: pd.Series
 ) -> None:
-    # The fund wants an expiry to close at the last settlement, not -30%. The toolbox takes one
-    # scalar for every delisting, so an expiry-specific exit cannot be given.
+    # R5-H1, fixed in 1.0.2: an expiry closes at the last settlement (0) and not at -30%, with
+    # delisting_return given per contract.
     values = prices.to_numpy(dtype=float)[:80, :2]
     weights = np.zeros_like(values)
     weights[:, 0] = 1.0

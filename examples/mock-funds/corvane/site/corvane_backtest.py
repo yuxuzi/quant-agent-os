@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from quant_toolbox import research
 from quant_toolbox.research import (
     BacktestResult,
     cap_weights,
@@ -50,20 +51,10 @@ class Book:
 
 
 def prices_from_returns(returns: pd.DataFrame) -> pd.DataFrame:
-    """Wealth from simple returns, with a base row of 1.0 one bar before the first return.
-
-    A name has no price before its first return, nor on a bar whose return is missing; the
-    toolbox then carries a position through the gap. `wealth` alone would show a missing return as
-    no move before a name is listed, so this masks those bars itself.
-    """
+    """Quant Toolbox's prices of the returns, with a base row one business day before the first."""
     base_day = pd.Timestamp(returns.index[0]) - pd.tseries.offsets.BDay(1)
-    frame = pd.concat([pd.DataFrame(np.nan, index=[base_day], columns=returns.columns), returns])
-    listed = frame.notna().cummax()
-    before_listing = (
-        listed.shift(-1, fill_value=False) & ~listed
-    )  # the bar a listing is priced from
-    grown = (1.0 + frame.fillna(0.0)).cumprod()
-    return grown.where(frame.notna() | before_listing)
+    values = research.prices_from_returns(returns.to_numpy(dtype=float))
+    return pd.DataFrame(values, index=[base_day, *returns.index], columns=returns.columns)
 
 
 def _align(frame: pd.DataFrame, index: pd.Index, columns: pd.Index) -> pd.DataFrame:
