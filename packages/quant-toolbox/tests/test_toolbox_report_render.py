@@ -28,6 +28,7 @@ from quant_toolbox.report import (
     write_report,
 )
 from quant_toolbox.report._document import COLOURS, format_cell
+from quant_toolbox.report.pdf import FONT_NOTE
 
 DATES = [dt.date(2024, 1, 31), dt.date(2024, 2, 29), dt.date(2024, 3, 31)]
 
@@ -299,3 +300,104 @@ def test_excel_numbers_match_the_html_rule(tmp_path: Path) -> None:
     assert format_cell(7, "number") == "7"
     assert format_cell(0.5, "number") == "0.50"
     assert sheet["B2"].number_format == "0.00"
+
+
+UNICODE_FONTS = (
+    Path("/Library/Fonts/Arial Unicode.ttf"),
+    Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
+    Path("/usr/share/fonts/truetype/arial-unicode/Arial Unicode.ttf"),
+)
+
+
+def _pdf_pages(path: Path) -> list[str]:
+    pypdf = pytest.importorskip("pypdf")
+    return [page.extract_text() for page in pypdf.PdfReader(str(path)).pages]
+
+
+# audit: A16
+def test_a_pdf_without_a_unicode_font_says_what_it_could_not_show(tmp_path: Path) -> None:
+    pytest.importorskip("fpdf")
+    from report_scenarios import SCENARIOS
+
+    built = SCENARIOS["unicode_long_names"]()
+    assert isinstance(built, Document)
+    pages = _pdf_pages(write_report(built, tmp_path / "unicode.pdf"))
+    assert FONT_NOTE in pages[0]
+    plain = write_report(
+        Document("Plain", blocks=[TextBlock("T", ["Just Latin."])]), tmp_path / "p.pdf"
+    )
+    assert FONT_NOTE not in _pdf_pages(plain)[0]
+
+
+# audit: A16
+def test_a_unicode_font_keeps_the_characters_and_drops_the_note(tmp_path: Path) -> None:
+    pytest.importorskip("fpdf")
+    from report_scenarios import SCENARIOS
+
+    from quant_toolbox.report.pdf import render_pdf
+
+    font = next((path for path in UNICODE_FONTS if path.is_file()), None)
+    if font is None:
+        pytest.skip("no Unicode TTF with CJK glyphs is installed on this machine")
+    built = SCENARIOS["unicode_long_names"]()
+    assert isinstance(built, Document)
+    target = tmp_path / "unicode.pdf"
+    target.write_bytes(render_pdf(built, font=font))
+    text = "\n".join(_pdf_pages(target))
+    assert "中文" in text and "équilibré" in text
+    assert FONT_NOTE not in text
+
+
+def test_a_missing_font_file_is_refused_with_its_path(tmp_path: Path) -> None:
+    pytest.importorskip("fpdf")
+    from quant_toolbox.report.pdf import render_pdf
+
+    with pytest.raises(FileNotFoundError, match="not a file"):
+        render_pdf(Document("D"), font=tmp_path / "absent.ttf")
+
+
+# audit: A22
+def test_a_table_of_more_than_eight_columns_goes_on_a_landscape_page(tmp_path: Path) -> None:
+    pytest.importorskip("fpdf")
+    pypdf = pytest.importorskip("pypdf")
+    wide = TableBlock(
+        "Wide",
+        [Column(f"Column name {number}") for number in range(9)],
+        [[0.1 * number for number in range(9)]],
+    )
+    document = Document(
+        "D", blocks=[TextBlock("Intro", ["hello"]), wide, TextBlock("After", ["bye"])]
+    )
+    reader = pypdf.PdfReader(str(write_report(document, tmp_path / "wide.pdf")))
+    shapes = [(float(page.mediabox.width), float(page.mediabox.height)) for page in reader.pages]
+    texts = [page.extract_text() for page in reader.pages]
+    landscape = [index for index, (w, h) in enumerate(shapes) if w > h]
+    assert len(landscape) == 1 and "Column name 8" in texts[landscape[0]]
+    assert shapes[-1][0] < shapes[-1][1], "the page after the wide table is portrait again"
+
+
+# audit: A25
+def test_a_text_block_stays_on_one_page_when_it_fits(tmp_path: Path) -> None:
+    pytest.importorskip("fpdf")
+    pypdf = pytest.importorskip("pypdf")
+    filler = TableBlock("Filler", [Column("Name", "text")], [[f"row {n}"] for n in range(48)])
+    notes = TextBlock("Notes", [f"note line {number}" for number in range(6)])
+    reader = pypdf.PdfReader(
+        str(write_report(Document("D", blocks=[filler, notes]), tmp_path / "k.pdf"))
+    )
+    pages = [page.extract_text() for page in reader.pages]
+    holder = [index for index, text in enumerate(pages) if "Notes" in text]
+    assert len(holder) == 1
+    assert all(f"note line {number}" in pages[holder[0]] for number in range(6))
+
+
+# audit: A26
+def test_the_footer_prints_on_every_page(tmp_path: Path) -> None:
+    pytest.importorskip("fpdf")
+    blocks = [TextBlock(f"Section {number}", [f"line {number}"] * 12) for number in range(12)]
+    footer = "Past performance is not a guide."
+    pages = _pdf_pages(
+        write_report(Document("D", blocks=blocks, footer=footer), tmp_path / "f.pdf")
+    )
+    assert len(pages) > 1
+    assert all(footer in text for text in pages)
