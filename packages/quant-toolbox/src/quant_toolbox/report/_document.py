@@ -49,6 +49,25 @@ class TableBlock:
     rows: list[list[Cell]]
     note: str = ""
     shade: bool = False  # colour numbers by sign in HTML and PDF: gains green, losses red
+    # One kind per row (percent, ratio, number, or text) for the non-text columns, so a row of
+    # metrics can show each metric in its own kind. None: every cell takes its column's kind.
+    row_kinds: list[str] | None = None
+
+    def __post_init__(self) -> None:
+        if self.row_kinds is not None and len(self.row_kinds) != len(self.rows):
+            raise ValueError(
+                f"row_kinds has {len(self.row_kinds)} kinds for {len(self.rows)} rows; "
+                "give one kind per row."
+            )
+
+
+def _cell_kind(block: TableBlock, row_index: int, column: int) -> str:
+    """The kind a cell is formatted as: its column's kind, or the row's kind when the table has
+    ``row_kinds``. Text columns and the first column (the row labels) keep their column's kind."""
+    kind = block.columns[column].kind
+    if block.row_kinds is None or column == 0 or kind == "text":
+        return kind
+    return block.row_kinds[row_index]
 
 
 @dataclass(frozen=True)
@@ -164,10 +183,10 @@ def render_markdown(document: Document) -> str:
         if isinstance(block, TableBlock):
             lines.append("| " + " | ".join(_md(c.name) for c in block.columns) + " |")
             lines.append("|" + " --- |" * len(block.columns))
-            for row in block.rows:
+            for row_index, row in enumerate(block.rows):
                 cells = [
-                    _md(format_cell(value, column.kind))
-                    for value, column in zip(row, block.columns, strict=True)
+                    _md(format_cell(value, _cell_kind(block, row_index, number)))
+                    for number, value in zip(range(len(block.columns)), row, strict=True)
                 ]
                 lines.append("| " + " | ".join(cells) + " |")
             lines.append("")
@@ -327,6 +346,7 @@ def to_dict(document: Document) -> dict[str, Any]:
                     "rows": [[_plain(value) for value in row] for row in block.rows],
                     "note": block.note,
                     **({"shade": True} if block.shade else {}),
+                    **({"row_kinds": list(block.row_kinds)} if block.row_kinds is not None else {}),
                 }
             )
         elif isinstance(block, ChartBlock):
@@ -365,11 +385,12 @@ def to_dict(document: Document) -> dict[str, Any]:
 def _html_table(block: TableBlock) -> str:
     head = "".join(f'<th scope="col">{escape(column.name)}</th>' for column in block.columns)
     rows = []
-    for row in block.rows:
+    for row_index, row in enumerate(block.rows):
         cells = []
-        for position, (value, column) in enumerate(zip(row, block.columns, strict=True)):
-            kind = "text" if column.kind == "text" else "num" + _sign(value, block.shade)
-            text = escape(format_cell(value, column.kind))
+        for position, value in zip(range(len(block.columns)), row, strict=True):
+            cell = _cell_kind(block, row_index, position)
+            kind = "text" if cell == "text" else "num" + _sign(value, block.shade)
+            text = escape(format_cell(value, cell))
             if position == 0:
                 cells.append(f'<th scope="row" class="{kind}">{text}</th>')
             else:

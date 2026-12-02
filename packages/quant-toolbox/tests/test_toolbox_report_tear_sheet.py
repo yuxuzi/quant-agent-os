@@ -55,10 +55,10 @@ def test_the_tear_sheet_shows_the_numbers_analyze_computes() -> None:
     assert titles[-1] == "Data notes and conventions"
     headline = document.blocks[0]
     assert isinstance(headline, TableBlock)
-    names = [column.name for column in headline.columns]
-    shown_headline = dict(zip(names, headline.rows[0], strict=True))
+    assert [column.name for column in headline.columns] == ["Metric", "Macro"]
+    shown_headline = {row[0]: row[1] for row in headline.rows}
     assert shown_headline["Sharpe ratio"] == pytest.approx(analysis.metrics["sharpe_ratio"])
-    assert shown_headline["Series"] == "Macro"  # numbers are floats, not preformatted text
+    assert all(isinstance(row[1], float) or row[1] is None for row in headline.rows)
     horizons = document.blocks[1]
     assert isinstance(horizons, TableBlock)
     shown = dict(zip([column.name for column in horizons.columns], horizons.rows[0], strict=True))

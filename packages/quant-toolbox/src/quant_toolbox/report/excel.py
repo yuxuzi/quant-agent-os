@@ -21,10 +21,10 @@ from quant_toolbox.report._document import (
     CalloutBlock,
     Cell,
     ChartBlock,
-    Column,
     Document,
     TableBlock,
     TextBlock,
+    _cell_kind,
     provenance,
 )
 
@@ -72,10 +72,10 @@ def _block_sheet(sheet: Any, block: Block) -> None:
         sheet.append([_safe(column.name) for column in block.columns])
         for row_number, row in enumerate(block.rows, 2):
             sheet.append([_cell(value) for value in row])
-            for number, (value, column) in enumerate(zip(row, block.columns, strict=True), 1):
-                fmt = _number_format(value, column)
+            for position, value in enumerate(row):
+                fmt = _number_format(value, _cell_kind(block, row_number - 2, position))
                 if fmt:
-                    sheet.cell(row=row_number, column=number).number_format = fmt
+                    sheet.cell(row=row_number, column=position + 1).number_format = fmt
         if block.note:
             sheet.append([])
             sheet.append([_safe(block.note)])
@@ -116,14 +116,14 @@ def _chart_sheet(sheet: Any, block: ChartBlock) -> None:
     sheet.add_chart(chart, f"{get_column_letter(width + 3)}2")
 
 
-def _number_format(value: Cell, column: Column) -> str | None:
-    """The Excel format of a table cell: a count or amount as format_cell shows it."""
-    if column.kind == "number":
+def _number_format(value: Cell, kind: str) -> str | None:
+    """The Excel format of a table cell of ``kind``: a count or amount as format_cell shows it."""
+    if kind == "number":
         if not isinstance(value, int | float) or isinstance(value, bool):
             return None
         whole = float(value).is_integer() or abs(value) >= 100
         return "#,##0" if whole else "#,##0.00"
-    return _FORMATS.get(column.kind)
+    return _FORMATS.get(kind)
 
 
 def _cell(value: Any) -> Any:
