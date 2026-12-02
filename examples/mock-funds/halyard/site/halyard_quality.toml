@@ -1,0 +1,13 @@
+# Halyard's data-quality thresholds, read by site/halyard_quality.py with
+# quant_toolbox.data.load_config into quant_toolbox.quality.QualityConfig. Flat keys only; a key
+# not listed keeps the toolbox default. The reasons are in FINDINGS.md, "Round 4".
+
+# The toolbox default is 2.0. The macro book sizes each root to min(2.0, 10% / vol) times its
+# trend signal, so 24 roots reach a gross of 16.35 in the generated history (max over 174 dates,
+# median 12.37), and the default fires on every date. No fund document states a gross limit:
+# 20.0 is an inferred placeholder above that history, for the risk committee to confirm.
+max_gross = 20.0
+
+# The toolbox default is 1.0. A trend book is often net short or long; the history peaks at 4.45
+# net (median 1.24). 5.0 is an inferred placeholder, for the risk committee to confirm.
+max_net = 5.0
