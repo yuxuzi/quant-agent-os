@@ -103,6 +103,10 @@ Prices, the billing provider, and the open-core line (Q-1) are not part of it.
 
 ### 3. Tool compatibility (P7.3)
 
+*Amended by [decision 0039](0039-tool-versions-follow-the-release.md): a served tool's version is the
+platform's release version, so rule 1 below applies to a firm's own tools only. Rules 2 to 4 still hold, with the
+lock checked against the release.*
+
 1. **Tool versions follow semver.** `version` becomes `MAJOR.MINOR.PATCH` (today's `"1"`
    becomes `"1.0.0"`).
    - **Major:** a breaking change to the input schema (a new required field, a removed or

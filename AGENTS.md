@@ -45,7 +45,7 @@ virtualenv activation, or make.
 | Offline demos | `uv run python examples/portfolio-intelligence/demo.py`, `uv run python examples/portfolio-research/portfolio_research.py`, `uv run python examples/quant-research/research_demo.py`, `uv run python examples/quant-research/sdk_demo.py` |
 | Agent-efficiency evaluation | `uv run python tests/evaluation/agent_efficiency.py` (add `--update` to rebaseline) |
 | Regenerate client bundles (after changing a skill) | `uv run python scripts/client_bundles.py` |
-| Update the tool lock (after a tool version bump) | `uv run python scripts/tool_lock.py --update` |
+| Update the tool lock (after a schema change or a version bump) | `uv run python scripts/tool_lock.py --update` |
 | Update Quant Toolbox's API lock (after an intended API change, with a changelog entry) | `QUANT_TOOLBOX_UPDATE_LOCK=1 uv run pytest packages/quant-toolbox/tests/test_api_lock.py` |
 | Research evaluation | `uv run python tests/research/research_eval.py` (add `--update` to rebaseline) |
 | Team-server smoke test and upgrade drill (need Docker; CI runs them) | `deploy/smoke-test.sh [postgres]`, `deploy/upgrade-test.sh [postgres]` |

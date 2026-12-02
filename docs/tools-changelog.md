@@ -6,14 +6,18 @@ changelog is [CHANGELOG.md](../CHANGELOG.md).
 
 ## Versioning rules
 
+A served tool's version is the platform's release version, from 1.0.2 ([decision 0039](decisions/0039-tool-versions-follow-the-release.md)).
+A firm's own tools keep their own semver ([decision 0015](decisions/0015-metering-quotas-and-entitlements.md), section 3).
+
 - **Major:** a breaking change to the input schema (a new required field, a removed or renamed
   field, a narrowed type), to the output schema, to the permissions, or to the meaning of a
-  result.
+  result. It ships as a new tool beside the old one, or in a major release.
 - **Minor:** additions only, such as an optional input, a new output field, or a new enum value.
 - **Patch:** fixes that change neither schema, such as a clearer description.
 
 `scripts/tool-versions.lock` records each tool's version, permissions, and schemas. The platform tests
-fail when they change without a big enough version bump. After raising the version, run
+fail when a schema changes without the lock being updated, when a major change ships in a release of the
+same major, or when a tool is not at the release version. After a change, run
 `uv run python scripts/tool_lock.py --update` and add an entry here.
 
 Clients read the served versions from `qaos://server/info`.
@@ -26,7 +30,25 @@ Removal is a major release.
 
 ## Unreleased
 
-Nothing yet.
+**1.0.2: the tool versions follow the release** ([decision 0039](decisions/0039-tool-versions-follow-the-release.md)).
+Every served tool takes the platform's version, 1.0.2, once. This is a one-time reset of the numbers, and no
+schema or permission changed. Eight tools go down, and three go up:
+
+| Tool | Was | Now |
+| --- | --- | --- |
+| `analyze_performance` | 2.1.0 | 1.0.2 |
+| `analyze_risk` | 3.0.0 | 1.0.2 |
+| `analyze_signal` | 2.0.0 | 1.0.2 |
+| `check_spec` | 2.0.0 | 1.0.2 |
+| `find_related_signals` | 1.2.0 | 1.0.2 |
+| `get_source_passage` | 1.1.0 | 1.0.2 |
+| `list_datasets` | 2.0.0 | 1.0.2 |
+| `research_report` | 3.0.1 | 1.0.2 |
+| `describe_template` | 1.0.1 | 1.0.2 |
+| `run_backtest` | 1.0.0 | 1.0.2 |
+| `server_info` | 1.0.0 | 1.0.2 |
+
+Run records keep the version they were written with. Firms' own tools keep their own versions.
 
 ## 1.0.0
 

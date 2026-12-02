@@ -127,7 +127,7 @@ SDK ────────┘     (no logic)        permissions · approval   
 
 ## Tool contract and request lifecycle
 
-A `ToolSpec` has a snake_case name and description; a `MAJOR.MINOR.PATCH` version; pydantic input and
+A `ToolSpec` has a snake_case name and description; a `MAJOR.MINOR.PATCH` version (a served tool's is the platform's, decision 0039); pydantic input and
 output models; the plain function; its declared `Permission`s; `deterministic` and `idempotent` flags;
 `timeout_seconds`; `max_output_bytes`; and an optional `Deprecation`. The `@tool` decorator builds one
 from a typed function, which stays directly callable. Versions and schemas are checked against
