@@ -107,13 +107,15 @@ Run = Callable[[Subject, QualityConfig], list[Finding]]
 
 @dataclass(frozen=True)
 class Check:
-    """A named check: what it looks for, its default severity, and the kinds of data it reads."""
+    """A named check: what it looks for, its default severity, the kinds of data it reads, and the
+    `Subject` attributes it needs (such as ``("reference",)``); without them it is skipped."""
 
     id: str
     severity: Severity
     run: Run
     kinds: tuple[Kind, ...] = KINDS
     description: str = ""
+    needs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
