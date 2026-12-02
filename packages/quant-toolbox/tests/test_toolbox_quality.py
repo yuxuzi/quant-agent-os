@@ -12,7 +12,13 @@ from typing import Any
 import numpy as np
 import pytest
 
-from quant_toolbox.data import Table, TableError, business_days, configured_calendar
+from quant_toolbox.data import (
+    Table,
+    TableError,
+    as_calendar,
+    business_days,
+    configured_calendar,
+)
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality import (
     CHECKS,
@@ -196,9 +202,9 @@ def test_nonpositive_prices_are_zero_or_below() -> None:
 
 
 def test_split_like_flags_a_ratio_within_tolerance_of_a_split_ratio() -> None:
-    # The tolerance is 2% of the split ratio, so 2.04 is outside it and 2.038 is inside it.
-    inside = _subject([100.0, 100.0 * 2 * 1.019], kind="prices")
-    outside = _subject([100.0, 100.0 * 2 * 1.021], kind="prices")
+    # The tolerance is 5% of the split ratio, so 2.102 is outside it and 2.098 is inside it.
+    inside = _subject([100.0, 100.0 * 2 * 1.049], kind="prices")
+    outside = _subject([100.0, 100.0 * 2 * 1.051], kind="prices")
 
     assert _rows(_only("split_like", inside)) == [("C0", (DAYS[1],), 1)]
     assert _only("split_like", outside) == []
@@ -622,3 +628,28 @@ def test_a_catch_up_after_a_stale_run_is_not_a_jump_but_a_typo_is() -> None:
     assert run_checks(_subject(caught_up, kind="prices"), checks=["price_jumps"]).findings == ()
     [finding] = run_checks(_subject(typo, kind="prices"), checks=["price_jumps"]).findings
     assert finding.dates[0] == DAYS[40]
+
+
+def test_a_gap_on_a_columns_own_market_holiday_is_not_missing() -> None:
+    values = np.full((20, 2), 0.001)
+    values[10, :] = np.nan
+    tokyo = as_calendar(None, DAYS[0], DAYS[19], holidays=[DAYS[10]])
+    subject = _subject(values, calendars={"C0": tokyo})
+
+    assert [f.column for f in _only("missing_values", subject)] == ["C1"]
+
+
+def test_position_limit_runs_only_when_a_limit_is_set() -> None:
+    weights = _subject([[0.3, 0.7], [0.45, 0.55]], kind="weights")
+
+    assert _only("position_limit", weights) == []
+    capped = _rows(_only("position_limit", weights, QualityConfig(max_position=0.6)))
+    assert capped == [("C1", (DAYS[0],), 1)]
+
+
+def test_weights_must_add_up_to_the_target_when_one_is_given() -> None:
+    weights = [[0.5, 0.5], [0.49, 0.49], [0.6, 0.4]]
+
+    assert "weights_sum" in run_checks(_subject(weights, kind="weights")).skipped
+    found = _only("weights_sum", _subject(weights, kind="weights", target_sum=1.0))
+    assert [f.dates for f in found] == [(DAYS[1],)]

@@ -311,6 +311,40 @@ def _slow_publisher(config: QualityConfig) -> QualityReport:
     return run_checks(subject, config=config)
 
 
+def _concentrated_position(config: QualityConfig) -> QualityReport:
+    balanced = np.random.default_rng(35).dirichlet(np.full(len(FOUR_ASSETS), 50.0), size=ROWS)
+    weights = np.asarray(balanced, dtype=np.float64)  # each near 25%, far from the cap
+    weights[200] = [0.55, 0.15, 0.15, 0.15]  # ASSET01 above a 40% cap on one date
+    subject = Subject(
+        "concentrated_position", business_days(ROWS), FOUR_ASSETS, weights, kind="weights"
+    )
+    return run_checks(subject, config=replace(config, max_position=0.4))
+
+
+def _benchmark_short_of_one(config: QualityConfig) -> QualityReport:
+    weights = _weights(36)
+    weights[60] *= 0.98  # a constituent file that lost 2% of the index on one date
+    subject = Subject(
+        "benchmark_short_of_one",
+        business_days(ROWS),
+        FOUR_ASSETS,
+        weights,
+        kind="weights",
+        target_sum=1.0,
+    )
+    return run_checks(subject, config=config)
+
+
+def _two_markets(config: QualityConfig) -> QualityReport:
+    days = business_days(ROWS)
+    returns = _returns(37)
+    returns[[40, 90], 2] = np.nan  # ASSET03 trades in a market closed on those two days
+    returns[150, 1] = np.nan  # ASSET02's market was open: a real gap
+    tokyo = as_calendar(None, days[0], days[-1], holidays=[days[40], days[90]])
+    subject = Subject("two_markets", days, ASSETS, returns, calendars={"ASSET03": tokyo})
+    return run_checks(subject, config=config)
+
+
 _add(
     "clean_returns",
     "Three assets of daily returns with 1% volatility, with nothing wrong.",
@@ -483,4 +517,22 @@ _add(
     "ASSET02 and ASSET03 stop 30 sessions early; only ASSET02 is allowed 35 periods.",
     {("late", "ASSET03")},
     _slow_publisher,
+)
+_add(
+    "concentrated_position",
+    "ASSET01 holds 55% on one date against a 40% cap.",
+    {("position_limit", "ASSET01")},
+    _concentrated_position,
+)
+_add(
+    "benchmark_short_of_one",
+    "Benchmark weights add up to 0.98 on one date.",
+    {("weights_sum", "")},
+    _benchmark_short_of_one,
+)
+_add(
+    "two_markets",
+    "ASSET03's gaps fall on its own market's holidays; ASSET02's one gap is real.",
+    {("missing_values", "ASSET02")},
+    _two_markets,
 )

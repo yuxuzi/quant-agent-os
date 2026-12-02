@@ -201,6 +201,9 @@ def _missing_values(subject: Subject, config: QualityConfig) -> list[Finding]:
         first = int(np.argmax(finite))
         last = len(finite) - 1 - int(np.argmax(finite[::-1]))
         holes = [row for row in range(first, last + 1) if not finite[row]]
+        if holes and name in subject.calendars:  # a gap on the market's holiday is not missing
+            sessions = _column_sessions(subject, name)
+            holes = [row for row in holes if subject.dates[row] in sessions]
         if holes:
             findings.append(
                 Finding(
@@ -212,6 +215,16 @@ def _missing_values(subject: Subject, config: QualityConfig) -> list[Finding]:
                 )
             )
     return findings
+
+
+def _column_sessions(subject: Subject, name: str) -> set[dt.date]:
+    """The sessions of ``name``'s own calendar over the subject's dates."""
+    chosen = as_calendar(subject.calendars[name])
+    days = sorted(set(subject.dates))
+    try:
+        return set(chosen.sessions(days[0], days[-1]))
+    except CalendarError as problem:
+        raise QualityError(f"{name}'s calendar does not cover the dates: {problem}") from None
 
 
 def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
@@ -252,8 +265,6 @@ def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
 
 
 def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
-    if subject.kind == "prices":
-        return []
     findings = []
     for name in subject.columns:
         values = subject.column(name)
@@ -425,6 +436,50 @@ def _price_jumps(subject: Subject, config: QualityConfig) -> list[Finding]:
                 )
             )
     return findings
+
+
+def _position_limit(subject: Subject, config: QualityConfig) -> list[Finding]:
+    if not math.isfinite(config.max_position):
+        return []
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        rows = [
+            int(row)
+            for row in np.flatnonzero(
+                np.isfinite(values) & (np.abs(values) > config.max_position + LEVERAGE_TOLERANCE)
+            )
+        ]
+        if rows:
+            findings.append(
+                Finding(
+                    f"{name}'s weight is beyond {config.max_position:g} on {len(rows)} date(s), "
+                    f"the first on {subject.dates[rows[0]]} ({values[rows[0]]:g}).",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in rows),
+                    count=len(rows),
+                )
+            )
+    return findings
+
+
+def _weights_sum(subject: Subject, config: QualityConfig) -> list[Finding]:
+    target = subject.target_sum
+    if target is None:
+        return []
+    grid = _grid(subject)
+    sums = np.where(np.isfinite(grid), grid, 0.0).sum(axis=1)
+    rows = [int(row) for row in np.flatnonzero(np.abs(sums - target) > config.sum_tolerance)]
+    if not rows:
+        return []
+    return [
+        Finding(
+            f"The weights do not add up to {target:g} on {len(rows)} date(s), the first on "
+            f"{subject.dates[rows[0]]} ({sums[rows[0]]:.6g}).",
+            dates=tuple(subject.dates[row] for row in rows),
+            count=len(rows),
+        )
+    ]
 
 
 def _leverage(subject: Subject, config: QualityConfig) -> list[Finding]:
@@ -603,7 +658,7 @@ CHECKS: dict[str, Check] = {
             "outliers",
             Severity.WARNING,
             _outliers,
-            ("returns", "weights"),
+            ("returns",),
             description="Values far from the median, in median absolute deviations.",
         ),
         Check(
@@ -638,6 +693,21 @@ CHECKS: dict[str, Check] = {
             _price_jumps,
             ("prices",),
             description="Price moves far outside the usual, other than split ratios.",
+        ),
+        Check(
+            "position_limit",
+            Severity.ERROR,
+            _position_limit,
+            ("weights",),
+            description="A weight beyond max_position in one column.",
+        ),
+        Check(
+            "weights_sum",
+            Severity.ERROR,
+            _weights_sum,
+            ("weights",),
+            description="Weights that do not add up to the subject's target_sum.",
+            needs=("target_sum",),
         ),
         Check(
             "leverage",

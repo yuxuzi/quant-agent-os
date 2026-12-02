@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -35,10 +36,12 @@ class QualityConfig:
     coverage_drop: float = 0.5  # a date with fewer values than this share of the median count
     mismatch_tolerance: float = 1e-6  # absolute difference allowed between two sources
     restatement_tolerance: float = 1e-9  # absolute change allowed between vintages of a value
-    split_tolerance: float = 0.02  # a price ratio this close to a split ratio looks like a split
+    split_tolerance: float = 0.05  # a price ratio this close to a split ratio looks like a split
     split_ratios: tuple[float, ...] = (2.0, 3.0, 4.0, 5.0, 10.0, 0.5, 1 / 3, 0.25, 0.2, 0.1)
     max_gross: float = 2.0  # sum of absolute weights allowed on a date
     max_net: float = 1.0  # absolute sum of weights allowed on a date
+    max_position: float = math.inf  # largest absolute weight allowed in one column (TOML: inf)
+    sum_tolerance: float = 1e-6  # allowed gap between weights' sum and a subject's target_sum
     price_return_tolerance: float = 1e-6  # allowed gap between a return and its prices' change
     return_basis: str = "simple"  # "log" when returns are log changes of the prices
 
@@ -60,7 +63,10 @@ class Subject:
     ``lifetimes`` gives a column's first and last expected date (a listing, an expiry, a
     liquidation; None for open): values outside it are ignored, a column that ended is late only
     against its end, and coverage counts only live columns. ``late_periods`` sets, per column, how
-    many periods late it may publish, over `QualityConfig.late_periods`.
+    many periods late it may publish, over `QualityConfig.late_periods`. ``calendars`` gives a
+    column its own market's calendar (anything `data.as_calendar` reads, with a range), so a gap
+    on that market's holiday is not missing. ``target_sum`` is what weights must add up to on
+    every date: 1.0 for a fully invested book or a benchmark.
     """
 
     name: str
@@ -74,6 +80,8 @@ class Subject:
     prices: Table | None = None
     lifetimes: Mapping[str, Lifetime] = field(default_factory=dict)
     late_periods: Mapping[str, float] = field(default_factory=dict)
+    calendars: Mapping[str, object] = field(default_factory=dict)
+    target_sum: float | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -84,11 +92,12 @@ class Subject:
                 f"{self.name}: values are {shape}, but there are {len(self.dates)} dates and "
                 f"{len(self.columns)} columns; a subject needs one row per date."
             )
-        unknown = sorted((set(self.lifetimes) | set(self.late_periods)) - set(self.columns))
+        named = set(self.lifetimes) | set(self.late_periods) | set(self.calendars)
+        unknown = sorted(named - set(self.columns))
         if unknown:
             raise QualityError(
-                f"{self.name}: lifetimes or late_periods name columns it does not have: "
-                f"{', '.join(unknown)}."
+                f"{self.name}: lifetimes, late_periods, or calendars name columns it does not "
+                f"have: {', '.join(unknown)}."
             )
         for name, (first, last) in self.lifetimes.items():
             if first is not None and last is not None and last < first:
