@@ -15,6 +15,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from quant_toolbox._types import FloatArray
 from quant_toolbox.data import (
     CalendarError,
     TableError,
@@ -162,6 +163,315 @@ def _percent_units(subject: Subject, config: QualityConfig) -> list[Finding]:
     return findings
 
 
+LEVERAGE_TOLERANCE = 1e-12  # float noise allowed above a leverage limit
+MIN_OUTLIER_VALUES = 10  # fewer finite values than this and a column's MAD is not used
+
+
+def _grid(subject: Subject) -> FloatArray:
+    return np.asarray(subject.values, dtype=np.float64)
+
+
+def _runs(flags: Sequence[bool]) -> list[tuple[int, int]]:
+    """Each maximal run of True flags, as (first index, length)."""
+    runs: list[tuple[int, int]] = []
+    start: int | None = None
+    for index, flag in enumerate([*flags, False]):
+        if flag and start is None:
+            start = index
+        elif not flag and start is not None:
+            runs.append((start, index - start))
+            start = None
+    return runs
+
+
+def _missing_values(subject: Subject, config: QualityConfig) -> list[Finding]:
+    findings = []
+    for name in subject.columns:
+        finite = np.isfinite(subject.column(name))
+        if not finite.any():
+            continue
+        first = int(np.argmax(finite))
+        last = len(finite) - 1 - int(np.argmax(finite[::-1]))
+        holes = [row for row in range(first, last + 1) if not finite[row]]
+        if holes:
+            findings.append(
+                Finding(
+                    f"{name} has {len(holes)} missing value(s) between its first and last value, "
+                    f"the first on {subject.dates[holes[0]]}.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in holes),
+                    count=len(holes),
+                )
+            )
+    return findings
+
+
+def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        if subject.kind == "prices":
+            # Row t repeats row t-1; a run of k repeats is k + 1 equal prices in a row.
+            repeats = [
+                index > 0
+                and bool(np.isfinite(values[index]))
+                and bool(np.isfinite(values[index - 1]))
+                and bool(values[index] == values[index - 1])
+                for index in range(len(values))
+            ]
+            runs = [(start - 1, length + 1) for start, length in _runs(repeats)]
+        else:
+            zeros = [bool(np.isfinite(value) and value == 0.0) for value in values]
+            runs = _runs(zeros)
+        long_runs = [run for run in runs if run[1] >= config.stale_run]
+        if not long_runs:
+            continue
+        start, _ = long_runs[0]
+        longest = max(length for _, length in long_runs)
+        first_run = [subject.dates[row] for row in range(start, start + long_runs[0][1])]
+        if subject.kind == "prices":
+            text = (
+                f"{name} repeats the same price for {longest} rows in a row, from "
+                f"{first_run[0]}; check whether the feed was stale."
+            )
+        else:
+            text = (
+                f"{name} has {longest} zero returns in a row, from {first_run[0]}; check whether "
+                "prices were carried forward."
+            )
+        findings.append(Finding(text, column=name, dates=tuple(first_run), count=longest))
+    return findings
+
+
+def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
+    if subject.kind == "prices":
+        return []
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        finite = np.isfinite(values)
+        if int(finite.sum()) < MIN_OUTLIER_VALUES:
+            continue
+        centre = float(np.median(values[finite]))
+        mad = float(np.median(np.abs(values[finite] - centre)))
+        if mad == 0.0:
+            continue
+        score = np.zeros_like(values)
+        score[finite] = np.abs(values[finite] - centre) / mad
+        rows = [int(row) for row in np.flatnonzero(score > config.outlier_mads)]
+        if rows:
+            findings.append(
+                Finding(
+                    f"{name} has {len(rows)} value(s) more than {config.outlier_mads:g} median "
+                    f"absolute deviations from its median, the first on {subject.dates[rows[0]]}; "
+                    "check for a mistyped value.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in rows),
+                    count=len(rows),
+                )
+            )
+    return findings
+
+
+def _constant_column(subject: Subject, config: QualityConfig) -> list[Finding]:
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        rows = [int(row) for row in np.flatnonzero(np.isfinite(values))]
+        if len(rows) < 2 or not np.all(values[rows] == values[rows[0]]):
+            continue
+        findings.append(
+            Finding(
+                f"{name} is {values[rows[0]]:g} on all {len(rows)} rows with a value, so it may "
+                "be a placeholder, not live data.",
+                column=name,
+                dates=tuple(subject.dates[row] for row in rows),
+                count=len(rows),
+            )
+        )
+    return findings
+
+
+def _coverage_drop(subject: Subject, config: QualityConfig) -> list[Finding]:
+    if len(subject.columns) < 2:
+        return []
+    counts = np.isfinite(_grid(subject)).sum(axis=1)
+    typical = float(np.median(counts))
+    rows = [int(row) for row in np.flatnonzero(counts < config.coverage_drop * typical)]
+    if not rows:
+        return []
+    return [
+        Finding(
+            f"{len(rows)} date(s) have fewer than {config.coverage_drop:g} times the median of "
+            f"{typical:g} values, the first on {subject.dates[rows[0]]}.",
+            dates=tuple(subject.dates[row] for row in rows),
+            count=len(rows),
+        )
+    ]
+
+
+def _nonpositive_prices(subject: Subject, config: QualityConfig) -> list[Finding]:
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        rows = [int(row) for row in np.flatnonzero(np.isfinite(values) & (values <= 0.0))]
+        if rows:
+            findings.append(
+                Finding(
+                    f"{name} has {len(rows)} price(s) at or below zero, the first on "
+                    f"{subject.dates[rows[0]]}; prices must be positive.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in rows),
+                    count=len(rows),
+                )
+            )
+    return findings
+
+
+def _split_like(subject: Subject, config: QualityConfig) -> list[Finding]:
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        rows: list[int] = []
+        ratios: list[float] = []
+        for row in range(1, len(values)):
+            before, after = values[row - 1], values[row]
+            if not (np.isfinite(before) and np.isfinite(after)) or before <= 0.0:
+                continue
+            ratio = float(after / before)
+            if any(
+                abs(ratio - split) <= config.split_tolerance * split
+                for split in config.split_ratios
+            ):
+                rows.append(row)
+                ratios.append(ratio)
+        if rows:
+            findings.append(
+                Finding(
+                    f"{name} moves by a factor near a split ratio on {len(rows)} date(s), the "
+                    f"first on {subject.dates[rows[0]]} (x{ratios[0]:.3g}); check for an "
+                    "unadjusted split.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in rows),
+                    count=len(rows),
+                )
+            )
+    return findings
+
+
+def _leverage(subject: Subject, config: QualityConfig) -> list[Finding]:
+    weights = _grid(subject)
+    weights = np.where(np.isfinite(weights), weights, 0.0)  # a missing weight counts as zero
+    gross = np.abs(weights).sum(axis=1)
+    net = np.abs(weights.sum(axis=1))
+    findings = []
+    for label, measure, limit in (
+        ("gross exposure (sum of absolute weights)", gross, config.max_gross),
+        ("net exposure (absolute sum of weights)", net, config.max_net),
+    ):
+        rows = [int(row) for row in np.flatnonzero(measure > limit + LEVERAGE_TOLERANCE)]
+        if rows:
+            findings.append(
+                Finding(
+                    f"{len(rows)} date(s) have {label} above {limit:g}, the first on "
+                    f"{subject.dates[rows[0]]}.",
+                    dates=tuple(subject.dates[row] for row in rows),
+                    count=len(rows),
+                )
+            )
+    return findings
+
+
+def _source_mismatch(subject: Subject, config: QualityConfig) -> list[Finding]:
+    reference = subject.reference
+    if reference is None:
+        return []
+    findings = []
+    for name in subject.columns:
+        if name not in reference.columns:
+            findings.append(Finding(f"{name} is missing from the reference source.", column=name))
+    for name in reference.columns:
+        if name not in subject.columns:
+            findings.append(Finding(f"{name} is missing from {subject.name}.", column=name))
+    values = _grid(subject)
+    other = np.asarray(reference.values, dtype=np.float64)
+    row_of = {day: index for index, day in enumerate(reference.dates)}
+    for name in subject.columns:
+        if name not in reference.columns:
+            continue
+        own_col = list(subject.columns).index(name)
+        their_col = reference.columns.index(name)
+        rows: list[int] = []
+        for row, day in enumerate(subject.dates):
+            if day not in row_of:
+                continue
+            mine, theirs = values[row, own_col], other[row_of[day], their_col]
+            if np.isnan(mine) and np.isnan(theirs):
+                continue
+            if (
+                np.isfinite(mine)
+                and np.isfinite(theirs)
+                and abs(mine - theirs) <= (config.mismatch_tolerance)
+            ):
+                continue
+            rows.append(row)
+        if rows:
+            findings.append(
+                Finding(
+                    f"{name} differs from the reference source on {len(rows)} date(s), the first "
+                    f"on {subject.dates[rows[0]]}; the sources may differ by more than "
+                    f"{config.mismatch_tolerance:g}.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in rows),
+                    count=len(rows),
+                )
+            )
+    return findings
+
+
+def _price_return_mismatch(subject: Subject, config: QualityConfig) -> list[Finding]:
+    prices = subject.prices
+    if prices is None:
+        return []
+    price_values = np.asarray(prices.values, dtype=np.float64)
+    returns = _grid(subject)
+    row_of: dict[dt.date, int] = {}
+    for row, day in enumerate(subject.dates):
+        row_of.setdefault(day, row)
+    findings = []
+    for name in subject.columns:
+        if name not in prices.columns:
+            continue
+        own_col = list(subject.columns).index(name)
+        price_col = prices.columns.index(name)
+        rows: list[int] = []
+        for index in range(1, len(prices.dates)):
+            found = row_of.get(prices.dates[index])
+            if found is None:
+                continue
+            row = found
+            now, before = price_values[index, price_col], price_values[index - 1, price_col]
+            reported = returns[row, own_col]
+            if not (np.isfinite(now) and np.isfinite(before) and np.isfinite(reported)):
+                continue
+            if before == 0.0:
+                continue
+            if abs(reported - (now / before - 1.0)) > config.price_return_tolerance:
+                rows.append(row)
+        if rows:
+            findings.append(
+                Finding(
+                    f"{name}'s return on {subject.dates[rows[0]]} differs from the change in its "
+                    f"prices by more than {config.price_return_tolerance:g}; check the return "
+                    "and the prices.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in rows),
+                    count=len(rows),
+                )
+            )
+    return findings
+
+
 CHECKS: dict[str, Check] = {
     check.id: check
     for check in (
@@ -194,6 +504,7 @@ CHECKS: dict[str, Check] = {
             Severity.ERROR,
             _late,
             description="A column's last value too many periods before the as-of date.",
+            needs=("as_of",),
         ),
         Check(
             "percent_units",
@@ -201,6 +512,74 @@ CHECKS: dict[str, Check] = {
             _percent_units,
             ("returns",),
             description="Returns that look like percentages, not fractions.",
+        ),
+        Check(
+            "missing_values",
+            Severity.WARNING,
+            _missing_values,
+            description="Missing values between a column's first and last value.",
+        ),
+        Check(
+            "stale_values",
+            Severity.WARNING,
+            _stale_values,
+            ("returns", "prices"),
+            description="A run of unchanged prices, or of exact zero returns.",
+        ),
+        Check(
+            "outliers",
+            Severity.WARNING,
+            _outliers,
+            ("returns", "weights"),
+            description="Values far from the median, in median absolute deviations.",
+        ),
+        Check(
+            "constant_column",
+            Severity.WARNING,
+            _constant_column,
+            description="A column whose every value is the same.",
+        ),
+        Check(
+            "coverage_drop",
+            Severity.WARNING,
+            _coverage_drop,
+            description="Dates with far fewer values than the usual number across columns.",
+        ),
+        Check(
+            "nonpositive_prices",
+            Severity.ERROR,
+            _nonpositive_prices,
+            ("prices",),
+            description="Prices at or below zero.",
+        ),
+        Check(
+            "split_like",
+            Severity.WARNING,
+            _split_like,
+            ("prices",),
+            description="Price jumps by a factor near a split ratio.",
+        ),
+        Check(
+            "leverage",
+            Severity.ERROR,
+            _leverage,
+            ("weights",),
+            description="Gross or net exposure above the configured limits.",
+        ),
+        Check(
+            "source_mismatch",
+            Severity.ERROR,
+            _source_mismatch,
+            description="Values that differ from a second source, or columns only one has.",
+            needs=("reference",),
+        ),
+        Check(
+            "price_return_mismatch",
+            Severity.ERROR,
+            _price_return_mismatch,
+            ("returns",),
+            description="Returns that differ from the change in the prices they come from.",
+            needs=("prices",),
         ),
     )
 }
@@ -216,7 +595,8 @@ def run_checks(
     """Run ``checks`` (ids of `CHECKS`, or a firm's own `Check`s; all built-ins by default).
 
     ``severity`` overrides a check's default severity by id. A check whose kinds exclude the
-    subject's kind is listed in the report as skipped. An unknown id is refused.
+    subject's kind, or whose ``needs`` are missing from the subject, is listed as skipped. An
+    unknown id is refused.
     """
     chosen = config or QualityConfig()
     overrides = dict(severity or {})
@@ -235,7 +615,9 @@ def run_checks(
     checked: list[str] = []
     skipped: list[str] = []
     for check in selected:
-        if subject.kind not in check.kinds:
+        if subject.kind not in check.kinds or any(
+            getattr(subject, need) is None for need in check.needs
+        ):
             skipped.append(check.id)
             continue
         level = overrides.get(check.id, check.severity)
