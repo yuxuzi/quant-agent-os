@@ -78,6 +78,12 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   - A number below 100 that is not whole shows two decimals ("0.50", not "0").
   - Charts have ten colours, each at least 3:1 against white.
 
+### Fixed
+
+- `research.rebalance_dates` flags the last date when its period's last session is on or before it,
+  so monthly data stamped on a weekend month end, or a Saturday bar, ends its period; it was left
+  unflagged.
+
 ## [1.0.2] - 2026-11-30
 
 From this release Quant Toolbox's version is the platform's: it is released with Quant-Agent-OS 1.0.2, so

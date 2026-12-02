@@ -275,5 +275,20 @@ def rebalance_dates(
     flags: BoolArray = np.append(keys[1:] != keys[:-1], False)
     last: dt.date = days[-1].item()
     chosen = default_calendar() if calendar is None else as_calendar(calendar)
-    flags[-1] = last in chosen.period_ends(last, last, cast(_Period, frequency))
+    # The period is over when its last session is on or before the last date, which need not be
+    # a session itself (monthly data stamped on a Sunday month end).
+    flags[-1] = bool(
+        chosen.period_ends(_period_start(last, frequency), last, cast(_Period, frequency))
+    )
     return flags
+
+
+def _period_start(day: dt.date, frequency: str) -> dt.date:
+    """The first calendar day of the week (from Monday), month, quarter, or year holding ``day``."""
+    if frequency == "W":
+        return day - dt.timedelta(days=day.weekday())
+    if frequency == "M":
+        return day.replace(day=1)
+    if frequency == "Q":
+        return day.replace(month=day.month - (day.month - 1) % 3, day=1)
+    return day.replace(month=1, day=1)

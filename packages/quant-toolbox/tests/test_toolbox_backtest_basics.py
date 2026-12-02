@@ -269,6 +269,19 @@ def test_monthly_data_stamped_on_calendar_month_ends_is_flagged_every_month() ->
     assert rebalance_dates(dates, "M").tolist() == [True, True, True]
 
 
+def test_a_last_date_after_its_periods_last_session_is_flagged() -> None:
+    # Sun 2021-02-28 is no session, but February's last one (Fri 2021-02-26) is behind it.
+    assert rebalance_dates([dt.date(2021, 1, 31), dt.date(2021, 2, 28)], "M").tolist() == [
+        True,
+        True,
+    ]
+    # Sat 2021-03-27 comes after its week's last session, Fri 2021-03-26.
+    assert rebalance_dates([dt.date(2021, 3, 25), dt.date(2021, 3, 27)], "W").tolist() == [
+        False,
+        True,
+    ]
+
+
 def test_a_calendar_decides_whether_the_last_period_is_over() -> None:
     # On a calendar closed Tue 2021-03-30 and Wed 2021-03-31, Mon 2021-03-29 ends March.
     calendar = as_calendar(
