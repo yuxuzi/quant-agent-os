@@ -90,8 +90,7 @@ BACKTEST_DESCRIPTION = (
     "dollar-neutral, long-short quantile, or long-only top-quantile weights, optionally capped "
     "per instrument and rebalanced weekly, monthly, or quarterly: annualised return and "
     "volatility, Sharpe, maximum drawdown, hit rate, turnover, cost drag, and benchmark alpha "
-    "and beta. "
-    "A simulation, not advice."
+    "and beta. A simulation, not advice."
 )
 STRESS_CONVENTION = MEASURE_CONVENTIONS["historical_stress"] + (
     "; only daily, dated returns; scenario windows are conventional US equity episodes"

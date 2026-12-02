@@ -508,6 +508,12 @@ def backtest(
     rebalance_on: npt.NDArray[np.bool_] | None = None
     if rebalance is not None:
         flags = research.rebalance_dates(panel.dates, rebalance)
+        if not flags.any():
+            raise ValueError(
+                f"rebalance={rebalance!r} finds no date that is the last session of its period, "
+                "so the book would never rebalance: the dates may be calendar period ends rather "
+                "than sessions. Use rebalance_every instead."
+            )
         rebalance_on = np.concatenate([np.zeros(1, dtype=bool), flags])
     found = research.run_backtest(
         prices,

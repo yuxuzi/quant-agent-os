@@ -383,6 +383,25 @@ def test_a_rebalance_and_a_rebalance_every_are_refused(tmp_path: Path) -> None:
     assert "rebalance_every" in error
 
 
+def test_a_rebalance_that_no_date_matches_is_refused(tmp_path: Path) -> None:
+    days = DAYS[:20]  # 1 to 26 January: no month end
+    store = _store(
+        tmp_path,
+        {
+            "signal": (_random_returns(25, days=20), NAMES, days),
+            "returns": (_random_returns(26, days=20), NAMES, days),
+        },
+    )
+
+    policy = PermissionPolicy(granted=PermissionPolicy().granted | {Permission.READ_LOCAL_DATA})
+    record = ToolExecutor(analytics_tools(store), policy).execute(
+        ToolCall(tool="run_backtest", arguments={**FRAMES, "cost_bps": 5, "rebalance": "M"})
+    )
+
+    assert record.status == "error"
+    assert "would never rebalance" in (record.error or "")
+
+
 def test_a_long_short_book_with_one_quantile_is_refused(tmp_path: Path) -> None:
     days = DAYS[:40]
     store = _store(
