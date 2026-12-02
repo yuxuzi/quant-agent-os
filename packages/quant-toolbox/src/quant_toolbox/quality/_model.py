@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import numpy as np
 
-from quant_toolbox._types import FloatArray
+from quant_toolbox._types import BoolArray, FloatArray
 from quant_toolbox.data import STALE_PERIODS, Table
 from quant_toolbox.notify import Notice, Severity
 
 Kind = Literal["returns", "prices", "weights"]
 KINDS: tuple[Kind, ...] = ("returns", "prices", "weights")
+RETURN_BASES = ("simple", "log")
+Lifetime = tuple[dt.date | None, dt.date | None]  # first and last expected date
 
 
 class QualityError(ValueError):
@@ -38,6 +40,13 @@ class QualityConfig:
     max_gross: float = 2.0  # sum of absolute weights allowed on a date
     max_net: float = 1.0  # absolute sum of weights allowed on a date
     price_return_tolerance: float = 1e-6  # allowed gap between a return and its prices' change
+    return_basis: str = "simple"  # "log" when returns are log changes of the prices
+
+    def __post_init__(self) -> None:
+        if self.return_basis not in RETURN_BASES:
+            raise QualityError(
+                f"return_basis is one of {', '.join(RETURN_BASES)}, not {self.return_basis!r}."
+            )
 
 
 @dataclass(frozen=True)
@@ -47,6 +56,11 @@ class Subject:
     ``kind`` says what the values are. ``calendar`` (anything `data.as_calendar` reads) and
     ``as_of`` enable the session and lateness checks; ``reference`` (a second source of the same
     figures) and ``prices`` (the prices returns should come from) enable the comparisons.
+
+    ``lifetimes`` gives a column's first and last expected date (a listing, an expiry, a
+    liquidation; None for open): values outside it are ignored, a column that ended is late only
+    against its end, and coverage counts only live columns. ``late_periods`` sets, per column, how
+    many periods late it may publish, over `QualityConfig.late_periods`.
     """
 
     name: str
@@ -58,6 +72,8 @@ class Subject:
     as_of: dt.date | None = None
     reference: Table | None = None
     prices: Table | None = None
+    lifetimes: Mapping[str, Lifetime] = field(default_factory=dict)
+    late_periods: Mapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -68,15 +84,42 @@ class Subject:
                 f"{self.name}: values are {shape}, but there are {len(self.dates)} dates and "
                 f"{len(self.columns)} columns; a subject needs one row per date."
             )
+        unknown = sorted((set(self.lifetimes) | set(self.late_periods)) - set(self.columns))
+        if unknown:
+            raise QualityError(
+                f"{self.name}: lifetimes or late_periods name columns it does not have: "
+                f"{', '.join(unknown)}."
+            )
+        for name, (first, last) in self.lifetimes.items():
+            if first is not None and last is not None and last < first:
+                raise QualityError(f"{self.name}: {name}'s lifetime ends {last} before {first}.")
 
     @classmethod
     def from_table(cls, name: str, table: Table, kind: Kind = "returns", **options: Any) -> Subject:
         """A subject from a `Table`; ``options`` are the other fields."""
         return cls(name, list(table.dates), list(table.columns), table.values, kind, **options)
 
+    def live(self, name: str) -> BoolArray:
+        """Whether each row lies inside ``name``'s lifetime; every row without one."""
+        first, last = self.lifetimes.get(name, (None, None))
+        return np.array(
+            [
+                (first is None or day >= first) and (last is None or day <= last)
+                for day in self.dates
+            ],
+            dtype=bool,
+        )
+
     def column(self, name: str) -> FloatArray:
-        """One column's values as floats."""
-        return np.asarray(self.values, dtype=np.float64)[:, list(self.columns).index(name)]
+        """One column's values as floats, NaN outside its lifetime."""
+        values = np.asarray(self.values, dtype=np.float64)[:, list(self.columns).index(name)]
+        return np.where(self.live(name), values, np.nan) if name in self.lifetimes else values
+
+    def grid(self) -> FloatArray:
+        """All values as floats, dates by columns, NaN outside each column's lifetime."""
+        if not self.lifetimes:
+            return np.asarray(self.values, dtype=np.float64)
+        return np.column_stack([self.column(name) for name in self.columns])
 
 
 @dataclass(frozen=True)
@@ -116,6 +159,7 @@ class Check:
     kinds: tuple[Kind, ...] = KINDS
     description: str = ""
     needs: tuple[str, ...] = ()
+    applies: Callable[[Subject], bool] | None = None  # False skips it, as a missing need does
 
 
 @dataclass(frozen=True)

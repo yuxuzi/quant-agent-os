@@ -8,6 +8,7 @@ what it needs (a calendar, an as-of date, a second source), is listed as skipped
 from __future__ import annotations
 
 import datetime as dt
+import math
 import statistics
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -73,6 +74,10 @@ def _calendar(subject: Subject) -> object:
     return as_calendar(subject.calendar) if subject.calendar is not None else configured_calendar()
 
 
+def _has_calendar(subject: Subject) -> bool:
+    return _calendar(subject) is not None
+
+
 def _sessions(subject: Subject) -> tuple[list[dt.date], list[dt.date]] | None:
     """Sessions with no row, and rows on days without a session; None without a calendar."""
     chosen = _calendar(subject)
@@ -132,12 +137,15 @@ def _late(subject: Subject, config: QualityConfig) -> list[Finding]:
         if not known:
             continue
         last = max(known)
-        behind = periods_behind(last, subject.as_of, frequency)
-        if behind > config.late_periods:
+        end = subject.lifetimes.get(name, (None, None))[1]
+        due = end if end is not None and end < subject.as_of else subject.as_of
+        behind = periods_behind(last, due, frequency)
+        if behind > subject.late_periods.get(name, config.late_periods):
+            against = "its end" if due != subject.as_of else "the as-of date"
             findings.append(
                 Finding(
-                    f"{name}'s last value is {last}, {behind:g} {noun} period(s) before the "
-                    f"as-of date {subject.as_of}.",
+                    f"{name}'s last value is {last}, {behind:g} {noun} period(s) before "
+                    f"{against} {due}.",
                     column=name,
                     dates=(last,),
                 )
@@ -168,7 +176,7 @@ MIN_OUTLIER_VALUES = 10  # fewer finite values than this and a column's MAD is n
 
 
 def _grid(subject: Subject) -> FloatArray:
-    return np.asarray(subject.values, dtype=np.float64)
+    return subject.grid()
 
 
 def _runs(flags: Sequence[bool]) -> list[tuple[int, int]]:
@@ -296,14 +304,19 @@ def _coverage_drop(subject: Subject, config: QualityConfig) -> list[Finding]:
     if len(subject.columns) < 2:
         return []
     counts = np.isfinite(_grid(subject)).sum(axis=1)
-    typical = float(np.median(counts))
-    rows = [int(row) for row in np.flatnonzero(counts < config.coverage_drop * typical)]
+    if subject.lifetimes:  # the columns alive on each date are the expected count
+        expected = np.column_stack([subject.live(name) for name in subject.columns]).sum(axis=1)
+        against = "the columns alive on that date"
+    else:
+        expected = np.full(len(counts), float(np.median(counts)))
+        against = f"the median of {float(np.median(counts)):g} values"
+    rows = [int(row) for row in np.flatnonzero(counts < config.coverage_drop * expected)]
     if not rows:
         return []
     return [
         Finding(
-            f"{len(rows)} date(s) have fewer than {config.coverage_drop:g} times the median of "
-            f"{typical:g} values, the first on {subject.dates[rows[0]]}.",
+            f"{len(rows)} date(s) have fewer than {config.coverage_drop:g} times {against}, "
+            f"the first on {subject.dates[rows[0]]}.",
             dates=tuple(subject.dates[row] for row in rows),
             count=len(rows),
         )
@@ -339,10 +352,7 @@ def _split_like(subject: Subject, config: QualityConfig) -> list[Finding]:
             if not (np.isfinite(before) and np.isfinite(after)) or before <= 0.0:
                 continue
             ratio = float(after / before)
-            if any(
-                abs(ratio - split) <= config.split_tolerance * split
-                for split in config.split_ratios
-            ):
+            if _split_ratio(ratio, config):
                 rows.append(row)
                 ratios.append(ratio)
         if rows:
@@ -354,6 +364,64 @@ def _split_like(subject: Subject, config: QualityConfig) -> list[Finding]:
                     column=name,
                     dates=tuple(subject.dates[row] for row in rows),
                     count=len(rows),
+                )
+            )
+    return findings
+
+
+def _split_ratio(ratio: float, config: QualityConfig) -> bool:
+    return any(
+        abs(ratio - split) <= config.split_tolerance * split for split in config.split_ratios
+    )
+
+
+def _before(values: FloatArray, row: int) -> float:
+    """The last finite positive value before ``row``."""
+    earlier = values[:row]
+    return float(earlier[np.isfinite(earlier) & (earlier > 0.0)][-1])
+
+
+def _price_jumps(subject: Subject, config: QualityConfig) -> list[Finding]:
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        rows: list[int] = []
+        changes: list[float] = []  # log moves, per square root of the rows they took
+        previous: float | None = None
+        changed_at = 0  # the row the price last changed, so a catch-up after a gap is scaled
+        for row, value in enumerate(values):
+            if not np.isfinite(value) or value <= 0.0:
+                continue
+            if previous is not None:
+                move = math.log(value / previous)
+                rows.append(row)
+                changes.append(move / math.sqrt(row - changed_at) if move else 0.0)
+                if move:
+                    changed_at = row
+            else:
+                changed_at = row
+            previous = float(value)
+        if len(changes) < MIN_OUTLIER_VALUES:
+            continue
+        moves = np.asarray(changes)
+        centre = float(np.median(moves))
+        mad = float(np.median(np.abs(moves - centre)))
+        if mad == 0.0:
+            continue
+        jumps = [
+            rows[index]
+            for index in np.flatnonzero(np.abs(moves - centre) / mad > config.outlier_mads)
+            if not _split_ratio(float(values[rows[index]] / _before(values, rows[index])), config)
+        ]
+        if jumps:
+            findings.append(
+                Finding(
+                    f"{name} jumps more than {config.outlier_mads:g} median absolute deviations "
+                    f"of its moves on {len(jumps)} date(s), the first on "
+                    f"{subject.dates[jumps[0]]}; check for a mistyped price.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in jumps),
+                    count=len(jumps),
                 )
             )
     return findings
@@ -456,7 +524,10 @@ def _price_return_mismatch(subject: Subject, config: QualityConfig) -> list[Find
                 continue
             if before == 0.0:
                 continue
-            if abs(reported - (now / before - 1.0)) > config.price_return_tolerance:
+            change = math.log(now / before) if config.return_basis == "log" else now / before - 1.0
+            if not math.isfinite(change):
+                continue
+            if abs(reported - change) > config.price_return_tolerance:
                 rows.append(row)
         if rows:
             findings.append(
@@ -492,12 +563,14 @@ CHECKS: dict[str, Check] = {
             Severity.WARNING,
             _off_calendar,
             description="Rows on days the calendar has no session.",
+            applies=_has_calendar,
         ),
         Check(
             "missing_sessions",
             Severity.WARNING,
             _missing_sessions,
             description="Sessions of the calendar with no row.",
+            applies=_has_calendar,
         ),
         Check(
             "late",
@@ -560,6 +633,13 @@ CHECKS: dict[str, Check] = {
             description="Price jumps by a factor near a split ratio.",
         ),
         Check(
+            "price_jumps",
+            Severity.WARNING,
+            _price_jumps,
+            ("prices",),
+            description="Price moves far outside the usual, other than split ratios.",
+        ),
+        Check(
             "leverage",
             Severity.ERROR,
             _leverage,
@@ -615,8 +695,10 @@ def run_checks(
     checked: list[str] = []
     skipped: list[str] = []
     for check in selected:
-        if subject.kind not in check.kinds or any(
-            getattr(subject, need) is None for need in check.needs
+        if (
+            subject.kind not in check.kinds
+            or any(getattr(subject, need) is None for need in check.needs)
+            or (check.applies is not None and not check.applies(subject))
         ):
             skipped.append(check.id)
             continue

@@ -565,3 +565,60 @@ def test_the_notice_facts_are_the_findings_most_severe_first() -> None:
 
     assert len(notice.facts) == 1
     assert notice.facts[0][0] == "error nonpositive_prices"
+
+
+def test_the_calendar_checks_are_skipped_without_a_calendar() -> None:
+    report = run_checks(_subject(np.full(20, 0.01)))
+
+    assert {"off_calendar", "missing_sessions"} <= set(report.skipped)
+    assert not {"off_calendar", "missing_sessions"} & set(report.checked)
+
+
+def test_values_outside_a_lifetime_are_ignored() -> None:
+    values = np.full((30, 2), 0.001) + np.linspace(0, 0.01, 30)[:, None]
+    values[25:, 0] = 50.0  # garbage after the column's stated end
+    subject = _subject(values, lifetimes={"C0": (None, DAYS[24])})
+
+    assert run_checks(subject, checks=["outliers", "percent_units"]).findings == ()
+
+
+def test_a_column_that_ended_is_late_only_against_its_end() -> None:
+    values = np.full((30, 1), 0.001)
+    values[15:, 0] = np.nan
+    ended = _subject(values, as_of=DAYS[29], lifetimes={"C0": (None, DAYS[14])})
+    stopped_early = _subject(values, as_of=DAYS[29], lifetimes={"C0": (None, DAYS[20])})
+
+    assert run_checks(ended, checks=["late"]).findings == ()
+    [finding] = run_checks(stopped_early, checks=["late"]).findings
+    assert f"before its end {DAYS[20]}" in finding.message
+
+
+@pytest.mark.parametrize(
+    ("options", "problem"),
+    [
+        ({"lifetimes": {"NOPE": (None, None)}}, "NOPE"),
+        ({"late_periods": {"NOPE": 3.0}}, "NOPE"),
+        ({"lifetimes": {"C0": (DAYS[5], DAYS[1])}}, "ends"),
+    ],
+)
+def test_lifetimes_and_allowances_are_checked(options: dict[str, Any], problem: str) -> None:
+    with pytest.raises(QualityError, match=problem):
+        _subject(np.zeros(10), **options)
+
+
+def test_an_unknown_return_basis_is_refused() -> None:
+    with pytest.raises(QualityError, match="return_basis"):
+        QualityConfig(return_basis="continuous")
+
+
+def test_a_catch_up_after_a_stale_run_is_not_a_jump_but_a_typo_is() -> None:
+    moves = np.random.default_rng(5).normal(0.0, 0.01, 60)
+    prices = 100.0 * np.cumprod(1.0 + moves)
+    caught_up = prices.copy()
+    caught_up[20:28] = caught_up[19]  # held for eight rows, then the feed catches up
+    typo = prices.copy()
+    typo[40] *= 1.5
+
+    assert run_checks(_subject(caught_up, kind="prices"), checks=["price_jumps"]).findings == ()
+    [finding] = run_checks(_subject(typo, kind="prices"), checks=["price_jumps"]).findings
+    assert finding.dates[0] == DAYS[40]

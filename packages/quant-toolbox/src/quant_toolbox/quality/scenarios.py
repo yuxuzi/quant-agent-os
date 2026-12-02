@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -259,6 +259,58 @@ def _everything_wrong(config: QualityConfig) -> QualityReport:
     return run_checks(subject, config=config)
 
 
+def _fat_finger_price(config: QualityConfig) -> QualityReport:
+    prices = _prices_from(_returns(30))
+    prices[140, 2] *= 1.5  # a price typed half as large again, for one day
+    subject = Subject("fat_finger_price", business_days(ROWS), ASSETS, prices, kind="prices")
+    return run_checks(subject, config=config)
+
+
+def _expired_contract(config: QualityConfig) -> QualityReport:
+    days = business_days(ROWS)
+    prices = _prices_from(_returns(31))
+    prices[180:, 0] = np.nan  # ASSET01 expired; it is not late, it is over
+    subject = Subject(
+        "expired_contract",
+        days,
+        ASSETS,
+        prices,
+        kind="prices",
+        as_of=days[-1],
+        lifetimes={"ASSET01": (None, days[179])},
+    )
+    return run_checks(subject, config=config)
+
+
+def _listing_ramp(config: QualityConfig) -> QualityReport:
+    days = business_days(ROWS)
+    returns = _returns(32, columns=len(FOUR_ASSETS))
+    returns[:120, 2:] = np.nan  # ASSET03 and ASSET04 listed halfway through
+    lifetimes = {"ASSET03": (days[120], None), "ASSET04": (days[120], None)}
+    subject = Subject("listing_ramp", days, FOUR_ASSETS, returns, lifetimes=lifetimes)
+    return run_checks(subject, config=config)
+
+
+def _log_returns(config: QualityConfig) -> QualityReport:
+    days = business_days(ROWS)
+    prices = _prices_from(_returns(33))
+    returns = np.log(prices[1:] / prices[:-1])
+    price_table = Table(list(days), list(ASSETS), prices)
+    subject = Subject("log_returns", days[1:], ASSETS, returns, prices=price_table)
+    return run_checks(subject, config=replace(config, return_basis="log"))
+
+
+def _slow_publisher(config: QualityConfig) -> QualityReport:
+    days = business_days(ROWS)
+    returns = _returns(34, columns=len(FOUR_ASSETS))
+    returns[-30:, 1] = np.nan  # ASSET02 publishes 30 sessions late, as agreed
+    returns[-30:, 2] = np.nan  # ASSET03 is late with no such allowance
+    subject = Subject(
+        "slow_publisher", days, FOUR_ASSETS, returns, as_of=days[-1], late_periods={"ASSET02": 35.0}
+    )
+    return run_checks(subject, config=config)
+
+
 _add(
     "clean_returns",
     "Three assets of daily returns with 1% volatility, with nothing wrong.",
@@ -401,4 +453,34 @@ _add(
         ("constant_column", "ASSET03"),
     },
     _everything_wrong,
+)
+_add(
+    "fat_finger_price",
+    "ASSET03's price is typed 1.5 times too large for one day.",
+    {("price_jumps", "ASSET03")},
+    _fat_finger_price,
+)
+_add(
+    "expired_contract",
+    "ASSET01 expired 70 sessions before the as-of date; with its lifetime stated, it is not late.",
+    set(),
+    _expired_contract,
+)
+_add(
+    "listing_ramp",
+    "ASSET03 and ASSET04 list halfway through; with lifetimes stated, coverage does not drop.",
+    set(),
+    _listing_ramp,
+)
+_add(
+    "log_returns",
+    "Returns are log changes of the prices; with return_basis log, they agree.",
+    set(),
+    _log_returns,
+)
+_add(
+    "slow_publisher",
+    "ASSET02 and ASSET03 stop 30 sessions early; only ASSET02 is allowed 35 periods.",
+    {("late", "ASSET03")},
+    _slow_publisher,
 )
