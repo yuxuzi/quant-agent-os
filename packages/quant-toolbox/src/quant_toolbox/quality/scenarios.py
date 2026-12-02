@@ -68,7 +68,7 @@ def _returns(seed: int, rows: int = ROWS, columns: int = len(ASSETS)) -> FloatAr
 
 def _prices_from(returns: FloatArray) -> FloatArray:
     """Prices that start at 100 and move by ``returns``."""
-    return 100.0 * np.cumprod(1.0 + returns, axis=0)
+    return np.asarray(100.0 * np.cumprod(1.0 + returns, axis=0), dtype=np.float64)
 
 
 def _weights(seed: int, rows: int = ROWS) -> FloatArray:
