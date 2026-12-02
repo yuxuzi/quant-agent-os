@@ -103,6 +103,9 @@
     "Notifier": "class(channels: 'Sequence[Channel]', *, minimum: 'Severity' = <Severity.WARNING: 30>, mute_repeats_for: 'dt.timedelta | None' = None, state: 'Path | None' = None, secrets: 'Sequence[str]' = (), clock: 'Callable[[], dt.datetime] | None' = None) -> 'None'",
     "Severity": "enum: INFO=20, WARNING=30, ERROR=40, CRITICAL=50",
     "Status": "def(*args, **kwargs)",
+    "heartbeat": "def(path: 'Path', *, source: 'str' = '', now: 'dt.datetime | None' = None) -> 'None'",
+    "last_beat": "def(path: 'Path') -> 'dt.datetime | None'",
+    "overdue": "def(path: 'Path', every: 'dt.timedelta', *, source: 'str', now: 'dt.datetime | None' = None, link: 'str' = '') -> 'Notice | None'",
     "redact": "def(text: 'str', secrets: 'Sequence[str]') -> 'str'",
     "render_markdown": "def(notice: 'Notice') -> 'str'",
     "render_text": "def(notice: 'Notice') -> 'str'"
@@ -179,7 +182,7 @@
     "Finding": "dataclass(message: str, column: str, dates: tuple[dt.date, ...], count: int, check: str, severity: Severity)",
     "KINDS": "constant: tuple",
     "Kind": "def(*args, **kwargs)",
-    "QualityConfig": "dataclass(outlier_mads: float, stale_run: int, late_periods: float, percent_like: float, coverage_drop: float, mismatch_tolerance: float, restatement_tolerance: float, split_tolerance: float, split_ratios: tuple[float, ...], max_gross: float, max_net: float, max_position: float, sum_tolerance: float, price_return_tolerance: float, return_basis: str)",
+    "QualityConfig": "dataclass(outlier_mads: float, stale_run: int, late_periods: float, percent_like: float, coverage_drop: float, mismatch_tolerance: float, restatement_tolerance: float, split_tolerance: float, split_ratios: tuple[float, ...], max_gross: float, max_net: float, max_position: float, max_turnover: float, sum_tolerance: float, price_return_tolerance: float, return_basis: str)",
     "QualityError": "class",
     "QualityReport": "dataclass(name: str, findings: tuple[Finding, ...], checked: tuple[str, ...], skipped: tuple[str, ...])",
     "Run": "callable: (Subject, QualityConfig) -> list",

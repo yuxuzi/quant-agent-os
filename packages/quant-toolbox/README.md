@@ -123,6 +123,24 @@ deliveries = notifier.notify(
 )
 ```
 
+A job should also say when it fails, and something should notice when it never runs. `guard` sends a
+critical notice when the block raises (and raises again), and records a heartbeat when it finishes;
+the scheduler runs `overdue` separately, on its own schedule:
+
+```python
+from quant_toolbox.notify import overdue
+
+BEAT = Path("state/nightly-quality.beat")
+
+with notifier.guard("nightly quality", heartbeat=BEAT):
+    run_the_job()
+
+# A separate scheduled check, every hour: alerts when the last good run is over a day old.
+notice = overdue(BEAT, dt.timedelta(days=1), source="nightly quality")
+if notice is not None:
+    notifier.notify(notice)
+```
+
 Slack, Microsoft Teams, Discord, and pagers are not shipped here. The examples below are webhook
 channels that your firm writes and owns; they are not shipped code. Each renders the notice with
 `render_markdown` and posts JSON with `urllib.request`. Give the webhook URL to the `Notifier` as a

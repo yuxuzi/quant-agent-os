@@ -20,6 +20,9 @@ from quant_toolbox.notify import (
     NoticeError,
     Notifier,
     Severity,
+    heartbeat,
+    last_beat,
+    overdue,
     redact,
     render_markdown,
     render_text,
@@ -403,3 +406,84 @@ def test_the_contract_fails_for_a_channel_without_a_name() -> None:
 def test_the_contract_fails_when_the_broken_channel_does_not_fail() -> None:
     with pytest.raises(AssertionError, match="failed"):
         assert_channel_contract(lambda: MemoryChannel(), broken=lambda: MemoryChannel())
+
+
+RUN = dt.datetime(2026, 12, 1, 6, 0, tzinfo=dt.UTC)
+
+
+def test_guard_sends_a_redacted_critical_notice_and_raises_again() -> None:
+    channel = MemoryChannel()
+    notifier = Notifier([channel], secrets=["hunter2"], clock=lambda: RUN)
+
+    with pytest.raises(RuntimeError, match="hunter2"), notifier.guard("nightly quality"):
+        raise RuntimeError("login hunter2 refused")
+
+    [notice] = channel.sent
+    assert notice.severity == Severity.CRITICAL
+    assert notice.subject == "nightly quality failed"
+    assert notice.summary == "RuntimeError: login *** refused"
+    assert notice.dedup_key == "failed:nightly quality"
+
+
+def test_guard_records_a_heartbeat_only_when_the_block_finishes(tmp_path: Path) -> None:
+    beat = tmp_path / "state" / "quality.beat"
+    notifier = Notifier([MemoryChannel()], clock=lambda: RUN)
+
+    with pytest.raises(ValueError), notifier.guard("job", heartbeat=beat):
+        raise ValueError("bad input")
+    assert not beat.exists()
+
+    with notifier.guard("job", heartbeat=beat):
+        pass
+    assert last_beat(beat) == RUN
+
+
+def test_overdue_is_none_within_the_interval_and_critical_after(tmp_path: Path) -> None:
+    beat = tmp_path / "quality.beat"
+    heartbeat(beat, source="nightly", now=RUN)
+    day = dt.timedelta(days=1)
+
+    assert overdue(beat, day, source="nightly", now=RUN + dt.timedelta(hours=23)) is None
+    late = overdue(beat, day, source="nightly", now=RUN + dt.timedelta(hours=30))
+    assert late is not None
+    assert late.severity == Severity.CRITICAL
+    assert late.subject == "nightly is overdue"
+    assert "30 hours ago" in late.summary and "every 24 hours" in late.summary
+    assert late.dedup_key == "overdue:nightly"
+
+
+def test_a_missing_or_broken_heartbeat_is_overdue(tmp_path: Path) -> None:
+    missing = overdue(tmp_path / "none.beat", dt.timedelta(hours=1), source="job", now=RUN)
+    broken_file = tmp_path / "broken.beat"
+    broken_file.write_text("{not json", "utf-8")
+    broken = overdue(broken_file, dt.timedelta(hours=1), source="job", now=RUN)
+
+    assert missing is not None and "never reported" in missing.subject
+    assert broken is not None and "cannot be checked" in broken.subject
+    assert broken.severity == Severity.CRITICAL
+
+
+def test_overdue_notices_are_muted_as_one_problem(tmp_path: Path) -> None:
+    channel = MemoryChannel()
+    times = iter([RUN, RUN + dt.timedelta(hours=1)])
+    notifier = Notifier(
+        [channel], mute_repeats_for=dt.timedelta(hours=6), clock=lambda: next(times)
+    )
+    for hour in (30, 31):
+        notice = overdue(
+            tmp_path / "none.beat",
+            dt.timedelta(days=1),
+            source="job",
+            now=RUN + dt.timedelta(hours=hour),
+        )
+        assert notice is not None
+        notifier.notify(notice)
+
+    assert len(channel.sent) == 1
+
+
+def test_heartbeats_and_intervals_are_checked(tmp_path: Path) -> None:
+    with pytest.raises(NoticeError, match="time zone"):
+        heartbeat(tmp_path / "x.beat", now=dt.datetime(2026, 1, 1))
+    with pytest.raises(NoticeError, match="positive"):
+        overdue(tmp_path / "x.beat", dt.timedelta(0), source="job")

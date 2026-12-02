@@ -41,6 +41,9 @@ class QualityConfig:
     max_gross: float = 2.0  # sum of absolute weights allowed on a date
     max_net: float = 1.0  # absolute sum of weights allowed on a date
     max_position: float = math.inf  # largest absolute weight allowed in one column (TOML: inf)
+    max_turnover: float = (
+        math.inf
+    )  # sum of absolute weight changes allowed in one period (TOML: inf)
     sum_tolerance: float = 1e-6  # allowed gap between weights' sum and a subject's target_sum
     price_return_tolerance: float = 1e-6  # allowed gap between a return and its prices' change
     return_basis: str = "simple"  # "log" when returns are log changes of the prices

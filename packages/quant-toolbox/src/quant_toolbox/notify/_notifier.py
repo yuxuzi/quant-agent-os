@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
 from quant_toolbox.notify._notice import Notice, NoticeError, Severity, redact
+from quant_toolbox.notify._watch import heartbeat as record_heartbeat
 
 Status = Literal["sent", "failed", "muted", "below_minimum"]
 
@@ -99,6 +101,31 @@ class Notifier:
             deliveries.append(Delivery(channel.name, "sent"))
         self._write_state()
         return deliveries
+
+    @contextmanager
+    def guard(self, source: str, *, heartbeat: Path | None = None) -> Iterator[None]:
+        """Run a job's block: a failure sends a critical notice and is raised again.
+
+        With ``heartbeat``, a block that finishes records a good run there, which `overdue`
+        reads. The notice's text has every value in ``secrets`` removed.
+        """
+        try:
+            yield
+        except Exception as error:
+            text = redact(f"{type(error).__name__}: {error}", self._secrets)
+            self.notify(
+                Notice(
+                    f"{source} failed",
+                    text,
+                    Severity.CRITICAL,
+                    source,
+                    key=f"failed:{source}",
+                    created=self._clock(),
+                )
+            )
+            raise
+        if heartbeat is not None:
+            record_heartbeat(heartbeat, source=source, now=self._clock())
 
     def _read_state(self) -> dict[str, dt.datetime]:
         if self.state is None or not self.state.exists():

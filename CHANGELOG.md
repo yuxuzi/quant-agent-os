@@ -9,9 +9,10 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **Quant Toolbox: data quality and notices** (decision 0038). `quant_toolbox.quality` checks a dataset
-  before any metric reads it, with 19 built-in checks, structured findings, and 31 seeded scenarios as
+  before any metric reads it, with 20 built-in checks, structured findings, and 32 seeded scenarios as
   known answers; `quant_toolbox.notify` sends a notice to the channels a firm chooses (log, file outbox,
-  SMTP email, or the firm's own Slack, Teams, or Discord class) and never raises into the job. No agent
+  SMTP email, or the firm's own Slack, Teams, or Discord class) and never raises into the job; it also
+  sends a critical notice when a job fails or has not run on time. No agent
   tool sends a notice. An optional `pandera` extra runs a firm's pandera schemas as checks.
 - **Mock funds, round 4**: Sablecroft, Halyard, and Corvane each run a nightly data-quality job with
   notices (`examples/mock-funds/*/site/*_quality.py`). Their findings shaped the checks: lifetimes for
