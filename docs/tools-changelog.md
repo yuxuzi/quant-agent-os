@@ -30,7 +30,11 @@ Removal is a major release.
 
 ## Unreleased
 
-**1.0.2: the tool versions follow the release** ([decision 0039](decisions/0039-tool-versions-follow-the-release.md)).
+Nothing yet.
+
+## 1.0.2
+
+**The tool versions follow the release** ([decision 0039](decisions/0039-tool-versions-follow-the-release.md)).
 Every served tool takes the platform's version, 1.0.2, once. This is a one-time reset of the numbers, and no
 schema or permission changed. Eight tools go down, and three go up:
 

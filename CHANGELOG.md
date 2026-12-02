@@ -6,8 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-02
+
+### Security
+
+- **Per-caller access**: a tool a caller's access refuses now answers as a missing one (decision 0021,
+  amended): status `unknown_tool` over MCP and HTTP 404 over REST, with the same message as an unknown
+  name, so a caller cannot learn that a tool it may not call exists. An unknown name's error lists only
+  the tools that caller is served, no longer every registered tool (round 3, Merrow). The refusal stays on
+  the call's record (`refused`) for an auditor. A tool the server's permission policy refuses still
+  answers `denied`.
+
 ### Added
 
+- **Mock funds, round 5**: Corvane, Merrow, and Halyard adopt the backtest basics. The tool's monthly capped
+  book matches a hand replica to 1e-12. Their findings added two Quant Toolbox pieces:
+  `research.prices_from_returns` (two funds priced a late listing before it listed) and a `delisting_return`
+  per asset in `run_backtest` (a future's expiry, or a cash merger, took -30%). See
+  `examples/mock-funds/README.md`.
 - **Quant Toolbox: data quality and notices** (decision 0038). `quant_toolbox.quality` checks a dataset
   before any metric reads it, with 20 built-in checks, structured findings, and 32 seeded scenarios as
   known answers; `quant_toolbox.notify` sends a notice to the channels a firm chooses (log, file outbox,
@@ -23,29 +39,6 @@ All notable changes to this project are documented here. The format follows
   position, trade on the last date of each period). A `rebalance` that no date matches is refused. Quant Toolbox adds the same building
   blocks, plus universe masks (`top_n_universe`, `has_history`, `screen`) and `scale_gross`.
 
-### Changed
-
-- **Quant Toolbox reports** read better after a UX audit over 20 seeded report scenarios: frequency-aware
-  grids and labels, warnings above the numbers, chart data in Markdown and Excel, accessible HTML, and
-  PDF fixes. See `packages/quant-toolbox/CHANGELOG.md`.
-- **Served tools take the platform's version** (decision 0039). Every served tool is at the release version,
-  1.0.2, so the tool versions are reset once: eight tools go down (`research_report` was 3.0.1, `analyze_risk`
-  3.0.0, and so on) and three go up. No schema changed. The list is in [the tools changelog](docs/tools-changelog.md).
-  Firms' own tools keep their own semver.
-
-## [1.0.2] - 2026-11-30
-
-### Security
-
-- **Per-caller access**: a tool a caller's access refuses now answers as a missing one (decision 0021,
-  amended): status `unknown_tool` over MCP and HTTP 404 over REST, with the same message as an unknown
-  name, so a caller cannot learn that a tool it may not call exists. An unknown name's error lists only
-  the tools that caller is served, no longer every registered tool (round 3, Merrow). The refusal stays on
-  the call's record (`refused`) for an auditor. A tool the server's permission policy refuses still
-  answers `denied`.
-
-### Added
-
 - **App Factory**: a `fund-dashboard` application in the `quant-apps` pack (2.5.0), and the
   `qaos app new fund-dashboard` shortcut. It puts the books a team watches on one page: status with
   stale books and drawdown stops, headline figures, growth, drawdown, rolling Sharpe, and exposures.
@@ -58,19 +51,27 @@ All notable changes to this project are documented here. The format follows
   `research.rolling_volatility`, and `research.volatility_scale`. From this release the toolbox's version
   is the platform's.
 
-### Fixed
-
-- **Datasets** may hold one row, such as a collateral or holdings table with one account; a header and
-  no rows is still refused. A tool that needs a series refuses a one-row dataset itself, saying so
-  (round 3, Ostley).
-
 ### Changed
+
+- **Quant Toolbox reports** read better after a UX audit over 20 seeded report scenarios: frequency-aware
+  grids and labels, warnings above the numbers, chart data in Markdown and Excel, accessible HTML, and
+  PDF fixes. See `packages/quant-toolbox/CHANGELOG.md`.
+- **Served tools take the platform's version** (decision 0039). Every served tool is at the release version,
+  1.0.2, so the tool versions are reset once: eight tools go down (`research_report` was 3.0.1, `analyze_risk`
+  3.0.0, and so on) and three go up. No schema changed. The list is in [the tools changelog](docs/tools-changelog.md).
+  Firms' own tools keep their own semver.
 
 - **Website**: redrawn logo mark, a brain with a clock and rising bars, wired like a chip.
 - **Website**: "The one-hour test" is replaced by "Adopt it your way", with a Build tab (generate an
   app, start from the baseline, use your firm's template, wrap legacy Python) and a Serve tab (server
   file, keys, access rules, client connection, approvals and audit). "How it works" now follows build,
   serve, ask.
+
+### Fixed
+
+- **Datasets** may hold one row, such as a collateral or holdings table with one account; a header and
+  no rows is still refused. A tool that needs a series refuses a one-row dataset itself, saying so
+  (round 3, Ostley).
 
 ## [1.0.1] - 2026-11-29
 
