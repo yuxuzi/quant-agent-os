@@ -66,9 +66,13 @@ def main(argv: list[str]) -> int:
         print(problem)
     if "--update" not in argv:
         return 1 if problems else 0
-    blocking = [problem for problem in problems if "major schema change" in problem]
+    blocking = [
+        problem
+        for problem in problems
+        if "major schema change" in problem or "takes the release version" in problem
+    ]
     if blocking:
-        print("Not updated: a major change needs a new tool or a major release first.")
+        print("Not updated: fix the versions or the major change above first.")
         return 1
     LOCK.write_text(render(tools), "utf-8", newline="\n")
     print(f"Wrote {LOCK.relative_to(ROOT)} ({len(tools)} tools).")
