@@ -15,7 +15,19 @@ from html import escape
 from typing import Any
 
 Cell = float | int | str | None
-COLOURS = ("#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2")
+# Ten colours, each at least 3:1 against white (WCAG non-text contrast), none near black.
+COLOURS = (
+    "#2563eb",
+    "#dc2626",
+    "#16a34a",
+    "#9333ea",
+    "#ea580c",
+    "#0891b2",
+    "#db2777",
+    "#a16207",
+    "#4f46e5",
+    "#64748b",
+)
 CHART_MODES = ("static", "interactive", "interactive-cdn")
 CALLOUT_LEVELS = ("info", "warning", "error")
 
@@ -126,8 +138,15 @@ def format_cell(value: Cell, kind: str) -> str:
     if kind == "percent":
         return f"{value:.2%}"
     if kind == "number":
-        return f"{value:,.0f}"
+        return _number(value)
     return f"{value:.2f}"
+
+
+def _number(value: float) -> str:
+    """A count or amount: whole, or 100 and above, shows no decimals; smaller ones show two."""
+    if math.isfinite(value) and not (float(value).is_integer() or abs(value) >= 100):
+        return f"{value:.2f}"
+    return f"{value:,.0f}"
 
 
 def render_markdown(document: Document) -> str:
@@ -155,12 +174,78 @@ def render_markdown(document: Document) -> str:
             if block.note:
                 lines += [f"_{_md(block.note)}_", ""]
         elif isinstance(block, ChartBlock):
-            lines += ["_A chart: see the HTML report._", ""]
+            lines += _markdown_chart(block)
         else:
             lines += [f"- {_md(line)}" for line in block.lines] + [""]
     if document.footer:
         lines += ["---", "", _md(document.footer), ""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _markdown_chart(block: ChartBlock) -> list[str]:
+    """A chart as a compact table of its values, with its date range and a pointer to the HTML."""
+    if block.kind == "bar":
+        columns = [Column("Label", "text")] + [
+            Column(name, "percent" if block.percent else "number") for name in block.series
+        ]
+        rows: list[list[Cell]] = [
+            [label, *(values[position] for values in block.series.values())]
+            for position, label in enumerate(block.labels)
+        ]
+        note = ""
+    else:
+        ends = [block.dates[0], block.dates[-1]] if block.dates else []
+        if block.percent:
+            columns = [
+                Column("Series", "text"),
+                Column("Start", "percent"),
+                Column("End", "percent"),
+                Column("Change", "percent"),
+            ]
+        else:
+            columns = [
+                Column("Series", "text"),
+                Column("Start", "number"),
+                Column("End", "number"),
+                Column("Low", "number"),
+                Column("High", "number"),
+            ]
+        rows = []
+        for name, values in block.series.items():
+            finite = [value for value in values if math.isfinite(value)]
+            start = values[0] if values else None
+            end = values[-1] if values else None
+            if block.percent:
+                change = (
+                    end - start
+                    if start is not None
+                    and end is not None
+                    and math.isfinite(start)
+                    and math.isfinite(end)
+                    else None
+                )
+                rows.append([name, start, end, change])
+            else:
+                low = min(finite) if finite else None
+                high = max(finite) if finite else None
+                rows.append([name, start, end, low, high])
+        span = f"Dates {ends[0].isoformat()} to {ends[-1].isoformat()}. " if ends else ""
+        note = span + ("Change is the end less the start. " if block.percent else "")
+    table = TableBlock(block.title, columns, rows, note=note.strip())
+    lines = [
+        "| " + " | ".join(_md(c.name) for c in table.columns) + " |",
+        "|" + " --- |" * len(table.columns),
+    ]
+    for row in table.rows:
+        cells = [_md(format_cell(v, c.kind)) for v, c in zip(row, table.columns, strict=True)]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.append("")
+    if table.note:
+        lines += [f"_{_md(table.note)}_", ""]
+    lines += ["_The HTML report draws this chart._", ""]
+    if block.note:
+        lines += [f"_{_md(block.note)}_", ""]
+    return lines
 
 
 def render_html(document: Document, *, charts: str = "static") -> str:
