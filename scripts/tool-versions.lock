@@ -3450,6 +3450,21 @@
             "title": "Lag",
             "type": "integer"
           },
+          "max_weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Largest absolute target weight per instrument; clipped, not redistributed; drift between rebalances can exceed it",
+            "title": "Max Weight"
+          },
           "periods_per_year": {
             "anyOf": [
               {
@@ -3467,11 +3482,29 @@
           },
           "quantiles": {
             "default": 5,
-            "description": "long_only holds the top quantile",
+            "description": "long_only holds the top quantile; long_short the top and bottom",
             "maximum": 20,
             "minimum": 1,
             "title": "Quantiles",
             "type": "integer"
+          },
+          "rebalance": {
+            "anyOf": [
+              {
+                "enum": [
+                  "W",
+                  "M",
+                  "Q"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "After the first position, trade only on the last date of each week, month, or quarter; replaces rebalance_every",
+            "title": "Rebalance"
           },
           "rebalance_every": {
             "default": 1,
@@ -3500,6 +3533,7 @@
             "default": "dollar_neutral",
             "enum": [
               "dollar_neutral",
+              "long_short",
               "long_only"
             ],
             "title": "Weighting",
@@ -3528,6 +3562,18 @@
                 "title": "Lag",
                 "type": "integer"
               },
+              "max_weight": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The per-instrument cap, or null for none",
+                "title": "Max Weight"
+              },
               "mean_gross_exposure": {
                 "title": "Mean Gross Exposure",
                 "type": "number"
@@ -3540,6 +3586,23 @@
                 "title": "Mean Positions",
                 "type": "number"
               },
+              "rebalance": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "W",
+                      "M",
+                      "Q"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Calendar rebalancing period, or null for every rebalance_every bars",
+                "title": "Rebalance"
+              },
               "rebalance_every": {
                 "title": "Rebalance Every",
                 "type": "integer"
@@ -3547,6 +3610,7 @@
               "weighting": {
                 "enum": [
                   "dollar_neutral",
+                  "long_short",
                   "long_only"
                 ],
                 "title": "Weighting",
@@ -3557,6 +3621,8 @@
               "weighting",
               "lag",
               "rebalance_every",
+              "max_weight",
+              "rebalance",
               "mean_gross_exposure",
               "mean_net_exposure",
               "mean_positions",

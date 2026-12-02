@@ -71,13 +71,14 @@ BACKTEST_CONVENTIONS = {
     "weights": "dollar_neutral: each date's signal ranks, centred and scaled to gross exposure "
     "1 (net 0); long_short: equal weights on the top and bottom 1/quantiles, +0.5 and -0.5 per "
     "leg; long_only: equal weights on the top 1/quantiles of instruments, summing to 1",
-    "max_weight": "each absolute weight clipped to max_weight, not redistributed, so gross "
-    "exposure may fall below 1",
+    "max_weight": "each absolute target weight clipped to max_weight, not redistributed, so gross "
+    "exposure may fall below 1; held weights drift with returns between rebalances and can "
+    "exceed it",
     "signal_gaps": "a date with no signal for any instrument keeps the previous date's signal; "
     "a single missing signal leaves that instrument out",
-    "rebalancing": "the book trades to its target every rebalance_every bars, or on the last "
-    "session of each week, month, or quarter when rebalance is set, and drifts with returns in "
-    "between",
+    "rebalancing": "the book takes its first position at once, then trades to its target every "
+    "rebalance_every bars, or on the last date of each week, month, or quarter when rebalance is "
+    "set, and drifts with returns in between",
     "costs": "cost_bps per unit of one-way turnover, charged on actual trades, net = gross - "
     "costs; turnover is one-way, half the sum of absolute trades",
     "period": "from the first bar holding a position to the last date",
@@ -497,33 +498,34 @@ def backtest(
         weights = research.long_short_weights(signal, quantiles)
     else:
         weights = research.dollar_neutral_weights(signal)
-    cut_bars = False
-    if max_weight is not None:
-        capped = research.cap_weights(weights, max_weight)
-        built = np.abs(weights).sum(axis=1)
-        cut_bars = bool(((built > 0.0) & (np.abs(capped).sum(axis=1) < built - 1e-12)).any())
-        weights = capped
     prices = prices_from_returns(panel.returns)
-    padded = np.vstack([np.zeros((1, weights.shape[1])), weights])
     rebalance_on: npt.NDArray[np.bool_] | None = None
     if rebalance is not None:
         flags = research.rebalance_dates(panel.dates, rebalance)
         if not flags.any():
             raise ValueError(
-                f"rebalance={rebalance!r} finds no date that is the last session of its period, "
-                "so the book would never rebalance: the dates may be calendar period ends rather "
-                "than sessions. Use rebalance_every instead."
+                f"rebalance={rebalance!r} flags no date: the dates never finish a period, so the "
+                "book would never rebalance. Use a shorter period or rebalance_every."
             )
         rebalance_on = np.concatenate([np.zeros(1, dtype=bool), flags])
-    found = research.run_backtest(
-        prices,
-        padded,
-        cost_bps=cost_bps,
-        lag=lag,
-        rebalance_every=rebalance_every,
-        delisting_return=delisting_return,
-        rebalance_on=rebalance_on,
-    )
+
+    def simulate(targets: FloatArray) -> research.BacktestResult:
+        padded = np.vstack([np.zeros((1, targets.shape[1])), targets])
+        return research.run_backtest(
+            prices,
+            padded,
+            cost_bps=cost_bps,
+            lag=lag,
+            rebalance_every=rebalance_every,
+            delisting_return=delisting_return,
+            rebalance_on=rebalance_on,
+        )
+
+    uncapped = None
+    if max_weight is not None:
+        uncapped = simulate(weights)
+        weights = research.cap_weights(weights, max_weight)
+    found = simulate(weights)
     held = found.held[1:]
     active = np.flatnonzero(np.abs(held).sum(axis=1) > 0.0)
     if active.size == 0:
@@ -584,12 +586,14 @@ def backtest(
             f"{carried} dates have no signal for any instrument and keep the previous date's "
             "signal."
         )
-    if cut_bars:
-        warnings.append(
-            f"The max_weight cap of {max_weight:g} lowered mean gross exposure to "
-            f"{book.mean_gross_exposure:.2f}, below the weighting's 1; the cap clips weights and "
-            "does not redistribute them."
-        )
+    if uncapped is not None:
+        before = float(np.abs(uncapped.held[1:][start:]).sum(axis=1).mean())
+        if book.mean_gross_exposure < before - 1e-9:
+            warnings.append(
+                f"The max_weight cap of {max_weight:g} lowered mean gross exposure from "
+                f"{before:.2f} to {book.mean_gross_exposure:.2f}; the cap clips weights and does "
+                "not redistribute them."
+            )
     if benchmark is not None:
         gaps = int((~np.isfinite(reference)).sum()) if reference is not None else 0
         if gaps:

@@ -133,13 +133,12 @@ def cap_weights(weights: FloatArray, max_weight: float) -> FloatArray:
     """Clip each absolute weight to ``max_weight``, keeping its sign.
 
     Nothing is redistributed, so gross exposure may fall (a capped book can end below its gross).
-    Cap after `scale_gross`, not before it, so the cap is the last word on each name.
+    Cap after `scale_gross`, not before it, so the cap is the last word on each name. The cap is
+    on target weights: between rebalances, held weights drift with prices and can exceed it.
     """
     if not (math.isfinite(max_weight) and max_weight > 0.0):
         raise ValueError(f"max_weight must be positive and finite; got {max_weight}.")
-    values = np.asarray(weights, dtype=np.float64)
-    if np.isnan(values).any():
-        raise ValueError("weights hold NaN: give 0 for no position.")
+    values = _finite(weights)
     capped: FloatArray = np.clip(values, -max_weight, max_weight)
     return capped
 
@@ -152,11 +151,19 @@ def scale_gross(weights: FloatArray, gross: float = 1.0) -> FloatArray:
     """
     if not (math.isfinite(gross) and gross > 0.0):
         raise ValueError(f"gross must be positive and finite; got {gross}.")
-    values = np.asarray(weights, dtype=np.float64)
+    values = _finite(weights)
     total = np.abs(values).sum(axis=1, keepdims=True)
     scaled: FloatArray = np.zeros(values.shape)
     np.divide(values * gross, total, out=scaled, where=total > 0.0)
     return scaled
+
+
+def _finite(weights: FloatArray) -> FloatArray:
+    """The weights as floats, refusing missing or infinite values rather than passing them on."""
+    values = np.asarray(weights, dtype=np.float64)
+    if not np.isfinite(values).all():
+        raise ValueError("weights hold missing or infinite values: give 0 for no position.")
+    return values
 
 
 def rolling_volatility(returns: FloatArray, periods_per_year: int, window: int) -> FloatArray:

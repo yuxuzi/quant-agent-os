@@ -2,13 +2,13 @@
   "servers": {
     "platform": {
       "client_only_bytes": 29794,
-      "definition_bytes": 13632,
+      "definition_bytes": 13702,
       "instruction_bytes": 817,
       "tools": 9
     },
     "platform-with-factory": {
       "client_only_bytes": 34194,
-      "definition_bytes": 14663,
+      "definition_bytes": 14733,
       "instruction_bytes": 1145,
       "tools": 11
     }
@@ -63,7 +63,7 @@
     "backtest_a_signal": {
       "argument_bytes": 75,
       "calls": 1,
-      "result_bytes": 5648,
+      "result_bytes": 5761,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -133,9 +133,9 @@
   "totals": {
     "argument_bytes": 721,
     "calls": 13,
-    "definition_bytes": 13632,
+    "definition_bytes": 13702,
     "instruction_bytes": 817,
-    "result_bytes": 49066,
+    "result_bytes": 49179,
     "skill_bytes": 16130,
     "skill_description_bytes": 1461,
     "success_rate": 1.0,

@@ -8,8 +8,8 @@ signal study uses the same convention, so its IC describes what this backtest ca
 Rebalancing: the book trades to its target weights every ``rebalance_every`` bars, counted from
 the first close with a position to take. In between, holdings drift with prices, and every
 rebalance trades the target minus the drifted holdings. Costs are charged on those trades. Or,
-with ``rebalance_on``, the book also trades on the closes the mask marks, such as month ends from
-a calendar: `rebalance_dates` builds that mask.
+with ``rebalance_on``, the book also trades on the closes the mask marks, such as month ends;
+`rebalance_dates` builds that mask.
 
 Missing prices: an asset can only be traded at a close where it has a price, so a position is
 carried through a gap and earns the move over the gap when prices resume. A position in an
@@ -250,18 +250,30 @@ def purged_kfold_splits(
 def rebalance_dates(
     dates: Sequence[dt.date], frequency: str = "M", calendar: object = None
 ) -> BoolArray:
-    """One flag per date, True where it is the last session of its week, month, quarter, or year.
+    """One flag per date, True on the last of ``dates`` in each week, month, quarter, or year.
 
-    ``frequency`` is ``W``, ``M``, ``Q``, or ``Y``; the periods are the calendar's (`period_ends`),
-    so a month end is the market's last session, not the last weekday. ``calendar`` is anything
-    `as_calendar` reads, or None for `default_calendar`. The flags are the ``rebalance_on`` mask
-    of `run_backtest`. A period whose last session is not among ``dates`` gives no flag.
+    ``frequency`` is ``W`` (weeks from Monday), ``M``, ``Q``, or ``Y``. The dates are taken as the
+    sessions the data has, so a month whose last session is a holiday, or monthly data stamped on
+    calendar month ends, still gets its flag on the last date it has. The last date is flagged
+    only when its period is over: when it is that period's last session on ``calendar``
+    (anything `as_calendar` reads, or None for `default_calendar`). ``dates`` may be dates, ISO
+    strings, or numpy datetimes, strictly increasing. The flags are the ``rebalance_on`` mask of
+    `run_backtest`.
     """
     if frequency not in _PERIODS:
         raise ValueError(f"frequency must be one of W, M, Q, Y; got {frequency!r}.")
-    if not dates:
+    days = np.asarray(dates, dtype="datetime64[D]").ravel()
+    if days.size == 0:
         return np.zeros(0, dtype=bool)
+    if np.any(days[1:] <= days[:-1]):
+        raise ValueError("dates must be strictly increasing, one per bar.")
+    if frequency == "W":  # 1970-01-01 was a Thursday
+        keys = (days.astype("int64") + 3) // 7
+    else:
+        months = days.astype("datetime64[M]").astype("int64")
+        keys = months // {"M": 1, "Q": 3, "Y": 12}[frequency]
+    flags: BoolArray = np.append(keys[1:] != keys[:-1], False)
+    last: dt.date = days[-1].item()
     chosen = default_calendar() if calendar is None else as_calendar(calendar)
-    ends = set(chosen.period_ends(min(dates), max(dates), cast(_Period, frequency)))
-    flags: BoolArray = np.array([day in ends for day in dates], dtype=bool)
+    flags[-1] = last in chosen.period_ends(last, last, cast(_Period, frequency))
     return flags

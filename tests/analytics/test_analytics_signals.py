@@ -331,7 +331,23 @@ def test_a_max_weight_cap_clips_each_held_weight_and_is_reported(tmp_path: Path)
     assert output["costs"]["gross_return"] == pytest.approx(
         statistics.mean(0.3 * v for v in b) * 252
     )
-    assert any("lowered mean gross exposure to 0.60" in w for w in output["warnings"])
+    assert any("lowered mean gross exposure from 1.00 to 0.60" in w for w in output["warnings"])
+
+
+def test_a_cap_that_never_binds_gives_no_warning(tmp_path: Path) -> None:
+    days = DAYS[:60]
+    store = _store(
+        tmp_path,
+        {
+            "signal": (_random_returns(27, days=60), NAMES, days),
+            "returns": (_random_returns(28, days=60), NAMES, days),
+        },
+    )
+
+    output = _call(store, "run_backtest", **FRAMES, cost_bps=5, max_weight=1.0)
+
+    assert output["book"]["max_weight"] == 1.0
+    assert not any("max_weight" in w for w in output["warnings"])
 
 
 def test_a_monthly_rebalance_trades_only_on_the_flagged_bars(

@@ -231,14 +231,15 @@ class BacktestRequest(BaseModel):
     rebalance_every: int = Field(default=1, ge=1, le=252)
     rebalance: Rebalance | None = Field(
         default=None,
-        description="Trade only at the last session of each week, month, or quarter; replaces "
-        "rebalance_every",
+        description="After the first position, trade only on the last date of each week, month, "
+        "or quarter; replaces rebalance_every",
     )
     max_weight: float | None = Field(
         default=None,
         gt=0.0,
         le=1.0,
-        description="Largest absolute weight per instrument; clipped, not redistributed",
+        description="Largest absolute target weight per instrument; clipped, not redistributed; "
+        "drift between rebalances can exceed it",
     )
     benchmark: ColumnRef | None = None
     periods_per_year: int | None = PERIODS_FIELD

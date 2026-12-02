@@ -85,9 +85,12 @@ def test_cap_refuses_a_cap_that_is_not_positive_and_finite(max_weight: float) ->
         cap_weights(np.ones((1, 2)), max_weight)
 
 
-def test_cap_refuses_nan_weights_rather_than_passing_them_on() -> None:
-    with pytest.raises(ValueError, match="weights hold NaN"):
-        cap_weights(np.array([[0.1, NAN]]), 0.3)
+@pytest.mark.parametrize("bad", [NAN, np.inf, -np.inf])
+def test_cap_and_scale_refuse_weights_that_are_not_finite(bad: float) -> None:
+    with pytest.raises(ValueError, match="missing or infinite"):
+        cap_weights(np.array([[0.1, bad]]), 0.3)
+    with pytest.raises(ValueError, match="missing or infinite"):
+        scale_gross(np.array([[0.1, bad]]))
 
 
 def test_scale_gross_rescales_each_bar_and_leaves_an_empty_bar_zero() -> None:
@@ -237,8 +240,8 @@ def test_quarterly_and_yearly_rebalance_dates() -> None:
     assert _picked(rebalance_dates(DATES, "Y")) == []  # no year end inside the three months
 
 
-def test_a_period_whose_last_session_is_missing_from_the_dates_gets_no_flag() -> None:
-    # Without Wed 2021-03-31, March's last session is not in the dates: no March flag.
+def test_an_unfinished_last_period_gets_no_flag() -> None:
+    # The dates stop on Mon 2021-03-29, before March's last session: March is not over.
     flags = rebalance_dates(DATES[:-2], "M")
 
     assert [day for day, flag in zip(DATES[:-2], flags.tolist(), strict=True) if flag] == [
@@ -247,15 +250,46 @@ def test_a_period_whose_last_session_is_missing_from_the_dates_gets_no_flag() ->
     ]
 
 
-def test_a_calendar_moves_the_month_end_to_its_last_session() -> None:
-    # A holiday on Fri 2021-01-29 makes January's last session Thu 2021-01-28.
+def test_a_holiday_month_end_flags_the_last_date_the_data_has() -> None:
+    # No data on Fri 2021-01-29 (a holiday): January's last date is Thu 2021-01-28.
+    dates = [day for day in DATES if day != dt.date(2021, 1, 29)]
+
+    flags = rebalance_dates(dates, "M")
+
+    assert [day for day, flag in zip(dates, flags.tolist(), strict=True) if flag] == [
+        dt.date(2021, 1, 28),
+        dt.date(2021, 2, 26),
+        dt.date(2021, 3, 31),
+    ]
+
+
+def test_monthly_data_stamped_on_calendar_month_ends_is_flagged_every_month() -> None:
+    dates = [dt.date(2021, 1, 31), dt.date(2021, 2, 28), dt.date(2021, 3, 31)]  # two Sundays
+
+    assert rebalance_dates(dates, "M").tolist() == [True, True, True]
+
+
+def test_a_calendar_decides_whether_the_last_period_is_over() -> None:
+    # On a calendar closed Tue 2021-03-30 and Wed 2021-03-31, Mon 2021-03-29 ends March.
     calendar = as_calendar(
-        None, dt.date(2021, 1, 1), dt.date(2021, 12, 31), holidays=["2021-01-29"]
+        None, dt.date(2021, 1, 1), dt.date(2021, 12, 31), holidays=["2021-03-30", "2021-03-31"]
     )
 
-    flags = rebalance_dates(DATES, "M", calendar)
+    flags = rebalance_dates(DATES[:-2], "M", calendar)
 
-    assert _picked(flags) == [dt.date(2021, 1, 28), dt.date(2021, 2, 26), dt.date(2021, 3, 31)]
+    assert flags[-1] and int(flags.sum()) == 3
+
+
+def test_numpy_dates_give_the_same_flags() -> None:
+    days = np.array(DATES, dtype="datetime64[D]")
+
+    assert rebalance_dates(days, "M").tolist() == rebalance_dates(DATES, "M").tolist()
+    assert rebalance_dates(days[:0], "M").shape == (0,)
+
+
+def test_dates_out_of_order_are_refused() -> None:
+    with pytest.raises(ValueError, match="strictly increasing"):
+        rebalance_dates([DATES[1], DATES[0]], "M")
 
 
 def test_no_dates_give_an_empty_flag_array() -> None:
