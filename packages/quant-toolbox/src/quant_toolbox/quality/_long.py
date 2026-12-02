@@ -23,6 +23,13 @@ from quant_toolbox.quality._model import (
 )
 
 
+def _number(cell: Any) -> float:
+    """A cell as a float, with an empty cell (None or blank text) as NaN."""
+    if cell is None or (isinstance(cell, str) and not cell.strip()):
+        return math.nan
+    return float(cell)
+
+
 def check_model(
     table_name: str, columns: Mapping[str, Sequence[Any]], *, name: str = ""
 ) -> QualityReport:
@@ -63,7 +70,7 @@ def check_restatements(
             continue
         ordered = sorted(group, key=lambda found: parse_date(found["as_of"]))
         for earlier, later in itertools.pairwise(ordered):
-            before, after = float(earlier[value]), float(later[value])
+            before, after = _number(earlier.get(value)), _number(later.get(value))
             if not (math.isfinite(before) and math.isfinite(after)):
                 continue
             if abs(after - before) <= chosen.restatement_tolerance:

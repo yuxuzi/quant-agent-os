@@ -335,6 +335,16 @@ def test_restatements_tolerate_a_change_below_the_tolerance() -> None:
     assert check_restatements(rows).findings == ()
 
 
+def test_restatements_skip_an_empty_value_instead_of_failing() -> None:
+    rows = [
+        {"entity": "F", "date": DAYS[0], "as_of": DAYS[1], "value": None},
+        {"entity": "F", "date": DAYS[0], "as_of": DAYS[2], "value": ""},
+        {"entity": "F", "date": DAYS[0], "as_of": DAYS[3], "value": 0.02},
+    ]
+
+    assert check_restatements(rows).findings == ()
+
+
 def test_restatements_compare_consecutive_vintages_of_each_key() -> None:
     rows = [
         {"entity": "F", "date": DAYS[0], "as_of": DAYS[1], "value": 0.01},
