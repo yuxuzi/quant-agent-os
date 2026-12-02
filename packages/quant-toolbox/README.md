@@ -23,6 +23,7 @@ uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.
 | `excel` | openpyxl | reading and writing workbooks |
 | `pdf` | fpdf2 (pure Python), Pillow, fontTools | PDF reports: `report.pdf.write_pdf` |
 | `pandas` | pandas | `data.frames.to_pandas` and `from_pandas` |
+| `pandera` | pandera, pandas | a firm's pandera schema as a data-quality check: `quality.pandera.schema_check` |
 | `empyrical` | empyrical-reloaded | computing the shared metrics through empyrical, held equal to numpy |
 | `all` | all of the above | |
 
@@ -46,7 +47,9 @@ html = render_html(tear_sheet(table.dates, fund, 252, name="Macro", benchmark=in
 | Subpackage | Holds |
 | --- | --- |
 | `data` | tables and price panels with provenance files, configuration, data checks, synthetic data |
+| `notify` | one notice to the channels a firm chooses: memory, log, file outbox, and email over SMTP, with mute windows and redacted failures |
 | `performance` | metrics, benchmark and capture statistics, rolling values, distribution, Sharpe inference (probabilistic, deflated, minimum track record), parametric VaR, Brinson attribution, horizons, drawdowns, `analyze` |
+| `quality` | data checks before a metric reads a dataset: duplicate, unordered, off-calendar, missing, late, percent-unit, and split-like values, source mismatches, and a firm's pandera schema |
 | `risk` | exposures and concentration, liquidity buckets, Euler and expected-shortfall contributions, EWMA covariance, factor exposures, a vendor factor model's risk, style regression, correlation, linear and historical-scenario stress |
 | `research` | information coefficients, decay, quantile returns, signal hygiene (z-score, winsorize, neutralize), weights, the backtest engine with per-asset costs and cost drag, walk-forward and purged k-fold splits |
 | `report` | reports as data, rendered to HTML, Markdown, JSON, or Excel; the investor tear sheet; charts |
@@ -77,5 +80,122 @@ To change a public name or signature: change the code, rewrite the lock with
 `QUANT_TOOLBOX_UPDATE_LOCK=1 uv run pytest packages/quant-toolbox/tests/test_api_lock.py`, and add a
 changelog entry under "Unreleased" that names the change. The lock test fails until both are done, so a
 change cannot reach a release without being stated.
+
+## Notices
+
+`notify` sends one `Notice` to the channels a firm picks. A `Notifier` sends it to each channel at or
+above a minimum severity, mutes a repeat of the same key for a while (in a state file between runs,
+if asked), and records a failed channel as a `Delivery` with its error redacted, so a failure never
+stops the job:
+
+```python
+import datetime as dt
+from pathlib import Path
+
+from quant_toolbox.notify import EmailChannel, FileChannel, Notice, Notifier, Severity
+
+notifier = Notifier(
+    [
+        FileChannel(Path("outbox/notices.jsonl")),
+        EmailChannel(
+            "smtp.example.com",
+            sender="alerts@example.com",
+            recipients=["desk@example.com"],
+            username="alerts",
+            password=smtp_password,  # read from the environment, never written in code
+        ),
+    ],
+    minimum=Severity.WARNING,
+    mute_repeats_for=dt.timedelta(hours=6),
+    state=Path("state/notifier.json"),
+    secrets=[smtp_password],
+)
+deliveries = notifier.notify(
+    Notice(
+        "NAV moved more than 2%",
+        "Macro fund NAV fell 2.4% on 2024-03-29.",
+        Severity.ERROR,
+        source="nav job",
+        facts=(("Fund", "Macro"), ("Move", "-2.4%")),
+        link="https://reports.example.com/nav/2024-03-29",
+        key="nav:macro",
+    )
+)
+```
+
+Slack, Microsoft Teams, Discord, and pagers are not shipped here. The examples below are webhook
+channels that your firm writes and owns; they are not shipped code. Each renders the notice with
+`render_markdown` and posts JSON with `urllib.request`. Give the webhook URL to the `Notifier` as a
+secret, so it never appears in a delivery's error or a log: `Notifier([SlackWebhook(url)],
+secrets=[url])`.
+
+```python
+import json
+import urllib.request
+
+from quant_toolbox.notify import Notice, render_markdown
+
+
+class SlackWebhook:
+    """Posts each notice to a Slack incoming webhook. Owned by the firm, not shipped."""
+
+    def __init__(self, url: str, name: str = "slack") -> None:
+        self._url = url
+        self._name = name
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def send(self, notice: Notice) -> None:
+        body = json.dumps({"text": render_markdown(notice)}).encode("utf-8")
+        request = urllib.request.Request(
+            self._url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            response.read()
+
+
+class DiscordWebhook(SlackWebhook):
+    """The same shape for Discord: the body is {"content": ...}. Owned by the firm."""
+
+    def send(self, notice: Notice) -> None:
+        body = json.dumps({"content": render_markdown(notice)}).encode("utf-8")
+        request = urllib.request.Request(
+            self._url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            response.read()
+
+
+class TeamsWebhook(SlackWebhook):
+    """Teams incoming webhooks accept the same {"text": ...} body, so Slack's shape serves."""
+```
+
+Run `assert_channel_contract` on each channel your firm writes, with a fake transport that fails
+in the way your service does:
+
+```python
+from quant_toolbox.testing import assert_channel_contract
+
+
+class BrokenChannel:
+    """A fake transport that always fails, to check that the notifier records the failure."""
+
+    name = "broken"
+
+    def send(self, notice: Notice) -> None:
+        raise OSError("webhook unreachable")
+
+
+assert_channel_contract(
+    lambda: SlackWebhook("https://hooks.example.invalid/fake"),
+    broken=BrokenChannel,
+)
+```
+
+The contract needs a fake transport in place of the real request, so that the test runs offline: a
+firm's tests replace `urllib.request.urlopen` (or the channel's send) with a stub that records the
+body and returns, and the broken case with one that raises.
 
 More: the [product page](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/products/quant-toolbox.md).
