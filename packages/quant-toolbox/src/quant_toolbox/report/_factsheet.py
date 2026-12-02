@@ -36,8 +36,16 @@ from quant_toolbox.performance import (
     sortino_ratio,
 )
 from quant_toolbox.report._charts import bar_chart, equity_curve, line_chart
-from quant_toolbox.report._document import Block, Cell, ChartBlock, Column, Document, TableBlock
-from quant_toolbox.report._format import format_metric, label
+from quant_toolbox.report._document import (
+    Block,
+    Cell,
+    ChartBlock,
+    Column,
+    Document,
+    TableBlock,
+    format_cell,
+)
+from quant_toolbox.report._format import format_metric, frequency_name, label
 from quant_toolbox.report._returns import returns_table
 
 OTHER = "Other"
@@ -63,9 +71,22 @@ BENCHMARK_KEYS = (
 RISK_KINDS = {"up_capture": "percent", "down_capture": "percent"}
 
 
-def facts_table(facts: Mapping[str, Cell], *, title: str = "Fund facts") -> TableBlock:
-    """Fund facts as text: a name, a date, a fee, a currency. None is shown as n/a."""
-    rows: list[list[Cell]] = [[name, value] for name, value in facts.items()]
+def facts_table(
+    facts: Mapping[str, Cell],
+    *,
+    title: str = "Fund facts",
+    kinds: Mapping[str, str] | None = None,
+) -> TableBlock:
+    """Fund facts as text: a name, a date, a fee, a currency. None is shown as n/a.
+
+    ``kinds`` names a fact's kind (``percent``, ``number``, ``ratio``, or ``text``) when it is a
+    number: a fee of 0.0125 with ``percent`` shows as 1.25%, an AUM of 1234.5 with ``number`` as
+    1,234. A fact without a kind is shown as it is given.
+    """
+    rows: list[list[Cell]] = [
+        [name, format_cell(value, kinds[name]) if kinds and name in kinds else value]
+        for name, value in facts.items()
+    ]
     return TableBlock(title, [Column("Fact", "text"), Column("Value", "text")], rows)
 
 
@@ -106,7 +127,7 @@ def calendar_year_chart(
     dates: Sequence[dt.date],
     series: Mapping[str, Series],
     *,
-    title: str = "Calendar-year returns",
+    title: str = "Calendar-year returns chart",
 ) -> ChartBlock:
     """Calendar-year returns as bars, one bar per series in each year."""
     years, grid = _calendar_grid(dates, series)
@@ -245,28 +266,31 @@ def breakdown_table(
     groups: Mapping[str, str],
     *,
     benchmark_weights: Mapping[str, float] | None = None,
-    title: str = "Breakdown",
+    title: str | None = None,
+    dimension: str = "group",
 ) -> TableBlock:
-    """Weights summed by group, largest first; an asset without a group is in "Other".
+    """Weights summed by ``dimension`` (the group), largest first; an asset without a group is in
+    "Other".
 
     With ``benchmark_weights``, the table adds the benchmark's sums and the active weight (the
-    fund less the benchmark) for each group.
+    fund less the benchmark) for each group. The title is "Breakdown by <dimension>" unless given.
     """
     order, fund, bench = _group_sums(weights, groups, benchmark_weights)
+    title = title or f"Breakdown by {dimension}"
     if benchmark_weights is None:
-        columns = [Column("Group", "text"), Column("Weight", "percent")]
+        columns = [Column(dimension.capitalize(), "text"), Column("Weight", "percent")]
         rows: list[list[Cell]] = [[group, fund[group]] for group in order]
-        note = f"Weights summed by group; assets without a group are in {OTHER}."
+        note = f"Weights summed by {dimension}; assets without a {dimension} are in {OTHER}."
     else:
         columns = [
-            Column("Group", "text"),
+            Column(dimension.capitalize(), "text"),
             Column("Fund", "percent"),
             Column("Benchmark", "percent"),
             Column("Active", "percent"),
         ]
         rows = [[group, fund[group], bench[group], fund[group] - bench[group]] for group in order]
         note = (
-            f"Weights summed by group; assets without a group are in {OTHER}. "
+            f"Weights summed by {dimension}; assets without a {dimension} are in {OTHER}. "
             "Active is the fund less the benchmark."
         )
     return TableBlock(title, columns, rows, note=note)
@@ -277,10 +301,12 @@ def breakdown_chart(
     groups: Mapping[str, str],
     *,
     benchmark_weights: Mapping[str, float] | None = None,
-    title: str = "Breakdown",
+    title: str | None = None,
+    dimension: str = "group",
 ) -> ChartBlock:
-    """The group sums of `breakdown_table` as bars: the fund, and the benchmark if given."""
+    """The sums of `breakdown_table` as bars: the fund, and the benchmark if given."""
     order, fund, bench = _group_sums(weights, groups, benchmark_weights)
+    title = title or f"Breakdown by {dimension} chart"
     series: dict[str, list[float]] = {"Fund": [fund[group] for group in order]}
     if benchmark_weights is not None:
         series["Benchmark"] = [bench[group] for group in order]
@@ -300,6 +326,8 @@ def factsheet(
     weights: Mapping[str, float] | None = None,
     groups: Mapping[str, str] | None = None,
     benchmark_weights: Mapping[str, float] | None = None,
+    facts_kinds: Mapping[str, str] | None = None,
+    dimension: str = "group",
     disclaimer: str = "",
     risk_free: float = 0.0,
     calendar: object = None,
@@ -307,9 +335,10 @@ def factsheet(
 ) -> Document:
     """The monthly factsheet of ``returns`` (one per date), as a document.
 
-    Only the fund's returns are needed. The benchmark, the ``compare`` series, the facts, the
-    holdings (``weights``), and the breakdown (``weights`` with ``groups``) each add their section
-    when given. ``disclaimer`` is the document's footer, shown after every block.
+    Only the fund's returns are needed. The benchmark, the ``compare`` series, the facts (shown
+    with ``facts_kinds``, as `facts_table`'s kinds), the holdings (``weights``), and the breakdown
+    (``weights`` with ``groups``, named by ``dimension``) each add their section when given.
+    ``disclaimer`` is the document's footer, shown after every block.
     """
     days = list(dates)
     fund = _values(name, returns, len(days))
@@ -327,7 +356,7 @@ def factsheet(
     rolling = {name: fund} | ({benchmark_name: market} if market is not None else {})
     blocks: list[Block] = []
     if facts:
-        blocks.append(facts_table(facts))
+        blocks.append(facts_table(facts, kinds=facts_kinds))
     blocks += [
         returns_table(days, series, periods_per_year, excess_over=name, calendar=calendar),
         calendar_year_table(days, series, excess_over=name),
@@ -343,21 +372,24 @@ def factsheet(
         if groups:
             blocks.append(
                 breakdown_table(
-                    weights, groups, benchmark_weights=benchmark_weights, title="Breakdown"
+                    weights, groups, benchmark_weights=benchmark_weights, dimension=dimension
                 )
             )
             blocks.append(
                 breakdown_chart(
-                    weights, groups, benchmark_weights=benchmark_weights, title="Breakdown"
+                    weights, groups, benchmark_weights=benchmark_weights, dimension=dimension
                 )
             )
-    subtitle = (
-        f"{len(days)} returns to {days[-1].isoformat()}, {periods_per_year} per year"
-        if days
-        else ""
-    )
+    subtitle = f"{len(days)} returns, {frequency_name(periods_per_year)}"
+    subtitle += f" ({periods_per_year} per year)"
+    if market is not None:
+        subtitle += f", against {benchmark_name}"
     return Document(
-        title or f"{name}: factsheet", subtitle=subtitle, blocks=blocks, footer=disclaimer
+        title or f"{name}: factsheet",
+        subtitle=subtitle,
+        blocks=blocks,
+        footer=disclaimer,
+        as_of=days[-1] if days else None,
     )
 
 

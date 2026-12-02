@@ -1,10 +1,11 @@
-"""Run reports: one run, or several compared, as Markdown, with an equity curve chart.
+"""Run reports: one run, or several compared, as a `Document` and as Markdown, with an equity curve.
 
 A run is a results document: ``kind``, ``title``, ``period``, ``bars``, ``assets``,
 ``parameters``, ``metrics``, ``series`` (``dates`` and ``net_returns``), ``conventions``,
 ``limitations``, and, once saved, ``provenance``. Computed figures and interpretation stay apart:
 everything the report prints comes from the results, and the interpretation section is left for
-a person to write.
+a person to write. `run_document` and `comparison_document` build the report; `run_markdown` and
+`comparison_markdown` render it as Markdown.
 """
 
 from __future__ import annotations
@@ -13,8 +14,17 @@ import datetime as dt
 import math
 from typing import Any
 
-from quant_toolbox.report._document import ChartBlock
-from quant_toolbox.report._format import format_metric
+from quant_toolbox.report._document import (
+    Block,
+    Cell,
+    ChartBlock,
+    Column,
+    Document,
+    TableBlock,
+    TextBlock,
+    render_markdown,
+)
+from quant_toolbox.report._format import format_metric, label
 
 INTERPRETATION = [
     "",
@@ -22,19 +32,20 @@ INTERPRETATION = [
     "",
     "_Not written yet. Nothing above this section is interpretation._",
 ]
+_NOT_WRITTEN = "Not written yet. Nothing above this section is interpretation."
 
 
-def run_markdown(results: dict[str, Any], chart: str | None = None) -> str:
-    """Return a Markdown report of ``results``; ``chart`` names an equity-curve image to show."""
+def run_document(results: dict[str, Any], chart: ChartBlock | None = None) -> Document:
+    """The report of one run: its data, computed results, calendar years, folds, conventions,
+    an interpretation section left for a person, and limitations.
+
+    ``chart`` (an equity curve, say) is shown after the calendar years.
+    """
     title = str(results.get("title") or f"{results.get('kind', 'research')} results")
     start, end = results.get("period") or ["?", "?"]
     lines = [
-        f"# {title}",
-        "",
-        "## Data",
-        "",
-        f"- Kind: {results.get('kind', 'unknown')}",
-        f"- Period: {start} to {end} ({results.get('bars', '?')} bars, "
+        f"Kind: {results.get('kind', 'unknown')}",
+        f"Period: {start} to {end} ({results.get('bars', '?')} bars, "
         f"{results.get('assets', '?')} assets)",
     ]
     provenance = results.get("provenance") or {}
@@ -42,84 +53,178 @@ def run_markdown(results: dict[str, Any], chart: str | None = None) -> str:
         code = provenance.get("code_version") or {}
         git = f" (git {code['git']})" if code.get("git") else ""
         lines += [
-            f"- Data fingerprint: {provenance.get('data_fingerprint', '?')}",
-            f"- Code version: {code.get('package', '?')}{git}",
-            f"- Run at: {provenance.get('created', '?')}",
+            f"Data fingerprint: {provenance.get('data_fingerprint', '?')}",
+            f"Code version: {code.get('package', '?')}{git}",
+            f"Run at: {provenance.get('created', '?')}",
         ]
     parameters = results.get("parameters") or {}
     if parameters:
         lines.append(
-            "- Parameters: " + ", ".join(f"{key} = {value}" for key, value in parameters.items())
+            "Parameters: " + ", ".join(f"{key} = {value}" for key, value in parameters.items())
         )
-    lines += ["", "## Computed results", "", "| Metric | Value |", "| --- | --- |"]
-    for name, value in sorted((results.get("metrics") or {}).items()):
-        lines.append(f"| {name.replace('_', ' ')} | {format_metric(name, value)} |")
+    blocks: list[Block] = [TextBlock("Data", lines)]
+    metrics = results.get("metrics") or {}
+    blocks.append(
+        TableBlock(
+            "Computed results",
+            [Column("Metric", "text"), Column("Value", "text")],
+            [[label(name), format_metric(name, metrics[name])] for name in sorted(metrics)],
+        )
+    )
     years = run_calendar_years(results)
     if years:
-        lines += ["", "## Calendar years", "", "| Year | Net return |", "| --- | --- |"]
-        lines += [f"| {year} | {value:.2%} |" for year, value in years.items()]
-    if chart:
-        lines += ["", f"![Equity curve]({chart})"]
+        blocks.append(
+            TableBlock(
+                "Calendar years",
+                [Column("Year", "text"), Column("Net return", "percent")],
+                [[year, value] for year, value in years.items()],
+            )
+        )
+    if chart is not None:
+        blocks.append(chart)
     folds = results.get("folds") or []
     if folds:
-        lines += ["", "## Folds", "", "| Train | Test | Lookback | Training score |"]
-        lines.append("| --- | --- | --- | --- |")
-        for fold in folds:
-            score = format_metric("training_score", fold.get("training_score"))
-            lines.append(
-                f"| {' to '.join(fold['train'])} | {' to '.join(fold['test'])} | "
-                f"{fold['lookback']} | {score} |"
+        blocks.append(
+            TableBlock(
+                "Folds",
+                [
+                    Column("Train", "text"),
+                    Column("Test", "text"),
+                    Column("Lookback", "text"),
+                    Column("Training score", "ratio"),
+                ],
+                [
+                    [
+                        " to ".join(fold["train"]),
+                        " to ".join(fold["test"]),
+                        str(fold["lookback"]),
+                        fold.get("training_score"),
+                    ]
+                    for fold in folds
+                ],
             )
+        )
     conventions = results.get("conventions") or {}
-    lines += ["", "## Conventions", ""]
-    lines += [f"- {key}: {value}" for key, value in sorted(conventions.items())]
-    lines += [*INTERPRETATION, "", "## Limitations", ""]
-    lines += [f"- {item}" for item in results.get("limitations") or ["None recorded."]]
-    return "\n".join(lines) + "\n"
+    blocks.append(
+        TextBlock("Conventions", [f"{key}: {value}" for key, value in sorted(conventions.items())])
+    )
+    blocks.append(TextBlock("Interpretation", [_NOT_WRITTEN]))
+    blocks.append(TextBlock("Limitations", list(results.get("limitations") or ["None recorded."])))
+    return Document(title, blocks=blocks)
 
 
-def comparison_markdown(runs: list[tuple[str, dict[str, Any]]], chart: str | None = None) -> str:
-    """Return a Markdown report comparing ``runs`` (name, results) side by side."""
+def comparison_document(
+    runs: list[tuple[str, dict[str, Any]]], chart: ChartBlock | None = None
+) -> Document:
+    """The report comparing ``runs`` (name, results) side by side, with an interpretation section
+    left for a person and the limitations of all the runs together."""
     names = [name for name, _ in runs]
-    header = ["| | " + " | ".join(names) + " |", "| --- |" + " --- |" * len(runs)]
-
-    def row(label: str, values: list[str]) -> str:
-        return f"| {label} | " + " | ".join(values) + " |"
-
-    lines = [f"# Comparison of {len(runs)} runs", "", "## Runs", "", *header]
-    for label, read in (
-        ("title", lambda r: str(r.get("title", "?"))),
-        ("kind", lambda r: str(r.get("kind", "?"))),
-        ("period", lambda r: " to ".join(r.get("period") or ["?", "?"])),
-        ("data", lambda r: _short((r.get("provenance") or {}).get("data_fingerprint"))),
-        ("code", _code_version),
-    ):
-        lines.append(row(label, [read(results) for _, results in runs]))
+    header = [Column("Field", "text"), *(Column(name, "text") for name in names)]
     fingerprints = {(r.get("provenance") or {}).get("data_fingerprint") for _, r in runs}
-    if len(fingerprints) > 1:
-        lines += ["", "_These runs used different data (the fingerprints differ)._"]
-    for title, key, formatter in (
-        ("Parameters", "parameters", lambda _name, value: str(value)),
-        ("Computed results", "metrics", format_metric),
-    ):
-        keys = sorted({k for _, results in runs for k in (results.get(key) or {})})
-        lines += ["", f"## {title}", "", *header]
-        for name in keys:
-            values = [(results.get(key) or {}).get(name) for _, results in runs]
-            cells = ["" if value is None else formatter(name, value) for value in values]
-            lines.append(row(name.replace("_", " "), cells))
+    fields = (
+        ("Title", lambda r: str(r.get("title", "?"))),
+        ("Kind", lambda r: str(r.get("kind", "?"))),
+        ("Period", lambda r: " to ".join(r.get("period") or ["?", "?"])),
+        ("Data", lambda r: _short((r.get("provenance") or {}).get("data_fingerprint"))),
+        ("Code", _code_version),
+    )
+    runs_rows: list[list[Cell]] = [
+        [field, *[read(results) for _, results in runs]] for field, read in fields
+    ]
+    blocks: list[Block] = [
+        TableBlock(
+            "Runs",
+            header,
+            runs_rows,
+            note=(
+                "These runs used different data (the fingerprints differ)."
+                if len(fingerprints) > 1
+                else ""
+            ),
+        )
+    ]
+    parameter_names = sorted({k for _, r in runs for k in (r.get("parameters") or {})})
+    blocks.append(
+        TableBlock(
+            "Parameters",
+            header,
+            [
+                [
+                    name,
+                    *[
+                        ""
+                        if name not in (r.get("parameters") or {})
+                        else str(r["parameters"][name])
+                        for _, r in runs
+                    ],
+                ]
+                for name in parameter_names
+            ],
+        )
+    )
+    metric_names = sorted({k for _, r in runs for k in (r.get("metrics") or {})})
+    blocks.append(
+        TableBlock(
+            "Computed results",
+            header,
+            [
+                [
+                    label(name),
+                    *[
+                        ""
+                        if name not in (r.get("metrics") or {})
+                        else format_metric(name, r["metrics"][name])
+                        for _, r in runs
+                    ],
+                ]
+                for name in metric_names
+            ],
+        )
+    )
     years = [run_calendar_years(results) for _, results in runs]
     all_years = sorted({year for table in years for year in table})
     if all_years:
-        lines += ["", "## Calendar years", "", *header]
-        for year in all_years:
-            lines.append(row(year, [f"{t[year]:.2%}" if year in t else "" for t in years]))
-    if chart:
-        lines += ["", f"![Equity curves]({chart})"]
+        blocks.append(
+            TableBlock(
+                "Calendar years",
+                [Column("Year", "text"), *(Column(name, "percent") for name in names)],
+                [[year, *[table.get(year) for table in years]] for year in all_years],
+            )
+        )
+    if chart is not None:
+        blocks.append(chart)
     limitations = list(dict.fromkeys(item for _, r in runs for item in r.get("limitations") or []))
-    lines += [*INTERPRETATION, "", "## Limitations", ""]
-    lines += [f"- {item}" for item in limitations or ["None recorded."]]
-    return "\n".join(lines) + "\n"
+    blocks.append(TextBlock("Interpretation", [_NOT_WRITTEN]))
+    blocks.append(TextBlock("Limitations", limitations or ["None recorded."]))
+    return Document(f"Comparison of {len(runs)} runs", blocks=blocks)
+
+
+def run_markdown(results: dict[str, Any], chart: str | None = None) -> str:
+    """Return a Markdown report of ``results``; ``chart`` names an equity-curve image to show.
+
+    The text is `render_markdown` of `run_document`; the image link goes before the folds, or the
+    conventions when there are none, since a Markdown document has no image block of its own.
+    """
+    text = render_markdown(run_document(results))
+    return _with_image(text, "Equity curve", chart, before=("## Folds", "## Conventions"))
+
+
+def comparison_markdown(runs: list[tuple[str, dict[str, Any]]], chart: str | None = None) -> str:
+    """Return a Markdown report comparing ``runs`` (name, results) side by side.
+
+    The text is `render_markdown` of `comparison_document`, with the image link before the
+    interpretation section.
+    """
+    text = render_markdown(comparison_document(runs))
+    return _with_image(text, "Equity curves", chart, before=("## Interpretation",))
+
+
+def _with_image(text: str, alt: str, chart: str | None, *, before: tuple[str, ...]) -> str:
+    if not chart:
+        return text
+    lines = text.split("\n")
+    at = next((index for index, line in enumerate(lines) if line in before), len(lines))
+    return "\n".join([*lines[:at], f"![{alt}]({chart})", "", *lines[at:]])
 
 
 def run_calendar_years(results: dict[str, Any]) -> dict[str, float]:

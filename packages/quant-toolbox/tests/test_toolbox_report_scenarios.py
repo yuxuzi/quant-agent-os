@@ -28,19 +28,6 @@ from quant_toolbox.report import (
 DOCUMENT_FORMATS = ("html", "md", "json", "pdf", "xlsx")
 NAN_TOKEN = re.compile(r"\b(nan|NaN|inf|Infinity)\b")
 TABLE_ROW = re.compile(r"(?<!\\)\|")
-# Scenarios whose conventions note says "NaN" to the reader (audit A1).
-NAN_IN_PROSE = {
-    "daily_full",
-    "short_history",
-    "monthly_fund",
-    "quarterly_fund",
-    "gaps_inside",
-    "no_benchmark",
-    "all_losses",
-    "huge_values",
-    "unicode_long_names",
-    "all_nan_series",
-}
 
 
 @functools.cache
@@ -112,14 +99,7 @@ def test_no_nan_or_inf_as_a_table_value(name: str, fmt: str) -> None:
 
 
 @pytest.mark.parametrize(("name", "fmt"), _text_cases())
-def test_no_literal_nan_in_reader_text(request: pytest.FixtureRequest, name: str, fmt: str) -> None:
-    if name in NAN_IN_PROSE:
-        request.applymarker(
-            pytest.mark.xfail(
-                strict=True,
-                reason="audit A1: the conventions note says NaN to the reader, not 'blank'",
-            )
-        )
+def test_no_literal_nan_in_reader_text(name: str, fmt: str) -> None:
     text = _html(name) if fmt == "html" else _markdown(name)
     found = NAN_TOKEN.search(text)
     assert found is None, text[max(0, found.start() - 60) : found.end() + 20]

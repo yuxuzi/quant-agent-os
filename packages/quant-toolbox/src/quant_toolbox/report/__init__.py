@@ -66,12 +66,20 @@ from quant_toolbox.report._risk_report import (
 )
 from quant_toolbox.report._runs import (
     INTERPRETATION,
+    comparison_document,
     comparison_markdown,
     equity_chart,
     run_calendar_years,
+    run_document,
     run_markdown,
 )
-from quant_toolbox.report._tear_sheet import HEADLINE, monthly_table, tear_sheet
+from quant_toolbox.report._tear_sheet import (
+    HEADLINE,
+    annual_table,
+    monthly_table,
+    quarterly_table,
+    tear_sheet,
+)
 
 __all__ = [
     "CALLOUT_LEVELS",
@@ -89,11 +97,13 @@ __all__ = [
     "Document",
     "TableBlock",
     "TextBlock",
+    "annual_table",
     "bar_chart",
     "breakdown_chart",
     "breakdown_table",
     "calendar_year_chart",
     "calendar_year_table",
+    "comparison_document",
     "comparison_markdown",
     "contribution_table",
     "correlation_table",
@@ -113,6 +123,7 @@ __all__ = [
     "monthly_table",
     "provenance",
     "quality_block",
+    "quarterly_table",
     "render_html",
     "render_markdown",
     "returns_table",
@@ -121,6 +132,7 @@ __all__ = [
     "rolling_chart",
     "rolling_sharpe_chart",
     "run_calendar_years",
+    "run_document",
     "run_markdown",
     "stress_table",
     "tail_risk_table",

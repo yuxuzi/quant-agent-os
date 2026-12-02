@@ -55,8 +55,10 @@ def test_the_tear_sheet_shows_the_numbers_analyze_computes() -> None:
     assert titles[-1] == "Data notes and conventions"
     headline = document.blocks[0]
     assert isinstance(headline, TableBlock)
-    sharpe = dict((row[0], row[1]) for row in headline.rows)["Sharpe ratio"]
-    assert sharpe == f"{analysis.metrics['sharpe_ratio']:.2f}"
+    names = [column.name for column in headline.columns]
+    shown_headline = dict(zip(names, headline.rows[0], strict=True))
+    assert shown_headline["Sharpe ratio"] == pytest.approx(analysis.metrics["sharpe_ratio"])
+    assert shown_headline["Series"] == "Macro"  # numbers are floats, not preformatted text
     horizons = document.blocks[1]
     assert isinstance(horizons, TableBlock)
     shown = dict(zip([column.name for column in horizons.columns], horizons.rows[0], strict=True))
@@ -70,8 +72,8 @@ def test_the_tear_sheet_shows_the_numbers_analyze_computes() -> None:
 
 
 def test_a_short_series_has_no_rolling_chart_and_no_benchmark_block() -> None:
-    dates = [dt.date(2024, 1, 1) + dt.timedelta(days=i) for i in range(30)]
-    returns = np.linspace(-0.01, 0.012, 30)
+    dates = [dt.date(2024, 1, 1) + dt.timedelta(days=i) for i in range(8)]
+    returns = np.linspace(-0.01, 0.012, 8)
     document = tear_sheet(dates, returns, 252)
 
     titles = [block.title for block in document.blocks]
@@ -79,4 +81,4 @@ def test_a_short_series_has_no_rolling_chart_and_no_benchmark_block() -> None:
     assert not any(title.startswith("Against") for title in titles)
     notes = document.blocks[-1]
     assert isinstance(notes, TextBlock)
-    assert any("observations" in line or "short" in line.lower() for line in notes.lines)
+    assert "Only 8 observations for the returns; results are unreliable below 12." in notes.lines

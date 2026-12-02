@@ -1,7 +1,8 @@
 """A returns section: a fund, its benchmarks, and the excess over each, by period.
 
 Periods are ``1D`` (the return on the last date) and any horizon `performance.horizon_return`
-reads: MTD, QTD, YTD, ITD, ``3M``, ``1Y``, ``5Y``. A horizon over a year is annualised; one a
+reads: MTD, QTD, YTD, ITD, ``3M``, ``1Y``, ``5Y``. ``1D`` is named for the series' frequency: "Last
+day", "Last month", "Last quarter", or "Last year". A horizon over a year is annualised; one a
 series does not cover is n/a. An excess row is the fund's period return less the other's, so a
 reader can check it against the two rows above it.
 """
@@ -15,8 +16,14 @@ import numpy as np
 
 from quant_toolbox.performance import Series, horizon_return, is_horizon
 from quant_toolbox.report._document import Cell, Column, TableBlock
+from quant_toolbox.report._format import period_name
 
 RETURN_PERIODS = ("1D", "MTD", "QTD", "YTD", "1Y", "3Y", "5Y", "ITD")
+
+
+def period_label(period: str, periods_per_year: int) -> str:
+    """The column name of a period: ``1D`` is "Last day" (or month, quarter, year), else as is."""
+    return f"Last {period_name(periods_per_year)}" if period == "1D" else period
 
 
 def returns_table(
@@ -58,11 +65,15 @@ def returns_table(
                 rows.append([f"{excess_over} over {name}", *_less(base, other)])
     return TableBlock(
         title,
-        [Column("Series", "text"), *(Column(period) for period in periods)],
+        [
+            Column("Series", "text"),
+            *(Column(period_label(period, periods_per_year)) for period in periods),
+        ],
         rows,
         note=(
-            f"1D is the return dated {days[-1].isoformat()}. Over one year annualised; n/a where "
-            "a series does not cover the period. An excess row is the difference of two returns."
+            f"{period_label('1D', periods_per_year)} is the return dated "
+            f"{days[-1].isoformat()}. Over one year annualised; n/a where a series does not cover "
+            "the period. An excess row is the difference of two returns."
         ),
     )
 

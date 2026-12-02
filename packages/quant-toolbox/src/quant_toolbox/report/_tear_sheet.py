@@ -4,19 +4,24 @@ Every number comes from `quant_toolbox.performance.analyze`, so the tear sheet, 
 and a notebook show the same figures under the same conventions. It renders like any document:
 `render_html` (static SVG charts by default), `render_markdown`, or `report.excel.write_workbook`.
 
-Blocks, in order: headline metrics, returns by horizon, the benchmark comparison (with one), the
-monthly return grid, the deepest drawdowns, the return distribution, growth of 1, drawdown from
-peak, rolling one-year Sharpe, and the data notes and conventions.
+Blocks, in order: data warnings (only when the data has gaps, or moves over 100% in one period),
+headline metrics, returns by horizon, the benchmark comparison (with one), the return grid for the
+series' frequency (monthly, quarterly, or annual), the deepest drawdowns, the return distribution,
+growth of 1, drawdown from peak, rolling one-year Sharpe, and the data notes and conventions. A
+series with no valid returns gives one error callout and nothing else.
 """
 
 from __future__ import annotations
 
 import calendar
 import datetime as dt
-from collections.abc import Mapping, Sequence
+import math
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
+from quant_toolbox import quality
 from quant_toolbox._types import FloatArray
 from quant_toolbox.performance import (
     Analysis,
@@ -28,11 +33,26 @@ from quant_toolbox.performance import (
     rolling_sharpe,
 )
 from quant_toolbox.report._charts import equity_curve, line_chart, underwater_chart
-from quant_toolbox.report._document import Block, Cell, Column, Document, TableBlock, TextBlock
-from quant_toolbox.report._format import format_metric, label
+from quant_toolbox.report._document import (
+    Block,
+    CalloutBlock,
+    Cell,
+    Column,
+    Document,
+    TableBlock,
+    TextBlock,
+)
+from quant_toolbox.report._format import (
+    frequency_name,
+    label,
+    metric_kind,
+    period_name,
+)
+from quant_toolbox.report._quality import quality_block
 from quant_toolbox.report._returns import RETURN_PERIODS, returns_table
 
 MONTHS = tuple(calendar.month_abbr[1:])
+QUARTERS = ("Q1", "Q2", "Q3", "Q4")
 HEADLINE = (
     "annualized_return",
     "annualized_volatility",
@@ -42,6 +62,31 @@ HEADLINE = (
     "max_drawdown",
     "value_at_risk",
     "hit_rate",
+)
+LARGE_MOVE = 1.0  # a return beyond this, in one period, is named in the data warnings
+LARGE_MOVES_SHOWN = 5
+_CONVENTIONS_ALWAYS = ("source", "returns", "calendar", "metrics")
+_DISTRIBUTION = (
+    "best",
+    "worst",
+    "average_gain",
+    "average_loss",
+    "gain_loss_ratio",
+    "profit_factor",
+    "skewness",
+    "excess_kurtosis",
+    "sharpe_standard_error",
+    "probabilistic_sharpe_ratio",
+)
+_BENCHMARK = (
+    "beta",
+    "alpha",
+    "active_return",
+    "tracking_error",
+    "information_ratio",
+    "up_capture",
+    "down_capture",
+    "correlation",
 )
 
 
@@ -58,14 +103,80 @@ def monthly_table(
     rows: list[list[Cell]] = []
     for year in sorted({year for year, _ in months}):
         cells: list[Cell] = [months.get((year, month)) for month in range(1, 13)]
-        held = [index for index, cell in enumerate(cells) if cell is not None]
-        inside = cells[held[0] : held[-1] + 1]
-        total: float | None = None
-        if all(cell is not None for cell in inside):
-            total = float(np.prod([1.0 + float(cell) for cell in inside if cell is not None])) - 1.0
-        rows.append([str(year), *cells, total])
+        rows.append([str(year), *cells, _year_total(cells)])
     columns = [Column("Year", "text"), *(Column(month) for month in MONTHS), Column("Year total")]
     return TableBlock(title, columns, rows, note="Compounded from per-bar returns.")
+
+
+def quarterly_table(
+    dates: Sequence[dt.date], returns: Series, *, title: str = "Quarterly returns"
+) -> TableBlock:
+    """Compounded returns by quarter, one row per year, with the year's compounded total last.
+
+    A year total compounds the quarters it has. It is n/a only when a quarter between the year's
+    first and last quarter with a return is missing.
+    """
+    values = np.asarray(returns, dtype=np.float64).ravel()
+    quarters = _compounded(list(dates), values, lambda day: (day.year, (day.month - 1) // 3 + 1))
+    rows: list[list[Cell]] = []
+    for year in sorted({year for year, _ in quarters}):
+        cells: list[Cell] = [quarters.get((year, quarter)) for quarter in range(1, 5)]
+        rows.append([str(year), *cells, _year_total(cells)])
+    columns = [Column("Year", "text"), *(Column(name) for name in QUARTERS), Column("Year total")]
+    return TableBlock(title, columns, rows, note="Compounded from per-bar returns.")
+
+
+def annual_table(
+    dates: Sequence[dt.date], returns: Series, *, title: str = "Annual returns"
+) -> TableBlock:
+    """One row per calendar year from the first to the last, with its compounded return.
+
+    A year with no return is n/a. For annual data each year is one return.
+    """
+    values = np.asarray(returns, dtype=np.float64).ravel()
+    years = _compounded(list(dates), values, lambda day: day.year)
+    if not years:
+        return TableBlock(title, [Column("Year", "text"), Column("Return")], [])
+    first, last = min(years), max(years)
+    rows: list[list[Cell]] = [[str(year), years.get(year)] for year in range(first, last + 1)]
+    return TableBlock(
+        title,
+        [Column("Year", "text"), Column("Return")],
+        rows,
+        note="Compounded from per-bar returns; n/a for a year with no return.",
+    )
+
+
+def _compounded(
+    days: list[dt.date], values: FloatArray, key: Callable[[dt.date], Any]
+) -> dict[Any, float]:
+    """The compounded return of each group of dates, for the finite returns in it."""
+    growth: dict[Any, float] = {}
+    for day, value in zip(days, values, strict=True):
+        if math.isfinite(value):
+            growth[key(day)] = growth.get(key(day), 1.0) * (1.0 + float(value))
+    return {group: total - 1.0 for group, total in growth.items()}
+
+
+def _year_total(cells: list[Cell]) -> float | None:
+    """The compounded total of a year's periods; None when a period between its first and last
+    with a return is missing."""
+    held = [index for index, cell in enumerate(cells) if cell is not None]
+    if not held:
+        return None
+    inside = cells[held[0] : held[-1] + 1]
+    if any(cell is None for cell in inside):
+        return None
+    return float(np.prod([1.0 + float(cell) for cell in inside if cell is not None])) - 1.0
+
+
+def _period_grid(days: list[dt.date], fund: FloatArray, periods_per_year: int) -> TableBlock:
+    """The return grid of the series' frequency: quarters, years, or months (the default)."""
+    if periods_per_year == 4:
+        return quarterly_table(days, fund)
+    if periods_per_year == 1:
+        return annual_table(days, fund)
+    return monthly_table(days, fund)
 
 
 def _headline(values: dict[str, float], standard: bool) -> dict[str, float]:
@@ -99,27 +210,46 @@ def tear_sheet(
     ``periods`` (`RETURN_PERIODS` by default: the last day, MTD, QTD, YTD, 1Y, 3Y, 5Y, and ITD).
 
     ``metrics`` is `analyze`'s: the headline table shows the standard headline metrics it has,
-    then any others it adds.
+    then any others it adds. A series with no valid returns gives a document with one error
+    callout; a series with gaps, or moves beyond 100% in one period, opens with a warning.
     """
+    fund = np.asarray(returns, dtype=np.float64).ravel()
+    days = list(dates)
+    if fund.size != len(days):
+        raise ValueError(f"{len(days)} dates for {fund.size} returns; give one date per return.")
+    if not np.isfinite(fund).any():
+        return Document(
+            title or f"{name}: tear sheet",
+            blocks=[
+                CalloutBlock(
+                    "No valid returns",
+                    [
+                        f"{name} has no valid returns: none of its {fund.size} values is a "
+                        "finite number, so there is nothing to report."
+                    ],
+                    level="error",
+                )
+            ],
+        )
+    bench = None if benchmark is None else np.asarray(benchmark, dtype=np.float64).ravel()
+    data_warnings = _data_warnings(days, name, fund, benchmark_name, bench)
     analysis = analyze(
-        dates,
-        returns,
+        days,
+        fund,
         periods_per_year,
-        benchmark=benchmark,
+        benchmark=bench,
         risk_free=risk_free,
         backend=backend,
         calendar=calendar,
         metrics=metrics,
     )
-    fund = np.asarray(returns, dtype=np.float64).ravel()
-    days = list(dates)
     series: dict[str, FloatArray] = {name: fund}
-    if benchmark is not None:
-        series[benchmark_name] = np.asarray(benchmark, dtype=np.float64).ravel()
-    blocks: list[Block] = [
-        _metrics_table(
-            "Headline metrics", _headline(analysis.metrics, metrics in (None, all_metrics))
-        ),
+    if bench is not None:
+        series[benchmark_name] = bench
+    headline = _headline(analysis.metrics, metrics in (None, all_metrics))
+    blocks: list[Block] = [data_warnings] if data_warnings is not None else []
+    blocks += [
+        _metrics_table("Headline metrics", headline, name),
         _returns_section(
             days,
             fund,
@@ -132,15 +262,20 @@ def tear_sheet(
             calendar,
         ),
     ]
+    shown = set(headline)
     if analysis.benchmark is not None:
-        blocks.append(_metrics_table(f"Against {benchmark_name}", analysis.benchmark))
+        blocks.append(
+            _metrics_table(f"Against {benchmark_name}", analysis.benchmark, benchmark_name)
+        )
+        shown |= set(analysis.benchmark)
     blocks += [
-        monthly_table(days, fund, title=f"{name}: monthly returns"),
+        _period_grid(days, fund, periods_per_year),
         _drawdowns_table(analysis),
-        _distribution_table(analysis),
+        _distribution_table(analysis, name),
         equity_curve(days, series),
         underwater_chart(days, {name: fund}),
     ]
+    shown |= {"max_drawdown"} | set(_DISTRIBUTION)
     if periods_per_year >= 2 and len(days) > periods_per_year:
         rolled = rolling_sharpe(fund, periods_per_year, periods_per_year, risk_free)
         blocks.append(
@@ -151,22 +286,70 @@ def tear_sheet(
                 note=f"Over {periods_per_year} bars; blank until a full window, or over a gap.",
             )
         )
-    blocks.append(_notes(analysis))
-    subtitle = (
-        f"{analysis.observations} returns to {analysis.as_of.isoformat()}, "
-        f"{periods_per_year} per year; metrics by the {analysis.backend} backend"
+        shown.add("rolling")
+    blocks.append(_notes(analysis, shown, periods_per_year))
+    subtitle = f"{analysis.observations} returns, {frequency_name(periods_per_year)}"
+    subtitle += f" ({periods_per_year} per year)"
+    if bench is not None:
+        subtitle += f", against {benchmark_name}"
+    return Document(
+        title or f"{name}: tear sheet",
+        subtitle=subtitle,
+        blocks=blocks,
+        footer=f"Metrics computed by the {analysis.backend} backend.",
+        as_of=analysis.as_of,
     )
-    return Document(title or f"{name}: tear sheet", subtitle=subtitle, blocks=blocks)
 
 
-def _metrics_table(title: str, metrics: dict[str, float]) -> TableBlock:
-    rows: list[list[Cell]] = [[label(key), _shown(key, value)] for key, value in metrics.items()]
-    return TableBlock(title, [Column("Metric", "text"), Column("Value", "text")], rows)
+def _data_warnings(
+    days: list[dt.date],
+    name: str,
+    fund: FloatArray,
+    benchmark_name: str,
+    benchmark: FloatArray | None,
+) -> CalloutBlock | None:
+    """Gaps, percentage units, and outliers from `quality`, and moves beyond 100% in one period."""
+    columns = {name: fund} | ({} if benchmark is None else {benchmark_name: benchmark})
+    subject = quality.Subject(
+        name=name,
+        dates=days,
+        columns=list(columns),
+        values=np.column_stack(list(columns.values())),
+        kind="returns",
+    )
+    report = quality.run_checks(subject, checks=["missing_values", "outliers", "percent_units"])
+    found = quality_block(report, title="Data warnings")
+    lines = list(found.lines) if found is not None else []
+    for column, values in columns.items():
+        moves = [
+            (day, float(value))
+            for day, value in zip(days, values, strict=True)
+            if math.isfinite(value) and abs(value) > LARGE_MOVE
+        ]
+        if moves:
+            shown = ", ".join(f"{day.isoformat()} ({value:+.0%})" for day, value in moves[:5])
+            more = f", and {len(moves) - LARGE_MOVES_SHOWN} more" if len(moves) > 5 else ""
+            lines.append(
+                f"{column} has {len(moves)} return(s) beyond 100% in one period: {shown}{more}."
+                " Check for a units or splice error."
+            )
+    if not lines:
+        return None
+    level = "error" if found is not None and found.level == "error" else "warning"
+    return CalloutBlock("Data warnings", lines, level)
 
 
-def _shown(key: str, value: float) -> Cell:
-    """A metric as display text, so one column can hold percentages and ratios."""
-    return format_metric(key, value, ratio_digits=2)
+def _metrics_table(title: str, metrics: dict[str, float], row_name: str) -> TableBlock:
+    """One row of numbers under its metric names, each column shown in its own kind."""
+    columns = [Column("Series", "text"), *(Column(label(key), _kind(key)) for key in metrics)]
+    values: list[Cell] = [None if not math.isfinite(value) else value for value in metrics.values()]
+    return TableBlock(title, columns, [[row_name, *values]])
+
+
+def _kind(key: str) -> str:
+    """A metric's column kind: percent, ratio, or number for a count."""
+    kind = metric_kind(key)
+    return {"percent": "percent", "count": "number"}.get(kind, "ratio")
 
 
 def _returns_section(
@@ -216,7 +399,7 @@ def _drawdowns_table(analysis: Analysis) -> TableBlock:
     return TableBlock("Deepest drawdowns", columns, rows)
 
 
-def _distribution_table(analysis: Analysis) -> TableBlock:
+def _distribution_table(analysis: Analysis, name: str) -> TableBlock:
     shape = analysis.distribution
     figures = {
         "best": shape.best,
@@ -232,10 +415,27 @@ def _distribution_table(analysis: Analysis) -> TableBlock:
             for key, value in analysis.sharpe_inference.items()
         },
     }
-    return _metrics_table("Distribution and Sharpe confidence", figures)
+    return _metrics_table("Distribution and Sharpe confidence", figures, name)
 
 
-def _notes(analysis: Analysis) -> TextBlock:
+# The conventions as a reader sees them: the library's wording where it suits, with "NaN" replaced
+# by what a reader needs (blank) and the period named.
+def _reader_convention(key: str, text: str, period: str) -> str:
+    if key == "rolling":
+        return (
+            "trailing window ending at each bar; blank until a full window, or over a gap; "
+            "annualised with periods per year, never the window"
+        )
+    if key == "value_at_risk":
+        return f"5th percentile of per-{period} returns (historical)"
+    return text
+
+
+def _notes(analysis: Analysis, shown: set[str], periods_per_year: int) -> TextBlock:
+    """The data notes, then the conventions of the figures the tear sheet shows, and no others."""
     lines = list(analysis.notes) or ["No data notes."]
-    lines += [f"{label(key)}: {text}." for key, text in analysis.conventions.items()]
+    period = period_name(periods_per_year)
+    for key, text in analysis.conventions.items():
+        if key in _CONVENTIONS_ALWAYS or key in shown:
+            lines.append(f"{label(key)}: {_reader_convention(key, text, period)}.")
     return TextBlock("Data notes and conventions", lines)

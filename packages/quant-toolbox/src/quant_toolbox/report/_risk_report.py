@@ -32,6 +32,7 @@ from quant_toolbox.report._document import (
     TableBlock,
     format_cell,
 )
+from quant_toolbox.report._format import frequency_name, period_name
 from quant_toolbox.risk import (
     NO_ADV,
     UNGROUPED,
@@ -49,6 +50,8 @@ from quant_toolbox.risk import (
     volatility_contributions,
 )
 from quant_toolbox.risk import exposures as measure_exposures
+
+OTHER = "Other"  # the one name for assets with no group, in every report's output
 
 
 def exposure_table(exposures: Exposures, *, title: str = "Exposure") -> TableBlock:
@@ -79,14 +82,20 @@ def group_exposure_table(
     *,
     title: str = "Exposure by group",
 ) -> TableBlock:
-    """Net and gross exposure by group, largest gross first; the book's held positions only."""
+    """Net and gross exposure by group, largest gross first; the book's held positions only.
+
+    Assets with no group are in the row named "Other", as every report names them.
+    """
     totals = group_exposures(list(assets), np.asarray(weights, dtype=np.float64), dict(groups))
-    rows: list[list[Cell]] = [[group, net, gross] for group, (net, gross) in totals.items()]
+    rows: list[list[Cell]] = [
+        [OTHER if group == UNGROUPED else group, net, gross]
+        for group, (net, gross) in totals.items()
+    ]
     return TableBlock(
         title,
         [Column("Group", "text"), Column("Net"), Column("Gross")],
         rows,
-        note=f"Shares of NAV. Assets with no group are listed as {UNGROUPED}.",
+        note=f"Shares of NAV. Assets with no group are in {OTHER}.",
         shade=True,
     )
 
@@ -96,11 +105,13 @@ def tail_risk_table(
     *,
     levels: Sequence[float] = (0.95, 0.99),
     title: str = "Value at risk and expected shortfall",
+    periods_per_year: int | None = None,
 ) -> TableBlock:
     """Historical and parametric value at risk and expected shortfall, one column per level.
 
-    The cutoff of a level is one minus it. Values are per bar, not annualised, and are returns:
-    a loss is negative.
+    The cutoff of a level is one minus it. Values are per period, not annualised, and are returns:
+    a loss is negative. The note names the period: "day" for ``periods_per_year`` 252, say, and
+    "bar" when it is not given.
     """
     for level in levels:
         if not 0.0 < level < 1.0:
@@ -113,13 +124,14 @@ def tail_risk_table(
         ["Parametric VaR", *(parametric_var(returns, cutoff) for cutoff in cutoffs)],
         ["Parametric ES", *(parametric_expected_shortfall(returns, cutoff) for cutoff in cutoffs)],
     ]
+    period = "bar" if periods_per_year is None else period_name(periods_per_year)
     return TableBlock(
         title,
         columns,
         rows,
-        note="Per bar, as returns: a loss is negative, and the 95% column reads the 5% cutoff. "
-        "Historical VaR is the cutoff percentile of the returns; expected shortfall is their mean "
-        "at or below it. Parametric figures assume normal returns.",
+        note=f"Per {period}, as returns: a loss is negative, and the 95% column reads the 5% "
+        "cutoff. Historical VaR is the cutoff percentile of the returns; expected shortfall is "
+        "their mean at or below it. Parametric figures assume normal returns.",
     )
 
 
@@ -320,7 +332,9 @@ def risk_report(
     blocks: list[Block] = [exposure_table(measure_exposures(vector))]
     if groups is not None:
         blocks.append(group_exposure_table(held, vector, groups))
-    blocks.append(tail_risk_table(simulated_returns(vector, returns)))
+    blocks.append(
+        tail_risk_table(simulated_returns(vector, returns), periods_per_year=periods_per_year)
+    )
     breakdown = volatility_contributions(
         held_weights,
         {name: clean[:, index].tolist() for index, name in enumerate(held)},
@@ -343,11 +357,13 @@ def risk_report(
         blocks.append(correlation_table(correlation_summary(series)))
     default = (
         f"{len(dates)} returns from {dates[0].isoformat()} to {dates[-1].isoformat()}, "
-        f"{periods_per_year} per year; {len(held)} positions."
+        f"{frequency_name(periods_per_year)} ({periods_per_year} per year); "
+        f"{len(held)} positions."
     )
     return Document(
         title,
         subtitle=default if subtitle is None else subtitle,
         blocks=blocks,
         footer=disclaimer,
+        as_of=dates[-1],
     )
