@@ -6,6 +6,62 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`quant_toolbox.quality`** (layer 2; decision 0038): data-quality checks on a table as it arrived.
+  A `Subject` holds dates, columns, and values before they become a `Table` (so repeated or backward dates
+  can be named), its kind (returns, prices, weights), and optionally a calendar, an as-of date, a second
+  source, the prices returns come from, per-column `lifetimes` (listing to expiry), `late_periods`,
+  `calendars`, and a `target_sum` for weights. `run_checks` runs the 19 built-in `CHECKS` (dates, sessions,
+  lateness, units, gaps, stale values, outliers, price jumps, splits, coverage, constant columns, prices at
+  or below zero, position limits, weights that do not add up, leverage, a second source, returns against
+  prices) or a firm's own `Check`s, with the thresholds of a `QualityConfig` read from TOML. A check that
+  lacks what it needs is listed as skipped. `check_model` and `check_restatements` check the standard long
+  tables. A `QualityReport` holds structured `Finding`s and becomes a notice (`to_notice`) whose key changes
+  only when the problems do. `quality.scenarios.SCENARIOS`: 31 seeded datasets, each with its planted
+  problem and the exact findings it must produce.
+- **`quant_toolbox.quality.pandera`** and the **`pandera` extra**: `schema_check` runs a firm's pandera
+  `DataFrameSchema` or pydantic-style `DataFrameModel` as a quality check, each failure a finding with its
+  date.
+- **`quant_toolbox.notify`** (layer 1, standard library only; decision 0038): `Notice` and `Severity`; the
+  `Channel` protocol; a `Notifier` that sends to every channel at or above a minimum severity, mutes repeats
+  of a key (optionally across runs, in a state file), returns a `Delivery` per channel, removes secrets from
+  errors, and never raises; `MemoryChannel`, `LogChannel`, `FileChannel` (a JSON-lines outbox), and
+  `EmailChannel` (SMTP with STARTTLS or TLS; it refuses to log in over a plain connection); `render_text`,
+  `render_markdown`, and `redact`. Slack, Teams, and Discord are not shipped: the README shows each as a
+  short class a firm owns.
+- `testing.assert_channel_contract` checks a firm's own channel against the `Channel` contract.
+- **Reports**: `CalloutBlock` (info, warning, error) puts statements above the numbers in every format;
+  `Document.as_of` and `Document.sources` show under the title (`provenance`); `quality_block` turns a
+  `QualityReport` into a callout. `render_pdf` and `write_pdf` take `font=`, a Unicode TTF.
+- `report.quarterly_table` and `report.annual_table` for quarterly and annual series;
+  `report.run_document` and `report.comparison_document` return a run report as a `Document`, so it can
+  be written in every format (`run_markdown` and `comparison_markdown` now render them). New optional
+  keywords: `facts_table(kinds=)` and `factsheet(facts_kinds=)` (a fee as a percent, AUM as a number),
+  `breakdown_table`/`breakdown_chart`/`factsheet(dimension=)`, and `tail_risk_table(periods_per_year=)`.
+
+### Changed
+
+- **Reports read better** (a UX audit over 20 seeded report scenarios, now tests):
+  - A tear sheet follows the series' frequency: quarterly data gets a quarterly grid and annual data a
+    list of years, year totals compound the periods present, and the last horizon is "Last day", "Last
+    month", or "Last quarter", not "1D".
+  - A series with no valid returns gives one error callout instead of empty tables; gaps and moves beyond
+    100% in a period get a warning callout above the numbers.
+  - Reader text says "blank until a full window", not "NaN"; notes cover only the metrics shown; labels
+    keep acronyms (VaR, CVaR, PSR, YTD); ratios show two decimals in reports; headline tables hold numbers,
+    so JSON has floats; the subtitle names the frequency and the benchmark, and `as_of` is set.
+  - Sections of a one-fund report are not prefixed with its name, and titles are distinct within a document
+    ("Calendar-year returns chart", "Breakdown by sector"). Report output calls the ungrouped bucket "Other".
+  - Markdown shows each chart as a small table of its values instead of a placeholder.
+  - Excel writes each chart's data with a native chart, and names sheets "NN Title" within Excel's limits.
+  - A PDF without `font=` says when it could not show a character. Tables of more than 8 columns go on a
+    landscape page. Lists are kept on one page, and the footer is printed on every page.
+  - HTML tables have row and column headers and captions, and charts are labelled figures. A contents
+    list appears above more than six sections, with dark-mode and print styles.
+  - A number below 100 that is not whole shows two decimals ("0.50", not "0").
+  - Charts have ten colours, each at least 3:1 against white.
+
 ## [1.0.2] - 2026-11-30
 
 From this release Quant Toolbox's version is the platform's: it is released with Quant-Agent-OS 1.0.2, so

@@ -160,3 +160,68 @@ Baseline before the round: `tests/mock_funds -k sablecroft` passed in this run (
 
 What a standard set would save: a "returns with vintage and published date" table would replace the estimate/final
 split. What does not fit: the first print, which the source does not keep, and the PM calls, which are not a return.
+
+## Round 4: data quality and notices
+
+Candidate: `quant_toolbox.quality` and `quant_toolbox.notify` (unreleased), with `testing.assert_channel_contract`
+and `data.load_config`. The fund's job is `site/sablecroft_quality.py` (448 non-blank, non-comment lines, of which
+29 are the fund's Teams channel and its transport) with thresholds in `site/sablecroft_quality.toml` (17 lines).
+Tests: `tests/mock_funds/test_sablecroft_round4.py` (17 passed, offline). Measured at the data cut, 2026-01-10
+(`SAB_AS_OF`), on the generated lake.
+
+Result at the fund's thresholds: 8 findings. Three are the planted NAV breaks (true). Two say the lake's index
+ends 2025-12-31, seven weekdays before the cut (true staleness of the lake). Three are estimate-to-final
+revisions above 50 bp that were not planted and that the data cannot classify as errors. Monthly finals,
+monthly estimates, quarterly finals, weights, EURUSD, and the returns table produced no finding. Without the
+fund's thresholds (toolbox defaults, EV04 still excluded): 12 late, 1,229 restatements, and the same 3 NAV breaks.
+
+Thresholds changed, and why: `late_periods` 2 to 2.5 (R4-S5, with the cost in R4-S6); `restatement_tolerance`
+1e-9 to 0.005 (R4-S8); `mismatch_tolerance` 1e-6 to 1000 USD, the operations convention (R4-S12). Every other
+key keeps its default.
+
+| # | Finding | Evidence | Measured or inferred | Generic or own | Severity |
+| --- | --- | --- | --- | --- | --- |
+| R4-S1 | The toolbox carried the checking; the fund wrote 29 lines of channel code and the readers | 448 non-blank, non-comment lines in the job; the Teams class and transport are 29 of them | Measured (line count) | Generic (the toolbox) | none (works) |
+| R4-S2 | Monthly and quarterly calendars need a hand-built holiday list: `as_calendar` refuses a list of dates | `period_calendar` closes 1,240 weekdays (2021 to 2025) as holidays and opens the period ends; error "cannot read a calendar from list" | Measured | Generic | friction |
+| R4-S3 | A calendar check that could not run is still listed as checked | Dropped 2025-06-30 from the estimates: no calendar gives 0 findings, a calendar ending 2025-11-30 gives 0, and a calendar covering the data gives `missing_sessions` on 2025-06-30. `checked` names `missing_sessions` in the first two | Measured (scratch runs) | Generic | major |
+| R4-S4 | Liquidated EV04 (liquidated 2024-06-30) makes five false alarms if it is checked: two `late`, an outlier of 18 zero weights, a constant column, and non-positive NAVs | With EV04 treated as active: late 4 (two of them EV04), outliers 1, constant_column 1, nonpositive_prices 1. The job drops liquidated managers by status | Measured | Generic (no series end dates in the toolbox) | major |
+| R4-S5 | One `late` threshold for every lag: at the default 2, the ten 45-day monthly managers alarm every night, with the two index series | Default: late on EV01, EV02, EV03, IC01, MS01, MS02, RA01, RV01, RV02, RV03, SCI_EU, SCI_US. At 2.5 the managers clear and the index stays | Measured | Generic | friction (false alarms each night) |
+| R4-S6 | At 2.5 the same threshold is blind to a month that never arrives. Missing all monthly finals for 2025-11-30 gives 0 findings (21 at 2.0). A 15-day manager whose 2025-11-30 final is missing is 2.33 periods behind and gives 0 at 2.5 (measured on eight of the eleven; the whole-month case covers all of them). The calendar check never sees a missing last period, because `missing_sessions` runs only between the first and last row | Scratch runs with the fund config; calendar to the cut gives `[]` | Measured | Generic | major (blind spot) |
+| R4-S7 | `source_mismatch` counts a one-sided blank as a difference. Estimates against finals: 21 columns and 1,238 dates at 1e-6; 10 columns and 13 dates at 50 bp | 31 one-sided cells: 10 on 2025-11-30 (flagged: the final is not yet published) and 21 on 2025-12-31 (not in the final dates, so skipped). The 1e-6 count is 1,228 real differences plus those 10 | Measured | Generic | major (false alarms) |
+| R4-S8 | Revisions are not restatements. At the default, all 1,229 live estimate-to-final pairs are restatements (median 8.7 bp, p99 41.7 bp). At 50 bp, three remain: IC01 2022-12-31 (66 bp), MS01 2023-01-31 (64 bp), RA01 2022-04-30 (61 bp) | Counts measured. The data plants no such errors, so whether these three are errors is inferred to be unknown, not checked | Measured (counts); classification inferred | Generic (needs an expected revision per manager) | friction |
+| R4-S9 | Quarterly first prints are invisible in the lake. Each manager-quarter has one vintage (57 rows, 57 keys), and `check_restatements` compares two. The round-1 pattern (+100, -60, +80 bp on 2025-09-30) is caught only when both vintages are given | `test_a_quarterly_first_print_restated_by_the_administrator_is_caught` passes; the lake holds no earlier print | Measured | Own (no snapshot kept) and generic (a history of what was read) | blocks detection of R1-S5 |
+| R4-S10 | Vintage checks need names and columns the store does not serve. The key must name a column `date` (else `QualityError`), rows need an `as_of`, and the serving views drop `published_date`, so the job reads `curated` and filters by published date | `check_restatements` error on the key; `sablecroft_views.sql` has no published date | Measured | Generic (key naming) and own (views) | friction |
+| R4-S11 | The NAV reconciliation works. `source_mismatch` against the administrator finds exactly the three planted breaks: EQ02 +2,500, EV01 -4,100, MS02 +18,000 USD. The store serves only the difference (`ops_recon_diff_usd`), so the job reads `ref.nav_recon` for both sides | `test_the_nav_breaks_are_the_planted_ones_and_their_amounts` passes | Measured | Generic (works); own (view) | none (works) |
+| R4-S12 | Absolute tolerance on USD levels. Administrator figures rounded to whole dollars make the default 1e-6 flag 24 managers, all of them rounding; USD 1,000 flags the three breaks | Scratch run: 72 cells differ only by rounding, in 24 columns | Measured | Generic | friction |
+| R4-S13 | `late` counts each series' own periods. At 2.5 the daily index is flagged at seven weekdays. That is a true staleness of the lake, but 2.5 means 2.5 days for the index and 2.5 months for the funds | `late` on `idx_public` (SCI_EU, SCI_US); the build ends the index at 2025-12-31 | Measured | Generic (units per series) | friction |
+| R4-S14 | A TOML list cannot hold fractional split ratios: `split_ratios = [2, 0.5]` is refused, "must be tuple[float, ...]" | `load_config` on the scratch file; the rule is `_type_ok`, which tests each item as an int | Measured | Generic (config bug) | minor |
+| R4-S15 | The notice keeps ten facts and says "more are in the report", but the toolbox writes no report. A 12-finding report gives ten facts and "2 more are in the report" | Measured on a 12-finding report; the job now writes `outbox/report.json` on every run | Measured | Generic | friction (fixed in the job) |
+| R4-S16 | The run date is not the data cut. The first CLI version used today's date. On 2026-12-01 the lake's cut was 2026-01-10 and the job reported 78 findings, 72 of them `late` | CLI run, measured. Fixed: `SAB_AS_OF` is required, and the job refuses to run without it (test) | Measured | Own (fixed) | major (fixed) |
+| R4-S17 | A job that fails sends nothing. A missing lake or webhook exits before any notifier exists, so no notice goes out and nothing says the nightly run did not happen | `main` raises `SystemExit`; `test_the_job_refuses_to_run_without_its_lake_or_its_webhook` | Measured (by test) | Generic (no dead-man notice in notify) | major |
+| R4-S18 | The channel contract and the failure path work. `assert_channel_contract` passes for the Teams class. A loopback run with nothing listening sends the file, records Teams as failed with the token removed, and exits 1. A second run mutes the file and retries Teams, because a failed send is not a send | CLI runs against 127.0.0.1:9; the token appears in no output file (grep: 0); `test_a_failing_teams_channel_...` and `test_the_teams_channel_meets_the_notify_contract...` pass | Measured | Generic (works) | none (works) |
+| R4-S19 | A firm's own check runs through `run_checks`. `return_floor` (a return at or below -100%) catches a planted -1.2 | `test_a_return_below_minus_one_...` passes | Measured | Generic (works) | none (works) |
+| R4-S20 | `quality.pandera.schema_check` was not adopted. pandera 0.36.0 is installed here as the toolbox's dev extra, but the fund's image would need it at run time, a dependency decision the project asks to be raised first | `uv run python -c "import pandera"` prints 0.36.0; AGENTS.md "Ask before you add dependencies" | Measured (installed); decision inferred | Generic | friction (decision) |
+| R4-S21 | Holdings without quantity do not map. `check_model("holdings")` refuses the fund's USD positions as missing `quantity`. NAVs go in kind "prices" because no kind is a level | `check_model` output: "Missing required column 'quantity' of holdings." | Measured | Generic | friction |
+| R4-S22 | No false alarms on the quarterly managers at the default thresholds. The last quarter is 1.12 periods old at the cut | `late` on `ret_final_q` with `late_periods` 2 gives no findings | Measured | Generic (works) | none (works) |
+
+Commonly needed, not in the toolbox. Each need has a place in this fund's code or data, and the evidence is measured.
+
+| # | Need | Where in this fund's code or data | Evidence |
+| --- | --- | --- | --- |
+| N1 | A publication allowance per series, from its own reporting lag | `ref.managers.nav_lag_days`: 11 monthly managers at 15 days, 10 at 45, 3 quarterly at 60 or 75. `late_periods` is one number per run in `sablecroft_quality.toml` | R4-S5, R4-S6 |
+| N2 | A period-end calendar (month-end or quarter-end) without a holiday list | `period_calendar` in `sablecroft_quality.py` closes 1,240 weekdays by hand | R4-S2 |
+| N3 | Completeness at the end of a series: a period that should exist by now and does not | `read_inputs` sets each calendar's last day from the publication lag; `missing_sessions` sees only rows between the first and last | R4-S6: 0 findings for a month missing from all 21 monthly managers at 2.5 |
+| N4 | Series start and end dates per column | `ref.managers.liquidated_date` = 2024-06-30 for EV04; the job drops the manager by status | R4-S4: five false alarms when it is checked |
+| N5 | A history of what earlier runs read, so a restatement across nights shows | The quarterly curated table holds one vintage per manager-quarter (57 rows) | R4-S9: the round-1 first print is caught only with both vintages |
+| N6 | An expected revision per manager, not one tolerance | `restatement_tolerance` 0.005 for all managers. Estimate-to-final median 8.7 bp; EV02's mean revision 13.7 bp, the planted bias | R4-S8 |
+| N7 | Valued holdings without quantity, and levels (NAVs) as a value kind | `curated.fof_positions.value_usd`; the NAV reconciliation uses kind "prices" | R4-S21 |
+| N8 | A notice when the job itself fails or does not run | `main()` exits before any notifier exists | R4-S17 |
+
+Not used: `quality.scenarios` (the fund's own data replaces its seeded datasets) and `quality.pandera` (R4-S20).
+
+### Round 4 follow-up in Quant Toolbox
+
+The toolbox answered the generic rows on the same branch: `Subject.lifetimes` (a liquidated manager such as
+EV04 is not checked past its end, R4-S4), `Subject.late_periods` per series (the 45-day managers, R4-S5 and
+R4-S6), and calendar checks listed as skipped without a calendar (R4-S3). The fund's job does not use them
+yet; its tests pass unchanged.

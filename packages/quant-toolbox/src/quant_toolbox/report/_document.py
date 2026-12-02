@@ -15,8 +15,21 @@ from html import escape
 from typing import Any
 
 Cell = float | int | str | None
-COLOURS = ("#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2")
+# Ten colours, each at least 3:1 against white (WCAG non-text contrast), none near black.
+COLOURS = (
+    "#2563eb",
+    "#dc2626",
+    "#16a34a",
+    "#9333ea",
+    "#ea580c",
+    "#0891b2",
+    "#db2777",
+    "#a16207",
+    "#4f46e5",
+    "#64748b",
+)
 CHART_MODES = ("static", "interactive", "interactive-cdn")
+CALLOUT_LEVELS = ("info", "warning", "error")
 
 
 @dataclass(frozen=True)
@@ -71,17 +84,49 @@ class TextBlock:
     lines: list[str]
 
 
-Block = TableBlock | ChartBlock | TextBlock
+@dataclass(frozen=True)
+class CalloutBlock:
+    """Statements a reader must see before the numbers: a data warning, say. ``level`` is info,
+    warning, or error."""
+
+    title: str
+    lines: list[str]
+    level: str = "warning"
+
+    def __post_init__(self) -> None:
+        if self.level not in CALLOUT_LEVELS:
+            raise ValueError(
+                f"A callout's level is one of {', '.join(CALLOUT_LEVELS)}, not {self.level!r}."
+            )
+
+
+Block = TableBlock | ChartBlock | TextBlock | CalloutBlock
 
 
 @dataclass(frozen=True)
 class Document:
-    """A rendered report's content; ``footer`` (a disclaimer, say) is shown after every block."""
+    """A rendered report's content; ``footer`` (a disclaimer, say) is shown after every block.
+
+    ``as_of`` (the date the figures stand for) and ``sources`` (where they came from) are shown
+    under the title in every format, so a reader knows what the numbers are before reading them.
+    """
 
     title: str
     subtitle: str = ""
     blocks: list[Block] = field(default_factory=list)
     footer: str = ""
+    as_of: dt.date | None = None
+    sources: tuple[str, ...] = ()
+
+
+def provenance(document: Document) -> str:
+    """The as-of date and sources as one line, or empty text when the document has neither."""
+    parts = []
+    if document.as_of is not None:
+        parts.append(f"As of {document.as_of.isoformat()}")
+    if document.sources:
+        parts.append(f"Sources: {', '.join(document.sources)}")
+    return ". ".join(parts) + ("." if parts else "")
 
 
 def format_cell(value: Cell, kind: str) -> str:
@@ -93,8 +138,15 @@ def format_cell(value: Cell, kind: str) -> str:
     if kind == "percent":
         return f"{value:.2%}"
     if kind == "number":
-        return f"{value:,.0f}"
+        return _number(value)
     return f"{value:.2f}"
+
+
+def _number(value: float) -> str:
+    """A count or amount: whole, or 100 and above, shows no decimals; smaller ones show two."""
+    if math.isfinite(value) and not (float(value).is_integer() or abs(value) >= 100):
+        return f"{value:.2f}"
+    return f"{value:,.0f}"
 
 
 def render_markdown(document: Document) -> str:
@@ -102,8 +154,13 @@ def render_markdown(document: Document) -> str:
     lines = [f"# {document.title}", ""]
     if document.subtitle:
         lines += [document.subtitle, ""]
+    if provenance(document):
+        lines += [f"_{_md(provenance(document))}_", ""]
     for block in document.blocks:
         lines += [f"## {block.title}", ""]
+        if isinstance(block, CalloutBlock):
+            lines += [f"> **{block.level.title()}:** {_md(line)}" for line in block.lines] + [""]
+            continue
         if isinstance(block, TableBlock):
             lines.append("| " + " | ".join(_md(c.name) for c in block.columns) + " |")
             lines.append("|" + " --- |" * len(block.columns))
@@ -117,12 +174,78 @@ def render_markdown(document: Document) -> str:
             if block.note:
                 lines += [f"_{_md(block.note)}_", ""]
         elif isinstance(block, ChartBlock):
-            lines += ["_A chart: see the HTML report._", ""]
+            lines += _markdown_chart(block)
         else:
             lines += [f"- {_md(line)}" for line in block.lines] + [""]
     if document.footer:
         lines += ["---", "", _md(document.footer), ""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _markdown_chart(block: ChartBlock) -> list[str]:
+    """A chart as a compact table of its values, with its date range and a pointer to the HTML."""
+    if block.kind == "bar":
+        columns = [Column("Label", "text")] + [
+            Column(name, "percent" if block.percent else "number") for name in block.series
+        ]
+        rows: list[list[Cell]] = [
+            [label, *(values[position] for values in block.series.values())]
+            for position, label in enumerate(block.labels)
+        ]
+        note = ""
+    else:
+        ends = [block.dates[0], block.dates[-1]] if block.dates else []
+        if block.percent:
+            columns = [
+                Column("Series", "text"),
+                Column("Start", "percent"),
+                Column("End", "percent"),
+                Column("Change", "percent"),
+            ]
+        else:
+            columns = [
+                Column("Series", "text"),
+                Column("Start", "number"),
+                Column("End", "number"),
+                Column("Low", "number"),
+                Column("High", "number"),
+            ]
+        rows = []
+        for name, values in block.series.items():
+            finite = [value for value in values if math.isfinite(value)]
+            start = values[0] if values else None
+            end = values[-1] if values else None
+            if block.percent:
+                change = (
+                    end - start
+                    if start is not None
+                    and end is not None
+                    and math.isfinite(start)
+                    and math.isfinite(end)
+                    else None
+                )
+                rows.append([name, start, end, change])
+            else:
+                low = min(finite) if finite else None
+                high = max(finite) if finite else None
+                rows.append([name, start, end, low, high])
+        span = f"Dates {ends[0].isoformat()} to {ends[-1].isoformat()}. " if ends else ""
+        note = span + ("Change is the end less the start. " if block.percent else "")
+    table = TableBlock(block.title, columns, rows, note=note.strip())
+    lines = [
+        "| " + " | ".join(_md(c.name) for c in table.columns) + " |",
+        "|" + " --- |" * len(table.columns),
+    ]
+    for row in table.rows:
+        cells = [_md(format_cell(v, c.kind)) for v, c in zip(row, table.columns, strict=True)]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.append("")
+    if table.note:
+        lines += [f"_{_md(table.note)}_", ""]
+    lines += ["_The HTML report draws this chart._", ""]
+    if block.note:
+        lines += [f"_{_md(block.note)}_", ""]
+    return lines
 
 
 def render_html(document: Document, *, charts: str = "static") -> str:
@@ -131,6 +254,7 @@ def render_html(document: Document, *, charts: str = "static") -> str:
     ``charts`` is ``static`` (SVG drawn by pygal: the page is self-contained and runs no
     script), ``interactive`` (plotly, with plotly.js inline once, so the page works offline), or
     ``interactive-cdn`` (plotly.js from its CDN: a small file that needs the viewer online).
+    A document of more than six blocks opens with a table of contents.
     """
     if charts not in CHART_MODES:
         raise ValueError(f"charts must be one of {', '.join(CHART_MODES)}, not {charts!r}.")
@@ -145,17 +269,26 @@ def render_html(document: Document, *, charts: str = "static") -> str:
     ]
     if document.subtitle:
         parts.append(f'<p class="subtitle">{escape(document.subtitle)}</p>')
-    for block in document.blocks:
-        parts.append(f"<section><h2>{escape(block.title)}</h2>")
-        if isinstance(block, TableBlock):
+    if provenance(document):
+        parts.append(f'<p class="provenance">{escape(provenance(document))}</p>')
+    if len(document.blocks) > TOC_THRESHOLD:
+        items = "".join(
+            f'<li><a href="#{_section_id(number)}">{escape(block.title)}</a></li>'
+            for number, block in enumerate(document.blocks, 1)
+        )
+        parts.append(f'<nav class="toc" aria-label="Contents"><ol>{items}</ol></nav>')
+    for number, block in enumerate(document.blocks, 1):
+        parts.append(f'<section id="{_section_id(number)}"><h2>{escape(block.title)}</h2>')
+        if isinstance(block, CalloutBlock):
+            items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
+            parts.append(f'<div class="callout {block.level}" role="note"><ul>{items}</ul></div>')
+        elif isinstance(block, TableBlock):
             parts.append(_html_table(block))
             if block.note:
                 parts.append(f'<p class="note">{escape(block.note)}</p>')
         elif isinstance(block, ChartBlock):
-            parts.append(_draw(block, charts, first=drawn == 0))
+            parts.append(_figure(block, _draw(block, charts, first=drawn == 0)))
             drawn += 1
-            if block.note:
-                parts.append(f'<p class="note">{escape(block.note)}</p>')
         else:
             items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
             parts.append(f"<ul>{items}</ul>")
@@ -164,6 +297,21 @@ def render_html(document: Document, *, charts: str = "static") -> str:
         parts.append(f"<footer>{escape(document.footer)}</footer>")
     parts.append("</body></html>")
     return "\n".join(parts) + "\n"
+
+
+TOC_THRESHOLD = 6
+
+
+def _section_id(number: int) -> str:
+    return f"s{number}"
+
+
+def _figure(block: ChartBlock, markup: str) -> str:
+    """A chart as a labelled image: its title and series name it, and its note is the caption."""
+    names = ", ".join(block.series)
+    label = f"{block.title}: {names}" if names else block.title
+    caption = f"<figcaption>{escape(block.note)}</figcaption>" if block.note else ""
+    return f'<figure role="img" aria-label="{escape(label, quote=True)}">{markup}{caption}</figure>'
 
 
 def to_dict(document: Document) -> dict[str, Any]:
@@ -194,23 +342,43 @@ def to_dict(document: Document) -> dict[str, Any]:
             if block.kind == "bar":
                 chart |= {"kind": "bar", "labels": block.labels}
             blocks.append(chart)
+        elif isinstance(block, CalloutBlock):
+            blocks.append(
+                {
+                    "type": "callout",
+                    "title": block.title,
+                    "level": block.level,
+                    "lines": block.lines,
+                }
+            )
         else:
             blocks.append({"type": "text", "title": block.title, "lines": block.lines})
-    plain = {"title": document.title, "subtitle": document.subtitle, "blocks": blocks}
+    plain: dict[str, Any] = {"title": document.title, "subtitle": document.subtitle}
+    if document.as_of is not None:
+        plain["as_of"] = document.as_of.isoformat()
+    if document.sources:
+        plain["sources"] = list(document.sources)
+    plain["blocks"] = blocks
     return plain | ({"footer": document.footer} if document.footer else {})
 
 
 def _html_table(block: TableBlock) -> str:
-    head = "".join(f"<th>{escape(column.name)}</th>" for column in block.columns)
+    head = "".join(f'<th scope="col">{escape(column.name)}</th>' for column in block.columns)
     rows = []
     for row in block.rows:
         cells = []
-        for value, column in zip(row, block.columns, strict=True):
+        for position, (value, column) in enumerate(zip(row, block.columns, strict=True)):
             kind = "text" if column.kind == "text" else "num" + _sign(value, block.shade)
-            cells.append(f'<td class="{kind}">{escape(format_cell(value, column.kind))}</td>')
+            text = escape(format_cell(value, column.kind))
+            if position == 0:
+                cells.append(f'<th scope="row" class="{kind}">{text}</th>')
+            else:
+                cells.append(f'<td class="{kind}">{text}</td>')
         rows.append("<tr>" + "".join(cells) + "</tr>")
     return (
-        '<div class="scroll"><table><thead><tr>'
+        '<div class="scroll"><table>'
+        + f'<caption class="sr-only">{escape(block.title)}</caption>'
+        + "<thead><tr>"
         + head
         + "</tr></thead><tbody>"
         + "".join(rows)
@@ -249,14 +417,38 @@ _STYLE = """
 body { font: 14px/1.5 system-ui, sans-serif; color: #1f2937; background: #fff;
   max-width: 960px; margin: 0 auto; padding: 24px 16px; }
 h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 8px; }
-.subtitle, .note { color: #4b5563; } .note { font-size: 12px; }
+.subtitle, .note, .provenance { color: #4b5563; } .provenance { font-size: 12px; }
+.callout { border-left: 4px solid #2563eb; background: #eff6ff; padding: 4px 12px; }
+.callout.warning { border-color: #d97706; background: #fffbeb; }
+.callout.error { border-color: #b91c1c; background: #fef2f2; } .note { font-size: 12px; }
 .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; }
+caption { caption-side: top; text-align: left; }
 th, td { padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;
   white-space: nowrap; }
-th:first-child, td.text { text-align: left; } td.num { font-variant-numeric: tabular-nums; }
+th[scope="row"], td.text { text-align: left; font-weight: normal; }
+td.num { font-variant-numeric: tabular-nums; }
 td.gain { color: #15803d; } td.loss { color: #b91c1c; }
+figure { margin: 0; } figcaption { font-size: 12px; color: #4b5563; }
 footer { margin-top: 32px; padding-top: 8px; border-top: 1px solid #e5e7eb; color: #4b5563;
   font-size: 11px; }
+.toc { font-size: 13px; margin: 16px 0 0; } .toc ol { margin: 4px 0; padding-left: 20px; }
+.toc a { color: #1d4ed8; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 svg { width: 100%; height: auto; }
-@media print { body { max-width: none; } section { break-inside: avoid; } }
+@media (prefers-color-scheme: dark) {
+  body { color: #e5e7eb; background: #111827; }
+  .subtitle, .note, .provenance, figcaption, footer { color: #9ca3af; }
+  th, td, footer { border-color: #374151; } .toc a { color: #93c5fd; }
+  .callout { border-color: #60a5fa; background: #172554; }
+  .callout.warning { border-color: #fbbf24; background: #422006; }
+  .callout.error { border-color: #f87171; background: #450a0a; }
+  td.gain { color: #4ade80; } td.loss { color: #f87171; }
+  figure text { fill: #e5e7eb !important; }
+}
+@media print {
+  body { max-width: none; }
+  section, table, figure, tr, .callout { break-inside: avoid; }
+  .toc { break-inside: avoid; }
+}
 """

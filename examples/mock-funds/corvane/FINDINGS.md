@@ -170,3 +170,80 @@ Baseline before the round: the full fund suite passed in this run (`tests/mock_f
 What a standard set would save: a security master with a ticker history would have kept the spin-off's re-key
 (R1-C11). What does not fit: the restricted list, which is a fund rule keyed on the old ticker, and the administrator's
 workbook, which has its own shape.
+
+## Round 4: data quality and notices
+
+Tests: `tests/mock_funds/test_corvane*.py`, 53 passed (36 from earlier rounds, 17 in
+`test_corvane_round4.py`). Every number below was measured by running `quant_toolbox.quality` and
+`quant_toolbox.notify` on this estate, as of 2026-06-04 (the last date the feed reaches). "Inferred"
+marks what I read, not ran.
+
+**What was built.** `site/corvane_quality.py` (619 lines) and `site/corvane_quality.toml` (9 lines).
+The job checks prices, returns (with `prices=` so `price_return_mismatch` runs), benchmark and FX
+returns, five holdings sets and two benchmarks (their vendor constituent files are the `reference`).
+Its own checks cover market closures, excluded holdings, and the benchmark sum; pandera covers the
+position caps and no-short rule. Corporate actions explain the findings they account for. One
+notice goes to a `FileChannel` outbox and to the fund's `DiscordWebhook` (an injected transport;
+tests use a fake and the network is refused). Repeats are muted for 20 hours through a state file.
+
+**Measured on the real data.** The job prints `5 finding(s); 5 explained`, then `file: sent` and
+`discord: sent`. A second run prints `muted` for both. Before explanation it has 10 findings.
+
+The toolbox defaults on the same subjects give 126 alarms:
+
+- 120 false: 80 `missing_values` (40 JP names on the six JP closure days, prices and returns), and
+  40 `outliers` on weights (631 flagged cells in the five holdings; none is an isolated one-day spike).
+- 6 true, of which 5 are corporate actions (a split, a spin-off, and a delisting, each once on prices
+  and/or returns) and 1 is a real event (US0026's 15% move on its acquisition announcement, flagged
+  as "a mistyped value").
+- 0 of 18 planted mandate breaches found: the toolbox has no cap or exclusion check.
+
+The job's 5 remaining findings are all real: 10 cap cells in SMA_SWF_C (US0001 on 8 days, JP0001 on 2)
+and 8 excluded-holding days (US0301 for SMA_FND_B and SMA_SWF_C, 4 days each). These match
+`known_answers.json` exactly, so recall is 18 of 18. The fifth is the US0026 event. False alarms: 0.
+
+**Thresholds changed:** `max_gross` 2.0 to 1.0 (R4-C8). Checks changed: `missing_values` replaced
+by a closure-aware check; `outliers` not run on weights; `source_mismatch` added to benchmarks. All
+other thresholds are the toolbox defaults.
+
+| # | Finding | Evidence | Measured or inferred | Generic or own | Severity |
+| --- | --- | --- | --- | --- | --- |
+| R4-C1 | `missing_values` has no market calendar, so every JP name is missing on its six closure days | Naive run: 40 prices and 40 returns findings, each "6 missing values" (2026-02-11, 03-20, 04-29, 05-04 to 05-06). Own `missing_outside_closures` gives 0 | Measured | Generic; worked around in own code | high |
+| R4-C2 | `outliers` on weights flags drift, not errors | 40 findings on 7 subjects; their 631 cells in the holdings have 0 isolated one-day spikes, the signature of a mistyped weight. The job does not run it on weights | Measured | Generic | medium |
+| R4-C3 | A row-level pandera check is reported once per security column | A `DataFrameModel` `dataframe_check` on SMA_SWF_C gives 78 findings for 10 breach dates (77 columns). A regex-alias field, `pa.Field(alias=r"^(?!date$).+", regex=True, le=0.05)`, gives one finding per cell: 10 cells with security and date | Measured | Generic (`quality.pandera.schema_check`) | medium |
+| R4-C4 | `split_like` misses planted 2-for-1 splits when the same day also moves | 107 planted splits, one per day on single names: 72 caught. Of 35 missed, 29 had a same-day move beyond 2% (the ratio is 0.5 times 1 plus the move), and 6 had a missing prior price. The real split (x0.492) is caught | Measured | Generic | medium |
+| R4-C5 | Raw prices show corporate actions as splits and return mismatches, and the checks cannot know they are recorded | US0009 split on 2026-02-18 (`split_like`, and a mismatch on returns); US0013 spin-off on 2026-03-12 (mismatch). The job explains them from `CORVANE.CURATED.CORP_ACTIONS` by security and date. An unrecorded split would still show | Measured | Own (`explain`); the gap is generic (no corporate-action input) | high |
+| R4-C6 | `late` flags a delisted security on every run | US0026's last price is 2026-04-22, 31 periods before the as-of date: one finding each on prices and returns. Explained by the job's CASH_MERGER record | Measured | Generic | medium |
+| R4-C7 | `source_mismatch` runs only when named, and its report omits what it compared | A first draft left it out of the benchmark list: the vendor reference went unused with no warning (a planted mismatch was not reported; the test caught it). It compares 6 of 110 dates (the rebalance dates); the largest difference is 5.0e-11 (vendor percent to 8 decimals). The report states neither number | Measured | Generic | medium |
+| R4-C8 | Leverage limits fit a long/short book: the default gross limit of 2 passes a short that nets out | A 1% short with 1% more in another name: net 1.00, gross 1.02. The default config gives no leverage finding; `max_gross = 1.0` catches it. A 1.5x book is refused by the default net limit anyway | Measured | Generic (defaults) | medium |
+| R4-C9 | No built-in check says weights must sum to one | A benchmark day scaled by 0.98: all 16 built-in checks report no sum finding. Own `weights_sum_to_one` catches it | Measured | Generic gap | high |
+| R4-C10 | No mandate check: position caps by account, and exclusion lists | Naive run: 0 of 18 planted breaches (10 SMA_SWF_C cap cells; 4 SMA_FND_B and 4 SMA_SWF_C excluded days, `known_answers.json`). Own `position_limits` and `excluded_holdings` find all 18. The fund's own `mandate_check` in `corvane_tools.py` is not in the toolbox | Measured | Generic gap | high |
+| R4-C11 | `outliers` calls a real event "a mistyped value" | US0026 +15.0% on 2026-04-06, its acquisition announcement (the generator's `announce` return), far above the 10-MAD threshold. The job keeps it as a warning, and the wording is wrong for it | Measured | Generic (wording) | low |
+| R4-C12 | A finding carries no dataset name, so a merged report loses which dataset it came from | `Finding` has a message, column, and dates only. The job prefixes each message with the subject, and the test reads it back | Measured | Generic | low |
+| R4-C13 | `render_markdown` has no length limit; Discord rejects a message over 2000 characters | A 5,000-character summary renders in full. The fund's channel cuts it to 2000 (test) | Measured | Generic | low |
+| R4-C14 | A stale feed is a true alarm, but the job depends on the caller's as-of date | The estate ends 2026-06-04: `late` gives 1 finding on that as-of date and 401 on 2026-12-02 (every price column). The job requires `--as-of` rather than defaulting to today | Measured | Generic (`as_of` on Subject) | low |
+
+**Code notes.** Two problems were mine, found by the tests and fixed: the vendor reader first added a
+CASH column the internal benchmark does not have (2 false `source_mismatch` alarms, fixed), and the
+first pandera draft used a row-level check (R4-C3). The job reads the vendor files from a mounted
+directory, so no new dependency was added; the S3 read is the fund's, not the toolbox's.
+
+**Commonly needed, not in the toolbox.** Each line is a feature this fund's code or data needed.
+
+| # | Need | Where this fund needed it | Evidence |
+| --- | --- | --- | --- |
+| N1 | Market-specific closures in one check (a calendar per market, not per subject) | JP's six closures (`CLOSURES` in `corvane_quality.py`). US and European books traded on those days, so JP cells are NaN on open rows | 80 false alarms in the naive run (R4-C1) |
+| N2 | Corporate actions as an input to price checks | `CORVANE.CURATED.CORP_ACTIONS`: split US0009, spin-off US0013, cash merger US0026. Raw closes are checked against total returns | 5 explained findings (R4-C5, R4-C6) |
+| N3 | Mandate restriction checks: caps by account, exclusion lists | `RESTRICTIONS` in `facility/warehouse/build_corvane.py` (SMA_SWF_C 5%, SMA_PEN_A 7%, tobacco for SMA_FND_B and SMA_SWF_C); `mandate_flags_*` in the store | 18 planted breaches, 0 found by the toolbox (R4-C10) |
+| N4 | A fully-invested check: weights sum to one, cash included | `bench_w_bm_us300` and `bench_w_bm_global200`; the holdings `weights_*` | a 0.98 day passes all 16 checks (R4-C9) |
+| N5 | A reader for a vendor's constituent file (percent, long format, rebalance dates) | `s3/corvane-raw/raw/vendor-benchmark/constituents_*.csv`, read by `read_vendor` | 6 rebalance dates reconciled, largest difference 5.0e-11 (inferred that the toolbox has no reader; `quant_toolbox.data` has none for this layout) |
+| N6 | A per-security end date for staleness | US0026 delisted on 2026-04-22; `late` flags it on every run | 2 explained alarms (R4-C6) |
+
+### Round 4 follow-up in Quant Toolbox
+
+The toolbox answered the generic rows on the same branch: `weights_sum` with `Subject.target_sum` (R4-C9),
+`position_limit` with `QualityConfig.max_position` (the caps of R4-C10; exclusion lists stay the fund's),
+`Subject.calendars` per column (R4-C1), outliers on returns only (R4-C2), and a 5% split tolerance (R4-C4).
+The toolbox defaults on the same subjects now raise 87 alarms, not 126
+(`test_the_toolbox_defaults_on_the_same_data_raise_many_more_alarms`). The job does not use the new fields
+yet. Corporate actions as an input to the price checks (R4-C5, N2) remain open.

@@ -66,3 +66,64 @@ is unchanged (238 lines).
 | R4 | The toolbox's NaN means both "no full window" and "no variance" and a missing return; the fund must add its own check to tell a refusal from a missing value | `volatility_scale` docstring: NaN for each case; the fund checks `isfinite` on the uncapped scale | Measured | Generic gap | minor |
 | R5 | Continuous prices in this estate have no NaN, so the missing-return NaN case is inferred, not run | `test_continuous_series_is_back_adjusted_with_no_gaps` (no NaN in 300 x 24) | Measured for the estate; the NaN case inferred | Own data | minor |
 | R6 | The fund's pooled SQLite engine kept a file handle open until garbage collection, which failed the next test in the run (Merrow's, with warnings as errors); present at 210f9f4 (1 failed, 43 passed) | Before the fix: `pytest test_halyard.py test_merrow.py` gave 31 passed, 1 error at Merrow's setup; after `NullPool` in `build_store` (as Merrow does): 32 passed, and all 49 fund tests pass | Measured | Own (fund store), the fix follows Merrow's | minor |
+
+## Round 4: data quality and notices
+
+Measured on the default estate (seed 20261130), as-of 2027-02-25 (the store's last session), and on
+copies of it with one planted defect each. The job is `site/halyard_quality.py` (268 lines) with
+`site/halyard_quality.toml` (13 lines); the tests are `tests/mock_funds/test_halyard_round4.py`
+(16 tests, offline). `tests/mock_funds/test_halyard*.py` runs 33 tests, all passing.
+
+| # | Finding | Evidence (command, test, or number) | Measured or inferred | Generic or own | Severity |
+| --- | --- | --- | --- | --- | --- |
+| R4-H1 | The job runs end to end: 43 checks on four subjects, 0 findings on the clean estate, exit 0. A passed notice is INFO, below the WARNING minimum, so the outbox stays empty on a clean day | `halyard_quality.py` prints "43 checks, 0 finding(s), worst none; outbox below_minimum", exit 0; `test_the_clean_estate_passes_the_fund_config` | Measured | Own job | Info |
+| R4-H2 | `late` reports every expired contract: 36 of 60 contracts are past expiry on the as-of date, and the check cannot know a contract's expiry | Toolbox defaults on all 60 contracts: `late` = 36, e.g. 6A_H6 last value 2026-03-20, 160 periods before the as-of date | Measured | Generic: no column lifetime | High |
+| R4-H3 | `coverage_drop` fires on the listing ramp: over the full history, the live contracts list late, so 15 dates have fewer than 12 values | Live-contract subject, full history: 1 finding covering 15 dates, first 2026-01-02; the 60-session window: 0 findings | Measured | Generic: no column lifetime | Medium |
+| R4-H4 | `price_return_mismatch` compares simple returns; the store's returns are log returns, so every return "differs" from its price change | Default check on `ret_cont` as stored: 24 roots, 6,220 rows; with `expm1` applied: 0 findings | Measured | Generic: no log-return option | High |
+| R4-H5 | The first date of a return series has no return, and `coverage_drop` counts that row | Returns subject with the first date: 1 finding on 2026-01-02; without it: 0 | Measured | Generic check, own data | Low |
+| R4-H6 | Default leverage limits fire on every date of this book: gross 2.0 on 174 of 174 target dates (median 12.37, max 16.35), net 1.0 on 98 of 174 (median 1.24, max 4.45) | `vol_target_weights` on 174 dates; default `leverage`: gross 174, net 98; no fund document states a gross or net limit | Measured (the limit is inferred) | Own limit, generic default | High |
+| R4-H7 | `outliers` on target weights: a weight is the trend signal (mean of three signs) times the size, so it sits on a few levels; a step from -1 to -1/3 on 6E is 11 MAD (median -1.05, MAD 0.0625) | 174 dates: 4 roots flagged (6E 53 rows); last 20 sessions with `outliers`: 16 findings; without it: 0 | Measured | Generic: MAD on discrete levels | Medium |
+| R4-H8 | Roll gaps fire neither `split_like` nor `outliers` at this carry: the held contract jumps a median 1.31% at a roll, max 4.38%, over 36 rolls | Raw held prices and raw log returns through `run_checks`, full history: no split_like or outlier finding; roll gap list in the test | Measured, for the generated carry (up to 4% a year) only | Own data | Info |
+| R4-H9 | A non-split typo on a live contract that is not held goes uncaught. ES_H6 x1.5 on 2026-03-16 (live to 2026-03-20; the roll to ES_U6 is 2026-03-13) gives 0 findings from the contract subject and 0 from the returns. The same typo on 2026-03-12, while ES_H6 is held, gives return outliers on ES | Copy of the estate with `close * 1.5`; `run_checks` on the job's contract and return subjects with as-of 2026-03-19 (the job cannot run that early: the targets need 126 sessions) | Measured | Generic: `_outliers` returns nothing for prices | High |
+| R4-H10 | Planted defects caught: a frozen ES_H7 for 9 rows (`stale_values`, plus ES stale and zero returns); a x10 fat finger on ZN_H7 (`split_like` on ZN_H7 and ZN, `outliers` on ZN); a x1.5 on a held day (`outliers`). 3 of 4 planted defects caught; the fourth is R4-H9 | `run_job` on four SQLite copies with one edit each | Measured | Own data, generic checks | Info |
+| R4-H11 | With no calendar, `off_calendar` and `missing_sessions` are listed as checked and do nothing; the docstring says a check that lacks its calendar is skipped | `run_checks` on a subject with no calendar: both in `checked`, neither in `skipped` | Measured | Generic | Medium |
+| R4-H12 | The estate has no holiday data (weekdays only). The toolbox reads an exchange calendar only when the firm installs `exchange_calendars`, which is not a dependency here | Generator conventions: "a weekday calendar with no holidays"; `packages/quant-toolbox/pyproject.toml` extras list no calendar package | Measured for the data; inferred for real exchanges, which have holidays | Own data, generic dependency | Medium |
+| R4-H13 | Notices work end to end with fake transports: the outbox and a fake SMTP send; a failing webhook is recorded as `failed` with its URL shown as `***`; a repeat is muted for 24 hours; a new problem is sent at once; the Slack-style channel passes `assert_channel_contract` | `test_every_channel_gets_the_notice...`, `test_a_repeat_is_muted...`, `test_a_different_problem...`, `test_the_slack_style_channel...` | Measured (no network) | Generic | Info |
+| R4-H14 | Merging per-subject reports is manual: `run_checks` takes one subject, `QualityReport` has no merge, and `checked` names no subject | `run_job` builds `QualityReport` from four `run_checks` results | Measured (code read) | Generic | Low |
+
+**Thresholds and choices changed, and why.** `max_gross` 2.0 to 20.0 and `max_net` 1.0 to 5.0
+(R4-H6): both are inferred placeholders above the book's own history, and the risk committee must
+confirm them. The other values are the toolbox defaults. The job also changes four choices,
+each for a measured false alarm: subjects cover the last 60 sessions (R4-H3), contracts that have
+expired are left out (R4-H2), returns are converted to simple returns (R4-H4), and the target
+weights skip `outliers` (R4-H7). The first return row is never in the returns subject (R4-H5).
+
+**Score on the planted set.** The clean estate has no real defect, so true alarms on real data
+are 0 of 0. The job's checks gave 0 findings on the clean estate (43 checks). With the toolbox
+defaults and no job choices, the same data gives 36 + 1 + 6,220 rows + 174 + 98 + 4 roots of
+false alarms. Planted: 3 of 4 caught (R4-H10); the fourth, a non-held x1.5, is R4-H9.
+
+**API awkwardness.** A calendar must be passed explicitly (R4-H11). Each subject needs its own
+`run_checks` call with a list of ids (R4-H14). `Subject.from_table` cannot take a log-return
+option, so the conversion is the caller's job (R4-H4).
+
+### Commonly needed, not in the toolbox
+
+| Need | Concrete place in this fund's code or data | Evidence |
+| --- | --- | --- |
+| Column lifetimes (listing and expiry) for contract subjects, so `late` and `coverage_drop` judge only live contracts | `build_subjects` in `site/halyard_quality.py`: the `live` filter on `ref_contract` expiry, and `window_rows` | 36 false `late` errors (R4-H2); 15 false `coverage_drop` dates (R4-H3) |
+| A log-return option for `price_return_mismatch` | `np.expm1(...)` in `build_subjects`; the store's `ret_cont` is log returns | 24 roots and 6,220 rows of false errors (R4-H4) |
+| A jump check on contract prices (kind `prices`), not just split ratios | `px_contract`: ES_H6 x1.5 on a live, non-held day is not caught (R4-H9) | 0 findings for a 1.5x typo; `outliers` skips prices in the toolbox |
+| A turnover check on target weights (a daily change limit) | Target weights in `build_subjects`: a root's weight moves by up to 4.00 in a day (trend flip from -1 to +1 at cap 2.0), 99.9th percentile 1.98 | 174 dates measured; the toolbox has `leverage` but no change limit |
+| An exchange holiday calendar for each root | `as_calendar(None, ..., name=CALENDAR_NAME)` in the job: weekdays, because the estate has no holidays | R4-H12: only weekdays in the data; `exchange_calendars` is not installed |
+
+**Recorded thresholds.** `halyard_quality.toml` has the two changed values, with the reason beside
+each. Changing them is a risk-committee decision.
+
+### Round 4 follow-up in Quant Toolbox
+
+The toolbox answered the generic rows on the same branch: `Subject.lifetimes` for expired contracts (R4-H2)
+and listing ramps (R4-H3), `QualityConfig.return_basis = "log"` (R4-H4), a `price_jumps` check that now
+reports the ES_H6 x1.5 typo R4-H9 missed (`test_a_non_split_typo_on_a_live_contract_that_is_not_held_is_caught_by_price_jumps`),
+and calendar checks listed as skipped without a calendar (R4-H11). The job runs 46 checks on the clean
+estate (43 before), still with 0 findings. Its hand filter of expired contracts and its `expm1` can now go.

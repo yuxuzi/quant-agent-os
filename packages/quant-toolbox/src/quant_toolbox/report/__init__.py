@@ -10,7 +10,9 @@ as static SVG with pygal by default, or interactively with plotly (``charts="int
 `returns_table` the section of a fund, its benchmarks, and its excess over each, by period.
 `factsheet` builds a fund's monthly factsheet and `risk_report` a book's risk report, each from
 sections a firm can also compose itself. `write_report` writes any document as HTML, Markdown,
-JSON, PDF, or Excel by its file's suffix.
+JSON, PDF, or Excel by its file's suffix. A `CalloutBlock` puts warnings above the numbers;
+`quality_block` makes one from a `quality.QualityReport`, and a document's ``as_of`` and
+``sources`` show under its title in every format.
 """
 
 from quant_toolbox.report._charts import (
@@ -21,14 +23,17 @@ from quant_toolbox.report._charts import (
     underwater_chart,
 )
 from quant_toolbox.report._document import (
+    CALLOUT_LEVELS,
     CHART_MODES,
     Block,
+    CalloutBlock,
     Cell,
     ChartBlock,
     Column,
     Document,
     TableBlock,
     TextBlock,
+    provenance,
     render_html,
     render_markdown,
     to_dict,
@@ -46,6 +51,7 @@ from quant_toolbox.report._factsheet import (
 )
 from quant_toolbox.report._format import METRIC_KINDS, format_metric, label, metric_kind
 from quant_toolbox.report._output import REPORT_FORMATS, write_report
+from quant_toolbox.report._quality import quality_block
 from quant_toolbox.report._returns import RETURN_PERIODS, returns_table
 from quant_toolbox.report._risk_report import (
     contribution_table,
@@ -60,14 +66,23 @@ from quant_toolbox.report._risk_report import (
 )
 from quant_toolbox.report._runs import (
     INTERPRETATION,
+    comparison_document,
     comparison_markdown,
     equity_chart,
     run_calendar_years,
+    run_document,
     run_markdown,
 )
-from quant_toolbox.report._tear_sheet import HEADLINE, monthly_table, tear_sheet
+from quant_toolbox.report._tear_sheet import (
+    HEADLINE,
+    annual_table,
+    monthly_table,
+    quarterly_table,
+    tear_sheet,
+)
 
 __all__ = [
+    "CALLOUT_LEVELS",
     "CHART_MODES",
     "HEADLINE",
     "INTERPRETATION",
@@ -75,17 +90,20 @@ __all__ = [
     "REPORT_FORMATS",
     "RETURN_PERIODS",
     "Block",
+    "CalloutBlock",
     "Cell",
     "ChartBlock",
     "Column",
     "Document",
     "TableBlock",
     "TextBlock",
+    "annual_table",
     "bar_chart",
     "breakdown_chart",
     "breakdown_table",
     "calendar_year_chart",
     "calendar_year_table",
+    "comparison_document",
     "comparison_markdown",
     "contribution_table",
     "correlation_table",
@@ -103,6 +121,9 @@ __all__ = [
     "liquidity_table",
     "metric_kind",
     "monthly_table",
+    "provenance",
+    "quality_block",
+    "quarterly_table",
     "render_html",
     "render_markdown",
     "returns_table",
@@ -111,6 +132,7 @@ __all__ = [
     "rolling_chart",
     "rolling_sharpe_chart",
     "run_calendar_years",
+    "run_document",
     "run_markdown",
     "stress_table",
     "tail_risk_table",

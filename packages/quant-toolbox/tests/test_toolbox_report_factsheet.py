@@ -220,13 +220,14 @@ def test_a_factsheet_with_only_returns_has_the_return_and_risk_sections() -> Non
     assert _titles(document) == [
         "Returns by horizon",
         "Calendar-year returns",
-        "Calendar-year returns",
+        "Calendar-year returns chart",
         "Growth of 1",
         "Risk measures",
         "Rolling one-year volatility",
     ]
     assert document.title == "Fund: factsheet"
-    assert document.subtitle.startswith(f"{len(dates)} returns to {dates[-1].isoformat()}")
+    assert document.subtitle.startswith(f"{len(dates)} returns, daily (252 per year)")
+    assert document.as_of == dates[-1]
 
 
 def test_a_factsheet_includes_each_section_only_when_its_inputs_are_given() -> None:
@@ -250,7 +251,9 @@ def test_a_factsheet_includes_each_section_only_when_its_inputs_are_given() -> N
     titles = _titles(document)
     assert titles[0] == "Fund facts"
     assert titles.count("Top holdings") == 1
-    assert titles.count("Breakdown") == 2
+    assert titles.count("Breakdown by group") == 1
+    assert titles.count("Breakdown by group chart") == 1
+    assert document.subtitle.endswith(", against Index")
     assert document.title == "Macro fund, November"
     assert document.footer == "Past performance is no guide."
     returns = document.blocks[1]
@@ -266,7 +269,7 @@ def test_a_factsheet_without_groups_has_holdings_but_no_breakdown() -> None:
     dates, books = _books()
     document = factsheet(dates, books["Macro"], 252, weights={"Macro": 1.0})
     assert "Top holdings" in _titles(document)
-    assert "Breakdown" not in _titles(document)
+    assert not any(title.startswith("Breakdown") for title in _titles(document))
 
 
 def test_a_factsheet_rejects_a_series_of_the_wrong_length_and_a_repeated_name() -> None:
