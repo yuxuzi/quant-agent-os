@@ -14,7 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from quant_toolbox._optional import require
-from quant_toolbox.report._document import ChartBlock, Document, TableBlock, TextBlock
+from quant_toolbox.report._document import (
+    CalloutBlock,
+    ChartBlock,
+    Document,
+    TableBlock,
+    TextBlock,
+    provenance,
+)
 
 _FORMATS = {"percent": "0.00%", "ratio": "0.00", "number": "#,##0"}
 _ILLEGAL_SHEET = re.compile(r"[\[\]:*?/\\]")
@@ -30,6 +37,8 @@ def write_workbook(document: Document, path: Path) -> Path:
     first.append([_safe(document.title)])
     if document.subtitle:
         first.append([_safe(document.subtitle)])
+    if provenance(document):
+        first.append([_safe(provenance(document))])
     if document.footer:
         first.append([])
         first.append([_safe(document.footer)])
@@ -38,7 +47,10 @@ def write_workbook(document: Document, path: Path) -> Path:
         if isinstance(block, ChartBlock):
             continue
         sheet = workbook.create_sheet(_sheet_name(block.title, used))
-        if isinstance(block, TextBlock):
+        if isinstance(block, CalloutBlock):
+            for line in block.lines:
+                sheet.append([_safe(f"{block.level.title()}: {line}")])
+        elif isinstance(block, TextBlock):
             for line in block.lines:
                 sheet.append([_safe(line)])
         elif isinstance(block, TableBlock):

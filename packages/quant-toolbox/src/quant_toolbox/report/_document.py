@@ -17,6 +17,7 @@ from typing import Any
 Cell = float | int | str | None
 COLOURS = ("#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2")
 CHART_MODES = ("static", "interactive", "interactive-cdn")
+CALLOUT_LEVELS = ("info", "warning", "error")
 
 
 @dataclass(frozen=True)
@@ -71,17 +72,49 @@ class TextBlock:
     lines: list[str]
 
 
-Block = TableBlock | ChartBlock | TextBlock
+@dataclass(frozen=True)
+class CalloutBlock:
+    """Statements a reader must see before the numbers: a data warning, say. ``level`` is info,
+    warning, or error."""
+
+    title: str
+    lines: list[str]
+    level: str = "warning"
+
+    def __post_init__(self) -> None:
+        if self.level not in CALLOUT_LEVELS:
+            raise ValueError(
+                f"A callout's level is one of {', '.join(CALLOUT_LEVELS)}, not {self.level!r}."
+            )
+
+
+Block = TableBlock | ChartBlock | TextBlock | CalloutBlock
 
 
 @dataclass(frozen=True)
 class Document:
-    """A rendered report's content; ``footer`` (a disclaimer, say) is shown after every block."""
+    """A rendered report's content; ``footer`` (a disclaimer, say) is shown after every block.
+
+    ``as_of`` (the date the figures stand for) and ``sources`` (where they came from) are shown
+    under the title in every format, so a reader knows what the numbers are before reading them.
+    """
 
     title: str
     subtitle: str = ""
     blocks: list[Block] = field(default_factory=list)
     footer: str = ""
+    as_of: dt.date | None = None
+    sources: tuple[str, ...] = ()
+
+
+def provenance(document: Document) -> str:
+    """The as-of date and sources as one line, or empty text when the document has neither."""
+    parts = []
+    if document.as_of is not None:
+        parts.append(f"As of {document.as_of.isoformat()}")
+    if document.sources:
+        parts.append(f"Sources: {', '.join(document.sources)}")
+    return ". ".join(parts) + ("." if parts else "")
 
 
 def format_cell(value: Cell, kind: str) -> str:
@@ -102,8 +135,13 @@ def render_markdown(document: Document) -> str:
     lines = [f"# {document.title}", ""]
     if document.subtitle:
         lines += [document.subtitle, ""]
+    if provenance(document):
+        lines += [f"_{_md(provenance(document))}_", ""]
     for block in document.blocks:
         lines += [f"## {block.title}", ""]
+        if isinstance(block, CalloutBlock):
+            lines += [f"> **{block.level.title()}:** {_md(line)}" for line in block.lines] + [""]
+            continue
         if isinstance(block, TableBlock):
             lines.append("| " + " | ".join(_md(c.name) for c in block.columns) + " |")
             lines.append("|" + " --- |" * len(block.columns))
@@ -145,9 +183,14 @@ def render_html(document: Document, *, charts: str = "static") -> str:
     ]
     if document.subtitle:
         parts.append(f'<p class="subtitle">{escape(document.subtitle)}</p>')
+    if provenance(document):
+        parts.append(f'<p class="provenance">{escape(provenance(document))}</p>')
     for block in document.blocks:
         parts.append(f"<section><h2>{escape(block.title)}</h2>")
-        if isinstance(block, TableBlock):
+        if isinstance(block, CalloutBlock):
+            items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
+            parts.append(f'<div class="callout {block.level}" role="note"><ul>{items}</ul></div>')
+        elif isinstance(block, TableBlock):
             parts.append(_html_table(block))
             if block.note:
                 parts.append(f'<p class="note">{escape(block.note)}</p>')
@@ -194,9 +237,23 @@ def to_dict(document: Document) -> dict[str, Any]:
             if block.kind == "bar":
                 chart |= {"kind": "bar", "labels": block.labels}
             blocks.append(chart)
+        elif isinstance(block, CalloutBlock):
+            blocks.append(
+                {
+                    "type": "callout",
+                    "title": block.title,
+                    "level": block.level,
+                    "lines": block.lines,
+                }
+            )
         else:
             blocks.append({"type": "text", "title": block.title, "lines": block.lines})
-    plain = {"title": document.title, "subtitle": document.subtitle, "blocks": blocks}
+    plain: dict[str, Any] = {"title": document.title, "subtitle": document.subtitle}
+    if document.as_of is not None:
+        plain["as_of"] = document.as_of.isoformat()
+    if document.sources:
+        plain["sources"] = list(document.sources)
+    plain["blocks"] = blocks
     return plain | ({"footer": document.footer} if document.footer else {})
 
 
@@ -249,7 +306,10 @@ _STYLE = """
 body { font: 14px/1.5 system-ui, sans-serif; color: #1f2937; background: #fff;
   max-width: 960px; margin: 0 auto; padding: 24px 16px; }
 h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 8px; }
-.subtitle, .note { color: #4b5563; } .note { font-size: 12px; }
+.subtitle, .note, .provenance { color: #4b5563; } .provenance { font-size: 12px; }
+.callout { border-left: 4px solid #2563eb; background: #eff6ff; padding: 4px 12px; }
+.callout.warning { border-color: #d97706; background: #fffbeb; }
+.callout.error { border-color: #b91c1c; background: #fef2f2; } .note { font-size: 12px; }
 .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; }
 th, td { padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;
   white-space: nowrap; }

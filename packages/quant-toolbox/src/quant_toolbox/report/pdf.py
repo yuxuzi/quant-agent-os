@@ -16,10 +16,12 @@ from quant_toolbox._optional import require
 from quant_toolbox.report._document import (
     COLOURS,
     Block,
+    CalloutBlock,
     ChartBlock,
     Document,
     TableBlock,
     format_cell,
+    provenance,
 )
 
 WIDTH = 190.0  # A4, less 10 mm margins, in mm
@@ -53,6 +55,8 @@ def render_pdf(document: Document) -> bytes:
     pdf.multi_cell(WIDTH, 8, _plain(document.title), new_x="LMARGIN", new_y="NEXT")
     if document.subtitle:
         _note(pdf, document.subtitle, size=9)
+    if provenance(document):
+        _note(pdf, provenance(document), size=8)
     for block in document.blocks:
         _block(fpdf, pdf, block)
     if document.footer:
@@ -75,7 +79,12 @@ def _block(fpdf: Any, pdf: Any, block: Block) -> None:
     pdf.set_text_color(*_TEXT)
     pdf.set_font("helvetica", "B", 11)
     pdf.cell(WIDTH, 7, _plain(block.title), new_x="LMARGIN", new_y="NEXT")
-    if isinstance(block, TableBlock):
+    if isinstance(block, CalloutBlock):
+        pdf.set_font("helvetica", "B", 8.5)
+        for line in block.lines:
+            text = _plain(f"{block.level.title()}: {line}")
+            pdf.multi_cell(WIDTH, 4.5, text, new_x="LMARGIN", new_y="NEXT")
+    elif isinstance(block, TableBlock):
         _table(fpdf, pdf, block)
     elif isinstance(block, ChartBlock):
         _chart(pdf, block)
