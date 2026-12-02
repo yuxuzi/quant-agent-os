@@ -1,0 +1,17 @@
+# Sablecroft's data-quality thresholds, read by quant_toolbox.data.load_config into QualityConfig.
+# Every key not written here keeps the toolbox default. A typo in a key is refused at load time.
+
+# `late` counts each series' own periods. A monthly final arrives 15 days (11 managers) or 45 days
+# (10 managers) after month-end, so at the cut a 45-day manager's last final is 2.33 months old by
+# design. The default of 2 alarms on those ten every night (round 4, R4-S5). The cost of 2.5: a
+# month of finals that never arrives for the 15-day managers is also not alarmed (R4-S6).
+late_periods = 2.5
+
+# Estimate-to-final gaps for the live managers: median 8.7 bp, 99th percentile 41.7 bp, over 1,229
+# pairs. Above 50 bp is unusual enough to report: three pairs. The default of 1e-9 reports all 1,229.
+restatement_tolerance = 0.005
+
+# Operations' convention: a NAV reconciliation break is a difference above USD 1,000. The three
+# breaks in the data are 2,500, 4,100 and 18,000. The default (1e-6) reports the same three here,
+# but if the administrator rounds to whole dollars it reports 24 managers that are only rounded.
+mismatch_tolerance = 1000.0
