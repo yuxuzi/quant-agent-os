@@ -99,7 +99,7 @@ def test_nothing_of_the_platform_is_imported() -> None:
 NUMPY_ONLY = r"""
 import importlib, importlib.abc, sys
 
-BLOCKED = {"pygal", "plotly", "openpyxl", "pandas", "empyrical", "scipy", "sqlalchemy"}
+BLOCKED = {"pygal", "plotly", "openpyxl", "pandas", "pandera", "empyrical", "scipy", "sqlalchemy"}
 
 class Block(importlib.abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
@@ -118,6 +118,7 @@ assert not BLOCKED & {m.split(".")[0] for m in sys.modules}
 import datetime as dt
 from quant_toolbox import MissingExtraError, features, performance, report
 from quant_toolbox.data import excel, frames, sql
+from quant_toolbox.quality import pandera as quality_pandera
 from quant_toolbox.report import svg, interactive
 from quant_toolbox.report import excel as report_excel
 
@@ -134,6 +135,7 @@ for call, extra in (
     (lambda: report_excel.write_workbook(document, __import__("pathlib").Path("x.xlsx")), "excel"),
     (lambda: performance.sharpe_ratio([0.01, -0.02, 0.03], 252, backend="empyrical"), "empyrical"),
     (lambda: sql.connect("sqlite://"), "sql"),
+    (lambda: quality_pandera.schema_check(None), "pandera"),
 ):
     try:
         call()
