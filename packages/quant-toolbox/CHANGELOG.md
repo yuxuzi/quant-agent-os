@@ -101,6 +101,9 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- `performance.bar_returns` returns 0 after a price of 0 (a total loss) instead of NaN, which made a
+  backtest's returns NaN from there on. `rebalance_dates` reads a calendar known only from inside the
+  last period from its first day instead of raising `CalendarError`.
 - Docstrings: `scale_gross` scales the net exposure by the same factor (it said the net was kept);
   `volatility_scale` states the `run_backtest` lag and that either simple or log returns work.
 - `research.rebalance_dates` flags the last date when its period's last session is on or before it,

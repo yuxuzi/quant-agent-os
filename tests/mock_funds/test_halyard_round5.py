@@ -166,7 +166,11 @@ def test_run_backtest_can_close_an_expiring_contract_at_its_last_price(
     weights[:, 0] = 1.0
     per_contract = np.array([0.0, -0.3])
     result = run_backtest(values, weights, cost_bps=0.0, lag=0, delisting_return=per_contract)
-    assert result.gross.min() > -0.5
+    default = run_backtest(values, weights, cost_bps=0.0, lag=0)
+    exits = np.flatnonzero(result.forced_exits)
+    assert exits.size == 1  # the held contract expires inside the window
+    assert result.gross[exits[0]] == 0.0  # closed at its last settlement
+    assert default.gross[exits[0]] == pytest.approx(-0.3)  # the scalar default would take -30%
 
 
 def test_a_naive_book_is_refused_with_a_hint_to_give_zero(prices: pd.DataFrame) -> None:

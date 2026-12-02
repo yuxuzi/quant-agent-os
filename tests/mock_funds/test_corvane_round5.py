@@ -162,7 +162,10 @@ def test_trades_land_on_the_bar_after_the_flagged_close(book: cb.Book) -> None:
     res = book.result
     flagged = np.flatnonzero(rebalance_dates(book.dates, "M"))
     assert all(res.turnover[i] == 0.0 for i in flagged)
-    assert all(res.turnover[i + 1] > 0.0 for i in flagged[1:])
+    following = [
+        i + 1 for i in flagged[1:] if i + 1 < len(res.turnover)
+    ]  # a last flag trades no bar
+    assert following and all(res.turnover[i] > 0.0 for i in following)
 
 
 # ---- the run_backtest tool through the fund's catalog --------------------------------------

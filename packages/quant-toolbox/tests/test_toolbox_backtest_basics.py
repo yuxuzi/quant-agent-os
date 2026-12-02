@@ -380,3 +380,29 @@ def test_a_delisting_return_of_the_wrong_shape_or_not_finite_is_refused() -> Non
         bar_returns(prices, np.array([0.0, 0.0, 0.0]))
     with pytest.raises(ValueError, match="must be finite"):
         bar_returns(prices, np.array([0.0, NAN]))
+
+
+def test_prices_from_returns_of_no_bars_is_one_unpriced_row() -> None:
+    prices = prices_from_returns(np.empty((0, 3)))
+
+    assert prices.shape == (1, 3) and np.isnan(prices).all()
+
+
+def test_a_total_loss_returns_zero_afterwards_not_nan() -> None:
+    prices = prices_from_returns(np.array([[0.1, 0.0], [-1.0, 0.0], [0.5, 0.0], [0.2, 0.0]]))
+
+    returns, exits = bar_returns(prices)
+
+    np.testing.assert_allclose(returns[:, 0], [0.0, 0.1, -1.0, 0.0, 0.0])
+    assert not exits.any()
+    result = run_backtest(prices, np.full(prices.shape, 0.5), cost_bps=0.0, lag=0)
+    assert np.isfinite(result.net).all()
+
+
+def test_a_calendar_known_from_inside_the_last_period_still_flags_it() -> None:
+    # The calendar starts on Mon 2021-03-15, inside March, which ends on the last date.
+    calendar = as_calendar(None, dt.date(2021, 3, 15), dt.date(2021, 12, 31))
+
+    flags = rebalance_dates([dt.date(2021, 3, 16), dt.date(2021, 3, 31)], "M", calendar)
+
+    assert flags.tolist() == [False, True]

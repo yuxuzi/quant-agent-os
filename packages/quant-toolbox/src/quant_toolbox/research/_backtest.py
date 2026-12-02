@@ -184,6 +184,8 @@ def prices_from_returns(returns: FloatArray) -> FloatArray:
         raise ValueError(
             f"returns need one row per bar and one column per asset; got {values.shape}."
         )
+    if values.shape[0] == 0:  # no bar: the close before the first, which nothing has
+        return np.full((1, values.shape[1]), np.nan)
     valid = np.isfinite(values)
     wealth = np.cumprod(1.0 + np.where(valid, values, 0.0), axis=0)
     prices: FloatArray = np.vstack([np.ones((1, values.shape[1])), wealth])
@@ -308,9 +310,9 @@ def rebalance_dates(
     chosen = default_calendar() if calendar is None else as_calendar(calendar)
     # The period is over when its last session is on or before the last date, which need not be
     # a session itself (monthly data stamped on a Sunday month end).
-    flags[-1] = bool(
-        chosen.period_ends(_period_start(last, frequency), last, cast(_Period, frequency))
-    )
+    # A calendar known only from inside the period is read from its first day.
+    start = max(_period_start(last, frequency), chosen.first)
+    flags[-1] = bool(chosen.period_ends(start, last, cast(_Period, frequency)))
     return flags
 
 
