@@ -174,12 +174,6 @@ def test_the_unicode_scenario_keeps_its_characters_in_the_pdf(tmp_path: Path) ->
     assert "中文" in text and "équilibré" in text
 
 
-# audit: A3
-@pytest.mark.xfail(
-    strict=True,
-    reason="audit A3: sheet names are cut at 28 characters, with illegal characters left as "
-    "double spaces ('Macro  monthly retu')",
-)
 def test_excel_sheet_names_read_as_their_titles(tmp_path: Path) -> None:
     openpyxl = pytest.importorskip("openpyxl")
     built = _built("daily_full")

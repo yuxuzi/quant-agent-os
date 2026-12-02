@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -240,3 +242,60 @@ def test_dark_mode_keeps_callouts_and_gains_readable_and_print_keeps_tables_whol
     assert ".callout.error { border-color: #f87171; background: #450a0a; }" in dark
     printing = css[css.index("@media print") :]
     assert "table" in printing and "figure" in printing and "break-inside: avoid" in printing
+
+
+def _workbook(document: Document, tmp_path: Path) -> tuple[Any, zipfile.ZipFile]:
+    openpyxl = pytest.importorskip("openpyxl")
+    path = write_report(document, tmp_path / "book.xlsx")
+    return openpyxl.load_workbook(path), zipfile.ZipFile(path)
+
+
+# audit: A15
+def test_each_chart_gets_a_sheet_with_its_data_and_a_native_chart(tmp_path: Path) -> None:
+    growth = line_chart("Growth", DATES, {"Fund": [1.0, 1.5, 2.0]})
+    bars = ChartBlock("Monthly", [], {"Fund": [0.1, -0.2]}, kind="bar", labels=["Jan", "Feb"])
+    book, archive = _workbook(Document("Doc", blocks=[growth, bars]), tmp_path)
+    assert book["01 Growth"]["A2"].value.date() == DATES[0]
+    assert book["01 Growth"]["B4"].value == pytest.approx(2.0)
+    assert [book["02 Monthly"].cell(row=r, column=1).value for r in (2, 3)] == ["Jan", "Feb"]
+    charts = sorted(name for name in archive.namelist() if name.startswith("xl/charts/chart"))
+    assert len(charts) == 2
+    xml = {name: archive.read(name).decode("utf-8") for name in charts}
+    assert any(re.search(r"<(c:)?lineChart>", text) for text in xml.values())
+    assert any(re.search(r"<(c:)?barChart>", text) for text in xml.values())
+
+
+# audit: A17
+def test_sheet_names_are_numbered_clean_and_unique(tmp_path: Path) -> None:
+    long = "A very long title that will not fit in thirty one characters at all"
+    blocks = [
+        TextBlock("Fund/Index: [A]?", ["a"]),
+        TextBlock("Fund/Index: [A]?", ["b"]),
+        TextBlock(long, ["c"]),
+        TextBlock("  spaced   out  ", ["d"]),
+    ]
+    book, _ = _workbook(Document("Doc", blocks=blocks), tmp_path)
+    names = book.sheetnames[1:]
+    assert names[0] == "01 Fund-Index- -A--"
+    assert names[1] == "02 Fund-Index- -A--"  # the place number keeps repeated titles apart
+    assert names[2].startswith("03 A very long title") and len(names[2]) <= 31
+    assert names[3] == "04 spaced out"
+    assert len({name.lower() for name in names}) == len(names)
+    assert all(re.match(r"^\d{2} ", name) and "  " not in name for name in names)
+
+
+# audit: A20
+def test_excel_numbers_match_the_html_rule(tmp_path: Path) -> None:
+    table = TableBlock(
+        "Counts",
+        [Column("Positions", "number"), Column("Ratio", "ratio")],
+        [[150.0, 0.5], [7, 0.25]],
+    )
+    book, _ = _workbook(Document("Doc", blocks=[table]), tmp_path)
+    sheet = book["01 Counts"]
+    assert sheet["A2"].number_format == "#,##0"
+    assert sheet["A3"].number_format == "#,##0"
+    assert sheet["A3"].value == 7
+    assert format_cell(7, "number") == "7"
+    assert format_cell(0.5, "number") == "0.50"
+    assert sheet["B2"].number_format == "0.00"
