@@ -7,14 +7,21 @@ is skipped when it is absent; the rest run offline everywhere.
 from __future__ import annotations
 
 import datetime as dt
+import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
 from quant_toolbox.report import (
+    CalloutBlock,
     ChartBlock,
+    Column,
     Document,
+    TableBlock,
+    TextBlock,
     line_chart,
+    render_html,
     render_markdown,
     write_report,
 )
@@ -104,3 +111,132 @@ def test_write_report_still_writes_a_markdown_file(tmp_path: Path) -> None:
         Document("D", blocks=[line_chart("G", DATES, {"A": [1.0, 2.0, 3.0]})]), tmp_path / "r.md"
     )
     assert "| Series |" in target.read_text(encoding="utf-8")
+
+
+class _Html(HTMLParser):
+    """Collects the elements an accessibility test reads: headers, captions, and figures."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.headers: list[tuple[str, str | None]] = []  # (text, scope) for each th
+        self.first_row_scopes: list[str | None] = []
+        self.captions: list[str] = []
+        self.figures: list[dict[str, str | None]] = []
+        self.figcaptions: list[str] = []
+        self._stack: list[str] = []
+        self._cell_text: list[str] | None = None
+        self._caption: list[str] | None = None
+        self._figcaption: list[str] | None = None
+        self._in_row = False
+        self._in_thead = False
+        self._row_cells = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag == "thead":
+            self._in_thead = True
+        if tag == "tr":
+            self._in_row, self._row_cells = True, 0
+        if tag in ("th", "td"):
+            self._cell_text = []
+            if tag == "th" and values.get("scope") == "col":
+                self.headers.append(("", "col"))
+            if self._in_row and not self._in_thead:
+                self._row_cells += 1
+                if self._row_cells == 1:
+                    self.first_row_scopes.append(values.get("scope") if tag == "th" else tag)
+        if tag == "caption":
+            self._caption = []
+        if tag == "figure":
+            self.figures.append(values)
+        if tag == "figcaption":
+            self._figcaption = []
+        self._stack.append(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "caption" and self._caption is not None:
+            self.captions.append("".join(self._caption).strip())
+            self._caption = None
+        if tag == "figcaption" and self._figcaption is not None:
+            self.figcaptions.append("".join(self._figcaption).strip())
+            self._figcaption = None
+        if tag == "thead":
+            self._in_thead = False
+        if tag == "tr":
+            self._in_row = False
+        if tag in self._stack:
+            while self._stack and self._stack.pop() != tag:
+                pass
+
+    def handle_data(self, data: str) -> None:
+        if self._caption is not None:
+            self._caption.append(data)
+        if self._figcaption is not None:
+            self._figcaption.append(data)
+
+
+def _parse(html: str) -> _Html:
+    parser = _Html()
+    parser.feed(html)
+    return parser
+
+
+# audit: A23
+def test_a_table_marks_column_headers_and_row_headers() -> None:
+    table = TableBlock(
+        "Returns",
+        [Column("Name", "text"), Column("Return"), Column("Risk")],
+        [["Fund", 0.1, 0.2], ["Index", 0.05, 0.12]],
+    )
+    parsed = _parse(render_html(Document("Doc", blocks=[table])))
+    assert [scope for _, scope in parsed.headers] == ["col", "col", "col"]
+    assert parsed.first_row_scopes == ["row", "row"]
+
+
+# audit: A23
+def test_a_table_has_its_title_as_a_hidden_caption_and_keeps_the_heading() -> None:
+    table = TableBlock("Returns by period", [Column("Name", "text")], [["Fund"]])
+    html = render_html(Document("Doc", blocks=[table]))
+    parsed = _parse(html)
+    assert parsed.captions == ["Returns by period"]
+    assert "<h2>Returns by period</h2>" in html
+    assert 'class="sr-only"' in html and ".sr-only" in html
+
+
+# audit: A23
+def test_a_chart_is_a_labelled_figure_with_its_note_as_caption() -> None:
+    chart = line_chart(
+        "Growth of 1",
+        DATES,
+        {"Fund": [1.0, 1.1, 1.2], "Index & Co": [1.0, 1.0, 1.05]},
+        note="Monthly closes.",
+    )
+    for charts in ("static", "interactive"):
+        parsed = _parse(render_html(Document("Doc", blocks=[chart]), charts=charts))
+        assert len(parsed.figures) == 1
+        figure = parsed.figures[0]
+        assert figure["role"] == "img"
+        assert figure["aria-label"] == "Growth of 1: Fund, Index & Co"
+        assert parsed.figcaptions == ["Monthly closes."]
+
+
+# audit: A23
+def test_a_table_of_contents_links_every_section_above_six_blocks() -> None:
+    blocks = [TextBlock(f"Part {n}", ["x"]) for n in range(7)]
+    html = render_html(Document("Doc", blocks=blocks))
+    for number in range(1, 8):
+        assert f'href="#s{number}"' in html and f'id="s{number}"' in html
+    few = render_html(Document("Doc", blocks=blocks[:6]))
+    assert 'class="toc"' not in few
+
+
+def test_dark_mode_keeps_callouts_and_gains_readable_and_print_keeps_tables_whole() -> None:
+    html = render_html(Document("Doc", blocks=[CalloutBlock("Warn", ["x"]), TextBlock("T", ["y"])]))
+    style = re.search(r"<style>(.*?)</style>", html, re.DOTALL)
+    assert style is not None
+    css = style.group(1)
+    dark = css[css.index("prefers-color-scheme: dark") : css.index("@media print")]
+    assert "td.gain { color: #4ade80; }" in dark and "td.loss { color: #f87171; }" in dark
+    assert ".callout.error { border-color: #f87171; background: #450a0a; }" in dark
+    printing = css[css.index("@media print") :]
+    assert "table" in printing and "figure" in printing and "break-inside: avoid" in printing

@@ -40,7 +40,7 @@ def test_shaded_table_colours_gains_and_losses_in_html() -> None:
 def test_unshaded_table_and_no_footer_are_unchanged() -> None:
     document = Document("Fund", blocks=[TableBlock("T", [Column("R")], [[0.1]])])
     html = render_html(document)
-    assert '<td class="num">10.00%</td>' in html
+    assert '<th scope="row" class="num">10.00%</th>' in html  # a first cell is a row header
     assert "<footer>" not in html
     assert "footer" not in to_dict(document)
     assert "shade" not in to_dict(document)["blocks"][0]
