@@ -208,6 +208,7 @@ def test_a_table_has_its_title_as_a_hidden_caption_and_keeps_the_heading() -> No
 
 # audit: A23
 def test_a_chart_is_a_labelled_figure_with_its_note_as_caption() -> None:
+    pytest.importorskip("pygal")
     chart = line_chart(
         "Growth of 1",
         DATES,

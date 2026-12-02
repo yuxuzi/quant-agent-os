@@ -17,6 +17,7 @@ import pytest
 from report_scenarios import SCENARIOS
 
 from quant_toolbox.report import (
+    ChartBlock,
     Document,
     TableBlock,
     render_html,
@@ -54,10 +55,17 @@ def _markdown(name: str) -> str:
     return built if isinstance(built, str) else render_markdown(built)
 
 
+def _skip_without_charts(built: Document) -> None:
+    """Skip when the document has a chart and pygal (the ``charts`` extra) is absent."""
+    if any(isinstance(block, ChartBlock) for block in built.blocks):
+        pytest.importorskip("pygal")
+
+
 def _html(name: str) -> str:
     built = _built(name)
     if isinstance(built, str):
         pytest.skip("a Markdown run report has no HTML form")
+    _skip_without_charts(built)
     return render_html(built)
 
 
@@ -72,6 +80,8 @@ def test_every_scenario_renders_in_every_format(tmp_path: Path, name: str, fmt: 
         assert fmt == "md"
         assert built.strip(), "a run report is empty"
         return
+    if fmt == "html":
+        _skip_without_charts(built)
     target = write_report(built, tmp_path / f"{name}.{fmt}")
     assert target.stat().st_size > 0
     if fmt == "pdf":
