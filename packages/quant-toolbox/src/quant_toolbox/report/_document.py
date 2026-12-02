@@ -40,6 +40,9 @@ class Column:
     kind: str = "percent"
 
 
+ROW_KINDS = ("percent", "ratio", "number", "text")
+
+
 @dataclass(frozen=True)
 class TableBlock:
     """A table of cells, with None shown as n/a."""
@@ -58,6 +61,12 @@ class TableBlock:
             raise ValueError(
                 f"row_kinds has {len(self.row_kinds)} kinds for {len(self.rows)} rows; "
                 "give one kind per row."
+            )
+        unknown = sorted({kind for kind in self.row_kinds or () if kind not in ROW_KINDS})
+        if unknown:
+            raise ValueError(
+                f"Unknown row kind(s) {', '.join(map(repr, unknown))}; "
+                f"use one of {', '.join(ROW_KINDS)}."
             )
 
 

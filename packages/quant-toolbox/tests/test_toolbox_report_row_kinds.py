@@ -64,6 +64,11 @@ def test_row_kinds_must_match_the_rows_in_number() -> None:
         )
 
 
+def test_row_kinds_must_be_known_kinds() -> None:
+    with pytest.raises(ValueError, match="Unknown row kind\\(s\\) 'percentage'"):
+        TableBlock("Bad", [Column("Metric", "text")], [["a"]], row_kinds=["percentage"])
+
+
 def test_no_row_kinds_leaves_the_column_kinds_as_they_were() -> None:
     table = TableBlock("Plain", [Column("Metric", "text"), Column("Fund")], [["a", 0.1905]])
 

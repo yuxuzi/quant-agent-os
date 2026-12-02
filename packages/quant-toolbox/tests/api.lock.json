@@ -182,7 +182,7 @@
     "Finding": "dataclass(message: str, column: str, dates: tuple[dt.date, ...], count: int, check: str, severity: Severity)",
     "KINDS": "constant: tuple",
     "Kind": "def(*args, **kwargs)",
-    "QualityConfig": "dataclass(outlier_mads: float, stale_run: int, late_periods: float, percent_like: float, coverage_drop: float, mismatch_tolerance: float, restatement_tolerance: float, split_tolerance: float, split_ratios: tuple[float, ...], max_gross: float, max_net: float, max_position: float, max_turnover: float, sum_tolerance: float, price_return_tolerance: float, return_basis: str)",
+    "QualityConfig": "dataclass(outlier_mads: float, stale_run: int, late_periods: float, percent_like: float, coverage_drop: float, mismatch_tolerance: float, restatement_tolerance: float, split_tolerance: float, split_ratios: tuple[float, ...], max_gross: float, max_net: float, max_position: float, sum_tolerance: float, price_return_tolerance: float, return_basis: str, max_turnover: float)",
     "QualityError": "class",
     "QualityReport": "dataclass(name: str, findings: tuple[Finding, ...], checked: tuple[str, ...], skipped: tuple[str, ...])",
     "Run": "callable: (Subject, QualityConfig) -> list",

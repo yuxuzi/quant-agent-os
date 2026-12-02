@@ -142,8 +142,10 @@ if notice is not None:
 ```
 
 Slack, Microsoft Teams, Discord, and pagers are not shipped here. The examples below are webhook
-channels that your firm writes and owns; they are not shipped code. Each renders the notice with
-`render_markdown` and posts JSON with `urllib.request`. Give the webhook URL to the `Notifier` as a
+channels that your firm writes and owns; they are not shipped code. Each posts JSON with
+`urllib.request`. Discord renders the notice with `render_markdown`, which escapes the notice's
+text so an exception message cannot add links or formatting; Slack's own markup does not read
+those escapes, so the Slack example sends `render_text`. Give the webhook URL to the `Notifier` as a
 secret, so it never appears in a delivery's error or a log: `Notifier([SlackWebhook(url)],
 secrets=[url])`.
 
@@ -151,7 +153,7 @@ secrets=[url])`.
 import json
 import urllib.request
 
-from quant_toolbox.notify import Notice, render_markdown
+from quant_toolbox.notify import Notice, render_markdown, render_text
 
 
 class SlackWebhook:
@@ -166,7 +168,7 @@ class SlackWebhook:
         return self._name
 
     def send(self, notice: Notice) -> None:
-        body = json.dumps({"text": render_markdown(notice)}).encode("utf-8")
+        body = json.dumps({"text": render_text(notice)}).encode("utf-8")
         request = urllib.request.Request(
             self._url, data=body, headers={"Content-Type": "application/json"}, method="POST"
         )

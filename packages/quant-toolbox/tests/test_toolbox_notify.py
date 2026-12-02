@@ -487,3 +487,103 @@ def test_heartbeats_and_intervals_are_checked(tmp_path: Path) -> None:
         heartbeat(tmp_path / "x.beat", now=dt.datetime(2026, 1, 1))
     with pytest.raises(NoticeError, match="positive"):
         overdue(tmp_path / "x.beat", dt.timedelta(0), source="job")
+
+
+def test_render_markdown_escapes_text_so_it_shows_as_written() -> None:
+    item = notice(
+        "Job *failed*",
+        summary="ValueError: see [here](https://evil.test) # now",
+        source="a_job",
+        facts=(("File", "<b>x|y</b>"),),
+    )
+
+    markdown = render_markdown(item)
+
+    assert markdown.splitlines()[0] == "**[WARNING] Job \\*failed\\***"
+    assert "ValueError: see \\[here\\](https://evil.test) \\# now" in markdown
+    assert "- **File**: \\<b\\>x\\|y\\</b\\>" in markdown
+    assert "Sent by a\\_job at" in markdown
+
+
+def test_guard_keeps_the_jobs_error_when_the_state_cannot_be_saved(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    notifier = Notifier([MemoryChannel()], state=state, clock=lambda: RUN)
+    state.mkdir()  # a folder where the file should be: replacing it fails
+
+    with pytest.raises(KeyError, match="nav"), notifier.guard("job"):
+        raise KeyError("nav")
+
+
+def test_guard_logs_a_failure_notice_no_channel_accepted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class Broken:
+        name = "broken"
+
+        def send(self, notice: Notice) -> None:
+            raise ConnectionError("down")
+
+    notifier = Notifier([Broken()], clock=lambda: RUN)
+
+    with caplog.at_level(logging.ERROR), pytest.raises(ValueError), notifier.guard("job"):
+        raise ValueError("bad")
+
+    assert "No channel accepted 'job failed' (broken: ConnectionError: down)" in caplog.text
+
+
+def test_a_heartbeat_that_cannot_be_written_is_a_notice_not_an_error(tmp_path: Path) -> None:
+    channel = MemoryChannel()
+    notifier = Notifier([channel], clock=lambda: RUN)
+    beat = tmp_path / "beat"
+    beat.mkdir()  # a folder where the file should be
+
+    with notifier.guard("job", heartbeat=beat):
+        pass
+
+    [sent] = channel.sent
+    assert sent.severity == Severity.ERROR
+    assert sent.subject == "job finished, but its heartbeat was not recorded"
+
+
+def test_heartbeat_does_not_follow_a_planted_link_or_leave_temporary_files(
+    tmp_path: Path,
+) -> None:
+    beat = tmp_path / "job.beat"
+    target = tmp_path / "precious.txt"
+    target.write_text("keep", "utf-8")
+    try:
+        (tmp_path / "job.beat.tmp").symlink_to(target)  # the old, fixed temporary name
+    except OSError:  # Windows without the privilege to make links
+        pytest.skip("cannot create a symbolic link here")
+
+    heartbeat(beat, source="job", now=RUN)
+    heartbeat(beat, source="job", now=RUN + dt.timedelta(hours=1))
+
+    assert target.read_text("utf-8") == "keep"
+    assert last_beat(beat) == RUN + dt.timedelta(hours=1)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "job.beat",
+        "job.beat.tmp",
+        "precious.txt",
+    ]
+
+
+def test_a_heartbeat_after_the_checks_time_cannot_be_checked(tmp_path: Path) -> None:
+    beat = tmp_path / "job.beat"
+    heartbeat(beat, source="job", now=RUN + dt.timedelta(hours=2))
+
+    ahead = overdue(beat, dt.timedelta(days=1), source="job", now=RUN)
+    drift = overdue(
+        beat, dt.timedelta(days=1), source="job", now=RUN + dt.timedelta(hours=1, minutes=58)
+    )
+
+    assert ahead is not None and ahead.subject == "job cannot be checked"
+    assert "after this check's time" in ahead.summary
+    assert drift is None  # a few minutes of clock drift is not an alarm
+
+
+def test_overdue_needs_an_aware_check_time(tmp_path: Path) -> None:
+    with pytest.raises(NoticeError, match="time zone"):
+        overdue(
+            tmp_path / "x.beat", dt.timedelta(hours=1), source="job", now=dt.datetime(2026, 1, 1)
+        )
