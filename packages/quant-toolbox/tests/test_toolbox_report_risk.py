@@ -63,11 +63,11 @@ def test_exposure_table_shows_the_measures_of_the_book() -> None:
     }
 
 
-def test_group_exposure_table_sums_each_group_and_names_the_ungrouped() -> None:
+def test_group_exposure_table_sums_each_group_and_names_the_others() -> None:
     table = group_exposure_table(["A", "B", "C"], [0.5, -0.3, 0.2], {"A": "Tech", "B": "Tech"})
 
     assert table.shade
-    assert [row[0] for row in table.rows] == ["Tech", "Ungrouped"]
+    assert [row[0] for row in table.rows] == ["Tech", "Other"]
     tech, ungrouped = table.rows
     assert tech[1] == pytest.approx(0.2) and tech[2] == pytest.approx(0.8)
     assert ungrouped[1] == pytest.approx(0.2) and ungrouped[2] == pytest.approx(0.2)

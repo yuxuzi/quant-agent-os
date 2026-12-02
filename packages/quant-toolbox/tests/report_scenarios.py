@@ -216,6 +216,7 @@ def factsheet_full() -> Document:
         weights=weights,
         groups=groups,
         benchmark_weights=bench,
+        facts_kinds={"Management fee": "percent", "AUM (USD m)": "number"},
         disclaimer="For internal use only. Not investment advice.",
     )
 
