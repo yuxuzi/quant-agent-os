@@ -13,8 +13,8 @@ describes what a backtest of the same signal can earn. A delisted asset earns
   weights; `cap_weights` and `scale_gross`; `rolling_volatility`, and `volatility_scale`, which
   sizes a series to a target volatility; universe masks (`top_n_universe`, `has_history`) and
   `screen`, which blanks a signal outside a universe; the backtest engine, with one cost rate or
-  one per asset, and `cost_drag`; walk-forward and purged k-fold splits, with a purge and an
-  embargo.
+  one per asset, `cost_drag`, and `rebalance_dates` for calendar rebalancing; walk-forward and
+  purged k-fold splits, with a purge and an embargo.
 """
 
 from quant_toolbox._hac import newey_west_lags
@@ -23,6 +23,7 @@ from quant_toolbox.research._backtest import (
     CostDrag,
     cost_drag,
     purged_kfold_splits,
+    rebalance_dates,
     run_backtest,
     walk_forward_splits,
 )
@@ -82,6 +83,7 @@ __all__ = [
     "quantile_returns",
     "quantile_spread",
     "ranks",
+    "rebalance_dates",
     "reversal",
     "rolling_betas",
     "rolling_volatility",

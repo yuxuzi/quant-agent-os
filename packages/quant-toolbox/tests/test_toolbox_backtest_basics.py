@@ -1,13 +1,18 @@
 """Known answers and guards for the zipline-style basics: long-short legs, caps, gross scaling,
 universe masks, and calendar rebalance dates."""
 
+import datetime as dt
+
 import numpy as np
 import pytest
 
+from quant_toolbox.data import as_calendar, business_days, random_walk_panel
 from quant_toolbox.research import (
     cap_weights,
     has_history,
     long_short_weights,
+    rebalance_dates,
+    run_backtest,
     scale_gross,
     screen,
     top_n_universe,
@@ -191,3 +196,97 @@ def test_top_n_and_history_masks_never_look_ahead() -> None:
     )
     np.testing.assert_array_equal(has_history(prices, 5)[:50], has_history(later_prices, 5)[:50])
     assert not np.array_equal(top_n_universe(values, 4)[50:], top_n_universe(later_values, 4)[50:])
+
+
+# 63 weekdays from Monday 2021-01-04 run to Wednesday 2021-03-31, the last session of March.
+DATES = business_days(63)
+
+
+def _picked(flags: np.ndarray) -> list[dt.date]:
+    return [day for day, flag in zip(DATES, flags.tolist(), strict=True) if flag]
+
+
+def test_monthly_rebalance_dates_are_the_last_session_of_each_month() -> None:
+    flags = rebalance_dates(DATES, "M")
+
+    assert flags.dtype == bool and flags.shape == (63,)
+    assert _picked(flags) == [dt.date(2021, 1, 29), dt.date(2021, 2, 26), dt.date(2021, 3, 31)]
+
+
+def test_weekly_rebalance_dates_are_each_fridays_session() -> None:
+    fridays = [
+        dt.date(2021, 1, 8),
+        dt.date(2021, 1, 15),
+        dt.date(2021, 1, 22),
+        dt.date(2021, 1, 29),
+        dt.date(2021, 2, 5),
+        dt.date(2021, 2, 12),
+        dt.date(2021, 2, 19),
+        dt.date(2021, 2, 26),
+        dt.date(2021, 3, 5),
+        dt.date(2021, 3, 12),
+        dt.date(2021, 3, 19),
+        dt.date(2021, 3, 26),
+    ]
+
+    assert _picked(rebalance_dates(DATES, "W")) == fridays
+
+
+def test_quarterly_and_yearly_rebalance_dates() -> None:
+    assert _picked(rebalance_dates(DATES, "Q")) == [dt.date(2021, 3, 31)]
+    assert _picked(rebalance_dates(DATES, "Y")) == []  # no year end inside the three months
+
+
+def test_a_period_whose_last_session_is_missing_from_the_dates_gets_no_flag() -> None:
+    # Without Wed 2021-03-31, March's last session is not in the dates: no March flag.
+    flags = rebalance_dates(DATES[:-2], "M")
+
+    assert [day for day, flag in zip(DATES[:-2], flags.tolist(), strict=True) if flag] == [
+        dt.date(2021, 1, 29),
+        dt.date(2021, 2, 26),
+    ]
+
+
+def test_a_calendar_moves_the_month_end_to_its_last_session() -> None:
+    # A holiday on Fri 2021-01-29 makes January's last session Thu 2021-01-28.
+    calendar = as_calendar(
+        None, dt.date(2021, 1, 1), dt.date(2021, 12, 31), holidays=["2021-01-29"]
+    )
+
+    flags = rebalance_dates(DATES, "M", calendar)
+
+    assert _picked(flags) == [dt.date(2021, 1, 28), dt.date(2021, 2, 26), dt.date(2021, 3, 31)]
+
+
+def test_no_dates_give_an_empty_flag_array() -> None:
+    flags = rebalance_dates([], "M")
+
+    assert flags.shape == (0,) and flags.dtype == bool
+
+
+def test_an_unknown_frequency_is_refused() -> None:
+    with pytest.raises(ValueError, match="frequency must be one of W, M, Q, Y"):
+        rebalance_dates(DATES, "D")
+
+
+def test_a_screened_capped_book_runs_on_calendar_month_ends() -> None:
+    prices, signal = random_walk_panel(n_bars=63, n_assets=10, seed=3)
+    volume = np.random.default_rng(3).uniform(1.0, 2.0, size=prices.shape)
+    universe = top_n_universe(volume, 8) & has_history(prices, 5)
+    weights = cap_weights(scale_gross(long_short_weights(screen(signal, universe)), 2.0), 0.3)
+    mask = rebalance_dates(DATES, "M")
+
+    result = run_backtest(prices, weights, cost_bps=5.0, lag=1, rebalance_on=mask)
+
+    # Eight valid names give one name per leg (8 // 5 = 1), at 0.5 each; scaled to gross 2 that
+    # is 1.0 each. The cap binds at 0.3, so the book's gross falls to 0.6.
+    assert np.abs(weights).max() == pytest.approx(0.3)
+    assert np.abs(weights).sum(axis=1).max() == pytest.approx(0.6)
+    assert np.isfinite(result.net).all()
+    assert np.abs(result.held).sum() > 0.0
+    # With lag 1, a flag at close t trades the target at bar t + 1, which is then held. Drift
+    # between rebalances may take a name past the cap, so only the rebalanced bars are checked.
+    rebalanced = np.zeros(len(DATES), dtype=bool)
+    rebalanced[1:] = mask[:-1]
+    assert rebalanced.sum() == 2
+    assert np.abs(result.held[rebalanced]).max() <= 0.3 + 1e-12

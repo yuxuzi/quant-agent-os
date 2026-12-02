@@ -9,7 +9,7 @@ Rebalancing: the book trades to its target weights every ``rebalance_every`` bar
 the first close with a position to take. In between, holdings drift with prices, and every
 rebalance trades the target minus the drifted holdings. Costs are charged on those trades. Or,
 with ``rebalance_on``, the book also trades on the closes the mask marks, such as month ends from
-a calendar: ``np.isin(dates, calendar.period_ends(dates[0], dates[-1], "M"))``.
+a calendar: `rebalance_dates` builds that mask.
 
 Missing prices: an asset can only be traded at a close where it has a price, so a position is
 carried through a gap and earns the move over the gap when prices resume. A position in an
@@ -29,18 +29,25 @@ features may still carry its information.
 
 from __future__ import annotations
 
+import datetime as dt
 import itertools
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Literal, cast
 
 import numpy as np
 import numpy.typing as npt
 
 from quant_toolbox._types import BoolArray, FloatArray
+from quant_toolbox.data import as_calendar, default_calendar
 from quant_toolbox.performance import bar_returns
 from quant_toolbox.research._evaluation import DELISTING_RETURN, TRADE_LAG
 
 IntArray = npt.NDArray[np.intp]
+# The periods a calendar's period_ends takes: week, month, quarter, year.
+_Period = Literal["W", "M", "Q", "Y"]
+_PERIODS = ("W", "M", "Q", "Y")
 
 
 @dataclass(frozen=True)
@@ -238,3 +245,23 @@ def purged_kfold_splits(
         train: IntArray = bars[keep]
         splits.append((train, range(int(first), int(end))))
     return splits
+
+
+def rebalance_dates(
+    dates: Sequence[dt.date], frequency: str = "M", calendar: object = None
+) -> BoolArray:
+    """One flag per date, True where it is the last session of its week, month, quarter, or year.
+
+    ``frequency`` is ``W``, ``M``, ``Q``, or ``Y``; the periods are the calendar's (`period_ends`),
+    so a month end is the market's last session, not the last weekday. ``calendar`` is anything
+    `as_calendar` reads, or None for `default_calendar`. The flags are the ``rebalance_on`` mask
+    of `run_backtest`. A period whose last session is not among ``dates`` gives no flag.
+    """
+    if frequency not in _PERIODS:
+        raise ValueError(f"frequency must be one of W, M, Q, Y; got {frequency!r}.")
+    if not dates:
+        return np.zeros(0, dtype=bool)
+    chosen = default_calendar() if calendar is None else as_calendar(calendar)
+    ends = set(chosen.period_ends(min(dates), max(dates), cast(_Period, frequency)))
+    flags: BoolArray = np.array([day in ends for day in dates], dtype=bool)
+    return flags
