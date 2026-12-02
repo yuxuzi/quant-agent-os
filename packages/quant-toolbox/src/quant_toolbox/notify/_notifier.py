@@ -113,6 +113,7 @@ class Notifier:
         if self.state is None:
             return
         data = {slot: when.isoformat() for slot, when in sorted(self._last_sent.items())}
+        self.state.parent.mkdir(parents=True, exist_ok=True)
         partial = self.state.with_name(self.state.name + ".tmp")
         partial.write_text(json.dumps(data, indent=1), "utf-8")
         partial.replace(self.state)
