@@ -23,7 +23,9 @@ from quant_toolbox.performance import BACKEND_VARIABLE
 ROOT = Path(quant_toolbox.__file__).parent
 LAYERS = {
     "data": 1,
+    "notify": 1,
     "performance": 2,
+    "quality": 2,
     "risk": 3,
     "research": 3,
     "report": 4,

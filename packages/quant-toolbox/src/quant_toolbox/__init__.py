@@ -4,10 +4,12 @@ Quant Analytics, the App Factory's template packs, and the applications they gen
 it, so a formula, a table reader, or a report renderer exists once. It is MIT licensed, and it
 imports nothing of the platform.
 
-Seven subpackages, in layers (a layer imports only the ones before it):
+Nine subpackages, in layers (a layer imports only the ones before it):
 
-1. `quant_toolbox.data`: tables, price panels, configuration files, data checks, synthetic data.
-2. `quant_toolbox.performance`: return metrics, horizons, and drawdowns.
+1. `quant_toolbox.data`: tables, price panels, configuration files, data checks, synthetic data;
+   `quant_toolbox.notify`: notices and the channels that send them.
+2. `quant_toolbox.performance`: return metrics, horizons, and drawdowns; `quant_toolbox.quality`:
+   data-quality checks and their reports.
 3. `quant_toolbox.risk` and `quant_toolbox.research`: risk measures and decomposition; signal
    evaluation, portfolio weights, and the backtest engine.
 4. `quant_toolbox.report` and `quant_toolbox.audit`: report documents, charts, and renderers;
@@ -32,7 +34,17 @@ try:
 except PackageNotFoundError:  # pragma: no cover - running from a source tree without metadata
     __version__ = "0.0.0"
 
-SUBPACKAGES = ("data", "performance", "risk", "research", "report", "audit", "testing")
+SUBPACKAGES = (
+    "data",
+    "notify",
+    "performance",
+    "quality",
+    "risk",
+    "research",
+    "report",
+    "audit",
+    "testing",
+)
 __all__ = [
     "SUBPACKAGES",
     "MissingExtraError",
@@ -40,7 +52,9 @@ __all__ = [
     "audit",
     "data",
     "features",
+    "notify",
     "performance",
+    "quality",
     "report",
     "research",
     "risk",
@@ -48,7 +62,17 @@ __all__ = [
 ]
 
 if TYPE_CHECKING:
-    from quant_toolbox import audit, data, performance, report, research, risk, testing
+    from quant_toolbox import (
+        audit,
+        data,
+        notify,
+        performance,
+        quality,
+        report,
+        research,
+        risk,
+        testing,
+    )
 
 
 def __getattr__(name: str) -> Any:

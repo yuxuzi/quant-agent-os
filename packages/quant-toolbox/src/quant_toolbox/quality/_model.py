@@ -1,0 +1,185 @@
+"""What a quality check reads (`Subject`), what it finds (`Finding`), and the report of a run."""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+import numpy as np
+
+from quant_toolbox._types import FloatArray
+from quant_toolbox.data import STALE_PERIODS, Table
+from quant_toolbox.notify import Notice, Severity
+
+Kind = Literal["returns", "prices", "weights"]
+KINDS: tuple[Kind, ...] = ("returns", "prices", "weights")
+
+
+class QualityError(ValueError):
+    """Raised when data cannot be checked at all; the message says what to fix."""
+
+
+@dataclass(frozen=True)
+class QualityConfig:
+    """The thresholds every check uses. Flat keys, so `data.load_config` reads them from TOML."""
+
+    outlier_mads: float = 10.0  # a value this many median absolute deviations from the median
+    stale_run: int = 5  # this many unchanged prices, or exact zero returns, in a row
+    late_periods: float = float(STALE_PERIODS)  # a last date this many periods before the as-of
+    percent_like: float = 0.2  # a typical absolute return above this looks like a percentage
+    coverage_drop: float = 0.5  # a date with fewer values than this share of the median count
+    mismatch_tolerance: float = 1e-6  # absolute difference allowed between two sources
+    restatement_tolerance: float = 1e-9  # absolute change allowed between vintages of a value
+    split_tolerance: float = 0.02  # a price ratio this close to a split ratio looks like a split
+    split_ratios: tuple[float, ...] = (2.0, 3.0, 4.0, 5.0, 10.0, 0.5, 1 / 3, 0.25, 0.2, 0.1)
+    max_gross: float = 2.0  # sum of absolute weights allowed on a date
+    max_net: float = 1.0  # absolute sum of weights allowed on a date
+    price_return_tolerance: float = 1e-6  # allowed gap between a return and its prices' change
+
+
+@dataclass(frozen=True)
+class Subject:
+    """A wide table to check, before it becomes a `Table`: dates may repeat or run backwards.
+
+    ``kind`` says what the values are. ``calendar`` (anything `data.as_calendar` reads) and
+    ``as_of`` enable the session and lateness checks; ``reference`` (a second source of the same
+    figures) and ``prices`` (the prices returns should come from) enable the comparisons.
+    """
+
+    name: str
+    dates: Sequence[dt.date]
+    columns: Sequence[str]
+    values: FloatArray
+    kind: Kind = "returns"
+    calendar: object = None
+    as_of: dt.date | None = None
+    reference: Table | None = None
+    prices: Table | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS:
+            raise QualityError(f"kind must be one of {', '.join(KINDS)}, not {self.kind!r}.")
+        shape = np.shape(self.values)
+        if shape != (len(self.dates), len(self.columns)):
+            raise QualityError(
+                f"{self.name}: values are {shape}, but there are {len(self.dates)} dates and "
+                f"{len(self.columns)} columns; a subject needs one row per date."
+            )
+
+    @classmethod
+    def from_table(cls, name: str, table: Table, kind: Kind = "returns", **options: Any) -> Subject:
+        """A subject from a `Table`; ``options`` are the other fields."""
+        return cls(name, list(table.dates), list(table.columns), table.values, kind, **options)
+
+    def column(self, name: str) -> FloatArray:
+        """One column's values as floats."""
+        return np.asarray(self.values, dtype=np.float64)[:, list(self.columns).index(name)]
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One problem: which check found it, how serious it is, where, and in a sentence."""
+
+    message: str
+    column: str = ""
+    dates: tuple[dt.date, ...] = ()
+    count: int = 1
+    check: str = ""
+    severity: Severity = Severity.WARNING
+
+    def to_dict(self) -> dict[str, Any]:
+        """The finding as JSON-safe values."""
+        return {
+            "check": self.check,
+            "severity": self.severity.label,
+            "column": self.column,
+            "dates": [day.isoformat() for day in self.dates],
+            "count": self.count,
+            "message": self.message,
+        }
+
+
+Run = Callable[[Subject, QualityConfig], list[Finding]]
+
+
+@dataclass(frozen=True)
+class Check:
+    """A named check: what it looks for, its default severity, and the kinds of data it reads."""
+
+    id: str
+    severity: Severity
+    run: Run
+    kinds: tuple[Kind, ...] = KINDS
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class QualityReport:
+    """What a run found in one subject. The data itself is never changed by a check."""
+
+    name: str
+    findings: tuple[Finding, ...] = ()
+    checked: tuple[str, ...] = ()
+    skipped: tuple[str, ...] = field(default=())
+
+    @property
+    def worst(self) -> Severity | None:
+        """The most serious finding's severity, or None when nothing was found."""
+        return max((finding.severity for finding in self.findings), default=None)
+
+    def at_least(self, severity: Severity) -> list[Finding]:
+        """The findings at or above ``severity``."""
+        return [finding for finding in self.findings if finding.severity >= severity]
+
+    def passed(self, fail_at: Severity = Severity.ERROR) -> bool:
+        """Whether no finding is at or above ``fail_at``."""
+        return not self.at_least(fail_at)
+
+    def to_dict(self) -> dict[str, Any]:
+        """The report as JSON-safe values."""
+        worst = self.worst
+        return {
+            "name": self.name,
+            "worst": worst.label if worst is not None else None,
+            "checked": list(self.checked),
+            "skipped": list(self.skipped),
+            "findings": [finding.to_dict() for finding in self.findings],
+        }
+
+    def to_notice(self, *, source: str = "", link: str = "", limit: int = 10) -> Notice:
+        """A notice of this report: its worst severity, and up to ``limit`` findings as facts.
+
+        Its key changes only when the set of problems (check and column) changes, so a
+        `Notifier` that mutes repeats alerts once per new problem, not once per run.
+        """
+        if not self.findings:
+            return Notice(
+                f"Data quality: {self.name} passed",
+                f"{len(self.checked)} checks found nothing.",
+                Severity.INFO,
+                source,
+                link=link,
+                key=f"quality:{self.name}:passed",
+            )
+        problems = sorted({f"{finding.check}/{finding.column}" for finding in self.findings})
+        digest = hashlib.sha256("\n".join(problems).encode()).hexdigest()[:12]
+        facts = tuple(
+            (f"{finding.severity.label} {finding.check}", finding.message)
+            for finding in sorted(self.findings, key=lambda found: -found.severity)[:limit]
+        )
+        more = len(self.findings) - len(facts)
+        summary = f"{len(self.findings)} finding(s) from {len(self.checked)} checks." + (
+            f" {more} more are in the report." if more > 0 else ""
+        )
+        return Notice(
+            f"Data quality: {len(self.findings)} problem(s) in {self.name}",
+            summary,
+            self.worst or Severity.WARNING,
+            source,
+            facts,
+            link,
+            key=f"quality:{self.name}:{digest}",
+        )

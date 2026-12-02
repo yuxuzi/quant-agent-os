@@ -40,7 +40,10 @@ empyrical = ["empyrical-reloaded>=0.7,<0.8"]
 sql = ["sqlalchemy>=2.0,<3"]
 # PDF reports (`quant_toolbox.report.pdf`): fpdf2, pure Python, with Pillow and fontTools.
 pdf = ["fpdf2>=2.9,<3"]
-all = ["quant-toolbox[charts,empyrical,excel,interactive,pandas,pdf,sql]"]
+# Running a firm's own pandera schema (a DataFrameSchema, or a pydantic-style DataFrameModel) as a
+# quality check (`quant_toolbox.quality.pandera`).
+pandera = ["quant-toolbox[pandas]", "pandera>=0.30,<1"]
+all = ["quant-toolbox[charts,empyrical,excel,interactive,pandas,pandera,pdf,sql]"]
 
 [project.urls]
 Source = "https://github.com/yuxuzi/quant-agent-os/tree/main/packages/quant-toolbox"
