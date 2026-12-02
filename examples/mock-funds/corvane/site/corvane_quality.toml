@@ -1,0 +1,9 @@
+# Corvane's morning data-quality thresholds, read by site/corvane_quality.py with
+# quant_toolbox.data.load_config. Flat keys named like the fields of QualityConfig; any other key
+# is refused. Only the keys that differ from the toolbox defaults are listed.
+
+# Corvane's mandates are long-only and fully invested, with cash counted as a holding, so gross
+# exposure is 1 on every day. A long-only book's gross equals its net, so a 1.5x book already fails
+# the net limit; the gross limit is what catches a short position that nets out (gross 1.02 with
+# net 1.00). The toolbox default (2.0) would let that short through.
+max_gross = 1.0
