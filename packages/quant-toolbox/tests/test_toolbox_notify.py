@@ -340,6 +340,7 @@ def test_email_closes_the_connection_even_when_sending_fails() -> None:
         ({"port": 0}, "port"),
         ({"port": 70000}, "port"),
         ({"security": "tls"}, "security"),
+        ({"security": "none", "username": "alerts"}, "plain text"),
     ],
 )
 def test_email_settings_are_validated(options: dict[str, Any], field: str) -> None:

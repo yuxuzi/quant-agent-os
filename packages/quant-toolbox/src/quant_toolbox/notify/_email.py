@@ -24,9 +24,9 @@ class EmailChannel:
     """Sends each notice as a plain-text email to ``recipients``, through an SMTP server.
 
     ``security`` is "starttls" (the default, port 587), "ssl" (implicit TLS, port 465), or
-    "none" (plain text, for a relay on a trusted network). Login happens only when ``username``
-    is given. The password is never shown by ``repr``. Each send opens one connection and
-    closes it. ``smtp_factory`` replaces `smtplib.SMTP` for tests.
+    "none" (plain text, for a relay on a trusted network, with no login). Login happens only
+    when ``username`` is given. The password is never shown by ``repr``. Each send opens one
+    connection and closes it. ``smtp_factory`` replaces `smtplib.SMTP` for tests.
     """
 
     def __init__(
@@ -50,6 +50,11 @@ class EmailChannel:
             raise NoticeError(f"port must be between 1 and 65535, not {port}.")
         if security not in _SECURITY:
             raise NoticeError(f"security must be one of {', '.join(_SECURITY)}, not {security!r}.")
+        if security == "none" and username:
+            raise NoticeError(
+                'security="none" sends the password in plain text; log in only over "starttls" or '
+                '"ssl", or leave username empty for a trusted relay.'
+            )
         if not sender.strip():
             raise NoticeError("sender must be a non-empty email address.")
         _check_address("sender", sender)
