@@ -45,7 +45,7 @@ def metric_kind(name: str, kinds: Mapping[str, str] | None = None) -> str:
 
 
 def format_metric(
-    name: str, value: Any, *, ratio_digits: int = 4, kinds: Mapping[str, str] | None = None
+    name: str, value: Any, *, ratio_digits: int = 2, kinds: Mapping[str, str] | None = None
 ) -> str:
     """Show a metric: percentages with two decimals, counts whole, ratios with ``ratio_digits``.
 
@@ -63,6 +63,37 @@ def format_metric(
     return f"{value:.{ratio_digits}f}"
 
 
+ACRONYMS = {
+    "var": "VaR",
+    "cvar": "CVaR",
+    "psr": "PSR",
+    "dsr": "DSR",
+    "ic": "IC",
+    "ir": "IR",
+    "mtd": "MTD",
+    "qtd": "QTD",
+    "ytd": "YTD",
+    "itd": "ITD",
+    "cagr": "CAGR",
+}
+FREQUENCY_NAMES = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly", 1: "annual"}
+PERIOD_NAMES = {252: "day", 52: "week", 12: "month", 4: "quarter", 1: "year"}
+
+
 def label(name: str) -> str:
-    """A metric's name as words: ``sharpe_ratio`` is ``Sharpe ratio``."""
-    return name.replace("_", " ").capitalize()
+    """A metric's name as words: ``sharpe_ratio`` is ``Sharpe ratio``, and an acronym keeps its
+    capitals: ``parametric_var`` is ``Parametric VaR``, ``mtd`` is ``MTD``. ``beta`` is a word."""
+    words = [ACRONYMS.get(word, word) for word in name.replace("_", " ").lower().split()]
+    if words:
+        words[0] = words[0][:1].upper() + words[0][1:]
+    return " ".join(words)
+
+
+def frequency_name(periods_per_year: int) -> str:
+    """``daily``, ``weekly``, ``monthly``, ``quarterly``, or ``annual``; else the count."""
+    return FREQUENCY_NAMES.get(periods_per_year, f"{periods_per_year} a year")
+
+
+def period_name(periods_per_year: int) -> str:
+    """The word for one period: ``day``, ``week``, ``month``, ``quarter``, or ``year``."""
+    return PERIOD_NAMES.get(periods_per_year, "period")

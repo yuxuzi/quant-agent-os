@@ -311,7 +311,7 @@ def test_charts_are_data_in_the_json_form() -> None:
     ("name", "value", "shown"),
     [
         ("annualized_return", 0.1234, "12.34%"),
-        ("sharpe_ratio", 1.23456, "1.2346"),
+        ("sharpe_ratio", 1.23456, "1.23"),
         ("bars", 250.0, "250"),
         ("unknown", float("nan"), "n/a"),
         ("signal", "momentum", "momentum"),
@@ -334,7 +334,7 @@ def test_a_run_report_and_a_comparison_render_from_results() -> None:
     both = report.comparison_markdown([("a", results), ("b", results)])
     chart = report.equity_chart([("a", results)])
 
-    assert "| sharpe ratio | 0.5000 |" in text and "| 2024 | 10.00% |" in text
+    assert "| Sharpe ratio | 0.50 |" in text and "| 2024 | 10.00% |" in text
     assert "![Equity curve](equity.svg)" in text and "Comparison of 2 runs" in both
     assert chart is not None and chart.series["a"] == pytest.approx([1.0, 1.1])
 

@@ -31,7 +31,11 @@ def _books() -> tuple[list[dt.date], dict[str, np.ndarray]]:
 def test_returns_table_has_a_row_per_series_and_an_excess_row_per_benchmark() -> None:
     dates, books = _books()
     block = returns_table(dates, books, 252, excess_over="Macro")
-    assert [column.name for column in block.columns] == ["Series", *RETURN_PERIODS]
+    assert [column.name for column in block.columns] == [
+        "Series",
+        "Last day",
+        *RETURN_PERIODS[1:],
+    ]  # 1D is named for the frequency: 252 a year is a day
     assert [row[0] for row in block.rows] == [
         "Macro",
         "Index",
@@ -53,7 +57,7 @@ def test_returns_table_has_a_row_per_series_and_an_excess_row_per_benchmark() ->
 def test_returns_table_periods_are_chosen_and_checked() -> None:
     dates, books = _books()
     block = returns_table(dates, books, 252, periods=("1D", "MTD", "QTD"))
-    assert [column.name for column in block.columns] == ["Series", "1D", "MTD", "QTD"]
+    assert [column.name for column in block.columns] == ["Series", "Last day", "MTD", "QTD"]
     with pytest.raises(ValueError, match="'1W' is not a period"):
         returns_table(dates, books, 252, periods=("1W",))
     with pytest.raises(ValueError, match="No series 'Fund'"):
