@@ -119,3 +119,11 @@ option, so the conversion is the caller's job (R4-H4).
 
 **Recorded thresholds.** `halyard_quality.toml` has the two changed values, with the reason beside
 each. Changing them is a risk-committee decision.
+
+### Round 4 follow-up in Quant Toolbox
+
+The toolbox answered the generic rows on the same branch: `Subject.lifetimes` for expired contracts (R4-H2)
+and listing ramps (R4-H3), `QualityConfig.return_basis = "log"` (R4-H4), a `price_jumps` check that now
+reports the ES_H6 x1.5 typo R4-H9 missed (`test_a_non_split_typo_on_a_live_contract_that_is_not_held_is_caught_by_price_jumps`),
+and calendar checks listed as skipped without a calendar (R4-H11). The job runs 46 checks on the clean
+estate (43 before), still with 0 findings. Its hand filter of expired contracts and its `expm1` can now go.

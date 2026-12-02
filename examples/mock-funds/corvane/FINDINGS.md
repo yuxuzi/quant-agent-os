@@ -238,3 +238,12 @@ directory, so no new dependency was added; the S3 read is the fund's, not the to
 | N4 | A fully-invested check: weights sum to one, cash included | `bench_w_bm_us300` and `bench_w_bm_global200`; the holdings `weights_*` | a 0.98 day passes all 16 checks (R4-C9) |
 | N5 | A reader for a vendor's constituent file (percent, long format, rebalance dates) | `s3/corvane-raw/raw/vendor-benchmark/constituents_*.csv`, read by `read_vendor` | 6 rebalance dates reconciled, largest difference 5.0e-11 (inferred that the toolbox has no reader; `quant_toolbox.data` has none for this layout) |
 | N6 | A per-security end date for staleness | US0026 delisted on 2026-04-22; `late` flags it on every run | 2 explained alarms (R4-C6) |
+
+### Round 4 follow-up in Quant Toolbox
+
+The toolbox answered the generic rows on the same branch: `weights_sum` with `Subject.target_sum` (R4-C9),
+`position_limit` with `QualityConfig.max_position` (the caps of R4-C10; exclusion lists stay the fund's),
+`Subject.calendars` per column (R4-C1), outliers on returns only (R4-C2), and a 5% split tolerance (R4-C4).
+The toolbox defaults on the same subjects now raise 87 alarms, not 126
+(`test_the_toolbox_defaults_on_the_same_data_raise_many_more_alarms`). The job does not use the new fields
+yet. Corporate actions as an input to the price checks (R4-C5, N2) remain open.

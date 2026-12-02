@@ -218,3 +218,10 @@ Commonly needed, not in the toolbox. Each need has a place in this fund's code o
 | N8 | A notice when the job itself fails or does not run | `main()` exits before any notifier exists | R4-S17 |
 
 Not used: `quality.scenarios` (the fund's own data replaces its seeded datasets) and `quality.pandera` (R4-S20).
+
+### Round 4 follow-up in Quant Toolbox
+
+The toolbox answered the generic rows on the same branch: `Subject.lifetimes` (a liquidated manager such as
+EV04 is not checked past its end, R4-S4), `Subject.late_periods` per series (the 45-day managers, R4-S5 and
+R4-S6), and calendar checks listed as skipped without a calendar (R4-S3). The fund's job does not use them
+yet; its tests pass unchanged.

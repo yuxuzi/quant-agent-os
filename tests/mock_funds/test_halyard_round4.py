@@ -104,7 +104,7 @@ def _scaled(estate: Path, folder: Path, store: Any, contract: str, factor: float
 def test_the_clean_estate_passes_the_fund_config(store: Any, fund_config: QualityConfig) -> None:
     report = job.run_job(store, AS_OF, fund_config)
     assert report.findings == ()
-    assert len(report.checked) == 43
+    assert len(report.checked) == 46  # 43 in round 4, plus price_jumps, position_limit, weights_sum
     assert report.passed(Severity.ERROR)
     assert report.to_notice().severity == Severity.INFO
 
@@ -251,19 +251,21 @@ def _subject_findings(store: Any, as_of: dt.date, config: QualityConfig) -> tupl
     )
 
 
-def test_a_non_split_typo_on_a_live_contract_that_is_not_held_is_missed(
+def test_a_non_split_typo_on_a_live_contract_that_is_not_held_is_caught_by_price_jumps(
     estate: Path, tmp_path: Path, store: Any, fund_config: QualityConfig
 ) -> None:
     """Measured: ES_H6 x1.5 on 2026-03-16 is live but not held (the roll is 2026-03-13, so the
-    held contract is ES_U6). Neither the contract subject nor the returns report it. The same
-    typo on 2026-03-12, while ES_H6 is held, is caught by return outliers on ES."""
+    held contract is ES_U6). Round 4 missed it (R4-H9); the toolbox's price_jumps now reports it
+    on the contract. The same typo on 2026-03-12, while ES_H6 is held, is also caught by return
+    outliers on ES."""
     dates = job._dates(store.get("cont_px"))
     as_of = dt.date(2026, 3, 19)
     missed_row = dates.index(dt.date(2026, 3, 16))
     held_row = dates.index(dt.date(2026, 3, 12))
     missed = _scaled(estate, tmp_path / "nonheld", store, "ES_H6", 1.5, missed_row)
     contracts, returns = _subject_findings(missed, as_of, fund_config)
-    assert not contracts and not returns
+    assert {(f.check, f.column) for f in contracts} == {("price_jumps", "ES_H6")}
+    assert not returns
     caught = _scaled(estate, tmp_path / "held", store, "ES_H6", 1.5, held_row)
     _, returns = _subject_findings(caught, as_of, fund_config)
     assert ("outliers", "ES") in {(f.check, f.column) for f in returns}
