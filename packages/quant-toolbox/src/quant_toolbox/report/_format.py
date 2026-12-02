@@ -45,7 +45,7 @@ def metric_kind(name: str, kinds: Mapping[str, str] | None = None) -> str:
 
 
 def format_metric(
-    name: str, value: Any, *, ratio_digits: int = 2, kinds: Mapping[str, str] | None = None
+    name: str, value: Any, *, ratio_digits: int = 4, kinds: Mapping[str, str] | None = None
 ) -> str:
     """Show a metric: percentages with two decimals, counts whole, ratios with ``ratio_digits``.
 

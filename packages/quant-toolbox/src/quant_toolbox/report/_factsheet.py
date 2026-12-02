@@ -127,7 +127,7 @@ def calendar_year_chart(
     dates: Sequence[dt.date],
     series: Mapping[str, Series],
     *,
-    title: str = "Calendar-year returns chart",
+    title: str = "Calendar-year returns",
 ) -> ChartBlock:
     """Calendar-year returns as bars, one bar per series in each year."""
     years, grid = _calendar_grid(dates, series)
@@ -266,17 +266,16 @@ def breakdown_table(
     groups: Mapping[str, str],
     *,
     benchmark_weights: Mapping[str, float] | None = None,
-    title: str | None = None,
+    title: str = "Breakdown",
     dimension: str = "group",
 ) -> TableBlock:
     """Weights summed by ``dimension`` (the group), largest first; an asset without a group is in
     "Other".
 
     With ``benchmark_weights``, the table adds the benchmark's sums and the active weight (the
-    fund less the benchmark) for each group. The title is "Breakdown by <dimension>" unless given.
+    fund less the benchmark) for each group. `factsheet` titles it "Breakdown by <dimension>".
     """
     order, fund, bench = _group_sums(weights, groups, benchmark_weights)
-    title = title or f"Breakdown by {dimension}"
     if benchmark_weights is None:
         columns = [Column(dimension.capitalize(), "text"), Column("Weight", "percent")]
         rows: list[list[Cell]] = [[group, fund[group]] for group in order]
@@ -301,12 +300,11 @@ def breakdown_chart(
     groups: Mapping[str, str],
     *,
     benchmark_weights: Mapping[str, float] | None = None,
-    title: str | None = None,
+    title: str = "Breakdown",
     dimension: str = "group",
 ) -> ChartBlock:
     """The sums of `breakdown_table` as bars: the fund, and the benchmark if given."""
     order, fund, bench = _group_sums(weights, groups, benchmark_weights)
-    title = title or f"Breakdown by {dimension} chart"
     series: dict[str, list[float]] = {"Fund": [fund[group] for group in order]}
     if benchmark_weights is not None:
         series["Benchmark"] = [bench[group] for group in order]
@@ -360,7 +358,7 @@ def factsheet(
     blocks += [
         returns_table(days, series, periods_per_year, excess_over=name, calendar=calendar),
         calendar_year_table(days, series, excess_over=name),
-        calendar_year_chart(days, series),
+        calendar_year_chart(days, series, title="Calendar-year returns chart"),
         equity_curve(days, series),
         risk_measures_table(
             days, fund, periods_per_year, benchmark=market, risk_free=risk_free, calendar=calendar
@@ -372,12 +370,20 @@ def factsheet(
         if groups:
             blocks.append(
                 breakdown_table(
-                    weights, groups, benchmark_weights=benchmark_weights, dimension=dimension
+                    weights,
+                    groups,
+                    benchmark_weights=benchmark_weights,
+                    title=f"Breakdown by {dimension}",
+                    dimension=dimension,
                 )
             )
             blocks.append(
                 breakdown_chart(
-                    weights, groups, benchmark_weights=benchmark_weights, dimension=dimension
+                    weights,
+                    groups,
+                    benchmark_weights=benchmark_weights,
+                    title=f"Breakdown by {dimension} chart",
+                    dimension=dimension,
                 )
             )
     subtitle = f"{len(days)} returns, {frequency_name(periods_per_year)}"

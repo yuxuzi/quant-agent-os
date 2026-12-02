@@ -115,8 +115,9 @@ def test_labels_keep_the_acronyms_and_write_other_words_plainly() -> None:
     assert label("up_capture") == "Up capture"
 
 
-def test_ratios_show_two_decimals_and_percentages_two_decimals() -> None:
-    assert format_metric("sharpe_ratio", 1.23456) == "1.23"
+def test_reports_show_ratios_with_two_decimals_and_the_default_stays_four() -> None:
+    assert format_metric("sharpe_ratio", 1.23456, ratio_digits=2) == "1.23"
+    assert format_metric("sharpe_ratio", 1.23456) == "1.2346"  # the locked 1.x default
     assert format_metric("annualized_return", 0.1234) == "12.34%"
 
 

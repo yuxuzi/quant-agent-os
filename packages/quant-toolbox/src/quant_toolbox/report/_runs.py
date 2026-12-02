@@ -68,7 +68,10 @@ def run_document(results: dict[str, Any], chart: ChartBlock | None = None) -> Do
         TableBlock(
             "Computed results",
             [Column("Metric", "text"), Column("Value", "text")],
-            [[label(name), format_metric(name, metrics[name])] for name in sorted(metrics)],
+            [
+                [label(name), format_metric(name, metrics[name], ratio_digits=2)]
+                for name in sorted(metrics)
+            ],
         )
     )
     years = run_calendar_years(results)
@@ -173,7 +176,7 @@ def comparison_document(
                     *[
                         ""
                         if name not in (r.get("metrics") or {})
-                        else format_metric(name, r["metrics"][name])
+                        else format_metric(name, r["metrics"][name], ratio_digits=2)
                         for _, r in runs
                     ],
                 ]

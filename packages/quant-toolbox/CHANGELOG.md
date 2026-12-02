@@ -34,10 +34,25 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - **Reports**: `CalloutBlock` (info, warning, error) puts statements above the numbers in every format;
   `Document.as_of` and `Document.sources` show under the title (`provenance`); `quality_block` turns a
   `QualityReport` into a callout. `render_pdf` and `write_pdf` take `font=`, a Unicode TTF.
+- `report.quarterly_table` and `report.annual_table` for quarterly and annual series;
+  `report.run_document` and `report.comparison_document` return a run report as a `Document`, so it can
+  be written in every format (`run_markdown` and `comparison_markdown` now render them). New optional
+  keywords: `facts_table(kinds=)` and `factsheet(facts_kinds=)` (a fee as a percent, AUM as a number),
+  `breakdown_table`/`breakdown_chart`/`factsheet(dimension=)`, and `tail_risk_table(periods_per_year=)`.
 
 ### Changed
 
 - **Reports read better** (a UX audit over 20 seeded report scenarios, now tests):
+  - A tear sheet follows the series' frequency: quarterly data gets a quarterly grid and annual data a
+    list of years, year totals compound the periods present, and the last horizon is "Last day", "Last
+    month", or "Last quarter", not "1D".
+  - A series with no valid returns gives one error callout instead of empty tables; gaps and moves beyond
+    100% in a period get a warning callout above the numbers.
+  - Reader text says "blank until a full window", not "NaN"; notes cover only the metrics shown; labels
+    keep acronyms (VaR, CVaR, PSR, YTD); ratios show two decimals in reports; headline tables hold numbers,
+    so JSON has floats; the subtitle names the frequency and the benchmark, and `as_of` is set.
+  - Sections of a one-fund report are not prefixed with its name, and titles are distinct within a document
+    ("Calendar-year returns chart", "Breakdown by sector"). Report output calls the ungrouped bucket "Other".
   - Markdown shows each chart as a small table of its values instead of a placeholder.
   - Excel writes each chart's data with a native chart, and names sheets "NN Title" within Excel's limits.
   - A PDF without `font=` says when it could not show a character. Tables of more than 8 columns go on a

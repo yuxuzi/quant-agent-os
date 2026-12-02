@@ -311,7 +311,7 @@ def test_charts_are_data_in_the_json_form() -> None:
     ("name", "value", "shown"),
     [
         ("annualized_return", 0.1234, "12.34%"),
-        ("sharpe_ratio", 1.23456, "1.23"),
+        ("sharpe_ratio", 1.23456, "1.2346"),
         ("bars", 250.0, "250"),
         ("unknown", float("nan"), "n/a"),
         ("signal", "momentum", "momentum"),
