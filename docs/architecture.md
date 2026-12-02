@@ -259,7 +259,8 @@ needs a network. Tests fail on any drop below their baselines.
 
 ## Quant Toolbox
 
-Seven subpackages in layers: `data`; `performance`; `risk` and `research`; `report` and `audit`; `testing`. The
+Nine subpackages in layers: `data` and `notify`; `performance` and `quality`; `risk` and `research`; `report` and
+`audit`; `testing` ([decision 0038](decisions/0038-data-quality-and-notices.md) added `notify` and `quality`). The
 metrics empyrical has run through it when it imports, and through numpy formulas otherwise; a test holds them
 to 1e-12. pygal draws static charts and plotly interactive ones, each loaded only when used. The public API is
 locked ([Quant Toolbox](products/quant-toolbox.md)).

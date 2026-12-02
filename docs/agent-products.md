@@ -45,9 +45,9 @@ a server file, a service, and a `check_app` test, on the developer's machine
 The MIT library under Quant Analytics and every generated application
 ([decision 0026](decisions/0026-quant-toolbox.md)), released as its own
 distribution `quant-toolbox` with its own version and changelog
-([decision 0027](decisions/0027-quant-toolbox-package.md)). Seven subpackages
-in layers, `data` → `performance` → `risk`, `research` → `report`, `audit` →
-`testing`; a layer imports only earlier ones, and only their public names. Only
+([decision 0027](decisions/0027-quant-toolbox-package.md)). Nine subpackages
+in layers, `data`, `notify` → `performance`, `quality` → `risk`, `research` →
+`report`, `audit` → `testing`; a layer imports only earlier ones, and only their public names. Only
 numpy at module level: pygal, plotly, openpyxl, pandas, sqlalchemy, and
 empyrical load in the function that needs them. Metrics run on empyrical when it
 is installed and on numpy otherwise, held equal by
