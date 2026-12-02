@@ -87,6 +87,20 @@ def render_text(notice: Notice) -> str:
     return "\n".join(lines)
 
 
+def render_markdown(notice: Notice) -> str:
+    """The notice as Markdown: the bold severity and subject, the summary, facts as a list."""
+    lines = [f"**[{notice.severity.name}] {notice.subject}**"]
+    if notice.summary:
+        lines += ["", notice.summary]
+    if notice.facts:
+        lines += [""] + [f"- **{label}**: {value}" for label, value in notice.facts]
+    if notice.link:
+        lines += ["", notice.link]
+    origin = f"{notice.source} at " if notice.source else ""
+    lines += ["", f"Sent by {origin}{notice.created.isoformat(timespec='seconds')}."]
+    return "\n".join(lines)
+
+
 def redact(text: str, secrets: Sequence[str]) -> str:
     """``text`` with every non-empty secret replaced by ``***``, longest first."""
     for secret in sorted((s for s in secrets if s), key=len, reverse=True):
