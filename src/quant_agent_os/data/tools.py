@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from quant_agent_os import __version__
 from quant_agent_os.data.datasets import DatasetInfo, DatasetStore
 from quant_agent_os.evidence import Evidence
 from quant_agent_os.tools import Permission, ResourceSpec, ToolSpec, tool
@@ -40,7 +41,7 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
             f"{LISTED_COLUMNS} columns; pass dataset_id for one dataset's every column. Pass a "
             "dataset id and column to a tool instead of copying values."
         ),
-        version="2.0.0",
+        version=__version__,
         permissions=[Permission.READ_LOCAL_DATA],
     )
     def list_datasets(params: DatasetQuery) -> DatasetList:

@@ -1,7 +1,8 @@
 """The tool lock: each served tool's version, permissions, and schemas (decision 0015).
 
-`test_tool_lock.py` fails when a tool's schemas change without the lock being updated, or with
-a version bump smaller than the change. After raising the tool's version, run:
+`test_tool_lock.py` fails when a served tool's schemas change without the lock being updated,
+when a major change ships in the same major release, or when a tool is not at the release version
+(decision 0039). After a schema change, run:
 
     uv run python scripts/tool_lock.py --update
 
@@ -16,6 +17,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from quant_agent_os import __version__
 from quant_agent_os.data import DirectoryDatasetStore
 from quant_agent_os.tools import PermissionPolicy, ToolSpec
 from quant_agent_os.tools.compatibility import check_lock, lock_entry
@@ -57,16 +59,16 @@ def render(tools: list[ToolSpec[Any, Any]]) -> str:
 
 
 def main(argv: list[str]) -> int:
-    """Print the lock's problems; with ``--update``, rewrite it unless a bump is too small."""
+    """Print the lock's problems; with ``--update``, rewrite it unless a major change is refused."""
     tools = served_tools()
-    problems = check_lock(read_lock(), tools)
+    problems = check_lock(read_lock(), tools, release=__version__)
     for problem in problems:
         print(problem)
     if "--update" not in argv:
         return 1 if problems else 0
-    blocking = [problem for problem in problems if "version bump" in problem]
+    blocking = [problem for problem in problems if "major schema change" in problem]
     if blocking:
-        print("Not updated: raise those tools' versions first.")
+        print("Not updated: a major change needs a new tool or a major release first.")
         return 1
     LOCK.write_text(render(tools), "utf-8", newline="\n")
     print(f"Wrote {LOCK.relative_to(ROOT)} ({len(tools)} tools).")

@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from quant_agent_os import __version__
 from quant_agent_os.evidence import Evidence
 from quant_agent_os.reporting.generator import build_report
 from quant_agent_os.runtime import ToolCall, ToolExecutor
@@ -85,7 +86,7 @@ def research_report_tool(
         permissions=frozenset().union(*(registry.get(name).permissions for name in used)),
         timeout_seconds=60.0,
         max_output_bytes=300_000,
-        version="3.0.1",
+        version=__version__,
     )
     def research_report(params: ReportRequest) -> ResearchReport:
         steps = [ToolCall(tool=STRATEGY_STEP, arguments={"focus": params.focus})]

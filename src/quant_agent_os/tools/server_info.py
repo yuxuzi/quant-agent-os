@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from quant_agent_os import __version__
 from quant_agent_os.tools.access import AccessPolicy, permits
 from quant_agent_os.tools.catalog import ResourceSpec
 from quant_agent_os.tools.contracts import ToolSpec, tool
@@ -56,6 +57,7 @@ def server_info_tool(
             "The platform version and each tool's version and deprecation. Read once per "
             "session as qaos://server/info."
         ),
+        version=__version__,
     )
     def server_info(params: ServerInfoRequest) -> ServerInfo:
         registry = ToolRegistry(

@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from quant_agent_os import __version__
 from quant_agent_os.tools import Permission, ResourceSpec, ToolSpec, tool
 from quant_research.application.retrieval import (
     MAX_CONTEXT,
@@ -63,7 +64,7 @@ def research_tools(service: ResearchService) -> list[ToolSpec[Any, Any]]:
 
     @tool(
         name="find_related_signals",
-        version="1.2.0",
+        version=__version__,
         description=(
             "Find signals, factors, and strategies related to a research question in the "
             "user's corpus. Returns ranked passages with source locations and knowledge-graph "
@@ -79,7 +80,7 @@ def research_tools(service: ResearchService) -> list[ToolSpec[Any, Any]]:
 
     @tool(
         name="get_source_passage",
-        version="1.1.0",
+        version=__version__,
         description=(
             "Return the full text and source location of one passage by chunk id, with up to "
             "two passages before and after it when the passage alone lacks context."

@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from quant_agent_os import __version__
 from quant_agent_os.data import Dataset, DatasetStore, infer_periods_per_year, parse_date
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_agent_os.registration import FrameRef
@@ -651,7 +652,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         name="analyze_performance",
         description=PERFORMANCE_DESCRIPTION + by_reference,
         permissions=permissions,
-        version="2.1.0",
+        version=__version__,
     )
     def analyze_performance(params: PerformanceRequest) -> PerformanceOutput:
         resolver = _Resolver(store)
@@ -698,7 +699,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         + ("" if store is None else WEIGHTS_BY_REFERENCE),
         permissions=permissions,
         max_output_bytes=500_000,
-        version="3.0.0",
+        version=__version__,
     )
     def analyze_risk(params: RiskRequest) -> RiskOutput:
         resolver = _Resolver(store)
@@ -788,7 +789,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         description=SIGNAL_DESCRIPTION + FRAMES,
         permissions=permissions,
         timeout_seconds=30.0,
-        version="2.0.0",
+        version=__version__,
     )
     def analyze_signal_tool(params: SignalRequest) -> SignalOutput:
         resolver = _Resolver(store)
@@ -821,7 +822,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         description=BACKTEST_DESCRIPTION + FRAMES,
         permissions=permissions,
         timeout_seconds=30.0,
-        version="1.0.0",
+        version=__version__,
     )
     def run_backtest(params: BacktestRequest) -> BacktestOutput:
         resolver = _Resolver(store)

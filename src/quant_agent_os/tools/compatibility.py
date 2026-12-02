@@ -1,8 +1,15 @@
 """Tool compatibility: classify a schema change and check it against a version bump.
 
-A checked-in lock records each served tool's version, permissions, and schemas (decision 0015).
-`check_lock` compares the tools against it: a schema change with no lock update fails, and so
-does a bump smaller than the change. `classify` reads two JSON Schemas the way a client would:
+A checked-in lock records each tool's version, permissions, and schemas (decision 0015).
+`check_lock` compares the tools against it, in one of two modes:
+- **Per-tool versions** (no ``release``): a schema change with no lock update fails, and so does
+  a bump smaller than the change. A firm's own tools use this mode.
+- **Release versions** (``release`` given, decision 0039): every served tool is at the release's
+  version. A schema change needs a lock update, whatever its size, and a major change is refused
+  unless the release's major is greater than the locked one. A version-only difference only
+  asks for a lock update.
+
+`classify` reads two JSON Schemas the way a client would:
 - **Major:** an input that is new and required, or newly required; a removed field; a changed
   type; an input enum value removed; an output field that may now be missing; a widened
   permission set.
@@ -62,11 +69,19 @@ def bump(old_version: str, new_version: str) -> Change | None:
     return "minor" if new[1] > old[1] else "patch"
 
 
-def check_lock(lock: dict[str, dict[str, Any]], specs: Iterable[ToolSpec[Any, Any]]) -> list[str]:
+def check_lock(
+    lock: dict[str, dict[str, Any]],
+    specs: Iterable[ToolSpec[Any, Any]],
+    *,
+    release: str | None = None,
+) -> list[str]:
     """Return a problem for every tool that disagrees with ``lock``; an empty list means none.
 
-    A tool whose schemas changed must have its version raised by at least the change, and the
-    lock must then be updated to match.
+    Without ``release``, a tool whose schemas changed must have its version raised by at least
+    the change, and the lock must then be updated to match. With ``release`` (decision 0039),
+    every tool must be at that version; a schema change needs a lock update, and a major change
+    is refused unless the release's major is greater than the locked one; a version-only
+    difference needs a lock update.
     """
     problems: list[str] = []
     current = {spec.name: lock_entry(spec) for spec in specs}
@@ -76,6 +91,11 @@ def check_lock(lock: dict[str, dict[str, Any]], specs: Iterable[ToolSpec[Any, An
             "removal to docs/tools-changelog.md."
         )
     for name, entry in sorted(current.items()):
+        if release is not None and entry["version"] != release:
+            problems.append(
+                f"{name} is version {entry['version']}; a served tool takes the release version "
+                f"{release}."
+            )
         if name not in lock:
             problems.append(f"{name} {entry['version']} is new; add it to the lock.")
             continue
@@ -83,6 +103,9 @@ def check_lock(lock: dict[str, dict[str, Any]], specs: Iterable[ToolSpec[Any, An
         if old == entry:
             continue
         change = classify(old, entry)
+        if release is not None:
+            problems.append(_release_problem(name, old, entry, change, release))
+            continue
         step = bump(old["version"], entry["version"])
         if change is not None and (step is None or _RANK[step] < _RANK[change]):
             problems.append(
@@ -94,6 +117,20 @@ def check_lock(lock: dict[str, dict[str, Any]], specs: Iterable[ToolSpec[Any, An
                 f"{name}: changed from {old['version']} to {entry['version']}; update the lock."
             )
     return problems
+
+
+def _release_problem(
+    name: str, old: dict[str, Any], entry: dict[str, Any], change: Change | None, release: str
+) -> str:
+    """Return the problem with ``name`` in release mode, where ``entry`` differs from ``old``."""
+    if change is None:
+        return f"{name}: version {old['version']} -> {entry['version']}; update the lock."
+    if change == "major" and parse_version(release)[0] <= parse_version(old["version"])[0]:
+        return (
+            f"{name}: a major schema change breaks clients; ship it as a new tool beside the old "
+            "one (decision 0035) or in a major release."
+        )
+    return f"{name}: changed; update the lock."
 
 
 def _most(changes: Iterable[Change | None]) -> Change | None:

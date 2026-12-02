@@ -2,15 +2,16 @@
 
 from tool_lock import LOCK, read_lock, render, served_tools
 
+from quant_agent_os import __version__
 from quant_agent_os.tools.compatibility import check_lock
 
 
 def test_every_served_tool_matches_the_lock() -> None:
-    problems = check_lock(read_lock(), served_tools())
+    problems = check_lock(read_lock(), served_tools(), release=__version__)
 
     assert problems == [], (
-        "Tool schemas changed. Raise each tool's version as the change needs, run "
-        "`uv run python scripts/tool_lock.py --update`, and add the change "
+        "Served tools are out of step with the lock or the release (decision 0039). Run "
+        "`uv run python scripts/tool_lock.py --update` after a schema change, and add the change "
         "to docs/tools-changelog.md:\n" + "\n".join(problems)
     )
 

@@ -10,6 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from quant_agent_os import __version__
 from quant_agent_os.tools import Permission, ResourceSpec, ToolSpec, tool
 from quant_app_factory.application.factory import AppFactory, FactoryReport, SpecCheck
 from quant_app_factory.domain.planner import AppPlan
@@ -102,7 +103,7 @@ def guide_tools(factory: AppFactory) -> list[ToolSpec[Any, Any]]:
 
     @tool(
         name="describe_template",
-        version="1.0.1",
+        version=__version__,
         description=(
             "Describe an App Factory template: its profiles, optional components, questions "
             "(with help, choices, defaults, and conditions), and the runtime settings each "
@@ -116,7 +117,7 @@ def guide_tools(factory: AppFactory) -> list[ToolSpec[Any, Any]]:
 
     @tool(
         name="check_spec",
-        version="2.0.0",
+        version=__version__,
         description=(
             "Check a draft app spec. Returns ready with the exact files, or every problem to "
             "fix, plus the spec as TOML. Secrets must be env:NAME references, never values."
