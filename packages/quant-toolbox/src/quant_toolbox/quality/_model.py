@@ -44,8 +44,14 @@ class QualityConfig:
     sum_tolerance: float = 1e-6  # allowed gap between weights' sum and a subject's target_sum
     price_return_tolerance: float = 1e-6  # allowed gap between a return and its prices' change
     return_basis: str = "simple"  # "log" when returns are log changes of the prices
+    # Last, so positional arguments to the fields above keep their meaning.
+    max_turnover: float = math.inf  # sum of absolute weight changes in one period (TOML: inf)
 
     def __post_init__(self) -> None:
+        if math.isnan(self.max_turnover) or self.max_turnover < 0:
+            raise QualityError(
+                f"max_turnover is a limit of zero or more (inf for none), not {self.max_turnover}."
+            )
         if self.return_basis not in RETURN_BASES:
             raise QualityError(
                 f"return_basis is one of {', '.join(RETURN_BASES)}, not {self.return_basis!r}."

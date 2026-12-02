@@ -123,9 +123,29 @@ deliveries = notifier.notify(
 )
 ```
 
+A job should also say when it fails, and something should notice when it never runs. `guard` sends a
+critical notice when the block raises (and raises again), and records a heartbeat when it finishes;
+the scheduler runs `overdue` separately, on its own schedule:
+
+```python
+from quant_toolbox.notify import overdue
+
+BEAT = Path("state/nightly-quality.beat")
+
+with notifier.guard("nightly quality", heartbeat=BEAT):
+    run_the_job()
+
+# A separate scheduled check, every hour: alerts when the last good run is over a day old.
+notice = overdue(BEAT, dt.timedelta(days=1), source="nightly quality")
+if notice is not None:
+    notifier.notify(notice)
+```
+
 Slack, Microsoft Teams, Discord, and pagers are not shipped here. The examples below are webhook
-channels that your firm writes and owns; they are not shipped code. Each renders the notice with
-`render_markdown` and posts JSON with `urllib.request`. Give the webhook URL to the `Notifier` as a
+channels that your firm writes and owns; they are not shipped code. Each posts JSON with
+`urllib.request`. Discord renders the notice with `render_markdown`, which escapes the notice's
+text so an exception message cannot add links or formatting; Slack's own markup does not read
+those escapes, so the Slack example sends `render_text`. Give the webhook URL to the `Notifier` as a
 secret, so it never appears in a delivery's error or a log: `Notifier([SlackWebhook(url)],
 secrets=[url])`.
 
@@ -133,7 +153,7 @@ secrets=[url])`.
 import json
 import urllib.request
 
-from quant_toolbox.notify import Notice, render_markdown
+from quant_toolbox.notify import Notice, render_markdown, render_text
 
 
 class SlackWebhook:
@@ -148,7 +168,7 @@ class SlackWebhook:
         return self._name
 
     def send(self, notice: Notice) -> None:
-        body = json.dumps({"text": render_markdown(notice)}).encode("utf-8")
+        body = json.dumps({"text": render_text(notice)}).encode("utf-8")
         request = urllib.request.Request(
             self._url, data=body, headers={"Content-Type": "application/json"}, method="POST"
         )

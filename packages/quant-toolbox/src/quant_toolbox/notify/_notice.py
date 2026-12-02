@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import enum
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -87,16 +88,33 @@ def render_text(notice: Notice) -> str:
     return "\n".join(lines)
 
 
+_MARKDOWN_SPECIAL = re.compile(r"([\\`*_\[\]<>#|~])")
+
+
+def _escape(text: str) -> str:
+    """``text`` with Markdown's special characters escaped, so it shows as written.
+
+    A notice's text can come from an exception or from data, and must not add links or
+    formatting of its own.
+    """
+    return _MARKDOWN_SPECIAL.sub(r"\\\1", text)
+
+
 def render_markdown(notice: Notice) -> str:
-    """The notice as Markdown: the bold severity and subject, the summary, facts as a list."""
-    lines = [f"**[{notice.severity.name}] {notice.subject}**"]
+    """The notice as Markdown: the bold severity and subject, the summary, facts as a list.
+
+    Every text field is escaped, so it shows as written; the link is shown as given.
+    """
+    lines = [f"**[{notice.severity.name}] {_escape(notice.subject)}**"]
     if notice.summary:
-        lines += ["", notice.summary]
+        lines += ["", _escape(notice.summary)]
     if notice.facts:
-        lines += [""] + [f"- **{label}**: {value}" for label, value in notice.facts]
+        lines += [""] + [
+            f"- **{_escape(label)}**: {_escape(value)}" for label, value in notice.facts
+        ]
     if notice.link:
         lines += ["", notice.link]
-    origin = f"{notice.source} at " if notice.source else ""
+    origin = f"{_escape(notice.source)} at " if notice.source else ""
     lines += ["", f"Sent by {origin}{notice.created.isoformat(timespec='seconds')}."]
     return "\n".join(lines)
 

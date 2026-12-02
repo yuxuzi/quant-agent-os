@@ -12,6 +12,11 @@ Channels here need nothing outside the machine, apart from email: `MemoryChannel
 implemented: each firm's channel is a short class in its own code, rendering with `render_text`
 or `render_markdown`, and `quant_toolbox.testing.assert_channel_contract` checks it.
 
+A job that fails says so: ``with notifier.guard("nightly quality", heartbeat=path):`` sends a
+critical notice when the block raises, and records a good run when it finishes. A job that never
+starts says nothing, so the scheduler also runs `overdue`, which returns a critical notice when the
+last `heartbeat` is older than the job's interval.
+
 Standard library only. Nothing here is an agent tool: sending is the job's own action.
 """
 
@@ -26,6 +31,7 @@ from quant_toolbox.notify._notice import (
     render_text,
 )
 from quant_toolbox.notify._notifier import Channel, Delivery, Notifier, Status
+from quant_toolbox.notify._watch import heartbeat, last_beat, overdue
 
 __all__ = [
     "Channel",
@@ -39,6 +45,9 @@ __all__ = [
     "Notifier",
     "Severity",
     "Status",
+    "heartbeat",
+    "last_beat",
+    "overdue",
     "redact",
     "render_markdown",
     "render_text",

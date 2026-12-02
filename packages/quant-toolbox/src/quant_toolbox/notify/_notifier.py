@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from collections.abc import Callable, Sequence
+import logging
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
 from quant_toolbox.notify._notice import Notice, NoticeError, Severity, redact
+from quant_toolbox.notify._watch import heartbeat as record_heartbeat
+from quant_toolbox.notify._watch import write_atomically
+
+_log = logging.getLogger("quant_toolbox.notify")
 
 Status = Literal["sent", "failed", "muted", "below_minimum"]
 
@@ -97,8 +103,63 @@ class Notifier:
                 continue
             self._last_sent[slot] = now
             deliveries.append(Delivery(channel.name, "sent"))
-        self._write_state()
+        try:
+            self._write_state()
+        except OSError as error:  # the notices went out; only the muting is lost
+            _log.warning("Cannot save the notifier state %s: %s", self.state, error)
         return deliveries
+
+    @contextmanager
+    def guard(self, source: str, *, heartbeat: Path | None = None) -> Iterator[None]:
+        """Run a job's block: a failure sends a critical notice and is raised again, unchanged.
+
+        With ``heartbeat``, a block that finishes records a good run there, which `overdue`
+        reads; a heartbeat that cannot be written sends an error notice rather than raising,
+        because the job's work is done. The notice's text has every value in ``secrets``
+        removed, and a notice no channel accepted is logged to ``quant_toolbox.notify``.
+        """
+        try:
+            yield
+        except Exception as error:
+            text = redact(f"{type(error).__name__}: {error}", self._secrets)
+            self._report(
+                Notice(
+                    f"{source} failed",
+                    text,
+                    Severity.CRITICAL,
+                    source,
+                    key=f"failed:{source}",
+                    created=self._clock(),
+                )
+            )
+            raise
+        if heartbeat is None:
+            return
+        try:
+            record_heartbeat(heartbeat, source=source, now=self._clock())
+        except OSError as error:
+            self._report(
+                Notice(
+                    f"{source} finished, but its heartbeat was not recorded",
+                    redact(f"{type(error).__name__}: {error}", self._secrets),
+                    Severity.ERROR,
+                    source,
+                    facts=(("Heartbeat", str(heartbeat)),),
+                    key=f"heartbeat:{source}",
+                    created=self._clock(),
+                )
+            )
+
+    def _report(self, notice: Notice) -> None:
+        """Notify, and log when no channel accepted the notice; never raise."""
+        try:
+            deliveries = self.notify(notice)
+        except Exception as error:  # a guard must not replace the job's own outcome
+            _log.error("Cannot send %r: %s", notice.subject, redact(str(error), self._secrets))
+            return
+        if not any(d.status != "failed" for d in deliveries):
+            reasons = "; ".join(f"{d.channel}: {d.error or d.status}" for d in deliveries)
+            _log.error("No channel accepted %r (%s)", notice.subject, reasons or "no channels")
 
     def _read_state(self) -> dict[str, dt.datetime]:
         if self.state is None or not self.state.exists():
@@ -113,7 +174,4 @@ class Notifier:
         if self.state is None:
             return
         data = {slot: when.isoformat() for slot, when in sorted(self._last_sent.items())}
-        self.state.parent.mkdir(parents=True, exist_ok=True)
-        partial = self.state.with_name(self.state.name + ".tmp")
-        partial.write_text(json.dumps(data, indent=1), "utf-8")
-        partial.replace(self.state)
+        write_atomically(self.state, json.dumps(data, indent=1))

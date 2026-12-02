@@ -8,17 +8,20 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- `TableBlock.row_kinds`: one kind per row (percent, ratio, number, or text) for a table's non-text
+  columns, so each row of metrics is formatted in its own kind in every format; JSON emits `row_kinds`
+  only when it is set, and `TableBlock` rejects a `row_kinds` list of the wrong length.
 - **`quant_toolbox.quality`** (layer 2; decision 0038): data-quality checks on a table as it arrived.
   A `Subject` holds dates, columns, and values before they become a `Table` (so repeated or backward dates
   can be named), its kind (returns, prices, weights), and optionally a calendar, an as-of date, a second
   source, the prices returns come from, per-column `lifetimes` (listing to expiry), `late_periods`,
-  `calendars`, and a `target_sum` for weights. `run_checks` runs the 19 built-in `CHECKS` (dates, sessions,
+  `calendars`, and a `target_sum` for weights. `run_checks` runs the 20 built-in `CHECKS` (dates, sessions,
   lateness, units, gaps, stale values, outliers, price jumps, splits, coverage, constant columns, prices at
   or below zero, position limits, weights that do not add up, leverage, a second source, returns against
   prices) or a firm's own `Check`s, with the thresholds of a `QualityConfig` read from TOML. A check that
   lacks what it needs is listed as skipped. `check_model` and `check_restatements` check the standard long
   tables. A `QualityReport` holds structured `Finding`s and becomes a notice (`to_notice`) whose key changes
-  only when the problems do. `quality.scenarios.SCENARIOS`: 31 seeded datasets, each with its planted
+  only when the problems do. `quality.scenarios.SCENARIOS`: 32 seeded datasets, each with its planted
   problem and the exact findings it must produce.
 - **`quant_toolbox.quality.pandera`** and the **`pandera` extra**: `schema_check` runs a firm's pandera
   `DataFrameSchema` or pydantic-style `DataFrameModel` as a quality check, each failure a finding with its
@@ -30,6 +33,12 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   `EmailChannel` (SMTP with STARTTLS or TLS; it refuses to log in over a plain connection); `render_text`,
   `render_markdown`, and `redact`. Slack, Teams, and Discord are not shipped: the README shows each as a
   short class a firm owns.
+- **A job that fails or never runs is noticed**: `Notifier.guard(source, heartbeat=)` sends a critical
+  notice when a job's block raises (and raises again) and records a heartbeat when it finishes;
+  `overdue(path, every, source=)` returns a critical notice when the last heartbeat is older than the
+  job's interval, or missing; `heartbeat` and `last_beat` write and read it (Sablecroft R4-S17, N8).
+- `quality`: a `turnover` check (the sum of absolute weight changes in a period), off until
+  `QualityConfig.max_turnover` is set (Halyard: target weights moved up to 400% in a day).
 - `testing.assert_channel_contract` checks a firm's own channel against the `Channel` contract.
 - **Reports**: `CalloutBlock` (info, warning, error) puts statements above the numbers in every format;
   `Document.as_of` and `Document.sources` show under the title (`provenance`); `quality_block` turns a
@@ -42,6 +51,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Changed
 
+- Metric tables list metrics as rows, one column per series (the headline, the benchmark comparison,
+  and the distribution table), so they read top to bottom. Values stay floats in JSON.
 - **Reports read better** (a UX audit over 20 seeded report scenarios, now tests):
   - A tear sheet follows the series' frequency: quarterly data gets a quarterly grid and annual data a
     list of years, year totals compound the periods present, and the last horizon is "Last day", "Last

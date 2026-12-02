@@ -345,6 +345,14 @@ def _two_markets(config: QualityConfig) -> QualityReport:
     return run_checks(subject, config=config)
 
 
+def _overnight_flip(config: QualityConfig) -> QualityReport:
+    balanced = np.random.default_rng(38).dirichlet(np.full(len(FOUR_ASSETS), 50.0), size=ROWS)
+    weights = np.asarray(balanced, dtype=np.float64)  # small daily drift around 25% each
+    weights[150] = [0.70, 0.10, 0.10, 0.10]  # a broken signal moves the book overnight
+    subject = Subject("overnight_flip", business_days(ROWS), FOUR_ASSETS, weights, kind="weights")
+    return run_checks(subject, config=replace(config, max_turnover=0.5))
+
+
 _add(
     "clean_returns",
     "Three assets of daily returns with 1% volatility, with nothing wrong.",
@@ -535,4 +543,10 @@ _add(
     "ASSET03's gaps fall on its own market's holidays; ASSET02's one gap is real.",
     {("missing_values", "ASSET02")},
     _two_markets,
+)
+_add(
+    "overnight_flip",
+    "The book moves about 80% of its weight overnight, and back, against a 50% turnover limit.",
+    {("turnover", "")},
+    _overnight_flip,
 )

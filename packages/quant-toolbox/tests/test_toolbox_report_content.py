@@ -162,10 +162,13 @@ def test_the_headline_holds_numbers_under_column_kinds() -> None:
     returns = np.random.default_rng(9).normal(0.0005, 0.01, len(dates))
     headline = tear_sheet(dates, returns, 252, name="Fund").blocks[0]
     assert isinstance(headline, TableBlock)
-    kinds = {column.name: column.kind for column in headline.columns}
+    kinds = {
+        row[0]: kind for row, kind in zip(headline.rows, headline.row_kinds or [], strict=True)
+    }
 
     assert kinds["Annualized return"] == "percent" and kinds["Sharpe ratio"] == "ratio"
-    assert all(isinstance(value, float) for value in headline.rows[0][1:])
+    assert [column.kind for column in headline.columns[1:]] == ["ratio"]
+    assert all(isinstance(row[1], float) for row in headline.rows)
 
 
 def test_facts_show_a_percent_and_a_number_when_their_kinds_are_given() -> None:

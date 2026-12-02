@@ -249,7 +249,7 @@ def tear_sheet(
     headline = _headline(analysis.metrics, metrics in (None, all_metrics))
     blocks: list[Block] = [data_warnings] if data_warnings is not None else []
     blocks += [
-        _metrics_table("Headline metrics", headline, name),
+        _metrics_table("Headline metrics", {name: headline}),
         _returns_section(
             days,
             fund,
@@ -265,7 +265,7 @@ def tear_sheet(
     shown = set(headline)
     if analysis.benchmark is not None:
         blocks.append(
-            _metrics_table(f"Against {benchmark_name}", analysis.benchmark, benchmark_name)
+            _metrics_table(f"Against {benchmark_name}", {benchmark_name: analysis.benchmark})
         )
         shown |= set(analysis.benchmark)
     blocks += [
@@ -339,11 +339,20 @@ def _data_warnings(
     return CalloutBlock("Data warnings", lines, level)
 
 
-def _metrics_table(title: str, metrics: dict[str, float], row_name: str) -> TableBlock:
-    """One row of numbers under its metric names, each column shown in its own kind."""
-    columns = [Column("Series", "text"), *(Column(label(key), _kind(key)) for key in metrics)]
-    values: list[Cell] = [None if not math.isfinite(value) else value for value in metrics.values()]
-    return TableBlock(title, columns, [[row_name, *values]])
+def _metrics_table(title: str, series: Mapping[str, Mapping[str, float]]) -> TableBlock:
+    """Metrics as rows, read top to bottom, with one column per series. Each row is shown in its
+    metric's kind (percent, ratio, or number for a count); a missing or non-finite value is n/a."""
+    keys = list(dict.fromkeys(key for metrics in series.values() for key in metrics))
+    columns = [Column("Metric", "text"), *(Column(name, "ratio") for name in series)]
+    rows: list[list[Cell]] = []
+    for key in keys:
+        values: list[Cell] = []
+        for metrics in series.values():
+            value = metrics.get(key)
+            values.append(None if value is None or not math.isfinite(value) else value)
+        rows.append([label(key), *values])
+    row_kinds = [_kind(key) for key in keys]
+    return TableBlock(title, columns, rows, row_kinds=row_kinds)
 
 
 def _kind(key: str) -> str:
@@ -415,7 +424,7 @@ def _distribution_table(analysis: Analysis, name: str) -> TableBlock:
             for key, value in analysis.sharpe_inference.items()
         },
     }
-    return _metrics_table("Distribution and Sharpe confidence", figures, name)
+    return _metrics_table("Distribution and Sharpe confidence", {name: figures})
 
 
 # The conventions as a reader sees them: the library's wording where it suits, with "NaN" replaced

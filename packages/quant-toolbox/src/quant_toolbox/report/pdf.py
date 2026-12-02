@@ -25,6 +25,7 @@ from quant_toolbox.report._document import (
     Document,
     TableBlock,
     TextBlock,
+    _cell_kind,
     format_cell,
     provenance,
     to_dict,
@@ -223,12 +224,13 @@ def _table(fpdf: Any, pdf: Any, block: TableBlock) -> None:
         padding=_PADDING,
     ) as table:
         table.row([pdf.clean(column.name) for column in block.columns])
-        for values in block.rows:
+        for row_index, values in enumerate(block.rows):
             row = table.row()
-            for value, column in zip(values, block.columns, strict=True):
+            for number, (value, column) in enumerate(zip(values, block.columns, strict=True)):
+                cell = _cell_kind(block, row_index, number)
                 colour = _sign_colour(value) if block.shade and column.kind != "text" else None
                 style = fpdf.FontFace(color=colour) if colour else None
-                row.cell(pdf.clean(format_cell(value, column.kind)), style=style)
+                row.cell(pdf.clean(format_cell(value, cell)), style=style)
 
 
 def _header_size(pdf: Any, block: TableBlock, widths: list[float]) -> float:

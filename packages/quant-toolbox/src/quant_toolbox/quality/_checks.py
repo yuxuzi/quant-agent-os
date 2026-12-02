@@ -463,6 +463,33 @@ def _position_limit(subject: Subject, config: QualityConfig) -> list[Finding]:
     return findings
 
 
+def _turnover(subject: Subject, config: QualityConfig) -> list[Finding]:
+    if not math.isfinite(config.max_turnover) or len(subject.dates) < 2:
+        return []
+    grid = _grid(subject)
+    weights = np.where(np.isfinite(grid), grid, 0.0)  # a missing weight counts as zero
+    moves = np.abs(np.diff(weights, axis=0))
+    totals = moves.sum(axis=1)
+    rows = [int(row) for row in np.flatnonzero(totals > config.max_turnover + LEVERAGE_TOLERANCE)]
+    if not rows:
+        return []
+    first = rows[0]
+    order = np.argsort(-moves[first])[:3]
+    movers = ", ".join(
+        f"{subject.columns[int(column)]} {moves[first, int(column)]:.0%}"
+        for column in order
+        if moves[first, int(column)] > 0
+    )
+    return [
+        Finding(
+            f"Turnover is above {config.max_turnover:g} on {len(rows)} date(s), the first on "
+            f"{subject.dates[first + 1]} ({totals[first]:.0%}; most moved: {movers}).",
+            dates=tuple(subject.dates[row + 1] for row in rows),
+            count=len(rows),
+        )
+    ]
+
+
 def _weights_sum(subject: Subject, config: QualityConfig) -> list[Finding]:
     target = subject.target_sum
     if target is None:
@@ -700,6 +727,13 @@ CHECKS: dict[str, Check] = {
             _position_limit,
             ("weights",),
             description="A weight beyond max_position in one column.",
+        ),
+        Check(
+            "turnover",
+            Severity.WARNING,
+            _turnover,
+            ("weights",),
+            description="Weights that change by more than max_turnover in one period.",
         ),
         Check(
             "weights_sum",

@@ -6,6 +6,7 @@ enough to work out by hand. The fund's calendar is never set here, so calendar c
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Sequence
 from typing import Any
 
@@ -653,3 +654,32 @@ def test_weights_must_add_up_to_the_target_when_one_is_given() -> None:
     assert "weights_sum" in run_checks(_subject(weights, kind="weights")).skipped
     found = _only("weights_sum", _subject(weights, kind="weights", target_sum=1.0))
     assert [f.dates for f in found] == [(DAYS[1],)]
+
+
+def test_turnover_is_the_sum_of_absolute_weight_changes_and_off_by_default() -> None:
+    weights = _subject([[0.5, 0.5], [0.3, 0.7], [0.3, 0.7]], kind="weights")
+
+    assert _only("turnover", weights) == []
+    assert _only("turnover", weights, QualityConfig(max_turnover=0.4)) == []  # exactly 40%
+    [finding] = _only("turnover", weights, QualityConfig(max_turnover=0.39))
+    assert finding.dates == (DAYS[1],)
+    assert "40%" in finding.message and "C0 20%" in finding.message
+
+
+@pytest.mark.parametrize("limit", [-0.1, float("nan")])
+def test_a_turnover_limit_is_zero_or_more(limit: float) -> None:
+    with pytest.raises(QualityError, match="max_turnover"):
+        QualityConfig(max_turnover=limit)
+
+
+def test_max_turnover_comes_after_the_fields_released_before_it() -> None:
+    names = [field.name for field in dataclasses.fields(QualityConfig)]
+
+    assert names[-1] == "max_turnover"
+
+
+def test_a_missing_weight_counts_as_zero_turnover() -> None:
+    weights = _subject([[0.5, 0.5], [0.5, np.nan]], kind="weights")
+
+    [finding] = _only("turnover", weights, QualityConfig(max_turnover=0.4))
+    assert finding.dates == (DAYS[1],)

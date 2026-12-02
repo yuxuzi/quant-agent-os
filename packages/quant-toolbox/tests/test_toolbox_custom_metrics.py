@@ -51,7 +51,7 @@ def test_a_metric_set_that_replaces_the_standard_one_shows_in_the_tear_sheet() -
     assert list(analyze(dates, returns, 252, metrics=only_hit_rate).metrics) == ["hit_rate"]
     for metrics, expected in ((only_hit_rate, ["Hit rate"]), (house_metrics, ["Worst bar"])):
         document = tear_sheet(dates, returns, 252, metrics=metrics)
-        names = [column.name for column in document.blocks[0].columns]  # type: ignore[union-attr]
+        names = [row[0] for row in document.blocks[0].rows]  # type: ignore[union-attr]
         assert names[-1] == expected[-1]
 
 
