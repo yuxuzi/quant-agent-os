@@ -5,6 +5,8 @@ Every function is known at the close of its bar, so weights built from it never 
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from quant_toolbox._types import FloatArray
@@ -103,6 +105,58 @@ def long_only_weights(signal: FloatArray, quantiles: int = 5) -> FloatArray:
         top = valid[np.argsort(signal[bar, valid], kind="mergesort")[-count:]]
         weights[bar, top] = 1.0 / count
     return weights
+
+
+def long_short_weights(signal: FloatArray, quantiles: int = 5) -> FloatArray:
+    """Long the top and short the bottom 1 / ``quantiles`` of assets by signal: gross 1, net 0.
+
+    Each bar takes ``count = max(1, valid // quantiles)`` of its finite signals per leg, each long
+    leg name at +0.5 / count and each short at -0.5 / count. A bar too small for two separate legs
+    (``2 * count > valid``) holds nothing. Ties are broken by column order, as in
+    `long_only_weights`.
+    """
+    if quantiles < 2:
+        raise ValueError(f"quantiles must be at least 2; got {quantiles}.")
+    weights = np.zeros(signal.shape)
+    for bar in range(signal.shape[0]):
+        valid = np.flatnonzero(np.isfinite(signal[bar]))
+        count = max(1, valid.size // quantiles)
+        if 2 * count > valid.size:
+            continue
+        ordered = valid[np.argsort(signal[bar, valid], kind="mergesort")]
+        weights[bar, ordered[-count:]] = 0.5 / count
+        weights[bar, ordered[:count]] = -0.5 / count
+    return weights
+
+
+def cap_weights(weights: FloatArray, max_weight: float) -> FloatArray:
+    """Clip each absolute weight to ``max_weight``, keeping its sign.
+
+    Nothing is redistributed, so gross exposure may fall (a capped book can end below its gross).
+    Cap after `scale_gross`, not before it, so the cap is the last word on each name.
+    """
+    if not (math.isfinite(max_weight) and max_weight > 0.0):
+        raise ValueError(f"max_weight must be positive and finite; got {max_weight}.")
+    values = np.asarray(weights, dtype=np.float64)
+    if np.isnan(values).any():
+        raise ValueError("weights hold NaN: give 0 for no position.")
+    capped: FloatArray = np.clip(values, -max_weight, max_weight)
+    return capped
+
+
+def scale_gross(weights: FloatArray, gross: float = 1.0) -> FloatArray:
+    """Rescale each bar with nonzero gross exposure so its absolute weights sum to ``gross``.
+
+    A bar with no position stays zero. Its net exposure is kept, so a dollar-neutral book stays
+    dollar-neutral.
+    """
+    if not (math.isfinite(gross) and gross > 0.0):
+        raise ValueError(f"gross must be positive and finite; got {gross}.")
+    values = np.asarray(weights, dtype=np.float64)
+    total = np.abs(values).sum(axis=1, keepdims=True)
+    scaled: FloatArray = np.zeros(values.shape)
+    np.divide(values * gross, total, out=scaled, where=total > 0.0)
+    return scaled
 
 
 def rolling_volatility(returns: FloatArray, periods_per_year: int, window: int) -> FloatArray:
