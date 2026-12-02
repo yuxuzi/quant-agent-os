@@ -48,6 +48,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   be written in every format (`run_markdown` and `comparison_markdown` now render them). New optional
   keywords: `facts_table(kinds=)` and `factsheet(facts_kinds=)` (a fee as a percent, AUM as a number),
   `breakdown_table`/`breakdown_chart`/`factsheet(dimension=)`, and `tail_risk_table(periods_per_year=)`.
+- Backtest building blocks in `quant_toolbox.research`: `long_short_weights` (equal weights on the top
+  and bottom quantiles, gross 1, net 0); `scale_gross` and `cap_weights` (clips each absolute weight,
+  without redistributing); universe masks `top_n_universe` and `has_history`, combined with `&` and
+  applied with `screen`; and `rebalance_dates`, the `rebalance_on` mask for weekly, monthly, quarterly,
+  or yearly rebalancing on a calendar's last sessions.
 
 ### Changed
 

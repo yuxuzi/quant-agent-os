@@ -1,14 +1,14 @@
 {
   "servers": {
     "platform": {
-      "client_only_bytes": 29375,
-      "definition_bytes": 12888,
+      "client_only_bytes": 29794,
+      "definition_bytes": 13702,
       "instruction_bytes": 817,
       "tools": 9
     },
     "platform-with-factory": {
-      "client_only_bytes": 33775,
-      "definition_bytes": 13919,
+      "client_only_bytes": 34194,
+      "definition_bytes": 14733,
       "instruction_bytes": 1145,
       "tools": 11
     }
@@ -16,7 +16,7 @@
   "skills": {
     "quant-analytics": {
       "description_bytes": 313,
-      "skill_bytes": 3998
+      "skill_bytes": 4200
     },
     "quant-app-factory": {
       "description_bytes": 282,
@@ -39,9 +39,9 @@
     "analyze_a_series": {
       "argument_bytes": 102,
       "calls": 2,
-      "result_bytes": 8889,
+      "result_bytes": 8948,
       "skill": "quant-analytics",
-      "skill_bytes": 3998,
+      "skill_bytes": 4200,
       "success": true,
       "tools": [
         "analyze_performance",
@@ -51,9 +51,9 @@
     "analyze_portfolio_risk": {
       "argument_bytes": 123,
       "calls": 2,
-      "result_bytes": 4051,
+      "result_bytes": 4070,
       "skill": "quant-analytics",
-      "skill_bytes": 3998,
+      "skill_bytes": 4200,
       "success": true,
       "tools": [
         "analyze_risk",
@@ -63,9 +63,9 @@
     "backtest_a_signal": {
       "argument_bytes": 75,
       "calls": 1,
-      "result_bytes": 5331,
+      "result_bytes": 5761,
       "skill": "quant-analytics",
-      "skill_bytes": 3998,
+      "skill_bytes": 4200,
       "success": true,
       "tools": [
         "run_backtest"
@@ -120,9 +120,9 @@
     "study_a_signal": {
       "argument_bytes": 63,
       "calls": 2,
-      "result_bytes": 5765,
+      "result_bytes": 5824,
       "skill": "quant-analytics",
-      "skill_bytes": 3998,
+      "skill_bytes": 4200,
       "success": true,
       "tools": [
         "analyze_signal",
@@ -133,10 +133,10 @@
   "totals": {
     "argument_bytes": 721,
     "calls": 13,
-    "definition_bytes": 12888,
+    "definition_bytes": 13702,
     "instruction_bytes": 817,
-    "result_bytes": 48612,
-    "skill_bytes": 15928,
+    "result_bytes": 49179,
+    "skill_bytes": 16130,
     "skill_description_bytes": 1461,
     "success_rate": 1.0,
     "tools": 9

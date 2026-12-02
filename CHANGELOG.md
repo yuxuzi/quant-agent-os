@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
   notices (`examples/mock-funds/*/site/*_quality.py`). Their findings shaped the checks: lifetimes for
   expired contracts and liquidated managers, per-series lateness, log returns, price jumps, per-market
   calendars, position limits, and weights that must add up.
+- **`run_backtest` options**: `weighting="long_short"` (top and bottom quantiles), `max_weight` (a
+  per-instrument cap on targets, clipped and reported), and `rebalance` ("W", "M", or "Q": after the first
+  position, trade on the last date of each period). A `rebalance` that no date matches is refused. Quant Toolbox adds the same building
+  blocks, plus universe masks (`top_n_universe`, `has_history`, `screen`) and `scale_gross`.
 
 ### Changed
 

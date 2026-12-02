@@ -51,6 +51,7 @@ from quant_analytics.references import ColumnRef
 from quant_analytics.signals import (
     BacktestOutput,
     Panel,
+    Rebalance,
     SignalOutput,
     Weighting,
     analyze_signal,
@@ -86,9 +87,10 @@ SIGNAL_DESCRIPTION = (
 )
 BACKTEST_DESCRIPTION = (
     "Simulated net returns of a signal traded with a lag and costs on turnover, as "
-    "dollar-neutral or long-only top-quantile weights: annualised return and volatility, "
-    "Sharpe, maximum drawdown, hit rate, turnover, cost drag, and benchmark alpha and beta. "
-    "A simulation, not advice."
+    "dollar-neutral, long-short quantile, or long-only top-quantile weights, optionally capped "
+    "per instrument and rebalanced weekly, monthly, or quarterly: annualised return and "
+    "volatility, Sharpe, maximum drawdown, hit rate, turnover, cost drag, and benchmark alpha "
+    "and beta. A simulation, not advice."
 )
 STRESS_CONVENTION = MEASURE_CONVENTIONS["historical_stress"] + (
     "; only daily, dated returns; scenario windows are conventional US equity episodes"
@@ -219,13 +221,47 @@ class BacktestRequest(BaseModel):
     returns: FrameRef = RETURNS_FRAME
     cost_bps: float = Field(ge=0.0, le=1000.0, description="Per unit of one-way turnover")
     weighting: Weighting = "dollar_neutral"
-    quantiles: int = Field(default=5, ge=1, le=20, description="long_only holds the top quantile")
+    quantiles: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        description="long_only holds the top quantile; long_short the top and bottom",
+    )
     lag: int = LAG_FIELD
     rebalance_every: int = Field(default=1, ge=1, le=252)
+    rebalance: Rebalance | None = Field(
+        default=None,
+        description="After the first position, trade only on the last date of each week, month, "
+        "or quarter; replaces rebalance_every",
+    )
+    max_weight: float | None = Field(
+        default=None,
+        gt=0.0,
+        le=1.0,
+        description="Largest absolute target weight per instrument; clipped, not redistributed; "
+        "drift between rebalances can exceed it",
+    )
     benchmark: ColumnRef | None = None
     periods_per_year: int | None = PERIODS_FIELD
     risk_free: float = Field(default=0.0, ge=-0.1, le=0.5, description="Annual risk-free rate")
     delisting_return: float = DELISTING_FIELD
+
+    @model_validator(mode="after")
+    def _one_schedule(self) -> BacktestRequest:
+        if self.rebalance is not None and self.rebalance_every != 1:
+            raise ValueError(
+                "rebalance and rebalance_every both set the schedule: give rebalance, or leave "
+                "rebalance_every at 1"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _long_short_needs_two_legs(self) -> BacktestRequest:
+        if self.weighting == "long_short" and self.quantiles < 2:
+            raise ValueError(
+                "long_short needs quantiles of at least 2, so the long and short legs are apart"
+            )
+        return self
 
 
 class FactorModelRef(BaseModel):
@@ -843,6 +879,8 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             benchmark=benchmark,
             risk_free=params.risk_free,
             delisting_return=params.delisting_return,
+            max_weight=params.max_weight,
+            rebalance=params.rebalance,
         )
         return output.model_copy(
             update={

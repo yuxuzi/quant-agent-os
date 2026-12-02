@@ -9,10 +9,12 @@ describes what a backtest of the same signal can earn. A delisted asset earns
   `demean_by_group`, `neutralize`), each per bar, so none looks ahead.
 - Evaluation: information coefficients and their HAC t-statistics, IC decay and IR, quantile
   returns and spreads, and signal autocorrelation.
-- Portfolios and backtests: dollar-neutral, beta-neutral, and long-only weights;
-  `rolling_volatility`, and `volatility_scale`, which sizes a series to a target volatility; the
-  backtest engine, with one cost rate or one per asset, and `cost_drag`; walk-forward and purged
-  k-fold splits, with a purge and an embargo.
+- Portfolios and backtests: dollar-neutral, beta-neutral, long-only, and long-short quantile
+  weights; `cap_weights` and `scale_gross`; `rolling_volatility`, and `volatility_scale`, which
+  sizes a series to a target volatility; universe masks (`top_n_universe`, `has_history`) and
+  `screen`, which blanks a signal outside a universe; the backtest engine, with one cost rate or
+  one per asset, `cost_drag`, and `rebalance_dates` for calendar rebalancing; walk-forward and
+  purged k-fold splits, with a purge and an embargo.
 """
 
 from quant_toolbox._hac import newey_west_lags
@@ -21,6 +23,7 @@ from quant_toolbox.research._backtest import (
     CostDrag,
     cost_drag,
     purged_kfold_splits,
+    rebalance_dates,
     run_backtest,
     walk_forward_splits,
 )
@@ -38,13 +41,17 @@ from quant_toolbox.research._evaluation import (
 from quant_toolbox.research._signals import look_ahead_bars, momentum, reversal
 from quant_toolbox.research._stats import MIN_PAIRS, information_coefficient, ranks
 from quant_toolbox.research._transforms import demean_by_group, neutralize, winsorize, zscore
+from quant_toolbox.research._universe import has_history, screen, top_n_universe
 from quant_toolbox.research._weights import (
     beta_neutral_weights,
+    cap_weights,
     dollar_neutral_weights,
     long_only_weights,
+    long_short_weights,
     market_returns,
     rolling_betas,
     rolling_volatility,
+    scale_gross,
     volatility_scale,
 )
 
@@ -55,15 +62,18 @@ __all__ = [
     "BacktestResult",
     "CostDrag",
     "beta_neutral_weights",
+    "cap_weights",
     "cost_drag",
     "demean_by_group",
     "dollar_neutral_weights",
     "forward_returns",
     "hac_t_stat",
+    "has_history",
     "ic_decay",
     "ic_summary",
     "information_coefficient",
     "long_only_weights",
+    "long_short_weights",
     "look_ahead_bars",
     "market_returns",
     "momentum",
@@ -73,11 +83,15 @@ __all__ = [
     "quantile_returns",
     "quantile_spread",
     "ranks",
+    "rebalance_dates",
     "reversal",
     "rolling_betas",
     "rolling_volatility",
     "run_backtest",
+    "scale_gross",
+    "screen",
     "signal_autocorrelation",
+    "top_n_universe",
     "volatility_scale",
     "walk_forward_splits",
     "winsorize",
