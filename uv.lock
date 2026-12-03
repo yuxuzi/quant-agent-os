@@ -2874,7 +2874,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.4" },
     { name = "pypdf", marker = "extra == 'pdf'", specifier = ">=6.20,<7" },
-    { name = "pytemplate-uv", marker = "extra == 'factory'", specifier = ">=3.4,<4" },
+    { name = "pytemplate-uv", marker = "extra == 'factory'", specifier = ">=3.7.1,<4" },
     { name = "quant-agent-os", extras = ["analytics", "excel", "factory", "interactive", "parquet", "pdf", "postgres", "server", "sql"], marker = "extra == 'all'" },
     { name = "quant-agent-os", extras = ["api", "mcp"], marker = "extra == 'server'" },
     { name = "quant-agent-os", extras = ["toolbox", "empyrical"], marker = "extra == 'analytics'" },

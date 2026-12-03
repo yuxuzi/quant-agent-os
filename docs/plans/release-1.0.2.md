@@ -1,7 +1,8 @@
 # 1.0.2: three more fund shapes, a dashboard template, and what they need
 
-Status: proposed on 2026-11-30. It does not authorize a release; release and publication remain the
-owner's decision.
+Status: released as `1.0.2` on 2026-12-03 (proposed on 2026-11-30). The release also carries the backtest
+basics, served tool versions that follow the platform's (decision 0039), and mock-fund round 5; see the
+[changelog](../../CHANGELOG.md).
 
 ## What a patch release may carry
 

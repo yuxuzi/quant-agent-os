@@ -60,7 +60,9 @@ All notable changes to this project are documented here. The format follows
   1.0.2, so the tool versions are reset once: eight tools go down (`research_report` was 3.0.1, `analyze_risk`
   3.0.0, and so on) and three go up. No schema changed. The list is in [the tools changelog](docs/tools-changelog.md).
   Firms' own tools keep their own semver.
-
+- **App Factory**: the `factory` extra needs pytemplate-uv 3.7.1 or later (was 3.4). With 3.7.1, a pinned
+  pack has the same digest on Windows, so a pinned create there is no longer refused; 3.7.0 checks a pack's
+  categories against the list pytemplate-hub uses.
 - **Website**: redrawn logo mark, a brain with a clock and rising bars, wired like a chip.
 - **Website**: "The one-hour test" is replaced by "Adopt it your way", with a Build tab (generate an
   app, start from the baseline, use your firm's template, wrap legacy Python) and a Serve tab (server
