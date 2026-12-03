@@ -99,3 +99,8 @@ docs/_build/
 
 # Private planning notes
 docs/[Bb]usiness_[Pp]lan.md
+
+# Website (Vite)
+website/node_modules/
+website/dist/
+website/.vite/
