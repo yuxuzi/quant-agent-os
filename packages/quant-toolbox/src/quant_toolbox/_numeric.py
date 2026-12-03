@@ -22,3 +22,11 @@ def varies(values: FloatArray) -> bool:
         return False
     deviation = float(np.std(values, ddof=1))
     return deviation > FLAT * max(1.0, abs(float(np.mean(values))))
+
+
+def check_periods(periods_per_year: int) -> None:
+    """Refuse a ``periods_per_year`` that is not positive: annualising by it would mislead."""
+    if not periods_per_year > 0:
+        raise ValueError(
+            f"periods_per_year must be a positive count of bars a year; got {periods_per_year}."
+        )

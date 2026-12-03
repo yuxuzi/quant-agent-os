@@ -39,6 +39,7 @@ from typing import Literal, cast
 import numpy as np
 import numpy.typing as npt
 
+from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import BoolArray, FloatArray
 from quant_toolbox.data import as_calendar, default_calendar
 from quant_toolbox.performance import bar_returns
@@ -208,6 +209,7 @@ def cost_drag(result: BacktestResult, periods_per_year: int) -> CostDrag:
     unit of one-way turnover that would take the mean net return to zero. It and the cost per
     unit of turnover are NaN without turnover. Bar 0, before any trade, is included.
     """
+    check_periods(periods_per_year)
     gross = float(np.mean(result.gross)) if result.gross.size else math.nan
     net = float(np.mean(result.net)) if result.net.size else math.nan
     turnover = float(np.mean(result.turnover)) if result.turnover.size else math.nan

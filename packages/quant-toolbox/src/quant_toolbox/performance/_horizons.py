@@ -25,6 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data import CalendarError, SessionCalendar, as_calendar, configured_calendar
 from quant_toolbox.performance._metrics import annualized_return
@@ -86,6 +87,7 @@ def horizon_return(
     ``calendar`` is anything `as_calendar` reads with no range; None uses the calendar the fund
     configured; with neither, calendar month ends and a day allowance.
     """
+    check_periods(periods_per_year)
     if not is_horizon(label):
         raise ValueError(f"{label!r} is not a horizon; use MTD, QTD, YTD, ITD, 3M, or 5Y.")
     if shorter_than_period(label, periods_per_year):

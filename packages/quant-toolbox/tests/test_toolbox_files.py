@@ -19,6 +19,7 @@ from quant_toolbox.data import (
     dump_config,
     load_config,
     load_csv,
+    meta_path,
     read_meta,
     save_table,
 )
@@ -398,3 +399,15 @@ def test_concentration_measures_of_a_book() -> None:
     assert book.top_five == pytest.approx(0.98)
     assert book.positions == 6
     assert risk.exposures(np.zeros(3)).effective_positions == 0.0
+
+
+def test_damaged_provenance_warns_instead_of_looking_absent(tmp_path: Path) -> None:
+    path = save_table(tmp_path / "r.csv", _table(A=[0.1, 0.2, 0.3]), made_by="test")
+    assert read_meta(tmp_path / "none.csv") == {}
+
+    meta_path(path).write_text("{not json", "utf-8")
+    with pytest.warns(UserWarning, match="Cannot read the provenance"):
+        assert read_meta(path) == {}
+    meta_path(path).write_text("[1, 2]", "utf-8")
+    with pytest.warns(UserWarning, match="not a JSON object"):
+        assert read_meta(path) == {}

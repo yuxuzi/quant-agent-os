@@ -13,6 +13,7 @@ import math
 import statistics
 from dataclasses import dataclass
 
+from quant_toolbox._numeric import check_periods
 from quant_toolbox.data._tables import TableError
 
 TOLERANCE = 1.5  # a stated count may imply a spacing this many times the dates', and no more
@@ -77,6 +78,7 @@ def check_frequency(dates: list[dt.date], periods_per_year: int) -> Frequency:
     Raises TableError when the dates are fewer than two, do not increase, or are spaced by more
     than `TOLERANCE` from what the stated count implies; the message names the likely count.
     """
+    check_periods(periods_per_year)
     if len(dates) < 2:
         return Frequency(NAMES.get(periods_per_year, ""), periods_per_year)
     spacing = median_spacing(dates)

@@ -28,7 +28,7 @@ import math
 
 import numpy as np
 
-from quant_toolbox._numeric import finite, varies
+from quant_toolbox._numeric import check_periods, finite, varies
 from quant_toolbox._types import FloatArray
 
 EULER_MASCHERONI = 0.5772156649015329
@@ -82,6 +82,7 @@ def _tail(q: float) -> float:
 
 def sharpe_standard_error(returns: FloatArray | list[float], periods_per_year: int) -> float:
     """Standard error of the annualised Sharpe ratio, allowing for skew and fat tails."""
+    check_periods(periods_per_year)
     moments = _moments(returns)
     if moments is None:
         return math.nan
@@ -93,6 +94,7 @@ def probabilistic_sharpe_ratio(
     returns: FloatArray | list[float], periods_per_year: int, benchmark_sharpe: float = 0.0
 ) -> float:
     """Probability that the true annual Sharpe ratio exceeds ``benchmark_sharpe`` (annual)."""
+    check_periods(periods_per_year)
     moments = _moments(returns)
     if moments is None:
         return math.nan
@@ -111,6 +113,7 @@ def deflated_sharpe_ratio(
     ``trial_sharpe_variance`` is the variance of the annual Sharpe ratios of all the trials,
     this one included. Use it when the strategy was chosen among many tried.
     """
+    check_periods(periods_per_year)
     if trials < 2:
         raise ValueError(f"trials must be at least 2, got {trials}; with one, use PSR.")
     if trial_sharpe_variance < 0.0:
@@ -146,6 +149,7 @@ def minimum_track_record(
 
     NaN when the observed Sharpe ratio is not above ``benchmark_sharpe`` (annual).
     """
+    check_periods(periods_per_year)
     if not 0.0 < confidence < 1.0:
         raise ValueError(f"confidence must be between 0 and 1, got {confidence}.")
     moments = _moments(returns)

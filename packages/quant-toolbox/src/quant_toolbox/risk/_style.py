@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from quant_toolbox._hac import newey_west_covariance, newey_west_lags
+from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import FloatArray
 
 
@@ -49,6 +50,7 @@ def style_regression(
     lags: int | None = None,
 ) -> StyleRegression:
     """Regress ``returns`` on ``factor_returns`` with an intercept; see the module conventions."""
+    check_periods(periods_per_year)
     names = list(factor_returns)
     if not names:
         raise ValueError("A style regression needs at least one factor.")

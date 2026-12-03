@@ -33,6 +33,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import BoolArray, FloatArray
 from quant_toolbox.performance import _numpy
 from quant_toolbox.performance._backend import implementation
@@ -112,6 +113,7 @@ def annualized_return(
     returns: Series, periods_per_year: int, *, backend: str | None = None
 ) -> float:
     """Geometric annualised return; NaN when wealth goes below zero (a loss beyond everything)."""
+    check_periods(periods_per_year)
     values = _numpy.finite(returns)
     if values.size and float(np.prod(1.0 + values)) < 0.0:
         return math.nan  # no real annual rate; empyrical alone would answer a large number
@@ -122,6 +124,7 @@ def annualized_volatility(
     returns: Series, periods_per_year: int, *, backend: str | None = None
 ) -> float:
     """Sample standard deviation of returns, annualised."""
+    check_periods(periods_per_year)
     values = _numpy.finite(returns)
     return float(implementation(backend).annualized_volatility(values, periods_per_year))
 
@@ -130,6 +133,7 @@ def sharpe_ratio(
     returns: Series, periods_per_year: int, risk_free: float = 0.0, *, backend: str | None = None
 ) -> float:
     """Annualised Sharpe ratio; ``risk_free`` is an annual rate. NaN when returns do not vary."""
+    check_periods(periods_per_year)
     values = _numpy.finite(returns)
     if not _numpy.varies(values - risk_free / periods_per_year):
         return math.nan
@@ -140,12 +144,14 @@ def sortino_ratio(
     returns: Series, periods_per_year: int, required: float = 0.0, *, backend: str | None = None
 ) -> float:
     """Annualised Sortino ratio against a per-bar ``required`` return; NaN with no downside."""
+    check_periods(periods_per_year)
     values = _numpy.finite(returns)
     return float(implementation(backend).sortino_ratio(values, periods_per_year, required))
 
 
 def calmar_ratio(returns: Series, periods_per_year: int, *, backend: str | None = None) -> float:
     """Annualised return over the size of the maximum drawdown; NaN with no drawdown."""
+    check_periods(periods_per_year)
     return float(implementation(backend).calmar_ratio(_numpy.finite(returns), periods_per_year))
 
 
@@ -158,6 +164,7 @@ def omega_ratio(
     backend: str | None = None,
 ) -> float:
     """Gains over losses around a threshold: ``required`` is annual, ``risk_free`` per bar."""
+    check_periods(periods_per_year)
     values = _numpy.finite(returns)
     return float(implementation(backend).omega_ratio(values, periods_per_year, risk_free, required))
 
@@ -226,6 +233,7 @@ def alpha(
     backend: str | None = None,
 ) -> float:
     """Per-bar intercept of excess returns on excess market returns, compounded over a year."""
+    check_periods(periods_per_year)
     y, x = _pairs(returns, market)
     if not _numpy.varies(x):
         return math.nan
@@ -236,6 +244,7 @@ def active_metrics(
     returns: Series, benchmark: Series, periods_per_year: int, *, backend: str | None = None
 ) -> dict[str, float]:
     """Annualised active return, tracking error, and information ratio against a benchmark."""
+    check_periods(periods_per_year)
     left, right = _pairs(returns, benchmark)
     active = left - right
     if active.size < 2:
@@ -282,6 +291,7 @@ def benchmark_metrics(
     backend: str | None = None,
 ) -> dict[str, float]:
     """Alpha, beta, active return, tracking error, and information ratio against a benchmark."""
+    check_periods(periods_per_year)
     return {
         "alpha": alpha(returns, benchmark, periods_per_year, risk_free, backend=backend),
         "beta": beta(returns, benchmark, backend=backend),
@@ -293,6 +303,7 @@ def summarize(
     returns: Series, periods_per_year: int, *, backend: str | None = None
 ) -> dict[str, float]:
     """The headline metrics of a return series."""
+    check_periods(periods_per_year)
     return {
         "annualized_return": annualized_return(returns, periods_per_year, backend=backend),
         "annualized_volatility": annualized_volatility(returns, periods_per_year, backend=backend),
@@ -310,6 +321,7 @@ def all_metrics(
     backend: str | None = None,
 ) -> dict[str, float]:
     """Every metric in `METRIC_NAMES`, with the risk-free rate in Sharpe."""
+    check_periods(periods_per_year)
     return {
         "annualized_return": annualized_return(returns, periods_per_year, backend=backend),
         "annualized_volatility": annualized_volatility(returns, periods_per_year, backend=backend),

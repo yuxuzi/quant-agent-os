@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import re
+import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -133,10 +134,21 @@ def save_table(
 
 
 def read_meta(path: Path) -> dict[str, Any]:
-    """Return the provenance saved beside ``path``, or an empty dict when there is none."""
+    """Return the provenance saved beside ``path``, or an empty dict when there is none.
+
+    A sidecar that exists but cannot be read, or is not a JSON object, also gives an empty dict,
+    with a warning that names the file, so damaged provenance is not mistaken for none.
+    """
+    sidecar = meta_path(path)
     try:
-        meta: dict[str, Any] = json.loads(meta_path(path).read_text("utf-8"))
-    except (OSError, json.JSONDecodeError):
+        meta = json.loads(sidecar.read_text("utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        warnings.warn(f"Cannot read the provenance in {sidecar}: {error}", stacklevel=2)
+        return {}
+    if not isinstance(meta, dict):
+        warnings.warn(f"The provenance in {sidecar} is not a JSON object.", stacklevel=2)
         return {}
     return meta
 
