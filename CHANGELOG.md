@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
   that changes it, with the domain, a canonical URL, social tags, `robots.txt`, and a sitemap. The header
   and footer link to the repository, getting started, releases, and the changelog. The published demo
   shows recorded responses and says how to call the tools live. Setup in `website/README.md`.
+  The templates' pytemplate-uv link carries its mark, and the footer credits it.
 
 ## [1.0.2] - 2026-12-03
 
