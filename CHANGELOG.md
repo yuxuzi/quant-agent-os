@@ -53,6 +53,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The template packs install Quant-Agent-OS 1.0.2 by default**: `quant-apps` 2.5.0, `quant-baseline`
+  4.2.1, and `agent-tool` 1.1.1. A pack whose files change gets a new version, so each published
+  version holds one content.
 - **Quant Toolbox reports** read better after a UX audit over 20 seeded report scenarios: frequency-aware
   grids and labels, warnings above the numbers, chart data in Markdown and Excel, accessible HTML, and
   PDF fixes. See `packages/quant-toolbox/CHANGELOG.md`.

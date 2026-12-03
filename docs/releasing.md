@@ -52,10 +52,15 @@ sdists to the GitHub release. If PyPI publishing is enabled, it uploads both dis
    `packages/quant-toolbox/pyproject.toml` with the four pins in the platform's extras. Then run `uv lock`,
    `uv run python scripts/tool_lock.py --update` (every served tool takes the release version, decision 0039), and
    `uv run pytest tests/contract/test_release.py tests/server/test_client_bundles.py`.
-3. **Changelogs.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`
+3. **Template packs.** Each pack's `quant_agent_os_source` default names `@vX.Y.Z`. A pack whose files
+   differ from its last published version, the default included, gets a new version in its
+   `pytemplate-pack.toml` (packs keep their own numbers, not the platform's), so one version is one
+   content. After the tag, publish each changed pack's mirror at that version and list it in one
+   pytemplate-hub pull request.
+4. **Changelogs.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`
    (0.1.0's is already dated; correct the date if the tag is later), add a new empty
    `## [Unreleased]` above it, do the same in `packages/quant-toolbox/CHANGELOG.md`, and add the release's section to `docs/tools-changelog.md`.
-4. **Merge, then tag main.** `git tag vX.Y.Z && git push origin vX.Y.Z`. The release workflow
+5. **Merge, then tag main.** `git tag vX.Y.Z && git push origin vX.Y.Z`. The release workflow
    checks that the tag matches the version, runs the tests, builds both wheels and sdists, checks
    them with `twine check --strict`, creates the GitHub release, and publishes to PyPI if
    that is enabled.
