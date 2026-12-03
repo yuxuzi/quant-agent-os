@@ -276,7 +276,7 @@ it by name:
 
 ```bash
 uv run qaos app template fork quant-baseline/quant-lab packs/desk-research --profile-id desk
-#   ok  desk (31 files)
+#   ok  desk (26 files)
 #   Registered template 'desk-research': use template = "desk-research" in a spec.
 uv run qaos app template check desk-research   # after each edit
 ```
@@ -285,6 +285,9 @@ Each part of the pack has one job:
 - **`questions.yml`:** add a question there and list it in `desk/profile.toml`.
 - **`template/`:** add or edit files there, and use answers as `{{ name }}`.
 - **`components/`:** add a component there.
+- **`pytemplate-pack.toml`:** the pack's name, version, and optional `categories`. A category must be one of
+  pytemplate-uv's seven (`cli`, `library`, `web`, `worker`, `data`, `ai`, `quant`); any other is refused, with
+  that list, when the pack is read. A fork has none until you add them.
 
 `qaos app template add gh:your-org/quant-packs --name firm --ref v1.0.0` registers a pack
 from git, fetched once and cached locally, so plans stay offline. It prints and records the commit and a digest
