@@ -10,6 +10,7 @@ import {
   FileSearch,
   FlaskConical,
   GitFork,
+  Github,
   Hammer,
   KeyRound,
   LayoutTemplate,
@@ -48,9 +49,15 @@ interface CallResult {
   source: 'live' | 'recorded';
 }
 
+// The demo bridge exists only beside the dev server (website/start_local.sh). The published site shows
+// the recorded responses, and says so.
+const LIVE_DEMO = import.meta.env.DEV;
+
+const REPO = 'https://github.com/yuxuzi/quant-agent-os';
+
 const NAV = [
   ['how', 'How it works'],
-  ['demo', 'Live demo'],
+  ['demo', 'Demo'],
   ['adopt', 'Build & serve'],
   ['tools', 'Tools'],
   ['tutorial', 'Tutorial'],
@@ -226,7 +233,7 @@ function Header() {
             <li key={id} className="relative py-1">
               <a
                 href={`#${id}`}
-                className={`transition ${activeId === id ? 'text-white' : 'text-slate-400 hover:text-white'}`}
+                className={`whitespace-nowrap transition ${activeId === id ? 'text-white' : 'text-slate-400 hover:text-white'}`}
               >
                 {label}
               </a>
@@ -236,12 +243,22 @@ function Header() {
             </li>
           ))}
         </ul>
+        <div className="flex shrink-0 items-center gap-3">
+        <a
+          href={REPO}
+          aria-label="Quant-Agent-OS on GitHub"
+          title="GitHub"
+          className="inline-flex items-center rounded-lg border border-white/10 p-2.5 text-slate-300 transition hover:border-white/25 hover:text-white"
+        >
+          <Github size={16} />
+        </a>
         <a
           href="#demo"
-          className="hidden items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-200 transition hover:border-emerald-300/60 hover:bg-emerald-400/15 sm:inline-flex"
+          className="hidden items-center gap-2 whitespace-nowrap rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-200 transition hover:border-emerald-300/60 hover:bg-emerald-400/15 sm:inline-flex"
         >
           <Play size={14} /> Run the demo
         </a>
+        </div>
       </nav>
       <nav aria-label="Page sections" className="overflow-x-auto border-t border-white/[0.05] px-6 py-2 xl:hidden">
         <ul className="mx-auto flex min-w-max max-w-6xl items-center gap-6 text-xs">
@@ -249,7 +266,7 @@ function Header() {
             <li key={id} className="relative py-1">
               <a
                 href={`#${id}`}
-                className={`transition ${activeId === id ? 'text-white' : 'text-slate-400 hover:text-white'}`}
+                className={`whitespace-nowrap transition ${activeId === id ? 'text-white' : 'text-slate-400 hover:text-white'}`}
               >
                 {label}
               </a>
@@ -287,7 +304,7 @@ function Hero() {
               href="#demo"
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_8px_30px_rgba(16,185,129,0.16)] transition hover:bg-emerald-300"
             >
-              <Play size={16} /> Try the live demo
+              <Play size={16} /> Try the demo
             </a>
             <a
               href="#tutorial"
@@ -363,7 +380,7 @@ function HowItWorks() {
       body: 'Claude, Cursor, or VS Code asks and picks the tools. The platform has no planner and calls no model.',
       items: ['MCP, REST, and Python SDK', 'Numbers stay by dataset reference', 'Skills as guidance only'],
       href: '#demo',
-      cta: 'Try the live demo',
+      cta: 'Try the demo',
     },
   ];
   return (
@@ -410,6 +427,10 @@ function Demo() {
   const [busy, setBusy] = useState(false);
 
   async function run(scenario: DemoScenario) {
+    if (!LIVE_DEMO) {
+      setOut({ ...scenario.fallbackResponse, source: 'recorded' });
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch('/demo-api/call', {
@@ -790,7 +811,7 @@ function Serve() {
         href="#demo"
         className="inline-flex items-center gap-2 pt-2 text-sm font-medium text-emerald-300 transition hover:text-emerald-200"
       >
-        See these rules answer live in the demo <ArrowRight size={14} />
+        See these rules answer in the demo <ArrowRight size={14} />
       </a>
     </div>
   );
@@ -1053,7 +1074,7 @@ function CallToAction() {
               href="#demo"
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]"
             >
-              <Play size={16} /> Try the live demo
+              <Play size={16} /> Try the demo
             </a>
           </div>
         </div>
@@ -1072,6 +1093,20 @@ function Footer() {
             Quant-Agent-<span className="text-emerald-400">OS</span>
           </span>
         </div>
+        <ul className="flex flex-wrap items-center justify-center gap-5 text-sm text-slate-400">
+          {[
+            ['GitHub', REPO],
+            ['Getting started', `${REPO}/blob/main/docs/getting-started.md`],
+            ['Releases', `${REPO}/releases`],
+            ['Changelog', `${REPO}/blob/main/CHANGELOG.md`],
+          ].map(([label, href]) => (
+            <li key={label}>
+              <a href={href} className="transition hover:text-white">
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
         <p className="text-center text-xs text-slate-500">
           Business Source License 1.1 · Quant Toolbox and templates MIT · Sample figures are fictional
         </p>
@@ -1100,8 +1135,12 @@ export default function App() {
           id="demo"
           index="02"
           eyebrow="Try it"
-          title="Live demo"
-          lead="Each scenario calls a real tool on the local demo server through the bridge. If the bridge is not running, the page shows a recorded response and labels it."
+          title="Demo"
+          lead={
+            LIVE_DEMO
+              ? 'Each scenario calls a real tool on the local demo server through the bridge. If the bridge is not running, the page shows a recorded response and labels it.'
+              : 'Each scenario shows a recorded call to a real tool on the demo server, labelled as recorded. To call the tools live, clone the repository and run website/start_local.sh.'
+          }
         >
           <Demo />
         </Section>
