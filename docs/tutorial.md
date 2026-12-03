@@ -161,7 +161,7 @@ _None._
 | 1 | annualized_return | 1.0.0 | ok | 0.188 |
 | 2 | max_drawdown | 1.0.0 | ok | 0.118 |
 
-Run `f891dd9c0f82429eb5913789ad568063`: platform 0.8.0, registry `1f84e6bfc1cd`, 2026-11-19T12:48:42.103065+00:00 to 2026-11-19T12:48:42.967901+00:00.
+Run `f891dd9c0f82429eb5913789ad568063`: platform 1.0.2, registry `1f84e6bfc1cd`, 2026-11-19T12:48:42.103065+00:00 to 2026-11-19T12:48:42.967901+00:00.
 ```
 
 To see a refusal, copy the configuration:
@@ -606,7 +606,7 @@ result: -0.0803, convention: Compounded wealth, peak to trough
 ```
 
 The firm's rule from Lab 4 is there. The full answer also carries the data's fingerprint, the code's
-version (`quant-toolbox 0.7.0`, the library that computed it), and `computed` evidence, which `expose` adds
+version (`quant-toolbox 1.0.2`, the library that computed it), and `computed` evidence, which `expose` adds
 without your writing it.
 
 ### Connect Claude Code

@@ -350,7 +350,7 @@ settings; under another line length, `ruff check --fix` re-sorts the imports.
 **What to expect.** On the converter's test fixture, a typed function, an untyped pandas signal that reads a
 module `CONFIG` and prints, a panel signal and a lookup that read through a module cache, a CSV writer, and a
 risk model with a slow start and a cache, `wrap` drafts seven tools and the generated `check_app` test passes
-as written, the service called over loopback; 44 TODOs are left to decide. Real code will need more: the scan misses what only running would show, such as a method called
+as written, the service called over loopback; 45 TODOs are left to decide. Real code will need more: the scan misses what only running would show, such as a method called
 on an object passed in, or a library it does not know. A rescan rewrites the inventory, so write it to another
 file to keep your edits.
 
