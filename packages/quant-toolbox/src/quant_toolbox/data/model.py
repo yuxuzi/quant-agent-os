@@ -164,7 +164,9 @@ def validate(table_name: str, columns: Mapping[str, Sequence[Any]]) -> list[str]
             problem = _cell_problem(column, value)
             if problem is not None:
                 problems.append(f"Row {number}, column '{column.name}': {problem}")
-    if all(key in columns for key in spec.key):
+    # Keys are compared row by row only when every column has every row; otherwise the
+    # unequal lengths above are the problem to name.
+    if len(lengths) <= 1 and all(key in columns for key in spec.key):
         first_seen: dict[tuple[Any, ...], int] = {}
         for number in range(1, rows + 1):
             key = tuple(columns[name][number - 1] for name in spec.key)

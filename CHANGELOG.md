@@ -76,7 +76,9 @@ All notable changes to this project are documented here. The format follows
   (round 3, Ostley).
 - **Quant Toolbox** refuses inputs that gave a plausible but wrong risk number: a period count of zero
   or less, a factor regression with no residual, and a negative specific variance or invalid factor
-  covariance; damaged provenance warns instead of looking absent
+  covariance; damaged provenance warns instead of looking absent. `analyze` and `tear_sheet` refuse
+  dates that repeat or go backward, and `data.model.validate` reports a short key column instead of
+  crashing
   ([toolbox changelog](packages/quant-toolbox/CHANGELOG.md)).
 - **Releases** attach the `quant-toolbox` wheel and sdist beside the platform's, so the toolbox can be
   installed from a release file on its own.

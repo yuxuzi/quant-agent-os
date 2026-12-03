@@ -138,3 +138,13 @@ def test_factor_risk_refuses_a_covariance_no_portfolio_could_have() -> None:
         risk.factor_risk({"A": 1.0}, {"A": {"F1": 1.0, "F2": -1.0}}, covariance, {"A": 0.0})
     with pytest.raises(ValueError, match="not a finite number"):
         risk.factor_risk({"A": 1.0}, {"A": {"F1": 1.0}}, {"F1": {"F1": float("nan")}}, {"A": 0.0})
+
+
+@pytest.mark.parametrize(
+    "days",
+    [[dt.date(2024, 1, 2), dt.date(2024, 1, 2)], [dt.date(2024, 1, 3), dt.date(2024, 1, 2)]],
+    ids=["repeated", "backward"],
+)
+def test_analyze_refuses_dates_that_do_not_ascend(days: list[dt.date]) -> None:
+    with pytest.raises(ValueError, match="unique and ascending: 2024-01-02 follows 2024-01-0"):
+        performance.analyze(days, np.array([0.01, -0.01]), 252)
