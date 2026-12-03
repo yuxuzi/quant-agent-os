@@ -86,7 +86,21 @@ environments, no new security finding blocks adoption, and all promised 1.0 inte
 compatible. Document any criterion that is not met as a deferred item with its evidence and next
 step; do not describe unmeasured improvements as customer outcomes.
 
-## 5. Out of scope
+## 5. Versioning (a standing rule from 1.0.2)
+
+Every release from 1.0.2 on follows these rules; versions published before 1.0.2 are left as they
+are.
+
+| What | Version | Rule |
+| --- | --- | --- |
+| Quant-Agent-OS, Quant Toolbox, every served tool | The release's, in lockstep | Set together ([decision 0039](../decisions/0039-tool-versions-follow-the-release.md), [releasing](../releasing.md)) |
+| Each template pack (`quant-apps`, `quant-baseline`, `agent-tool`) | Its own semver in `pytemplate-pack.toml` | A new version whenever any file differs from its last published version, the default `@vX.Y.Z` source included: patch for fixes and a new default, minor for a new profile, option, or component, major for a change that breaks a generated project |
+| Pack mirrors and the pytemplate-hub entry | The pack's version | After the tag, publish each changed pack's mirror at its version and list all of them in one hub pull request; never move or reuse a published tag |
+
+A release is complete only when every changed pack has a new version, its mirror is published, and
+the hub pull request is open. The release pull request lists each pack's version, changed or not.
+
+## 6. Out of scope
 
 - Hosted service, multi-tenant hosting, vendor access to customer data, or a new browser dashboard.
 - Server-side model calls, agent planning, or retrieved-text-driven tool selection; clients continue
@@ -95,7 +109,7 @@ step; do not describe unmeasured improvements as customer outcomes.
 - Broader write permissions, automatic approvals, or changes to security defaults.
 - Replacing a firm's warehouse, custom analytics, or business-specific tools.
 
-## 6. Risks and open decisions
+## 7. Risks and open decisions
 
 - **Mapping cannot express every fund's source.** Keep the custom store and typed adapter escape
   hatch; record which transforms remain fund-owned.
