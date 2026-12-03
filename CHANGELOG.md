@@ -80,6 +80,9 @@ All notable changes to this project are documented here. The format follows
   ([toolbox changelog](packages/quant-toolbox/CHANGELOG.md)).
 - **Releases** attach the `quant-toolbox` wheel and sdist beside the platform's, so the toolbox can be
   installed from a release file on its own.
+- **`quant-lab` projects pass their own tests on Quant Toolbox 1.0.2.** A run comparison keeps its 1.0.1
+  table text (a blank corner, parameter names with spaces), which the project's test reads; the
+  default suite now runs a generated `quant-lab` project's own tests, as it does each application's.
 
 ## [1.0.1] - 2026-11-29
 

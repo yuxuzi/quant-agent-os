@@ -1,11 +1,15 @@
 """B-23: quant baseline templates and user packs, rendered offline by pytemplate-uv.
 
-The generated projects' own checks (uv sync, ruff, mypy, pytest with the bias tests) run in the
-opt-in smoke test; here the templates are rendered and inspected.
+The generated projects' full checks (uv sync, ruff, mypy, pytest with the bias tests) run in the
+opt-in smoke test; here the templates are rendered and inspected, and the default project's own
+tests run against this checkout.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import textwrap
 from pathlib import Path
 from typing import Any
@@ -135,6 +139,25 @@ def test_one_project_holds_the_study_backtest_and_report(tmp_path: Path) -> None
         "tests/test_parameters.py",
     } <= files
     assert not {"momo_lab/tools.py", "momo_lab/database.py", "momo_lab/metrics.py"} & files
+
+
+def test_the_generated_project_passes_its_own_tests(tmp_path: Path) -> None:
+    """Its tests run against this checkout's Quant Toolbox, so a toolbox change that breaks
+    them fails here, not only in the opt-in smoke test."""
+    spec = _spec(tmp_path, template="quant-baseline", profile="quant-lab")
+    project = Path(AppFactory(PytemplateUvScaffolder()).create(spec, run_checks=False).project_path)
+
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"],
+        cwd=project,
+        env={**os.environ, "PYTHONPATH": str(project)},
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
 
 
 def test_optional_components_add_their_files_and_dependencies(tmp_path: Path) -> None:

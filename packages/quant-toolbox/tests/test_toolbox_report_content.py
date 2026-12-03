@@ -219,3 +219,13 @@ def test_a_comparison_document_renders_as_its_markdown() -> None:
     runs = [("a", results), ("b", results)]
     assert comparison_markdown(runs) == render_markdown(comparison_document(runs))
     assert comparison_document(runs).title == "Comparison of 2 runs"
+
+
+def test_a_comparison_keeps_the_table_text_of_1_0_1() -> None:
+    """quant-lab projects' own tests read these lines; a patch release must not change them."""
+    results = {"kind": "backtest", "title": "v", "parameters": {"rebalance_every": 1}}
+
+    text = comparison_markdown([("daily", results), ("monthly", results)])
+
+    assert "| | daily | monthly |" in text
+    assert "| rebalance every | 1 | 1 |" in text
