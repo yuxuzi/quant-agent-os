@@ -1,6 +1,7 @@
 """The command line runs end to end: study, backtest, and report in one project."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -159,7 +160,9 @@ def test_only_one_data_source_flag_is_accepted() -> None:
     done = runner.invoke(app, ["study", "--demo", "--prices", "prices.csv"])
 
     assert done.exit_code == 2
-    assert "use only one of --prices, --demo" in done.output
+    # Typer colours its usage errors under GitHub Actions (and FORCE_COLOR); compare the text.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", done.output)
+    assert "use only one of --prices, --demo" in text
 {%- if 'data-database' in components %}
 
 

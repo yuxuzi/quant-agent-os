@@ -85,6 +85,8 @@ All notable changes to this project are documented here. The format follows
 - **`quant-lab` projects pass their own tests on Quant Toolbox 1.0.2.** A run comparison keeps its 1.0.1
   table text (a blank corner, parameter names with spaces), which the project's test reads; the
   default suite now runs a generated `quant-lab` project's own tests, as it does each application's.
+- **`quant-lab` projects' tests pass under GitHub Actions.** Typer colours its usage errors there, so
+  the test of a second data flag compares the message without colour codes.
 
 ## [1.0.1] - 2026-11-29
 
