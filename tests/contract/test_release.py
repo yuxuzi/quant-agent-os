@@ -43,10 +43,11 @@ def test_the_plugin_and_changelog_name_that_version() -> None:
     assert f"## [{version}]" in changelog or "## [Unreleased]" in changelog
 
 
-def test_the_release_workflow_builds_and_checks_the_wheel() -> None:
+def test_the_release_workflow_builds_and_checks_both_wheels() -> None:
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
 
-    assert "uv build\n" in workflow
+    assert "uv build --all-packages\n" in workflow  # the platform and Quant Toolbox
+    assert "-eq 2" in workflow
     assert "tests/contract/test_release.py" in workflow
     assert "gh release create" in workflow
     assert "if: vars.PUBLISH_TO_PYPI == 'true'" in workflow  # PyPI is opt-in

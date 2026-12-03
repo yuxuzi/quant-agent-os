@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.2] - 2026-12-02
+## [1.0.2] - 2026-12-03
 
 ### Security
 
@@ -72,6 +72,12 @@ All notable changes to this project are documented here. The format follows
 - **Datasets** may hold one row, such as a collateral or holdings table with one account; a header and
   no rows is still refused. A tool that needs a series refuses a one-row dataset itself, saying so
   (round 3, Ostley).
+- **Quant Toolbox** refuses inputs that gave a plausible but wrong risk number: a period count of zero
+  or less, a factor regression with no residual, and a negative specific variance or invalid factor
+  covariance; damaged provenance warns instead of looking absent
+  ([toolbox changelog](packages/quant-toolbox/CHANGELOG.md)).
+- **Releases** attach the `quant-toolbox` wheel and sdist beside the platform's, so the toolbox can be
+  installed from a release file on its own.
 
 ## [1.0.1] - 2026-11-29
 

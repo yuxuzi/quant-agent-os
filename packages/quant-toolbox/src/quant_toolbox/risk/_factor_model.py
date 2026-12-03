@@ -47,7 +47,9 @@ def factor_risk(
 
     ``exposures`` maps asset to factor to loading; ``factor_covariance`` maps factor to factor to
     an annualised covariance (one triangle is enough); ``specific_variance`` maps asset to an
-    annualised variance and must name every asset held.
+    annualised variance and must name every asset held. Raises ValueError for a factor
+    covariance that is not finite, symmetric, and positive semidefinite, or a specific variance
+    that is negative or not finite.
     """
     names, factors = list(weights), list(factor_covariance)
     unknown = sorted({f for a in names for f in exposures.get(a, {})} - set(factors))
@@ -61,9 +63,21 @@ def factor_risk(
         [[float(exposures.get(name, {}).get(f, 0.0)) for f in factors] for name in names]
     ).reshape(len(names), len(factors))
     f_cov = np.array([[_covariance(factor_covariance, a, b) for b in factors] for a in factors])
+    if not np.isfinite(f_cov).all():
+        raise ValueError("The factor covariance has a value that is not a finite number.")
     if not np.allclose(f_cov, f_cov.T, rtol=SYMMETRY, atol=0.0):
         raise ValueError("The factor covariance is not symmetric.")
+    if f_cov.size and np.linalg.eigvalsh(f_cov).min() < -SYMMETRY * max(1.0, np.abs(f_cov).max()):
+        raise ValueError(
+            "The factor covariance is not positive semidefinite, so some portfolio would have "
+            "negative variance; check the vendor file."
+        )
     specific = np.array([float(specific_variance[name]) for name in names])
+    invalid = [name for name, v in zip(names, specific, strict=True) if not 0.0 <= v < math.inf]
+    if invalid:
+        raise ValueError(
+            f"Specific variance must be a finite number, zero or more: {', '.join(invalid)}."
+        )
     portfolio = loadings.T @ w
     factor_variance = float(portfolio @ f_cov @ portfolio)
     specific_variance_total = float(np.sum(w**2 * specific))

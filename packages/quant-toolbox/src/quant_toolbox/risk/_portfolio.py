@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import FloatArray
 
 EWMA_DECAY = 0.94  # RiskMetrics' daily decay
@@ -99,6 +100,7 @@ def ewma_covariance(
     decay: float = EWMA_DECAY,
 ) -> FloatArray:
     """Exponentially weighted covariance of asset returns (bars by assets), annualised."""
+    check_periods(periods_per_year)
     if halflife is not None:
         if halflife <= 0.0:
             raise ValueError(f"halflife is a positive number of bars; got {halflife}.")

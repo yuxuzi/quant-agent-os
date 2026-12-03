@@ -16,7 +16,7 @@ Before a server faces the public internet, do the steps in
 
 ## Where releases go
 
-A `v*` tag always creates a **GitHub release** with the wheel and sdist, and notes taken from the changelog. Publishing to **PyPI** is opt-in: the `publish` job runs only when
+A `v*` tag always creates a **GitHub release** with the wheels and sdists of both distributions, and notes taken from the changelog. Publishing to **PyPI** is opt-in: the `publish` job runs only when
 the repository variable `PUBLISH_TO_PYPI` is `true`. Releases are GitHub-only: the owner decided
 not to publish to PyPI, so the package names are not registered there.
 
@@ -40,9 +40,9 @@ No API token is stored in the repository.
 
 uv resolves `quant-toolbox` from the same checkout when it installs the platform from a git tag, so the
 install above, and generated projects (which depend on the toolbox alone, by `subdirectory`), need nothing
-more. A wheel file installed on its own, or a PyPI release, also needs the `quant-toolbox` wheel. Until
-`release.yml` builds it (`uv build --all-packages`, expecting two wheels), a tag's release carries only the
-platform's wheel; changing the workflow needs the owner's approval.
+more. A wheel file installed on its own also needs the `quant-toolbox` wheel, so `release.yml` builds both
+(`uv build --all-packages`), checks that both wheels carry the tag's version, and attaches both wheels and
+sdists to the GitHub release. If PyPI publishing is enabled, it uploads both distributions.
 
 ## Cutting a release
 
@@ -56,7 +56,7 @@ platform's wheel; changing the workflow needs the owner's approval.
    (0.1.0's is already dated; correct the date if the tag is later), add a new empty
    `## [Unreleased]` above it, do the same in `packages/quant-toolbox/CHANGELOG.md`, and add the release's section to `docs/tools-changelog.md`.
 4. **Merge, then tag main.** `git tag vX.Y.Z && git push origin vX.Y.Z`. The release workflow
-   checks that the tag matches the version, runs the tests, builds the wheel and sdist, checks
+   checks that the tag matches the version, runs the tests, builds both wheels and sdists, checks
    them with `twine check --strict`, creates the GitHub release, and publishes to PyPI if
    that is enabled.
 

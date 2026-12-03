@@ -6,7 +6,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
-## [1.0.2] - 2026-12-02
+## [1.0.2] - 2026-12-03
 
 ### Added
 
@@ -109,6 +109,13 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - `research.rebalance_dates` flags the last date when its period's last session is on or before it,
   so monthly data stamped on a weekend month end, or a Saturday bar, ends its period; it was left
   unflagged.
+- Invalid inputs are refused instead of answering a plausible number (a release review):
+  `periods_per_year` of zero or less raises `ValueError` in every function that annualises (it gave a
+  volatility of 0); `risk.factor_exposures` needs more periods than factors plus one (two periods and a
+  factor fitted exactly, with R squared 1); `risk.factor_risk` refuses a negative or non-finite specific
+  variance and a factor covariance that is not finite or not positive semidefinite (a negative variance
+  was reported as a riskless book). `data.read_meta` still gives an empty dict for a missing sidecar,
+  but warns, naming the file, when one exists and cannot be read or is not a JSON object.
 
 ## [1.0.0] - 2026-11-24
 

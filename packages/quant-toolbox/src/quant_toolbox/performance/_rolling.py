@@ -21,7 +21,7 @@ from collections.abc import Sequence
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
-from quant_toolbox._numeric import FLAT
+from quant_toolbox._numeric import FLAT, check_periods
 from quant_toolbox._types import BoolArray, FloatArray
 
 Series = FloatArray | Sequence[float]
@@ -29,6 +29,7 @@ Series = FloatArray | Sequence[float]
 
 def rolling_volatility(returns: Series, window: int, periods_per_year: int) -> FloatArray:
     """Annualised sample volatility over each trailing ``window`` of bars."""
+    check_periods(periods_per_year)
     values = _series(returns)
     result = _empty(values, window)
     if values.size >= window:
@@ -42,6 +43,7 @@ def rolling_sharpe(
     returns: Series, window: int, periods_per_year: int, risk_free: float = 0.0
 ) -> FloatArray:
     """Annualised Sharpe ratio over each trailing ``window``; ``risk_free`` is an annual rate."""
+    check_periods(periods_per_year)
     values = _series(returns) - risk_free / periods_per_year
     result = _empty(values, window)
     if values.size >= window:

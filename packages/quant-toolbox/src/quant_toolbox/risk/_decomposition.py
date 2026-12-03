@@ -31,6 +31,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import FloatArray
 
 # Portfolio volatility below this share of its positions' own (sum of |w_i| vol_i) is rounding
@@ -81,6 +82,7 @@ def volatility_contributions(
 
     Volatility that is only rounding left over from an exact hedge counts as zero (`FLAT`).
     """
+    check_periods(periods_per_year)
     names = list(weights)
     returns = _matrix([asset_returns[name] for name in names])
     covariance = np.atleast_2d(np.cov(returns, rowvar=False, ddof=1)) * periods_per_year
@@ -141,6 +143,11 @@ def factor_exposures(
     w = np.array([weights[name] for name in names], dtype=np.float64)
     returns = _matrix([asset_returns[name] for name in names])
     f = _matrix([factor_returns[factor] for factor in factors])
+    if len(f) <= len(factors) + 1:
+        raise ValueError(
+            f"A regression on {len(factors)} factors needs more than {len(factors) + 1} periods; "
+            f"got {len(f)}, which leaves no residual to measure the fit."
+        )
     design = np.column_stack([np.ones(len(f)), f])
     collinear = int(np.linalg.matrix_rank(design)) < design.shape[1]
     coefficients, *_ = np.linalg.lstsq(design, returns, rcond=None)

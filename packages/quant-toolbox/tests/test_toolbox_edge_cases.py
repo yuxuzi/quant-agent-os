@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 
 import numpy as np
 import pytest
@@ -91,3 +92,49 @@ def test_a_tear_sheet_of_annual_returns_has_no_rolling_chart() -> None:
     document = report.tear_sheet(years, returns, 1)
 
     assert "Rolling one-year Sharpe" not in [block.title for block in document.blocks]
+
+
+@pytest.mark.parametrize("periods", [0, -12])
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda r, p: performance.annualized_return(r, p),
+        lambda r, p: performance.annualized_volatility(r, p),
+        lambda r, p: performance.sharpe_ratio(r, p),
+        lambda r, p: performance.sharpe_standard_error(r, p),
+        lambda r, p: performance.rolling_volatility(r, 3, p),
+        lambda r, p: risk.ewma_covariance(r, p),
+        lambda r, p: risk.volatility_contributions({"A": 1.0}, {"A": r}, p),
+    ],
+)
+def test_annualising_refuses_a_period_count_that_is_not_positive(
+    call: Callable[[np.ndarray, int], object], periods: int
+) -> None:
+    returns = np.array([0.01, -0.02, 0.015, 0.0, 0.005])
+
+    with pytest.raises(ValueError, match="periods_per_year must be a positive"):
+        call(returns, periods)
+
+
+def test_factor_exposures_need_a_residual_to_measure_the_fit() -> None:
+    factor = [0.01, -0.02, 0.03, 0.005]
+    asset = [0.02, -0.03, 0.05, 0.02]
+
+    with pytest.raises(ValueError, match="needs more than 2 periods; got 2"):
+        risk.factor_exposures({"A": 1.0}, {"A": asset[:2]}, {"MKT": factor[:2]})
+    fit = risk.factor_exposures({"A": 1.0}, {"A": asset[:3]}, {"MKT": factor[:3]})
+    assert fit.r_squared is not None and fit.r_squared < 1.0
+
+
+@pytest.mark.parametrize("bad", [-0.01, float("nan"), float("inf")])
+def test_factor_risk_refuses_a_specific_variance_that_is_not_a_variance(bad: float) -> None:
+    with pytest.raises(ValueError, match=r"Specific variance must be .*: A"):
+        risk.factor_risk({"A": 1.0}, {"A": {"MKT": 1.0}}, {"MKT": {"MKT": 0.04}}, {"A": bad})
+
+
+def test_factor_risk_refuses_a_covariance_no_portfolio_could_have() -> None:
+    covariance = {"F1": {"F1": 0.04, "F2": 0.05}, "F2": {"F2": 0.04}}  # correlation 1.25
+    with pytest.raises(ValueError, match="not positive semidefinite"):
+        risk.factor_risk({"A": 1.0}, {"A": {"F1": 1.0, "F2": -1.0}}, covariance, {"A": 0.0})
+    with pytest.raises(ValueError, match="not a finite number"):
+        risk.factor_risk({"A": 1.0}, {"A": {"F1": 1.0}}, {"F1": {"F1": float("nan")}}, {"A": 0.0})
