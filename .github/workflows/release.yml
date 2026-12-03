@@ -1,6 +1,6 @@
 name: Release
 
-# A v* tag builds and checks the wheel and sdist and creates a GitHub release with them.
+# A v* tag builds and checks the wheels and sdists (the platform and Quant Toolbox) and creates a GitHub release with them.
 # Publishing to PyPI is opt-in: it runs only when the repository variable PUBLISH_TO_PYPI is
 # "true". It uses PyPI Trusted Publishing, so no API token is stored in the repository.
 # One-time setup for PyPI: add a trusted publisher for this repository with workflow
@@ -28,9 +28,12 @@ jobs:
       - name: Check that the plugin and changelog name that version
         run: uv run pytest tests/contract/test_release.py
       - run: uv run pytest
-      - run: uv build
-      - name: Check that the one wheel was built
-        run: test "$(ls dist/*.whl | wc -l)" -eq 1
+      - run: uv build --all-packages
+      - name: Check that both wheels were built, at the tag's version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$(ls dist/*.whl | wc -l)" -eq 2
+          ls "dist/quant_agent_os-$version-py3-none-any.whl" "dist/quant_toolbox-$version-py3-none-any.whl"
       - run: uvx twine check --strict dist/*
       - uses: actions/upload-artifact@v7
         with:
@@ -60,7 +63,7 @@ jobs:
           # Relative links point into the repository at this tag.
           base="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
           sed -i -E "s#\]\(((docs|deploy|skills|clients|packages|apps)/[^)]*|[A-Z]+\.md)\)#](${base}/\1)#g" notes.md
-      - name: Create the release with the built wheel and sdist
+      - name: Create the release with the built wheels and sdists
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
