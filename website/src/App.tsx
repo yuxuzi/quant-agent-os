@@ -1289,7 +1289,9 @@ function Footer() {
 
 export default function App() {
   return (
-    <div className="bg-grid-pattern min-h-screen">
+    <div className="relative isolate min-h-screen">
+      {/* The grid fades out down the page on a layer of its own: a mask on this wrapper would fade the content too. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-grid-pattern" />
       <Header />
       <main>
         <Hero />
