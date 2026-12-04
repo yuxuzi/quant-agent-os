@@ -54,6 +54,7 @@ interface CallResult {
 const LIVE_DEMO = import.meta.env.DEV;
 
 const REPO = 'https://github.com/yuxuzi/quant-agent-os';
+const PYTEMPLATE_REPO = 'https://github.com/yuxuzi/pytemplate-uv';
 
 const NAV = [
   ['how', 'How it works'],
@@ -672,7 +673,11 @@ function Build() {
         </ol>
         <p className="mt-4 text-sm text-slate-400">
           Every template is a{' '}
-          <a href="https://pypi.org/project/pytemplate-uv/" className="text-emerald-300 underline-offset-2 hover:underline">
+          <a
+            href={PYTEMPLATE_REPO}
+            className="inline-flex items-baseline gap-1 text-emerald-300 underline-offset-2 hover:underline"
+          >
+            <img src="/pytemplate-mark.svg" alt="" className="h-3.5 w-3.5 self-center rounded-sm" />
             pytemplate-uv
           </a>{' '}
           pack. Whichever you start from, the generated project is yours from the first commit.
@@ -1107,9 +1112,18 @@ function Footer() {
             </li>
           ))}
         </ul>
-        <p className="text-center text-xs text-slate-500">
-          Business Source License 1.1 · Quant Toolbox and templates MIT · Sample figures are fictional
-        </p>
+        <div className="flex flex-col items-center gap-2 sm:items-end">
+          <a
+            href={PYTEMPLATE_REPO}
+            className="inline-flex items-center gap-2 text-xs text-slate-400 transition hover:text-white"
+          >
+            <img src="/pytemplate-mark.svg" alt="" className="h-4 w-4 rounded" />
+            Templates built with pytemplate-uv
+          </a>
+          <p className="text-center text-xs text-slate-500">
+            Business Source License 1.1 · Quant Toolbox and templates MIT · Sample figures are fictional
+          </p>
+        </div>
       </div>
     </footer>
   );
