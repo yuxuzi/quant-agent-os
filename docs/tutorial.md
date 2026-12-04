@@ -13,8 +13,10 @@ this shows**, a short summary for anyone who reads along without running the com
 - **Time:** about 90 minutes, and 15 more for each optional lab. Labs 3 to 7 build on each other, so do
   them in order.
 
-Everything was run on version 0.8.0 on 2026-11-19, except that Claude Code itself was not run: Lab 5's
-MCP endpoint was checked with an MCP client instead.
+Everything was first run on version 0.8.0 on 2026-11-19, except that Claude Code itself was not run: Lab 5's
+MCP endpoint was checked with an MCP client instead. For 1.0.2, on 2026-12-03, Lab 1, Lab 3's project creation, and Lab 10's
+scan and draft were run again and their outputs updated; the tests in `tests/integration/test_tutorial.py`
+keep the outputs of Labs 2 and 8 true on every change.
 Run ids, keys, and timings will differ, and some outputs are shortened. This is research software, not investment advice.
 
 > **Can't see the diagrams?** GitHub draws them. In VS Code, install the *Markdown Preview
@@ -120,7 +122,7 @@ uv run qaos --version
 ```
 
 ```text
-qaos 0.8.0
+qaos 1.0.2
 ```
 
 ---
@@ -158,10 +160,10 @@ _None._
 
 | Step | Tool | Version | Status | ms |
 | --- | --- | --- | --- | --- |
-| 1 | annualized_return | 1.0.0 | ok | 0.188 |
-| 2 | max_drawdown | 1.0.0 | ok | 0.118 |
+| 1 | annualized_return | 1.0.0 | ok | 502.682 |
+| 2 | max_drawdown | 1.0.0 | ok | 0.126 |
 
-Run `f891dd9c0f82429eb5913789ad568063`: platform 0.8.0, registry `1f84e6bfc1cd`, 2026-11-19T12:48:42.103065+00:00 to 2026-11-19T12:48:42.967901+00:00.
+Run `6e168a56b94f4b6f85426ec82260e733`: platform 1.0.2, registry `1f84e6bfc1cd`, 2026-12-03T21:34:07.955157+00:00 to 2026-12-03T21:34:08.459863+00:00.
 ```
 
 To see a refusal, copy the configuration:
@@ -279,7 +281,7 @@ uv run --project "$REPO" qaos app create desk-risk.toml
 desk-risk (quant-apps/risk-monitor) -> .../qaos-tutorial/work/desk-risk
   23 files; components: agent-tools; checks: uv sync, ruff check, ruff format, mypy, pytest
 Create it? It writes files, runs uv, and downloads packages [y/N]: y
-Created .../qaos-tutorial/work/desk-risk with pytemplate-uv==3.2.0.
+Created .../qaos-tutorial/work/desk-risk with pytemplate-uv==3.7.2.
   ok  uv sync  (0.8 s)
   ok  uv run ruff check .  (0.4 s)
   ok  uv run ruff format --check .  (0.1 s)
@@ -606,7 +608,7 @@ result: -0.0803, convention: Compounded wealth, peak to trough
 ```
 
 The firm's rule from Lab 4 is there. The full answer also carries the data's fingerprint, the code's
-version (`quant-toolbox 0.7.0`, the library that computed it), and `computed` evidence, which `expose` adds
+version (`quant-toolbox 1.0.2`, the library that computed it), and `computed` evidence, which `expose` adds
 without your writing it.
 
 ### Connect Claude Code

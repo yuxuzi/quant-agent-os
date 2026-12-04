@@ -60,6 +60,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The template packs install Quant-Agent-OS 1.0.2 by default**: `quant-apps` 2.5.0, `quant-baseline`
+  4.2.1, and `agent-tool` 1.1.1. A pack whose files change gets a new version, so each published
+  version holds one content.
 - **Quant Toolbox reports** read better after a UX audit over 20 seeded report scenarios: frequency-aware
   grids and labels, warnings above the numbers, chart data in Markdown and Excel, accessible HTML, and
   PDF fixes. See `packages/quant-toolbox/CHANGELOG.md`.
@@ -67,7 +70,9 @@ All notable changes to this project are documented here. The format follows
   1.0.2, so the tool versions are reset once: eight tools go down (`research_report` was 3.0.1, `analyze_risk`
   3.0.0, and so on) and three go up. No schema changed. The list is in [the tools changelog](docs/tools-changelog.md).
   Firms' own tools keep their own semver.
-
+- **App Factory**: the `factory` extra needs pytemplate-uv 3.7.1 or later (was 3.4). With 3.7.1, a pinned
+  pack has the same digest on Windows, so a pinned create there is no longer refused; 3.7.0 checks a pack's
+  categories against the list pytemplate-hub uses.
 - **Website**: redrawn logo mark, a brain with a clock and rising bars, wired like a chip.
 - **Website**: "The one-hour test" is replaced by "Adopt it your way", with a Build tab (generate an
   app, start from the baseline, use your firm's template, wrap legacy Python) and a Serve tab (server
@@ -81,10 +86,21 @@ All notable changes to this project are documented here. The format follows
   (round 3, Ostley).
 - **Quant Toolbox** refuses inputs that gave a plausible but wrong risk number: a period count of zero
   or less, a factor regression with no residual, and a negative specific variance or invalid factor
-  covariance; damaged provenance warns instead of looking absent
+  covariance; damaged provenance warns instead of looking absent. `analyze` and `tear_sheet` refuse
+  dates that repeat or go backward, and `data.model.validate` reports a short key column instead of
+  crashing
   ([toolbox changelog](packages/quant-toolbox/CHANGELOG.md)).
 - **Releases** attach the `quant-toolbox` wheel and sdist beside the platform's, so the toolbox can be
   installed from a release file on its own.
+- **`quant-lab` projects pass their own tests on Quant Toolbox 1.0.2.** A run comparison keeps its 1.0.1
+  table text (a blank corner, parameter names with spaces), which the project's test reads; the
+  default suite now runs a generated `quant-lab` project's own tests, as it does each application's.
+- **The docs and the website match 1.0.2.** The platform page lists only served tools (`generate_strategy` and
+  `plan_app` are internal); the toolbox pages name its 1.0.2 additions; the website's tool catalogue shows each
+  served tool at 1.0.2, and its sample outputs are the commands' real ones, with `--demo` where a new project
+  has no data yet.
+- **`quant-lab` projects' tests pass under GitHub Actions.** Typer colours its usage errors there, so
+  the test of a second data flag compares the message without colour codes.
 
 ## [1.0.1] - 2026-11-29
 

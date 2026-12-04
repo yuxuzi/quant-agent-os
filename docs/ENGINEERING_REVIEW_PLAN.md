@@ -7,7 +7,8 @@ but is historical; current product direction is in the architecture and accepted
 The most recent plan was [0.3.0, ready for a first pilot](plans/archive/pilot-ready-release.md),
 released as 0.3.0. [Templates as starting points](plans/templates.md) followed it, then
 [0.8.0, a pilot at a mock multi-asset fund](plans/proposals-0.8.md), which also carries the earlier proposals as a
-backlog. The 1.0 release plan is [here](plans/release-1.0.md).
+backlog. The 1.0 release plan is [here](plans/release-1.0.md), and the 1.0.2 patch is
+[here](plans/release-1.0.2.md).
 
 The proposed next release is [1.1: make customer data usable with less glue](plans/release-1.1.md).
 

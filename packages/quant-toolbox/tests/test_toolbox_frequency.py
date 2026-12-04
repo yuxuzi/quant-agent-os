@@ -12,6 +12,7 @@ from quant_toolbox.data import (
     TableError,
     check_frequency,
     infer_frequency,
+    period_noun,
     periods_behind,
 )
 
@@ -91,3 +92,9 @@ def test_monthly_staleness_counts_average_periods() -> None:
         60 / (365.25 / 12), rel=1e-9
     )
     assert periods_behind(dt.date(2024, 3, 31), dt.date(2024, 1, 31), monthly) == 0.0
+
+
+@pytest.mark.parametrize("periods_per_year", [0, -4])
+def test_a_period_count_of_zero_or_less_has_no_name(periods_per_year: int) -> None:
+    with pytest.raises(ValueError, match="positive count of bars a year"):
+        period_noun(periods_per_year)

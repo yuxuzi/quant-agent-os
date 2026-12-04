@@ -119,4 +119,5 @@ def periods_behind(last: dt.date, as_of: dt.date, frequency: Frequency) -> float
 
 def period_noun(periods_per_year: int) -> str:
     """The name of one period, as a report says it: "quarterly", or "3-month" for another count."""
+    check_periods(periods_per_year)
     return NAMES.get(periods_per_year) or f"{12 / periods_per_year:g}-month"

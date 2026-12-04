@@ -122,7 +122,8 @@ def comparison_document(
     """The report comparing ``runs`` (name, results) side by side, with an interpretation section
     left for a person and the limitations of all the runs together."""
     names = [name for name, _ in runs]
-    header = [Column("Field", "text"), *(Column(name, "text") for name in names)]
+    # A blank corner and spaced parameter names keep the Markdown of 1.0.1, which firms' tests read.
+    header = [Column("", "text"), *(Column(name, "text") for name in names)]
     fingerprints = {(r.get("provenance") or {}).get("data_fingerprint") for _, r in runs}
     fields = (
         ("Title", lambda r: str(r.get("title", "?"))),
@@ -153,7 +154,7 @@ def comparison_document(
             header,
             [
                 [
-                    name,
+                    name.replace("_", " "),
                     *[
                         ""
                         if name not in (r.get("parameters") or {})

@@ -34,6 +34,7 @@ pytestmark = pytest.mark.skipif(
         (("quant-apps", "strategy-backtest"), {"quant_agent_os_source": str(ROOT)}),
         (("quant-apps", "risk-monitor"), {"quant_agent_os_source": str(ROOT)}),
         (("quant-apps", "performance-report"), {"quant_agent_os_source": str(ROOT)}),
+        (("quant-apps", "fund-dashboard"), {"quant_agent_os_source": str(ROOT)}),
         (
             ("quant-apps", "performance-report"),
             {"components": ["agent-tools"], "quant_agent_os_source": str(ROOT)},

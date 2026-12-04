@@ -116,6 +116,15 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   variance and a factor covariance that is not finite or not positive semidefinite (a negative variance
   was reported as a riskless book). `data.read_meta` still gives an empty dict for a missing sidecar,
   but warns, naming the file, when one exists and cannot be read or is not a JSON object.
+  `performance.analyze` (and so `report.tear_sheet`) refuses dates that repeat or go backward, as
+  `data.load_csv` does, rather than measuring horizons and drawdowns in the wrong order;
+  `data.period_noun` refuses a count of zero or less (it divided by zero, or named a "-3-month"
+  period); `data.model.validate` names columns of unequal length instead of raising `IndexError`
+  when a key column is the short one.
+- `comparison_markdown` keeps the table text of 1.0.1 now that it renders `comparison_document`: the
+  first header cell is blank (`| | a | b |`) and parameter names have spaces, not underscores
+  (`rebalance every`), so a project's test that reads them still passes. Markdown writes any unnamed
+  column's header as `| |`.
 
 ## [1.0.0] - 2026-11-24
 

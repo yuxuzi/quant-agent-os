@@ -289,13 +289,14 @@ export const BUILD_PATHS: BuildPath[] = [
 cd kestrel-perf-report
 uv run kestrel-perf-report report
 uv run kestrel-perf-report reconcile admin_returns.xlsx --tolerance-bps 1`,
-    sampleOutput: `Created kestrel-perf-report (quant-apps/performance-report)
+    sampleOutput: `Created .../kestrel-perf-report with pytemplate-uv==3.7.2.
   ok  uv sync
   ok  uv run ruff check .
+  ok  uv run ruff format --check .
   ok  uv run mypy kestrel_perf_report tests
   ok  uv run pytest`,
     points: [
-      'Four applications, one per stage, exchanging plain CSV files: use one alone or replace any of them.',
+      'Four applications, one per stage, exchanging plain CSV files, and a fund dashboard that reads the same files: use one alone or replace any of them.',
       'Formulas come from Quant Toolbox, pinned to a release, so numbers change only when you move the tag.',
       'Known-answer tests ship with the project and fail if someone later breaks a metric.',
     ],
@@ -306,13 +307,14 @@ uv run kestrel-perf-report reconcile admin_returns.xlsx --tolerance-bps 1`,
     useWhen: 'You are starting a research project and want study, backtest, and report in one place.',
     command: `uv run qaos app new quant-lab rev-lab --defaults
 cd rev-lab
-uv run rev-lab study
-uv run rev-lab backtest
-uv run rev-lab walk-forward
+uv run rev-lab study --demo
+uv run rev-lab backtest --demo
+uv run rev-lab walk-forward --demo
 uv run rev-lab report`,
-    sampleOutput: `Mean rank IC -0.0161 (Newey-West t -1.58) over 500 bars.
-Net Sharpe 0.90, max drawdown -2.79%, average turnover 3.14%
-results/20261101T134801Z-backtest-reversal/
+    sampleOutput: `Mean rank IC -0.0016 (Newey-West t -0.19) over 750 bars.
+Net Sharpe 0.19, net return 0.49% a year, turnover 186% a year.
+Out-of-sample net Sharpe -0.32 over 189 bars in 3 folds; lookbacks chosen: 252, 252, 252.
+results/20261203T213957Z-backtest-momentum/
   results.json   metrics, parameters, data fingerprint, code version
   config.toml    the exact parameters; --config repeats the run`,
     points: [
@@ -332,7 +334,7 @@ uv run qaos app new desk-research q4-momentum --defaults
 # or share a pack from git, pinned
 uv run qaos app template add gh:your-org/quant-packs --name firm \\
   --ref v1.0.0 --commit SHA --digest HASH`,
-    sampleOutput: `  ok  desk (31 files)
+    sampleOutput: `  ok  desk (26 files)
 Registered template 'desk-research': use template = "desk-research" in a spec.`,
     points: [
       'Every template is a pytemplate-uv pack: questions in `questions.yml`, files in `template/`, extras in `components/`.',
@@ -354,7 +356,7 @@ wrote legacy_tools/  (server.py, facades.py, conftest.py, test_tools.py)`,
     points: [
       'The scan reads code with `ast` and never imports it, so code that needs the fund’s database still scans.',
       'The legacy code stays unchanged; facades add types, docstrings, and data by reference.',
-      'The result is a draft: TODOs say what to decide, and its test fails until none are left. On the test fixture: 7 tools, 44 TODOs.',
+      'The result is a draft: TODOs say what to decide, and its test fails until none are left. On the test fixture: 7 tools, 45 TODOs.',
     ],
   },
 ];
@@ -391,8 +393,9 @@ serve_apps([risk], datasets=datasets, port=8765)`,
     title: 'Decide who gets in',
     body: 'Hashed API keys with scopes, revoked without a restart, or your identity provider’s OAuth tokens through Entra or Cognito JWKS.',
     command: 'PM=$(uv run qaos keys new --principal pm --scope tools:list --scope tools:call)',
-    sampleOutput: `Anonymous GET /v1/tools          -> 401 Unauthorized
-Read-only key POST /v1/approvals -> 403 Forbidden (missing runs:approve)`,
+    sampleOutput: `no key:          refused: Send an API key as 'Authorization: Bearer <key>'.
+revoked key:     refused: Unknown or revoked API key.
+tools:list only: refused: This API key lacks the 'tools:call' scope.`,
   },
   {
     title: 'Decide what each caller sees',
@@ -417,9 +420,12 @@ datasets = ["fund"]`,
     title: 'Approve and audit',
     body: 'Tools are read-only by default. A consequential call waits for a single-use human approval, and every call is recorded under its caller.',
     command: 'uv run qaos runs report --from 2026-11-01 --to 2026-12-01',
-    sampleOutput: `Principal  Tool                 Calls  Refused  Approvals
-pm         check_risk_limits        3        0          0
-bob        analyze_performance      2        1          0`,
+    sampleOutput: `## By tool
+
+| Tool                | Versions | Calls | OK | Refused | Needs approval | Approved per call |
+|---------------------|----------|-------|----|---------|----------------|-------------------|
+| analyze_performance | 1.0.2    | 2     | 1  | 1       | 0              | 0                 |
+| analyze_risk        | 1.0.2    | 3     | 3  | 0       | 0              | 0                 |`,
   },
 ];
 
@@ -445,7 +451,7 @@ export const FALLBACK_TOOLS: ToolCatalogEntry[] = [
   {
     name: 'analyze_performance',
     toolset: 'analytics',
-    version: '2.1.0',
+    version: '1.0.2',
     permissions: ['read_local_data'],
     description: 'Full return, ratio, drawdown, and statistical confidence suite from Quant Toolbox. Serves MCP App UI.',
     sampleArgs: { returns: { dataset: 'growth-book', column: 'book' }, benchmark: { dataset: 'growth-book', column: 'benchmark' } },
@@ -454,7 +460,7 @@ export const FALLBACK_TOOLS: ToolCatalogEntry[] = [
   {
     name: 'analyze_risk',
     toolset: 'analytics',
-    version: '2.3.0',
+    version: '1.0.2',
     permissions: ['read_local_data'],
     description: 'Euler volatility contributions, Cornish-Fisher VaR, factor exposures, historical stress, and factor models.',
     sampleArgs: {
@@ -465,9 +471,25 @@ export const FALLBACK_TOOLS: ToolCatalogEntry[] = [
     },
   },
   {
+    name: 'analyze_signal',
+    toolset: 'analytics',
+    version: '1.0.2',
+    permissions: ['read_local_data'],
+    description: 'A signal’s predictive power: IC and rank IC per horizon with HAC t-statistics, quantile returns and spread, and autocorrelation.',
+    sampleArgs: { signal: { dataset: 'momentum-signal' }, returns: { dataset: 'universe-returns' } },
+  },
+  {
+    name: 'run_backtest',
+    toolset: 'analytics',
+    version: '1.0.2',
+    permissions: ['read_local_data'],
+    description: 'Simulated net returns of a signal traded with a lag and costs: quantile or dollar-neutral weights, caps, and weekly to quarterly rebalancing.',
+    sampleArgs: { signal: { dataset: 'momentum-signal' }, returns: { dataset: 'universe-returns' }, cost_bps: 10 },
+  },
+  {
     name: 'find_related_signals',
     toolset: 'research',
-    version: '1.2.0',
+    version: '1.0.2',
     permissions: ['read_local_data'],
     description: 'Cited keyword search with entity links and a small graph of extracted facts, plus optional semantic search, over the firm corpus.',
     sampleArgs: { query: 'momentum crash risk in growth portfolios' },
@@ -475,7 +497,7 @@ export const FALLBACK_TOOLS: ToolCatalogEntry[] = [
   {
     name: 'get_source_passage',
     toolset: 'research',
-    version: '1.1.0',
+    version: '1.0.2',
     permissions: ['read_local_data'],
     description: 'Fetches a cited chunk by id with optional surrounding context passages in reading order.',
     sampleArgs: { chunk_id: 'momentum-crash-risk.md#1', context: 1 },
@@ -483,7 +505,7 @@ export const FALLBACK_TOOLS: ToolCatalogEntry[] = [
   {
     name: 'research_report',
     toolset: 'research',
-    version: '1.0.0',
+    version: '1.0.2',
     permissions: ['read_local_data'],
     description: 'Deterministic composite workflow combining cited signal spec + computed performance metrics.',
     sampleArgs: {
@@ -495,7 +517,7 @@ export const FALLBACK_TOOLS: ToolCatalogEntry[] = [
   {
     name: 'list_datasets',
     toolset: 'analytics',
-    version: '1.0.0',
+    version: '1.0.2',
     permissions: ['read_local_data'],
     description: 'Lists datasets permitted to the authenticated caller along with row/column counts and SHA-256 fingerprints.',
     sampleArgs: {},
@@ -503,10 +525,18 @@ export const FALLBACK_TOOLS: ToolCatalogEntry[] = [
   {
     name: 'describe_template',
     toolset: 'factory',
-    version: '1.0.0',
-    permissions: ['read_only'],
-    description: 'Inspects a Quant App Factory template profile (alpha-research, strategy-backtest, risk-monitor, performance-report).',
+    version: '1.0.2',
+    permissions: [],
+    description: 'Inspects a Quant App Factory template: its profiles (alpha-research, strategy-backtest, risk-monitor, performance-report, fund-dashboard), components, and questions.',
     sampleArgs: { template: 'quant-apps', profile: 'performance-report' },
+  },
+  {
+    name: 'check_spec',
+    toolset: 'factory',
+    version: '1.0.2',
+    permissions: [],
+    description: 'Checks a draft app spec: ready with the exact files, or every problem to fix. The user creates the project in a terminal.',
+    sampleArgs: { spec: { name: 'desk-risk', template: 'quant-apps', profile: 'risk-monitor' } },
   },
 ];
 
@@ -561,11 +591,12 @@ Its dates show 12 periods per year.
     goal: 'Generate a standalone, tested risk-monitor project owned 100% by the firm from one AppSpec.',
     command: `uv run qaos app new risk-monitor desk-risk --defaults --yes
 cd desk-risk && uv run desk-risk report && uv run desk-risk check`,
-    sampleOutput: `Created desk-risk (quant-apps/risk-monitor) -> 23 files
-  ok  uv sync (0.8 s)
-  ok  ruff check . (0.4 s)
-  ok  mypy desk_risk tests (2.9 s)
-  ok  pytest (2.2 s)`,
+    sampleOutput: `Created .../qaos-tutorial/work/desk-risk with pytemplate-uv==3.7.2.
+  ok  uv sync  (0.8 s)
+  ok  uv run ruff check .  (0.4 s)
+  ok  uv run ruff format --check .  (0.1 s)
+  ok  uv run mypy desk_risk tests  (2.9 s)
+  ok  uv run pytest  (2.2 s)`,
     whatThisShows: 'You get a working, MIT-owned Python project in seconds—with known-answer tests that fail if someone later breaks a risk metric.',
   },
   {
@@ -576,10 +607,10 @@ cd desk-risk && uv run desk-risk report && uv run desk-risk check`,
     goal: 'Adjust risk limits, conventions, and firm-specific sections in config.toml and firm/ without touching core formulas.',
     command: 'uv run desk-risk check   # known-answer tests guard every customization',
     sampleOutput: `4 levels of customization:
-  1. Settings (annualization, benchmark, calendar) in config.toml
-  2. Tear sheet sections & audiences in config.toml
-  3. Firm-specific calculations in firm/ (never overwritten)
-  4. Full Python source code ownership guarded by pytest`,
+  1. Data, limits, and stress scenarios in config.toml
+  2. Which report sections appear, in what order: sections in config.toml
+  3. The firm's own rules, sections, and file formats in desk_risk/firm/
+  4. Anything else, in any file, with the tests to catch mistakes`,
     whatThisShows: 'An analyst edits config.toml or uses a coding assistant; tests immediately catch any drift in Sharpe or VaR math.',
   },
   {
@@ -588,10 +619,10 @@ cd desk-risk && uv run desk-risk report && uv run desk-risk check`,
     time: '15 min',
     audience: 'PM, CTO',
     goal: 'Expose the generated application + Quant Research over MCP 2026-07-28 to Claude Code, Cursor, or VS Code.',
-    command: 'claude mcp add --transport http qaos-demo http://127.0.0.1:8000/mcp --header "Authorization: Bearer $PM"',
-    sampleOutput: `MCP handshake: 2026-07-28 (2025-11-25 supported)
-Registered 12 tools across analytics, research, and firm namespaces.
-UI extension advertised: ui://quant-agent-os/performance.html`,
+    command: `uv run python serve.py
+claude mcp add --transport http desk-risk http://127.0.0.1:8765/mcp --header "Authorization: Bearer $PM"`,
+    sampleOutput: `Serving 9 tools at http://127.0.0.1:8765/mcp (MCP) and /v1 (REST) to 1 key.
+tools: analyze_performance, analyze_risk, analyze_signal, check_risk_limits, list_datasets, max_drawdown, risk_report, run_backtest, server_info`,
     whatThisShows: 'One MCP server serves all tools, resources, prompts, and interactive MCP App views through the same audited executor.',
   },
   {
@@ -601,8 +632,9 @@ UI extension advertised: ui://quant-agent-os/performance.html`,
     audience: 'Security Lead, CTO',
     goal: 'Enforce hashed API keys with scopes or Entra/Cognito JWKS OAuth tokens; revoke keys without restarting.',
     command: 'uv run qaos keys new --principal growth-pm --scope tools:list --scope tools:call --group growth-desk',
-    sampleOutput: `Anonymous GET /v1/tools -> HTTP 401 Unauthorized
-Read-only key POST /v1/approvals -> HTTP 403 Forbidden (missing runs:approve)`,
+    sampleOutput: `refused: Send an API key as 'Authorization: Bearer <key>'.
+refused: Unknown or revoked API key.
+refused: This API key lacks the 'tools:call' scope.`,
     whatThisShows: 'Zero unauthenticated network calls succeed. Keys are stored as hashes and support expiration and instant revocation.',
   },
   {
@@ -611,11 +643,11 @@ Read-only key POST /v1/approvals -> HTTP 403 Forbidden (missing runs:approve)`,
     time: '15 min',
     audience: 'Security Lead, Compliance',
     goal: 'Isolate desks via access.toml so refused datasets look missing and every attempt is logged for compliance.',
-    command: 'uv run qaos runs report --from 2026-11-01 --to 2026-12-01',
-    sampleOutput: `Principal   Tool                 Calls  Refused  Approvals
-growth-pm   book_var                 3        0          0
-growth-pm   analyze_performance      2        1          0   (refused: dataset.read value-book)
-value-anal  find_related_signals     4        0          0`,
+    command: `QUANT_AGENT_OS_ACCESS_FILE="$TUT/access.toml" uv run python serve.py
+call "$BOB" max_drawdown '{"returns": {"dataset": "portfolio", "column": "equities"}}'`,
+    sampleOutput: `error: UnknownDatasetError: No dataset 'portfolio'; the datasets are fund.
+(the auditor's view of the same run)
+bob called max_drawdown: error, refused: dataset.read portfolio`,
     whatThisShows: 'Refused datasets do not leak existence to the model. Compliance gets structured usage counts with zero sensitive content.',
   },
   {
@@ -624,9 +656,15 @@ value-anal  find_related_signals     4        0          0`,
     time: '10 min',
     audience: 'Security Lead, CEO',
     goal: 'Guarantee the server stays read-only by default and requires single-use human approval for consequential actions.',
-    command: 'uv run qaos app create desk-risk.toml   # triggers single-use approval bound to input SHA-256',
-    sampleOutput: `ToolExecutor status: approval_required
-Approval bound to: run_id + tool_name + input_sha256 (single-use, non-reusable)`,
+    command: 'uv run python examples/tutorial/lab_guardrails.py',
+    sampleOutput: `1. Default policy (read-only)
+   status: denied
+2. Permission granted, no approval yet
+   status: approval_required
+3. The operator approves, and the same call resumes
+   status: ok
+4. The approval was for that one call, so the next call asks again
+   status: approval_required`,
     whatThisShows: 'An AI client can never trigger side effects or external network calls on its own—nor reuse an approval for altered arguments.',
   },
   {
@@ -635,10 +673,11 @@ Approval bound to: run_id + tool_name + input_sha256 (single-use, non-reusable)`
     time: '15 min',
     audience: 'Quant Researcher',
     goal: 'Ingest internal PDFs/Markdown notes (with optional RAGFlow DeepDoc or local ONNX embeddings) and query with line citations.',
-    command: 'uv run qaos ingest ~/research && uv run qaos search "short-term reversal"',
-    sampleOutput: `Ingested 21 papers (snap:9c2e41a8).
-Hit #1: momentum-crash-risk.md (lines 13-18) — score 0.94
-Abstention check: "municipal bond duration" -> 0 hits (abstained=true)`,
+    command: 'uv run qaos ingest src/quant_platform/sample/corpus && uv run qaos search "What is related to short-term reversal?"',
+    sampleOutput: `Added 6, unchanged 0, skipped 1: 9 chunks, 45 mentions, 32 relations, 0 embeddings.
+ Entity               Type    Score  Connection
+ Liquidity provision  signal  0.80   signal:short-term-reversal -correlates_with-> signal:liquidity-provision
+reversal-and-microstructure.md (lines 17-19, § Mechanism) keyword, mention, graph`,
     whatThisShows: 'Ingestion is operator-only (agents stay read-only). Every claim links to exact file/page/line coordinates.',
   },
   {
@@ -647,12 +686,10 @@ Abstention check: "municipal bond duration" -> 0 hits (abstained=true)`,
     time: '15 min',
     audience: 'CTO, Quant Dev',
     goal: 'Scan existing firm Python packages with AST (no import needed) and draft FirmApp.expose wrappers + check_app tests.',
-    command: 'uv run qaos legacy scan ./kestrel_quant --write inventory.toml && uv run qaos legacy wrap inventory.toml --out ./legacy_tools',
-    sampleOutput: `Scanned 26 callables in kestrel_quant:
-  - 14 expose as is
-  -  4 needs facade (panel -> as_of row)
-  -  8 needs isolated service (stateful engine)
-Generated legacy_tools/server.py + test_tools.py (check_app)`,
+    command: 'uv run qaos legacy scan ./kestrel_quant --write legacy.toml && uv run qaos legacy wrap legacy.toml --out kestrel_tools',
+    sampleOutput: `0 expose, 18 facade, 8 service
+Wrote legacy.toml. Review each entry with the developer, then run qaos legacy wrap legacy.toml --out legacy_tools
+Drafted 26 tools with 212 open decisions (TODO). This is a draft: it is not expected to pass first time.`,
     whatThisShows: 'Your existing VaR, pricing, and factor libraries become governed MCP tools in minutes instead of rewrites.',
   },
 ];

@@ -19,6 +19,7 @@ import datetime as dt
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any, Protocol
 
 import numpy as np
@@ -108,6 +109,12 @@ def analyze(
         raise ValueError(f"{len(days)} dates for {values.size} returns; give one date per return.")
     if not days:
         raise ValueError("No returns to analyze.")
+    for before, after in pairwise(days):
+        if after <= before:
+            raise ValueError(
+                f"Dates must be unique and ascending: {after.isoformat()} follows "
+                f"{before.isoformat()}."
+            )
     known = values[np.isfinite(values)]
     notes = short_sample("the returns", int(known.size)) + percent_like(
         "the returns", known.tolist()

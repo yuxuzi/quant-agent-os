@@ -50,8 +50,8 @@ html = render_html(tear_sheet(table.dates, fund, 252, name="Macro", benchmark=in
 | `notify` | one notice to the channels a firm chooses: memory, log, file outbox, and email over SMTP, with mute windows and redacted failures |
 | `performance` | metrics, benchmark and capture statistics, rolling values, distribution, Sharpe inference (probabilistic, deflated, minimum track record), parametric VaR, Brinson attribution, horizons, drawdowns, `analyze` |
 | `quality` | data checks before a metric reads a dataset: duplicate, unordered, off-calendar, missing, late, percent-unit, and split-like values, source mismatches, and a firm's pandera schema |
-| `risk` | exposures and concentration, liquidity buckets, Euler and expected-shortfall contributions, EWMA covariance, factor exposures, a vendor factor model's risk, style regression, correlation, linear and historical-scenario stress |
-| `research` | information coefficients, decay, quantile returns, signal hygiene (z-score, winsorize, neutralize), weights, the backtest engine with per-asset costs and cost drag, walk-forward and purged k-fold splits |
+| `risk` | exposures and concentration, liquidity buckets, Euler and expected-shortfall contributions, EWMA covariance, factor exposures, a vendor factor model's risk, style regression, correlation, linear and historical-scenario stress, books netted by instrument, cash flows valued on a zero curve with PV01 |
+| `research` | information coefficients, decay, quantile returns, signal hygiene (z-score, winsorize, neutralize), weights (quantile, gross-scaled, capped, volatility-targeted), universe masks, rebalance dates, prices from returns, the backtest engine with per-asset costs, delisting returns, and cost drag, walk-forward and purged k-fold splits |
 | `report` | reports as data, rendered to HTML, Markdown, JSON, or Excel; the investor tear sheet; charts |
 | `audit` | provenance, code versions, run folders that are never reused |
 | `testing` | one-line bias checks: no look-ahead, the future never changes the past, costs only cost, no edge on random walks |

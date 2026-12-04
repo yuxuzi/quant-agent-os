@@ -172,3 +172,11 @@ def test_to_wide_filters_one_field_of_prices() -> None:
     wide = to_wide(columns, names="instrument", where={"field": "close"})
     assert wide.columns == ["AAA"]
     np.testing.assert_allclose(wide.values[:, 0], [10.0, 10.5])
+
+
+def test_a_short_key_column_is_named_as_unequal_lengths_not_a_crash() -> None:
+    columns = _good("prices") | {"date": [D1]}
+
+    problems = validate("prices", columns)
+
+    assert any("different lengths" in problem for problem in problems)

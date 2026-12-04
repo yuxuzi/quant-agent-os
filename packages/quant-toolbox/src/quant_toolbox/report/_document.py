@@ -190,7 +190,7 @@ def render_markdown(document: Document) -> str:
             lines += [f"> **{block.level.title()}:** {_md(line)}" for line in block.lines] + [""]
             continue
         if isinstance(block, TableBlock):
-            lines.append("| " + " | ".join(_md(c.name) for c in block.columns) + " |")
+            lines.append(_md_header(block.columns))
             lines.append("|" + " --- |" * len(block.columns))
             for row_index, row in enumerate(block.rows):
                 cells = [
@@ -261,7 +261,7 @@ def _markdown_chart(block: ChartBlock) -> list[str]:
         note = span + ("Change is the end less the start. " if block.percent else "")
     table = TableBlock(block.title, columns, rows, note=note.strip())
     lines = [
-        "| " + " | ".join(_md(c.name) for c in table.columns) + " |",
+        _md_header(table.columns),
         "|" + " --- |" * len(table.columns),
     ]
     for row in table.rows:
@@ -437,6 +437,11 @@ def _draw(block: ChartBlock, charts: str, *, first: bool) -> str:
 
 def _md(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
+
+
+def _md_header(columns: list[Column]) -> str:
+    """A table's header row; an unnamed column (a blank corner) is ``| |``, as in 1.0.1."""
+    return "|" + "|".join(f" {_md(c.name)} " if c.name else " " for c in columns) + "|"
 
 
 def _plain(value: Cell) -> Cell:
