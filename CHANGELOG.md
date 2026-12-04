@@ -24,6 +24,9 @@ All notable changes to this project are documented here. The format follows
   deterministic, and states the trust boundary: no hosted service, and the AI client's model provider is a
   separate one. Claims that went past the code ("no vendor access", "can never trigger side effects") are
   corrected. The build prerenders the page, and link previews carry a 1200 x 630 image.
+- **Website: the lower sections are no longer faded.** The background grid's fade was a mask on the
+  whole page, so Tutorial, Validation, and the footer dimmed to near-black; the grid now fades on a
+  layer of its own.
 
 ## [1.0.2] - 2026-12-03
 
