@@ -14,6 +14,17 @@ All notable changes to this project are documented here. The format follows
   shows recorded responses and says how to call the tools live. Setup in `website/README.md`.
   The templates' pytemplate-uv link carries its mark, and the footer credits it.
 
+### Changed
+
+- **Website: Portfolio Intelligence leads, and every figure is real.** The demo's recorded responses were
+  partly invented (the growth book's report showed a -14.2% drawdown; the tool returns -24.0%); they are now
+  excerpts of real calls, written by `website/record_demo.py`. The performance-report sample is the generated
+  application's own output on its synthetic demo returns, and the invented reconciliation table is gone. The
+  page opens with the Portfolio Intelligence workflow, says which side is probabilistic and which
+  deterministic, and states the trust boundary: no hosted service, and the AI client's model provider is a
+  separate one. Claims that went past the code ("no vendor access", "can never trigger side effects") are
+  corrected. The build prerenders the page, and link previews carry a 1200 x 630 image.
+
 ## [1.0.2] - 2026-12-03
 
 ### Security

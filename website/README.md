@@ -13,6 +13,22 @@ npm run dev --prefix website        # http://127.0.0.1:5173
 `website/start_local.sh` also starts the demo bridge (`demo_bridge.py`), so the demo section calls the
 tools live. The published site has no bridge: its demo shows the recorded responses and labels them.
 
+`npm run build` also prerenders the page into `dist/index.html` (`src/entry-server.tsx`, `prerender.mjs`), so
+crawlers and link previews read the content without running scripts.
+
+## Keep the demo true
+
+The published demo shows excerpts of real responses from the Portfolio Intelligence server, in
+`src/data/recordedResponses.ts`. After a tool, the demo data, or a scenario changes, record them again:
+
+```bash
+uv run python website/demo_bridge.py      # in one terminal
+uv run python website/record_demo.py      # in another
+```
+
+The link-preview image `public/og-image.png` is drawn from `social/og-image.html`; the command to redraw it
+is at the top of that file.
+
 ## Publish
 
 [`.github/workflows/website.yml`](../.github/workflows/website.yml) builds the site and deploys it to
