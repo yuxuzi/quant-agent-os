@@ -100,6 +100,13 @@ are.
 A release is complete only when every changed pack has a new version, its mirror is published, and
 the hub pull request is open. The release pull request lists each pack's version, changed or not.
 
+**Maturity classifier (owner's decision, 2026-12-03).** The 1.1 release pull request moves the
+`Development Status` classifier from `3 - Alpha` to `4 - Beta` in both `pyproject.toml` and
+`packages/quant-toolbox/pyproject.toml`: since 1.0 the public surfaces are held to semver
+([decision 0035](../decisions/0035-what-1.0-promises.md)), but no firm runs the platform in
+production yet. `5 - Production/Stable` waits for a firm in production and an independent security
+review.
+
 ## 6. Out of scope
 
 - Hosted service, multi-tenant hosting, vendor access to customer data, or a new browser dashboard.

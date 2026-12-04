@@ -55,10 +55,15 @@ const LIVE_DEMO = import.meta.env.DEV;
 
 const REPO = 'https://github.com/yuxuzi/quant-agent-os';
 const PYTEMPLATE_REPO = 'https://github.com/yuxuzi/pytemplate-uv';
+const SECURITY_DOC = `${REPO}/blob/main/docs/security.md#who-is-responsible-for-what`;
+
+// Where "Discuss a technical evaluation" leads. The owner approves the contact method; until it is set,
+// the page shows no evaluation call to action.
+const CONTACT_HREF: string | null = null;
 
 const NAV = [
+  ['demo', 'Portfolio Intelligence'],
   ['how', 'How it works'],
-  ['demo', 'Demo'],
   ['adopt', 'Build & serve'],
   ['tools', 'Tools'],
   ['tutorial', 'Tutorial'],
@@ -86,7 +91,7 @@ const PERSONA_ICON = {
 } as const;
 
 const FACTS = [
-  { value: '100%', label: 'Customer-hosted', note: 'Your servers, your data; no vendor access' },
+  { value: 'Self-hosted', label: 'On your servers', note: 'No hosted service; we receive none of your data' },
   { value: 'Read-only', label: 'By default', note: 'Consequential calls need single-use approval' },
   { value: '1e-12', label: 'Metric parity', note: 'empyrical and numpy backends held equal' },
   { value: '28 / 28', label: 'Off-topic abstentions', note: 'Measured on 21 real arXiv papers' },
@@ -224,12 +229,12 @@ function Header() {
             <span className="block text-lg font-semibold tracking-tight">
               Quant-Agent-<span className="text-emerald-400">OS</span>
             </span>
-            <span className="block text-[10px] font-medium uppercase tracking-[0.22em] text-slate-500">
+            <span className="block text-[10px] xl:whitespace-nowrap font-medium uppercase tracking-[0.22em] text-slate-500">
               Quantitative Intelligence Platform
             </span>
           </span>
         </a>
-        <ul className="hidden items-center gap-6 text-sm xl:flex">
+        <ul className="hidden items-center gap-5 text-sm xl:flex">
           {NAV.map(([id, label]) => (
             <li key={id} className="relative py-1">
               <a
@@ -296,29 +301,38 @@ function Hero() {
             Bring governed quantitative tools to the AI clients your firm already uses.
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-300/80">
-            Quant-Agent-OS connects Claude, Cursor, and other clients to your firm’s Python, datasets, and research.
-            Start from tested templates you can make your own, or wrap the code you already have. Your team owns the
-            applications and runs the server inside its own environment.
+            Quant-Agent-OS is self-hosted infrastructure that connects Claude, Cursor, and other AI clients to your
+            firm’s own Python tools, research, and data. The client interprets the question and chooses the tools;
+            your server computes the answer deterministically, checks who may ask, and records every call.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             <a
               href="#demo"
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_8px_30px_rgba(16,185,129,0.16)] transition hover:bg-emerald-300"
             >
-              <Play size={16} /> Try the demo
+              <Play size={16} /> See Portfolio Intelligence
             </a>
-            <a
-              href="#tutorial"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]"
-            >
-              <Wrench size={16} /> Follow the tutorial
-            </a>
+            {CONTACT_HREF ? (
+              <a
+                href={CONTACT_HREF}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]"
+              >
+                <MessagesSquare size={16} /> Discuss a technical evaluation
+              </a>
+            ) : (
+              <a
+                href="#tutorial"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]"
+              >
+                <Wrench size={16} /> Follow the tutorial
+              </a>
+            )}
           </div>
         </div>
         <div className="relative mx-auto w-full max-w-md">
           <div className="absolute inset-8 rounded-full bg-emerald-400/10 blur-3xl" />
           <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0B1016]/90 p-7 shadow-2xl shadow-black/30">
-            <div className="flex items-center justify-between border-b border-white/10 pb-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
               <div className="flex items-center gap-3"><Logo className="h-10 w-auto" /><span className="text-sm font-semibold">Firm platform</span></div>
               <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.08] px-2.5 py-1 font-mono text-[10px] text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> PRIVATE ENVIRONMENT</span>
             </div>
@@ -385,6 +399,7 @@ function HowItWorks() {
     },
   ];
   return (
+    <div className="space-y-16">
     <div className="grid items-stretch gap-4 lg:grid-cols-[1fr_auto_1fr_auto_1fr]">
       {steps.map((s, i) => (
         <Fragment key={s.title}>
@@ -419,6 +434,167 @@ function HowItWorks() {
         </Fragment>
       ))}
     </div>
+    <DivisionOfLabour />
+    <TrustBoundary />
+    </div>
+  );
+}
+
+const DIVISION = [
+  {
+    side: 'The AI client',
+    kind: 'Probabilistic',
+    icon: MessagesSquare,
+    items: [
+      'Interprets the request',
+      'Chooses tools from the catalog the caller may see',
+      'Writes the answer in words',
+    ],
+  },
+  {
+    side: 'Your Quant-Agent-OS server',
+    kind: 'Deterministic',
+    icon: Server,
+    items: [
+      'Computes with tested Python and stated conventions',
+      'Retrieves research with citations, marked untrusted',
+      'Checks the key, the tool’s permissions, and the caller’s access',
+      'Holds consequential calls for a single-use approval',
+      'Records every call with its inputs’ and data’s fingerprints',
+    ],
+  },
+];
+
+function DivisionOfLabour() {
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        <span className="h-px w-5 bg-emerald-400/40" />
+        <h3 className="text-xl font-medium">Where the model stops and the computation starts</h3>
+      </div>
+      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-400">
+        The platform has no planner and calls no model. The same call on the same data gives the same figures,
+        whichever client makes it, because the figures come from your code, not from the model.
+      </p>
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        {DIVISION.map((d) => (
+          <Card key={d.side} className={d.kind === 'Deterministic' ? 'border-emerald-500/30' : ''}>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 font-medium">
+                <d.icon size={17} className="text-emerald-400" /> {d.side}
+              </span>
+              <Pill
+                className={
+                  d.kind === 'Deterministic' ? undefined : 'border-white/15 bg-white/5 text-slate-300'
+                }
+              >
+                {d.kind}
+              </Pill>
+            </div>
+            <ul className="mt-4 space-y-1.5 text-sm text-slate-300">
+              {d.items.map((it) => (
+                <li key={it} className="flex gap-2">
+                  <Check size={15} className="mt-0.5 shrink-0 text-emerald-400" /> {it}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TrustBoundary() {
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        <span className="h-px w-5 bg-emerald-400/40" />
+        <h3 className="text-xl font-medium">The trust boundary</h3>
+      </div>
+      <Card className="mt-6 grid min-w-0 gap-8 lg:grid-cols-[1.2fr_1fr]">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <ShieldCheck size={16} className="text-emerald-400" /> What runs on your side
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-400">
+            You deploy and operate the server, inside your own network, beside your data and your research. Your
+            tools run there, behind explicit interfaces, per-caller access, approvals, and an audit trail.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {['Self-hosted', 'Explicit tool interfaces', 'Per-caller access', 'Approvals', 'Audit trail', 'Deterministic execution'].map(
+              (c) => (
+                <Pill key={c} className="border-white/15 bg-white/5 text-slate-300">
+                  {c}
+                </Pill>
+              ),
+            )}
+          </div>
+        </div>
+        <div className="border-t border-white/10 pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <MessagesSquare size={16} className="text-slate-400" /> What leaves it
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-400">
+            Quant-Agent-OS does not operate a hosted data service or receive your firm’s data. Your configured AI
+            client and its model provider remain separate trust boundaries: information returned to that client is
+            subject to the provider’s data-handling policies.
+          </p>
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">
+            Declared permissions are checked, not sandboxed, and no certification or regulatory compliance is
+            claimed.{' '}
+            <a href={SECURITY_DOC} className="text-emerald-300 underline-offset-2 hover:underline">
+              Who is responsible for what
+            </a>
+          </p>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+const WORKFLOW = [
+  {
+    who: 'Client',
+    title: 'A question arrives',
+    body: 'A portfolio manager asks about the book in the AI client the firm already uses.',
+  },
+  {
+    who: 'Client · server',
+    title: 'Tools are chosen and checked',
+    body: 'The client picks from the tools this caller may see; the server checks the key, the permissions, and the caller’s access.',
+  },
+  {
+    who: 'Server',
+    title: 'Data and research, by reference',
+    body: 'Datasets are read by id and research by search, through declared interfaces; passages come back cited.',
+  },
+  {
+    who: 'Server',
+    title: 'Deterministic calculation',
+    body: 'The firm’s Python and Quant Toolbox compute the figures, stating each convention and data version.',
+  },
+  {
+    who: 'Server · client',
+    title: 'An answer with evidence',
+    body: 'Computed and retrieved evidence stay apart, and the call is recorded under the caller’s name.',
+  },
+];
+
+function Workflow() {
+  return (
+    <ol className="grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-5">
+      {WORKFLOW.map((w, i) => (
+        <li key={w.title} className="bg-[#0A0E14] p-5">
+          <p className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.16em]">
+            <span className="text-emerald-400">{String(i + 1).padStart(2, '0')}</span>
+            <span className="text-slate-500">{w.who}</span>
+          </p>
+          <p className="mt-3 text-sm font-medium">{w.title}</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{w.body}</p>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -429,7 +605,7 @@ function Demo() {
 
   async function run(scenario: DemoScenario) {
     if (!LIVE_DEMO) {
-      setOut({ ...scenario.fallbackResponse, source: 'recorded' });
+      setOut({ ...scenario.call.response, source: 'recorded' });
       return;
     }
     setBusy(true);
@@ -438,16 +614,16 @@ function Demo() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          persona: scenario.persona,
-          tool: scenario.tool,
-          arguments: scenario.arguments,
+          persona: scenario.call.persona,
+          tool: scenario.call.tool,
+          arguments: scenario.call.arguments,
         }),
       });
       if (!res.ok) throw new Error(`bridge returned ${res.status}`);
       const body = (await res.json()) as Omit<CallResult, 'source'>;
       setOut({ ...body, source: 'live' });
     } catch {
-      setOut({ ...scenario.fallbackResponse, source: 'recorded' });
+      setOut({ ...scenario.call.response, source: 'recorded' });
     } finally {
       setBusy(false);
     }
@@ -480,7 +656,7 @@ function Demo() {
       </ul>
       <Card className="min-w-0">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Pill className="border-white/15 bg-white/5 text-slate-300">{PERSONA_LABEL[active.persona]}</Pill>
+          <Pill className="border-white/15 bg-white/5 text-slate-300">{PERSONA_LABEL[active.call.persona]}</Pill>
           <Pill className={STATUS_STYLE[active.expectedStatus]}>expected: {active.expectedStatus}</Pill>
         </div>
         <blockquote className="mt-4 border-l-2 border-emerald-500/50 pl-4 text-xl leading-snug text-slate-100">
@@ -490,10 +666,10 @@ function Demo() {
         <div className="mt-5 overflow-hidden rounded-xl border border-white/10 bg-black/40">
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-xs text-slate-500">
             <span className="font-mono">tools/call</span>
-            <span className="font-mono text-emerald-300">{active.tool}</span>
+            <span className="font-mono text-emerald-300">{active.call.tool}</span>
           </div>
           <pre className="overflow-x-auto p-4 text-xs leading-relaxed text-slate-300">
-            {JSON.stringify(active.arguments, null, 2)}
+            {JSON.stringify(active.call.arguments, null, 2)}
           </pre>
         </div>
         <button
@@ -513,7 +689,7 @@ function Demo() {
                     : 'border-white/15 bg-white/5 text-slate-300'
                 }
               >
-                {out.source === 'live' ? '● live MCP call' : 'recorded response'}
+                {out.source === 'live' ? '● live MCP call' : 'recorded response · excerpt'}
               </Pill>
               <span className="tabular-nums">{out.duration_ms} ms</span>
               <span className={out.is_error ? 'text-amber-300' : 'text-emerald-300'}>
@@ -538,7 +714,7 @@ function PerformanceReportSample() {
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap gap-2 text-xs">
-        <Pill className="border-white/15 bg-white/5 text-slate-300">Sample output · fictional fund</Pill>
+        <Pill className="border-white/15 bg-white/5 text-slate-300">Output as generated · synthetic demo returns</Pill>
         <Pill className="border-white/15 bg-white/5 font-mono text-slate-300">{d.template}</Pill>
         <Pill className="border-white/15 bg-white/5 text-slate-300">as of {d.asOfDate}</Pill>
         <Pill className="border-white/15 bg-white/5 text-slate-300">
@@ -575,51 +751,14 @@ function PerformanceReportSample() {
       <div>
         <div className="flex items-center gap-2">
           <ClipboardCheck size={18} className="text-emerald-400" />
-          <h4 className="font-medium">Reconciled against the administrator</h4>
+          <h4 className="font-medium">Then reconcile against the administrator</h4>
         </div>
-        <p className="mt-2 text-sm text-slate-400">
-          {d.reconciliation.comparisons} comparisons at a tolerance of {d.reconciliation.toleranceBps} bp against{' '}
-          <code className="text-slate-300">{d.reconciliation.referenceFile}</code>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-400">
+          <code className="text-slate-300">reconcile</code> compares each book month by month with the
+          administrator’s figures, lists every break beyond the tolerance, and exits 1 if anything fails to agree.
+          Each run writes a dated <code className="text-slate-300">reconcile.json</code> with the reference file’s
+          SHA-256, the tolerance, and every break.
         </p>
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10 bg-[#0B1016]/80">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="border-b border-white/10 bg-white/[0.03]">
-              <tr>
-                {['Book', 'Month', 'Ours', 'Administrator', 'Difference', 'Note'].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left font-medium text-slate-400">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {d.reconciliation.breaks.map((b) => {
-                const isBreak = Math.abs(parseFloat(b.diffBps)) > d.reconciliation.toleranceBps;
-                return (
-                  <tr key={b.book} className="border-t border-white/5">
-                    <td className="px-4 py-3 font-medium">{b.book}</td>
-                    <td className="px-4 py-3 tabular-nums">{b.month}</td>
-                    <td className="px-4 py-3 tabular-nums">{b.ours}</td>
-                    <td className="px-4 py-3 tabular-nums">{b.reference}</td>
-                    <td className="px-4 py-3">
-                      <Pill
-                        className={
-                          isBreak
-                            ? 'border-amber-500/40 bg-amber-500/10 tabular-nums text-amber-300'
-                            : 'border-emerald-500/30 bg-emerald-500/10 tabular-nums text-emerald-300'
-                        }
-                      >
-                        {isBreak ? 'break ' : ''}
-                        {b.diffBps}
-                      </Pill>
-                    </td>
-                    <td className="px-4 py-3 text-slate-400">{b.note}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
   );
@@ -824,7 +963,8 @@ function Serve() {
 
 function Adopt() {
   const fromHash = (): AdoptTab => (window.location.hash === '#serve' ? 'serve' : 'build');
-  const [tab, setTab] = useState<AdoptTab>(fromHash);
+  // Starts on Build so the prerendered page and the first client render agree; the effect reads the hash.
+  const [tab, setTab] = useState<AdoptTab>('build');
 
   useEffect(() => {
     function onHash() {
@@ -1062,24 +1202,40 @@ function CallToAction() {
       <div className="relative isolate overflow-hidden">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_0%,rgba(16,185,129,0.09),transparent_55%)]" />
         <div className="mx-auto max-w-6xl px-6 py-20 text-center">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-emerald-400">Get started</p>
-          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Start with the tutorial.</h2>
-          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-slate-400">
-            Run the tutorial locally on synthetic data with no sign-up. Take your first real
-            report from a CSV before the end of Lab 2.
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-emerald-400">Evaluate</p>
+          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+            Evaluate it on your own infrastructure.
+          </h2>
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-400">
+            Run the tutorial locally on synthetic data with no sign-up, and take your first real report from a CSV
+            before the end of Lab 2.
+            {CONTACT_HREF &&
+              ' For a quantitative fund, a financial institution, or a research or engineering team weighing it against its own tools and data, start a technical evaluation.'}
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
+            {CONTACT_HREF && (
+              <a
+                href={CONTACT_HREF}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_8px_30px_rgba(16,185,129,0.14)] transition hover:bg-emerald-300"
+              >
+                <MessagesSquare size={16} /> Discuss a technical evaluation
+              </a>
+            )}
             <a
               href="#tutorial"
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_8px_30px_rgba(16,185,129,0.14)] transition hover:bg-emerald-300"
+              className={
+                CONTACT_HREF
+                  ? 'inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]'
+                  : 'inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_8px_30px_rgba(16,185,129,0.14)] transition hover:bg-emerald-300'
+              }
             >
               <BookOpen size={16} /> Follow the tutorial
             </a>
             <a
-              href="#demo"
+              href={REPO}
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.025] px-5 py-3 text-sm text-slate-200 transition hover:border-white/30 hover:bg-white/[0.06]"
             >
-              <Play size={16} /> Try the demo
+              <Github size={16} /> Read the source
             </a>
           </div>
         </div>
@@ -1091,7 +1247,7 @@ function CallToAction() {
 function Footer() {
   return (
     <footer className="border-t border-white/10">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-6 py-10 sm:flex-row">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-6 py-10 lg:flex-row">
         <div className="flex items-center gap-3">
           <Logo className="h-8 w-auto" />
           <span className="text-sm font-semibold">
@@ -1102,8 +1258,10 @@ function Footer() {
           {[
             ['GitHub', REPO],
             ['Getting started', `${REPO}/blob/main/docs/getting-started.md`],
+            ['Security', `${REPO}/blob/main/docs/security.md`],
             ['Releases', `${REPO}/releases`],
             ['Changelog', `${REPO}/blob/main/CHANGELOG.md`],
+            ['License', `${REPO}/blob/main/LICENSE`],
           ].map(([label, href]) => (
             <li key={label}>
               <a href={href} className="transition hover:text-white">
@@ -1112,7 +1270,7 @@ function Footer() {
             </li>
           ))}
         </ul>
-        <div className="flex flex-col items-center gap-2 sm:items-end">
+        <div className="flex flex-col items-center gap-2 lg:items-end">
           <a
             href={PYTEMPLATE_REPO}
             className="inline-flex items-center gap-2 text-xs text-slate-400 transition hover:text-white"
@@ -1121,7 +1279,7 @@ function Footer() {
             Templates built with pytemplate-uv
           </a>
           <p className="text-center text-xs text-slate-500">
-            Business Source License 1.1 · Quant Toolbox and templates MIT · Sample figures are fictional
+            Business Source License 1.1 · Quant Toolbox and templates MIT · All firms and figures shown are fictional
           </p>
         </div>
       </div>
@@ -1136,27 +1294,29 @@ export default function App() {
       <main>
         <Hero />
         <Section
-          id="how"
+          id="demo"
           index="01"
+          eyebrow="Leading demonstration"
+          title="Portfolio Intelligence"
+          lead="From fund data and quantitative research to governed, reproducible answers. One fictional firm with two desks, served over real MCP: its own risk tool, its datasets, its research notes, per-caller access rules, and an audit trail."
+          shaded
+        >
+          <Workflow />
+          <p className="mt-10 mb-5 max-w-3xl text-sm leading-relaxed text-slate-400">
+            {LIVE_DEMO
+              ? 'Each scenario calls a real tool on the local demo server through the bridge. If the bridge is not running, the page shows a recorded response and labels it.'
+              : 'Each scenario shows an excerpt of a recorded call to the real tool, every value as it returned. To call the tools live, clone the repository and run website/start_local.sh; to run the whole walkthrough with no network, model, or account, run examples/portfolio-intelligence/demo.py.'}
+          </p>
+          <Demo />
+        </Section>
+        <Section
+          id="how"
+          index="02"
           eyebrow="Architecture"
           title="How it works"
           lead="Build tools the way your fund works, serve them under your rules, and let the AI client your team already uses call them. Business logic stays in your Python, not in the protocol."
-          shaded
         >
           <HowItWorks />
-        </Section>
-        <Section
-          id="demo"
-          index="02"
-          eyebrow="Try it"
-          title="Demo"
-          lead={
-            LIVE_DEMO
-              ? 'Each scenario calls a real tool on the local demo server through the bridge. If the bridge is not running, the page shows a recorded response and labels it.'
-              : 'Each scenario shows a recorded call to a real tool on the demo server, labelled as recorded. To call the tools live, clone the repository and run website/start_local.sh.'
-          }
-        >
-          <Demo />
         </Section>
         <Section
           id="adopt"

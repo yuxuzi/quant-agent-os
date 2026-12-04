@@ -1,0 +1,69 @@
+<!doctype html>
+<!--
+  The source of public/og-image.png, the 1200 x 630 link preview. After editing, regenerate it from the
+  repository root:
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+      --window-size=1200,630 --virtual-time-budget=3000 \
+      --screenshot=website/public/og-image.png website/social/og-image.html
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Quant-Agent-OS link preview</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+      body {
+        background:
+          radial-gradient(ellipse at 78% 12%, rgba(16, 185, 129, 0.16), transparent 42%),
+          linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+          linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px) 0 0 / 40px 40px,
+          #080b10;
+        color: #e6edf5;
+        font-family: Inter, system-ui, sans-serif;
+        box-sizing: border-box;
+        padding: 72px 80px;
+        display: flex;
+        flex-direction: column;
+      }
+      .brand { display: flex; align-items: center; gap: 22px; }
+      .brand img { height: 68px; }
+      .name { font-size: 34px; font-weight: 600; letter-spacing: -0.01em; }
+      .name span { color: #34d399; }
+      .tag {
+        margin-top: 4px; font-size: 13px; font-weight: 500; letter-spacing: 0.22em;
+        text-transform: uppercase; color: #64748b;
+      }
+      h1 {
+        margin: 64px 0 0; max-width: 980px; font-size: 58px; line-height: 1.1; font-weight: 600;
+        letter-spacing: -0.025em;
+      }
+      .foot {
+        margin-top: auto; display: flex; gap: 14px; flex-wrap: wrap;
+        font-family: 'JetBrains Mono', monospace; font-size: 18px; color: #a7f3d0;
+      }
+      .foot span {
+        border: 1px solid rgba(52, 211, 153, 0.3); background: rgba(16, 185, 129, 0.08);
+        border-radius: 999px; padding: 8px 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand">
+      <img src="../public/logo-mark.svg" alt="" />
+      <div>
+        <div class="name">Quant-Agent-<span>OS</span></div>
+        <div class="tag">Self-hosted quantitative AI infrastructure</div>
+      </div>
+    </div>
+    <h1>Bring governed quantitative tools to the AI clients your firm already uses.</h1>
+    <div class="foot">
+      <span>MCP · REST · Python SDK</span>
+      <span>Deterministic computation</span>
+      <span>Access · approvals · audit</span>
+    </div>
+  </body>
+</html>

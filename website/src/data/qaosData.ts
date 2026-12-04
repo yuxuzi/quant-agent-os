@@ -1,244 +1,105 @@
+import { RECORDED } from './recordedResponses';
+
 export type PersonaId = 'growth-pm' | 'value-analyst' | 'auditor';
 
-export interface DemoScenario {
-  id: string;
-  label: string;
-  badge: string;
+/** One real call to the Portfolio Intelligence server, recorded by website/record_demo.py. */
+export interface RecordedCall {
   persona: PersonaId;
-  prompt: string;
   tool: string;
   arguments: Record<string, unknown>;
-  expectedStatus: 'ok' | 'denied' | 'abstained';
-  summary: string;
-  fallbackResponse: {
+  response: {
     duration_ms: number;
     is_error: boolean;
     result: Record<string, unknown>;
   };
 }
 
+export interface DemoScenario {
+  id: string;
+  label: string;
+  badge: string;
+  prompt: string;
+  expectedStatus: 'ok' | 'denied' | 'abstained';
+  summary: string;
+  call: RecordedCall;
+}
+
 export const DEMO_SCENARIOS: DemoScenario[] = [
   {
     id: 'growth-var',
-    label: 'Firm VaR by Convention',
-    badge: 'Firm Tool · Computed',
-    persona: 'growth-pm',
+    label: 'Firm VaR by convention',
+    badge: 'Firm tool · computed',
     prompt: 'What is the growth book 95% one-month VaR by our firm convention?',
-    tool: 'book_var',
-    arguments: { book: 'growth', confidence: 0.95 },
     expectedStatus: 'ok',
     summary:
-      'Runs the firm’s own book_var Python tool by dataset reference. Raw asset returns never enter the LLM.',
-    fallbackResponse: {
-      duration_ms: 14.2,
-      is_error: false,
-      result: {
-        book: 'growth',
-        var: 0.0772,
-        weights: { ALDER: 0.35, BIRCH: 0.3, CEDAR: 0.2, DOGWOOD: 0.15 },
-        convention: 'Historical, nearest rank, one period, at current weights, no scaling.',
-        periods: 36,
-        data_versions: {
-          'dataset:growth-weights': 'sha256:8f4e2b9a1c30d411',
-          'dataset:growth-assets': 'sha256:d3678f776ae52953',
-        },
-        evidence: [
-          {
-            kind: 'computed',
-            statement: 'The 95% historical VaR of the growth book is 7.72% of capital over one period.',
-            sources: [{ source_id: 'growth-assets', location: '36 periods' }],
-          },
-        ],
-      },
-    },
+      'Runs the firm’s own book_var Python function, served as a tool. The client passes a book name; the return series stay on the server.',
+    call: RECORDED['growth-var'],
   },
   {
     id: 'growth-risk',
-    label: 'Factor Risk Decomposition',
-    badge: 'Quant Toolbox · Reference',
-    persona: 'growth-pm',
+    label: 'Factor risk decomposition',
+    badge: 'Quant Toolbox · by reference',
     prompt: 'Decompose the growth book’s volatility and factor exposures against our factors dataset.',
-    tool: 'analyze_risk',
-    arguments: {
-      portfolio_id: 'growth',
-      weights: { ALDER: 0.35, BIRCH: 0.3, CEDAR: 0.2, DOGWOOD: 0.15 },
-      asset_returns: { dataset: 'growth-assets' },
-      factor_returns: { dataset: 'factors', columns: ['market', 'size', 'value', 'momentum'] },
-    },
     expectedStatus: 'ok',
     summary:
-      'Euler volatility contributions + OLS factor exposures computed deterministically in Quant Toolbox from dataset IDs.',
-    fallbackResponse: {
-      duration_ms: 21.8,
-      is_error: false,
-      result: {
-        portfolio_id: 'growth',
-        volatility: 0.1703,
-        parametric_var: -0.0862,
-        concentration: { herfindahl: 0.275, effective_positions: 3.64 },
-        factors: {
-          exposures: { market: 1.15, size: 0.22, value: -0.34, momentum: 0.51 },
-          r_squared: 0.986,
-        },
-        conventions: { source: 'numpy sample covariance and least squares', periods_per_year: 12 },
-        data_versions: {
-          'dataset:growth-assets': 'sha256:d3678f776ae52953',
-          'dataset:factors': 'sha256:5b37ee735c5b8b64',
-        },
-        evidence: [
-          {
-            kind: 'computed',
-            statement: 'Annualised volatility 17.03%; momentum factor exposure +0.51.',
-            sources: [{ source_id: 'growth-assets', location: '36 periods' }],
-          },
-        ],
-      },
-    },
+      'Euler volatility contributions and OLS factor exposures, computed deterministically from dataset ids, with the conventions and data versions stated.',
+    call: RECORDED['growth-risk'],
   },
   {
     id: 'research-citation',
-    label: 'Cited Research Retrieval',
-    badge: 'Quant Research · Cited',
-    persona: 'growth-pm',
+    label: 'Cited research retrieval',
+    badge: 'Quant Research · cited',
     prompt: 'Does our internal research say anything about momentum crash risk in concentrated growth books?',
-    tool: 'find_related_signals',
-    arguments: { query: 'momentum crash risk in growth portfolios' },
     expectedStatus: 'ok',
     summary:
-      'Retrieves exact passages with file and line citations plus extracted fact paths. Retrieved text stays marked untrusted.',
-    fallbackResponse: {
-      duration_ms: 9.4,
-      is_error: false,
-      result: {
-        abstained: false,
-        snapshot_id: 'snap:9c2e41a8',
-        passages: [
-          {
-            chunk_id: 'momentum-crash-risk.md#1',
-            source: { source_id: 'momentum-crash-risk.md', location: 'lines 13-18' },
-            text: 'Momentum contradicts the reversal effect at the one-month horizon. Momentum crashes follow market rebounds. Concentrated growth portfolios often carry a positive momentum exposure without having chosen it.',
-          },
-          {
-            chunk_id: 'factor-crowding.md#2',
-            source: { source_id: 'factor-crowding.md', location: 'lines 9-14' },
-            text: 'Crowded momentum legs exhibit acute left-tail convexity during sharp factor rotations.',
-          },
-        ],
-        warnings: [],
-      },
-    },
+      'Returns passages from the firm’s own notes, each with its file, lines, and section. Retrieved text stays marked untrusted.',
+    call: RECORDED['research-citation'],
   },
   {
     id: 'research-report',
-    label: 'Deterministic Composite Report',
-    badge: 'MCP Composite · No LLM',
-    persona: 'growth-pm',
+    label: 'Composite report',
+    badge: 'One tool call · no model',
     prompt: 'Give me a report on momentum with the growth book performance against its benchmark.',
-    tool: 'research_report',
-    arguments: {
-      focus: 'momentum',
-      returns: { dataset: 'growth-book', column: 'book' },
-      benchmark: { dataset: 'growth-book', column: 'benchmark' },
-    },
     expectedStatus: 'ok',
     summary:
-      'One deterministic composite tool call keeping retrieved research passages and computed Sharpe/drawdown strictly separate.',
-    fallbackResponse: {
-      duration_ms: 28.5,
-      is_error: false,
-      result: {
-        focus: 'momentum',
-        metrics: {
-          annualized_return: 0.0412,
-          annualized_volatility: 0.1703,
-          sharpe_ratio: -0.05,
-          max_drawdown: -0.142,
-          beta: 1.14,
-          alpha: -0.018,
-        },
-        evidence: [
-          {
-            kind: 'retrieved',
-            statement: 'Momentum contradicts the reversal effect at the one-month horizon.',
-            sources: [{ source_id: 'momentum-crash-risk.md', location: 'lines 13-15' }],
-          },
-          {
-            kind: 'computed',
-            statement: 'Sharpe ratio -0.05; maximum drawdown -14.20% over 36 months.',
-            sources: [{ source_id: 'growth-book', location: 'column book' }],
-          },
-        ],
-      },
-    },
+      'One deterministic composite tool keeps retrieved research and computed metrics apart, each labelled with its kind and source.',
+    call: RECORDED['research-report'],
   },
   {
     id: 'access-refusal',
-    label: 'Cross-Desk Access Refusal',
-    badge: 'Fail-Closed Guard',
-    persona: 'growth-pm',
+    label: 'Cross-desk access refusal',
+    badge: 'Fails closed',
     prompt: 'Show me the value desk book performance (growth-pm trying to read value-book).',
-    tool: 'analyze_performance',
-    arguments: { returns: { dataset: 'value-book', column: 'book' } },
     expectedStatus: 'denied',
     summary:
-      'Growth-desk cannot see value-book. To the AI client it looks like a missing dataset; the Compliance Auditor sees the exact refusal.',
-    fallbackResponse: {
-      duration_ms: 4.1,
-      is_error: true,
-      result: {
-        status: 'denied',
-        error: "Unknown dataset 'value-book'.",
-        audit_note: 'Recorded in runs.db as refused: dataset.read value-book for growth-pm.',
-      },
-    },
+      'The growth desk cannot see value-book, and to its client the dataset looks missing. The audit record names the refusal.',
+    call: RECORDED['access-refusal'],
   },
   {
     id: 'abstention',
-    label: 'Zero-Hit Abstention',
-    badge: 'Abstention · No Hallucination',
-    persona: 'growth-pm',
+    label: 'No evidence, no answer',
+    badge: 'Abstention',
     prompt: 'What is the duration of our municipal bond holdings?',
-    tool: 'find_related_signals',
-    arguments: { query: 'What is the duration of our municipal bond holdings?' },
     expectedStatus: 'abstained',
     summary:
-      'When internal documents contain no matching evidence, Quant Research explicitly abstains and returns zero passages.',
-    fallbackResponse: {
-      duration_ms: 6.7,
-      is_error: false,
-      result: {
-        abstained: true,
-        passages: [],
-        warnings: [
-          'No passages matched the query in the corpus; abstaining rather than guessing.',
-        ],
-      },
-    },
+      'When the firm’s research holds nothing on the question, the search abstains and returns no passages rather than a guess.',
+    call: RECORDED['abstention'],
   },
 ];
 
+/** From `uv run kestrel-perf-report report` on a freshly generated project, with its synthetic demo returns. */
 export const PERFORMANCE_REPORT_SAMPLE = {
   project: 'kestrel-perf-report',
   template: 'quant-apps/performance-report',
-  periodsPerYear: 12,
-  frequencySource: 'auto-inferred from monthly dates (median spacing 30.4 days)',
-  asOfDate: '2026-10-31',
+  periodsPerYear: 252,
+  frequencySource: 'daily, inferred from the dates',
+  asOfDate: '2024-11-01',
   horizons: [
-    { book: 'Global Multi-Strategy (Net)', mtd: '+1.42%', qtd: '+1.42%', ytd: '+11.84%', oneYr: '+14.21%', threeYr: '+10.65%', itd: '+12.08%', sharpe: '1.38', maxDd: '-4.92%' },
-    { book: 'Growth Equities Sleeve', mtd: '+2.18%', qtd: '+2.18%', ytd: '+15.40%', oneYr: '+18.92%', threeYr: '+13.10%', itd: '+14.45%', sharpe: '1.19', maxDd: '-8.40%' },
-    { book: 'Credit & Carry Sleeve', mtd: '+0.64%', qtd: '+0.64%', ytd: '+7.92%', oneYr: '+9.45%', threeYr: '+8.12%', itd: '+8.87%', sharpe: '1.74', maxDd: '-2.15%' },
+    { book: 'Equity L/S', mtd: '0.28%', qtd: '0.63%', ytd: '21.12%', oneYr: '17.33%', threeYr: '14.02%', itd: '12.45%', sharpe: '1.71', maxDd: '-6.82%' },
+    { book: 'Macro', mtd: '-0.74%', qtd: '1.07%', ytd: '13.01%', oneYr: '15.69%', threeYr: '20.92%', itd: '19.75%', sharpe: '1.45', maxDd: '-16.01%' },
+    { book: 'Stat Arb', mtd: '-0.54%', qtd: '-1.04%', ytd: '12.11%', oneYr: '13.41%', threeYr: '7.50%', itd: '5.87%', sharpe: '0.78', maxDd: '-9.05%' },
+    { book: 'Index', mtd: '-0.20%', qtd: '-6.42%', ytd: '10.01%', oneYr: '0.95%', threeYr: '10.68%', itd: '10.79%', sharpe: '0.79', maxDd: '-15.48%' },
   ],
-  reconciliation: {
-    referenceFile: 'admin_nav_statement_2026_10.xlsx (sheet="Monthly Net", header_row=6, unit="percent")',
-    sha256: 'e3b0c44298fc1c149afbf4c8996fb924',
-    toleranceBps: 1.0,
-    comparisons: 36,
-    breaks: [
-      { book: 'Global Multi-Strategy (Net)', month: '2026-08', ours: '+0.842%', reference: '+0.825%', diffBps: '+1.7 bps', note: 'Accrued audit fee adjustment in admin restatement' },
-      { book: 'Growth Equities Sleeve', month: '2026-09', ours: '-1.210%', reference: '-1.210%', diffBps: '0.0 bps', note: 'Reconciled within tolerance' },
-      { book: 'Credit & Carry Sleeve', month: '2026-10', ours: '+0.640%', reference: '+0.638%', diffBps: '+0.2 bps', note: 'Reconciled within tolerance' },
-    ],
-  },
 };
 
 export const TEMPLATE_SOURCES = [
@@ -588,7 +449,7 @@ Its dates show 12 periods per year.
     title: 'Generate a Risk Application',
     time: '10 min',
     audience: 'CTO, Quant Engineer',
-    goal: 'Generate a standalone, tested risk-monitor project owned 100% by the firm from one AppSpec.',
+    goal: 'Generate a standalone, tested risk-monitor project, owned by the firm, from one AppSpec.',
     command: `uv run qaos app new risk-monitor desk-risk --defaults --yes
 cd desk-risk && uv run desk-risk report && uv run desk-risk check`,
     sampleOutput: `Created .../qaos-tutorial/work/desk-risk with pytemplate-uv==3.7.2.
@@ -597,7 +458,7 @@ cd desk-risk && uv run desk-risk report && uv run desk-risk check`,
   ok  uv run ruff format --check .  (0.1 s)
   ok  uv run mypy desk_risk tests  (2.9 s)
   ok  uv run pytest  (2.2 s)`,
-    whatThisShows: 'You get a working, MIT-owned Python project in seconds—with known-answer tests that fail if someone later breaks a risk metric.',
+    whatThisShows: 'A working Python project the firm owns, with known-answer tests that fail if someone later breaks a risk metric.',
   },
   {
     id: 4,
@@ -635,7 +496,7 @@ tools: analyze_performance, analyze_risk, analyze_signal, check_risk_limits, lis
     sampleOutput: `refused: Send an API key as 'Authorization: Bearer <key>'.
 refused: Unknown or revoked API key.
 refused: This API key lacks the 'tools:call' scope.`,
-    whatThisShows: 'Zero unauthenticated network calls succeed. Keys are stored as hashes and support expiration and instant revocation.',
+    whatThisShows: 'A request without a valid key, or without the scope it needs, is refused. Keys are stored as hashes, can expire, and are revoked without a restart.',
   },
   {
     id: 7,
@@ -648,14 +509,14 @@ call "$BOB" max_drawdown '{"returns": {"dataset": "portfolio", "column": "equiti
     sampleOutput: `error: UnknownDatasetError: No dataset 'portfolio'; the datasets are fund.
 (the auditor's view of the same run)
 bob called max_drawdown: error, refused: dataset.read portfolio`,
-    whatThisShows: 'Refused datasets do not leak existence to the model. Compliance gets structured usage counts with zero sensitive content.',
+    whatThisShows: 'A refused dataset looks missing to the caller, so its existence does not leak. Compliance gets structured usage counts with no content in them.',
   },
   {
     id: 8,
     title: 'Permissions & Approvals',
     time: '10 min',
     audience: 'Security Lead, CEO',
-    goal: 'Guarantee the server stays read-only by default and requires single-use human approval for consequential actions.',
+    goal: 'See the read-only default, and the single-use human approval a consequential tool needs before it runs.',
     command: 'uv run python examples/tutorial/lab_guardrails.py',
     sampleOutput: `1. Default policy (read-only)
    status: denied
@@ -665,7 +526,7 @@ bob called max_drawdown: error, refused: dataset.read portfolio`,
    status: ok
 4. The approval was for that one call, so the next call asks again
    status: approval_required`,
-    whatThisShows: 'An AI client can never trigger side effects or external network calls on its own—nor reuse an approval for altered arguments.',
+    whatThisShows: 'A tool that declares a consequential permission does not run on the client’s word alone, and an approval covers one call with its exact arguments. Declared permissions are checked, not sandboxed: a tool is still server code you review.',
   },
   {
     id: 9,
@@ -678,7 +539,7 @@ bob called max_drawdown: error, refused: dataset.read portfolio`,
  Entity               Type    Score  Connection
  Liquidity provision  signal  0.80   signal:short-term-reversal -correlates_with-> signal:liquidity-provision
 reversal-and-microstructure.md (lines 17-19, § Mechanism) keyword, mention, graph`,
-    whatThisShows: 'Ingestion is operator-only (agents stay read-only). Every claim links to exact file/page/line coordinates.',
+    whatThisShows: 'Ingestion is an operator command, not an agent tool. Every passage carries its file and its lines or page.',
   },
   {
     id: 10,
@@ -690,7 +551,7 @@ reversal-and-microstructure.md (lines 17-19, § Mechanism) keyword, mention, gra
     sampleOutput: `0 expose, 18 facade, 8 service
 Wrote legacy.toml. Review each entry with the developer, then run qaos legacy wrap legacy.toml --out legacy_tools
 Drafted 26 tools with 212 open decisions (TODO). This is a draft: it is not expected to pass first time.`,
-    whatThisShows: 'Your existing VaR, pricing, and factor libraries become governed MCP tools in minutes instead of rewrites.',
+    whatThisShows: 'Existing VaR, pricing, and factor code becomes governed tools by wrapping, not rewriting. The draft’s tests fail until every open decision is settled.',
   },
 ];
 
@@ -758,9 +619,9 @@ export const PERSONAS = [
   {
     id: 'cto',
     role: 'CTO / Head of Tech',
-    concern: 'Architecture, zero vendor lock-in, maintainability, and fast integration of existing Python.',
+    concern: 'Architecture, lock-in, maintainability, and integrating the Python the firm already has.',
     value: 'Clean layered Python (`uv`), 3-line `FirmApp.expose`, `qaos legacy scan`, Docker/ECS/ACA ready with `/readyz` & JSON logs.',
-    proof: 'The 1.0 release plan makes a documented stability promise and change process an exit criterion.',
+    proof: 'From 1.0, tools, Python names, files, settings, commands, and routes follow semantic versioning, held by lock files and contract tests.',
   },
   {
     id: 'quant',
@@ -774,59 +635,20 @@ export const PERSONAS = [
     role: 'COO / Investor Relations',
     concern: 'Numbers matching the fund administrator before investor letters or board decks go out.',
     value: 'A generated `performance-report` turns returns CSV/Excel into horizon tables and a bps reconciliation against the administrator.',
-    proof: 'Dated `reconcile.json` audit folder tracks every restatement and break down to 0.1 bps.',
+    proof: 'Each reconciliation writes a dated `reconcile.json`: the reference file’s SHA-256, the tolerance, and every break.',
   },
   {
     id: 'pm',
     role: 'Portfolio Manager',
     concern: 'Getting immediate answers on book risk and research notes inside Claude or Cursor.',
-    value: 'Ask natural questions, inspect interactive `ui://` MCP App charts/tables right in chat, never paste CSVs.',
+    value: 'Ask in plain language and, in clients that show MCP Apps, see the performance result as a page in the chat, without pasting CSVs.',
     proof: 'Datasets stay by reference; `research_report` separates computed facts from retrieved commentary.',
   },
   {
     id: 'security',
     role: 'Security & Compliance Lead',
     concern: 'Sensitive positions/alpha leaving the firm, unauthorized access, and auditability.',
-    value: '100% customer-hosted (zero vendor telemetry/access), read-only default, Entra/Cognito JWKS, `qaos runs report`.',
-    proof: 'A third security review is planned for the 1.0 release; refused datasets are presented as missing to callers.',
-  },
-];
-
-export const COMMERCIAL_LADDER = [
-  {
-    step: '00 · Evaluate',
-    name: 'Public Source & Local Demo',
-    price: '$0',
-    cadence: 'BSL 1.1 + MIT Templates',
-    scope: 'Full source inspection, MIT Quant Toolbox & App Factory templates, and the local Portfolio Intelligence sandbox.',
-    deliverable: 'Generate a performance report from synthetic or local returns in your own environment.',
-    highlight: false,
-  },
-  {
-    step: '01 · Diagnose',
-    name: 'Paid Assessment',
-    price: '$5,000',
-    cadence: 'Fixed Scope · 15h Cap',
-    scope: 'Inventory existing Python tools, review security/VPC fit, define numerical & retrieval acceptance cases.',
-    deliverable: 'Signed Pilot Statement of Work with pre-priced subscription option.',
-    highlight: false,
-  },
-  {
-    step: '02 · Prove',
-    name: 'Portfolio Intelligence Pilot',
-    price: '$25,000',
-    cadence: '8–10 Weeks · 50/50 Milestone',
-    scope: '1 customer-hosted deployment, 1 AI client (Claude/Cursor), 1 generated app (returns-to-report) + 2–3 firm tools, access rules & acceptance report.',
-    deliverable: '90-day pilot license + objective `qaos eval` acceptance report + time-saved baseline.',
-    highlight: true,
-  },
-  {
-    step: '03 · Scale',
-    name: 'Annual Production License',
-    price: '$48,000',
-    cadence: 'Per Firm / Year',
-    scope: 'Full platform production license, all releases & template upgrade assistance, 6 support hrs/mo (next-business-day SLA).',
-    deliverable: 'Includes Continuity Clause: perpetual internal right to run your last paid version.',
-    highlight: false,
+    value: 'Self-hosted with no service of ours behind it, read-only by default, Entra/Cognito JWKS sign-in, and `qaos runs report` for audit.',
+    proof: 'Three published security reviews, the third for 1.0 (an AI agent’s review, not a penetration test); refused datasets look missing to callers.',
   },
 ];
