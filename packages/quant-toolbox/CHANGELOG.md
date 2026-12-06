@@ -8,6 +8,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`Versions.commit` recovers from an interrupted commit.** A commit that stopped after writing `vN.csv`
+  but before `versions.json` listed it left a folder whose next commit failed on the existing file.
+  A version now exists once the index lists it, and committing again replaces the files the interrupted
+  commit left. Files of listed versions are still never overwritten.
 - Report Markdown and Quarto text: a `[link](...)` or `![image](...)` in a title, line, cell, or source is shown as text, not written as a live link or image.
 - A `.md` or `.qmd` rewrite writes its text and its chart folder as one update: if either step fails, the old text and the old folder are both kept.
 - A chart folder keeps its text file's suffix case: `fund.MD` gets `fund_MD_files`, so it never shares `fund.md`'s folder.

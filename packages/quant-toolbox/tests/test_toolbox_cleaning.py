@@ -272,6 +272,29 @@ def test_versions_keep_the_original_and_never_overwrite(messy: Path, tmp_path: P
         versions.start(other)
 
 
+def test_a_commit_interrupted_before_its_index_is_retried(
+    messy: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start(messy)
+
+    def stop(self: cleaning.Versions, items: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cleaning.Versions, "_save_index", stop)
+        with pytest.raises(KeyboardInterrupt):
+            versions.commit(_decided(messy), note="interrupted")
+    assert (tmp_path / "work" / "v1.csv").is_file()
+    assert [v.number for v in versions.history()] == [0]
+
+    retried = versions.commit(_decided(messy), note="retried")
+    assert [v.number for v in versions.history()] == [0, 1]
+    assert retried.note == "retried"
+    assert versions.read(1).fingerprint() == retried.fingerprint
+    assert not list((tmp_path / "work").glob("*.tmp"))
+
+
 def test_data_in_memory_is_kept_as_csv(tmp_path: Path) -> None:
     versions = cleaning.Versions(tmp_path / "work")
     version = versions.start([{"date": dt.date(2024, 1, 2), "x": 1.5}])

@@ -19,6 +19,9 @@ scan and draft were run again and their outputs updated; the tests in `tests/int
 keep the outputs of Labs 2 and 8 true on every change.
 Run ids, keys, and timings will differ, and some outputs are shortened. This is research software, not investment advice.
 
+This tutorial is about control: who gets in, what each person reaches, and what is recorded. To see what
+the analytics answer for a fund, see [Quant Analytics with an AI client](tutorials/analytics/README.md).
+
 > **Can't see the diagrams?** GitHub draws them. In VS Code, install the *Markdown Preview
 > Mermaid Support* extension.
 

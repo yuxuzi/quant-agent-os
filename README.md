@@ -55,7 +55,8 @@ tested project that turns a returns file into horizon tables and reconciles them
 
 **Read next:** [getting started](docs/getting-started.md) covers the skills, your own data, other
 clients, and notebooks. After that, the [tutorial](docs/tutorial.md) is a set of short labs to play
-with.
+with, and [Quant Analytics with an AI client](docs/tutorials/analytics/README.md) is six problems a fund
+meets in a week, solved by asking.
 
 ## How it fits together
 
@@ -124,7 +125,8 @@ examples/  scripts/  tests/  docs/
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md), then the [tutorial](docs/tutorial.md)
+- [Getting started](docs/getting-started.md), then the [tutorial](docs/tutorial.md) and
+  [Quant Analytics with an AI client](docs/tutorials/analytics/README.md)
 - Products: [Quant Research](docs/products/quant-research.md),
   [Quant Analytics](docs/products/quant-analytics.md),
   [Quant App Factory](docs/products/quant-app-factory.md), and the library under them,
