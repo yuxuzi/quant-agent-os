@@ -243,8 +243,9 @@ def _sample_warnings(params: ReturnsInput) -> list[str]:
     return data.short_sample(params.series_id, len(params.returns))
 
 
-def _unit_warnings(name: str, values: list[float]) -> list[str]:
-    return data.percent_like(name, values)
+def _unit_warnings(name: str, values: list[float], periods_per_year: int) -> list[str]:
+    # The threshold scales with the frequency: a fixed one missed daily returns in percent (census).
+    return data.percent_like(name, values, periods_per_year=periods_per_year)
 
 
 def carried_forward_warnings(
@@ -308,8 +309,9 @@ def performance(params: PerformanceInput) -> PerformanceOutput:
     """Compute every metric of ``params.returns`` (and against ``params.benchmark``)."""
     returns, periods = params.returns, params.periods_per_year
     computed = metrics.all_metrics(returns, periods, params.risk_free)
-    warnings = _sample_warnings(params) + _unit_warnings(params.series_id, returns)
+    warnings = _sample_warnings(params) + _unit_warnings(params.series_id, returns, periods)
     if params.benchmark is not None:
+        warnings += _unit_warnings("the benchmark", params.benchmark, periods)
         computed |= metrics.benchmark_metrics(returns, params.benchmark, periods, params.risk_free)
         captured = metrics.capture_ratios(returns, params.benchmark)
         computed |= {name: captured[name] for name in ("up_capture", "down_capture", "correlation")}
@@ -364,7 +366,7 @@ def portfolio_risk(params: RiskInput) -> RiskOutput:
             f"{MIN_OBSERVATIONS}."
         )
     for asset, values in params.asset_returns.items():
-        warnings += _unit_warnings(asset, values)
+        warnings += _unit_warnings(asset, values, params.periods_per_year)
     if breakdown.volatility == 0.0:
         warnings.append(
             f"{name} does not vary, or varies only by rounding (an exact hedge), so its "

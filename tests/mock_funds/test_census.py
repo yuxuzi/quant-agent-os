@@ -1,0 +1,169 @@
+"""examples/mock-funds/census: 25 funds' files served and called as a client would, offline.
+
+Each assertion is a census finding kept true: a figure that matches the generator's numpy-only
+known answer, or a data habit the platform must name rather than hide.
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).parents[2] / "examples" / "mock-funds" / "census"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import census_build  # noqa: E402
+import census_run  # noqa: E402
+from census_run import Observation  # noqa: E402
+
+PLATFORM = re.compile(r"^\s*(from|import)\s+(quant_agent_os|quant_platform|quant_research)\b", re.M)
+FUNDS = {spec.slug: spec for spec in census_build.load_funds()}
+EXACT = 1e-9  # relative error allowed between a tool's figure and the known answer
+OUTPUT_LIMIT = 100_000  # bytes: a client's context, not the analytics tools' 500 KB cap
+
+
+@pytest.fixture(scope="module")
+def estate(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("census")
+    census_build.build(path)
+    return path
+
+
+@pytest.fixture(scope="module")
+def results(estate: Path) -> dict[str, dict[str, Observation]]:
+    return {
+        slug: {item.call: item for item in census_run.run_fund(spec, estate)}
+        for slug, spec in FUNDS.items()
+    }
+
+
+def _known(estate: Path, slug: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads((estate / slug / "known_answers.json").read_text())
+    return loaded
+
+
+def test_the_census_has_25_distinct_funds_and_imports_no_platform_in_its_generator() -> None:
+    assert len(FUNDS) == 25
+    assert len({spec.kind for spec in FUNDS.values()}) == 25
+    assert not PLATFORM.search((ROOT / "census_build.py").read_text())
+
+
+def test_the_estate_is_deterministic_and_small(tmp_path: Path, estate: Path) -> None:
+    census_build.build_fund(FUNDS["kittering"], tmp_path)
+    assert (tmp_path / "kittering" / "known_answers.json").read_text() == (
+        estate / "kittering" / "known_answers.json"
+    ).read_text()
+    size = sum(path.stat().st_size for path in estate.rglob("*.csv"))
+    assert size < 30_000_000
+
+
+@pytest.mark.parametrize("slug", sorted(FUNDS))
+def test_every_fund_lists_its_datasets_and_infers_its_frequency(
+    results: dict[str, dict[str, Observation]], slug: str
+) -> None:
+    listed = results[slug]["list_datasets"]
+    assert listed.status == "ok", listed.error
+    nav = listed.figures.get(f"{slug}_nav")
+    if "repeated_date" not in FUNDS[slug].quirks:
+        assert nav == FUNDS[slug].periods_per_year
+
+
+@pytest.mark.parametrize(
+    ("slug", "dataset", "error"),
+    [
+        ("yarrowby", "yarrowby_nav", "repeats index values"),
+        ("zennor", "zennor_holdings", "'Energy' is not a number"),
+    ],
+)
+def test_an_unreadable_file_is_named_and_the_rest_still_serve(
+    results: dict[str, dict[str, Observation]], slug: str, dataset: str, error: str
+) -> None:
+    (named,) = [w for w in results[slug]["list_datasets"].warnings if dataset in w]
+    assert "cannot be read and is not listed" in named and error in named
+    assert results[slug]["analyze_risk"].status == "ok"
+
+
+def test_a_repeated_date_is_refused_with_its_reason(
+    results: dict[str, dict[str, Observation]],
+) -> None:
+    refused = results["yarrowby"]["analyze_performance"]
+    assert refused.status == "error" and "repeats index values" in (refused.error or "")
+
+
+@pytest.mark.parametrize("slug", sorted(set(FUNDS) - {"yarrowby", "ulverston"}))
+def test_performance_matches_the_known_answers(
+    results: dict[str, dict[str, Observation]], estate: Path, slug: str
+) -> None:
+    item = results[slug]["analyze_performance"]
+    assert item.status == "ok", item.error
+    errors = census_run.compare(item, _known(estate, slug))
+    assert set(errors) == {"annualized_return", "annualized_volatility", "max_drawdown"}
+    assert max(errors.values()) < EXACT, errors
+
+
+def test_returns_filed_in_percent_are_named(results: dict[str, dict[str, Observation]]) -> None:
+    """Ulverston files 0.12 for 0.12%: the figures are wrong as given, and say so."""
+    item = results["ulverston"]["analyze_performance"]
+    assert item.status == "ok"
+    assert any("look like percentages" in warning for warning in item.warnings)
+
+
+@pytest.mark.parametrize(
+    "slug",
+    sorted(
+        slug
+        for slug, spec in FUNDS.items()
+        if not {"gaps", "late_asset", "stale_asset", "early_end"} & set(spec.quirks)
+    ),
+)
+def test_risk_matches_the_known_answers(
+    results: dict[str, dict[str, Observation]], estate: Path, slug: str
+) -> None:
+    item = results[slug]["analyze_risk"]
+    assert item.status == "ok", item.error
+    errors = census_run.compare(item, _known(estate, slug))
+    assert set(errors) == {"volatility", "gross_exposure"}
+    assert max(errors.values()) < EXACT, errors
+
+
+@pytest.mark.parametrize(
+    ("slug", "weight"),
+    [("brackenridge", "7.65%"), ("oakhanger", "9.01%"), ("rosscarbery", "15.09%")],
+)
+def test_an_asset_left_out_of_risk_is_named_with_its_weight(
+    results: dict[str, dict[str, Observation]], slug: str, weight: str
+) -> None:
+    warnings = results[slug]["analyze_risk"].warnings
+    assert any("Left out" in w and f"weight of {weight}" in w for w in warnings), warnings
+
+
+@pytest.mark.parametrize("slug", ["dunmore", "varley"])
+def test_a_cash_sleeve_is_not_called_only_a_stale_price(
+    results: dict[str, dict[str, Observation]], slug: str
+) -> None:
+    (cash,) = [w for w in results[slug]["analyze_risk"].warnings if "every date" in w]
+    assert "a cash sleeve, or a price that never updates" in cash
+
+
+def test_every_answer_fits_a_clients_context(results: dict[str, dict[str, Observation]]) -> None:
+    sizes = {
+        (slug, call): item.output_bytes
+        for slug, calls in results.items()
+        for call, item in calls.items()
+        if call != "tear_sheet"
+    }
+    assert max(sizes.values()) < OUTPUT_LIMIT, max(sizes.items(), key=lambda pair: pair[1])
+
+
+@pytest.mark.parametrize("slug", sorted(set(FUNDS) - {"yarrowby"}))
+def test_every_fund_writes_its_branded_tear_sheet(
+    results: dict[str, dict[str, Observation]], estate: Path, slug: str
+) -> None:
+    item = results[slug]["tear_sheet"]
+    assert item.status == "ok", item.error
+    page = (estate / slug / "tear-sheet.html").read_text(encoding="utf-8")
+    assert FUNDS[slug].accent in page and "Table 1." in page

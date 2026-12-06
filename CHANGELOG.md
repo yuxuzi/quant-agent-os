@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A census of 25 more mock funds** (`examples/mock-funds/census/`): one per business shape, from a CTA and a
+  cat-bond fund to crypto marked every calendar day and a 400-name stat arb, each with its data habits (gaps,
+  late or stale assets, percent units, repeated dates, text columns, appraisal smoothing). Each fund's files are
+  served and called as a client would, its figures checked against numpy-only known answers, and its tear sheet
+  written with the new report options. `tests/mock_funds/test_census.py` keeps the findings true.
 - **Quant Toolbox reports: options, tiles, groups, and section choice** (`quant_toolbox.report`, R1 of
   [the reports plan](docs/plans/quant-toolbox-reports.md)): a `ReportOptions` for the theme (accent, colours,
   font, logo, CSS), a contents list, numbered tables and figures, and the PDF page size, loaded from a firm's
@@ -30,6 +35,10 @@ All notable changes to this project are documented here. The format follows
 - **`analyze_risk` evidence states the ten largest volatility contributors and sums the rest** in one statement.
   A 400-name book returned 405 evidence statements that repeated its contributions table (70 KB of a 167 KB
   answer). The `contributions` table is unchanged.
+- **Returns filed in percent are caught at every frequency.** The percent check used one threshold (a typical
+  return above 0.2), a monthly figure, so a daily fund that filed 0.12 for 0.12% got a 543% annualized return
+  with no warning. Quant Toolbox now scales it with the frequency (about 0.044 daily), and `analyze_performance`
+  checks the benchmark too.
 - **An asset that returns exactly zero on every date is called a cash sleeve or a stale price**, not only a
   carried-forward price; two census funds' cash sleeves were reported as stale.
 
