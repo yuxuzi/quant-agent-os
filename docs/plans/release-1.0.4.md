@@ -18,7 +18,7 @@ surface changes in 1.0.4 without the owner's approval.**
 
 So 1.0.4 carries the mapping as a preview that promises nothing, the result-context fields, Quant Toolbox
 additions, fixes, and the onboarding work. What else would change a promised surface waits for 1.1: the
-mapping file as a file a firm writes, the `MappedDatasetStore` name in `quant_agent_os.data`, new `qaos`
+mapping file as a file a firm writes, the `MappedDatasetStore` name in `quant_platform`, new `qaos`
 commands to validate and preview a mapping, and per-caller dataset enums in tool input schemas. 1.1 ships when
 1.0.4's measurements show the mapping holds, which is step 3 of
 [decision 0037](../decisions/0037-a-standard-data-model-by-mapping.md)'s order. The 1.0.3 census items left
@@ -77,7 +77,7 @@ fund-specific, so the owner can decide whether 1.1 ships it.
 
 | # | Workstream | In 1.0.4 | Waits for 1.1 | Guardrails |
 | --- | --- | --- | --- | --- |
-| W1 | **Mapped dataset store** | Decision 0037's mapping reader and a mapped store under an underscore name, used by Corvane and Sablecroft; Quant Toolbox table definitions and the SQL and file adapters as they are | The mapping file in the [configuration](../configuration.md) reference and `MappedDatasetStore` in `quant_agent_os.data`'s `__all__` | No database code in Quant Toolbox; parameters are bound; no dynamic code loading; refused data access still looks missing |
+| W1 | **Mapped dataset store** | Decision 0037's mapping reader and a mapped store under an underscore name, used by Corvane and Sablecroft; Quant Toolbox table definitions and the SQL and file adapters as they are | The mapping file in the [configuration](../configuration.md) reference and `MappedDatasetStore` in `quant_platform`'s `__all__`, beside `SqlDatasetStore` | No database code in Quant Toolbox; parameters are bound; no dynamic code loading; refused data access still looks missing |
 | W2 | **Validate and preview** | The checks of C2 as functions, with tests from both funds' real mistakes | `qaos` commands to validate a mapping, test a source's connection, and preview bounded rows | Read-only; previews are bounded and do not print secrets or full source data; malformed configuration is refused |
 | W3 | **Trustworthy result context** | Currency, frequency, source date, and vintage/as-of as new optional fields in the analytical tools' outputs and the performance view (additive under 0039), and the same fields on `DatasetInfo`, and so in `list_datasets`'s output (an owner-approved exception to decisions 0035 and 0039, 2026-12-06: new optional fields that default to `None`; existing calls and outputs are unchanged) | Per-caller dataset enums in tool input schemas (C10) | Keep `computed`, `retrieved`, and `interpretation` evidence distinct; schemas are built per caller and fail closed, never naming a refused dataset; above the size cap the schema omits the enum rather than truncating it |
 | W4 | **Onboarding and demo UX** | A data-to-first-result guide; the local website demo's status, retry, and error states, so live and recorded results are unmistakable and stale requests cannot replace a newer selection | The guide again, with a mapping | The website remains a demonstration surface, not a hosted product or a second serving architecture |
@@ -103,6 +103,32 @@ Quant Toolbox additions from the reports plan ([R2 and R3](quant-toolbox-reports
    one-fund needs as follow-up items unless the owner chooses them.
 7. Complete W6, run the repository's test, lint, format, and type-check gates, and prepare a release
    candidate. Publish only on the owner's explicit release decision.
+
+### Step 1 findings (2026-12-06)
+
+- **The shapes hold.** `quant_toolbox.data.model` has decision 0037's six tables, `validate`, the as-of
+  rule (`as_of`), and the long-to-wide step (`to_wide`). `quant_platform.adapters.write_stub` already
+  writes a stub adapter whose `read` returns a table's columns. Nothing in Core or the platform calls
+  `as_of` or `to_wide` yet, so the mapped store is their first user.
+- **Correction: the store lives in `quant_platform`, not `quant_agent_os.data`.** Core must not import
+  Quant Toolbox (AGENTS.md import rules), and the store needs the table definitions and the SQL
+  helpers, as `SqlDatasetStore` does. The preview is `quant_platform/_mapping.py`, outside
+  `quant_platform`'s `__all__`; 1.1 would promote `MappedDatasetStore` there.
+- **No toolbox name is needed to start.** The SQL path reuses `SqlDataset`, `fetch_rows`, and
+  `connect`; the file path reuses the CSV and Excel readers. A name is added only if a fund's mapping
+  shows a gap, with its API lock and changelog.
+- **The funds' sources need no new dependency.** Both stand-ins are DuckDB: Corvane's `EstateConnection`
+  (Snowflake's SQL, staged Parquet) and Sablecroft's `LocalDeltaWarehouse` (Delta tables). DuckDB and
+  `duckdb-engine` are already development dependencies, so each can be a SQLAlchemy engine for the
+  mapped store's SQL adapter.
+- **The baselines to measure against (C8):** `corvane_store.py` is 355 lines with 15 dataset entries on its
+  own connection type, written before the shared SQL store (decision 0032); `sablecroft_store.py` is 184
+  lines. Both pivot long rows wide by hand, which `to_wide` replaces.
+- **Open design questions for step 2, settled in its pull request:** how a fund's datasets name
+  themselves (decision 0037's `returns:book=GQ` against the ids the funds' tools and access files already
+  use, such as `px_ret_usd`); where a security's return goes, since `returns` is keyed by fund, book, or
+  benchmark and `prices` has no return field; and whether a coded column (Corvane's `sector_code`,
+  Sablecroft's coded strategies) stays the fund's or becomes text from `securities`.
 
 ## 4. Release exit criteria
 
