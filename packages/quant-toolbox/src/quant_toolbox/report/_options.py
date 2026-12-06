@@ -66,15 +66,17 @@ class ReportOptions:
     ``page``                     no        no           no       yes       no           no
     ============================ ========= ============ ======== ========= ============ ========
 
-    ``layout="slides"`` makes a deck: a title slide, then one slide per block, in HTML and PDF
-    only (`write_report` refuses it for ``.md``, ``.json``, and ``.xlsx``). Slides are 16:9, so
-    ``page`` does not apply to them. The existing ``charts=`` argument of `render_html` and
+    ``layout="slides"`` makes a deck: a title slide, then one slide per block, in HTML, PDF, and
+    ``.qmd`` (a reveal.js deck through Quarto), and in a ``.md`` only with ``flavour="quarto"``.
+    `write_report` refuses it for any other ``.md``, and for ``.json`` and ``.xlsx``. Slides are
+    16:9, so ``page`` does not apply to them. The existing ``charts=`` argument of `render_html` and
     `write_report` chooses how HTML draws charts; it is not an option. ``markdown_charts="files"``
     writes each chart as an SVG file beside a ``.md`` and links it (it needs the ``charts`` extra).
     ``flavour="quarto"`` writes Quarto Markdown, which is what a ``.qmd`` is: the same text with
     YAML front matter, callouts, columns, tab sets, and numbered cross-references. Its charts are
     always files beside it, and a theme that differs from the default is written as ``_brand.yml``
-    beside it. The firm runs ``quarto render`` itself.
+    inside that folder, named by the front matter's ``brand``. The firm runs ``quarto render``
+    itself.
 
     ``toc=True`` always shows a contents list. Without it, an HTML page of more than six blocks
     gets one, as before. ``numbered`` labels tables "Table 1." and charts "Figure 1." in
@@ -83,7 +85,7 @@ class ReportOptions:
     appended last to the HTML page's stylesheet.
     """
 
-    layout: str = "report"  # "report", or "slides": a deck (HTML and PDF)
+    layout: str = "report"  # "report", or "slides": a deck (HTML, PDF, and .qmd)
     markdown_charts: str = "none"  # ".md" only: "none", or "files" (R3)
     toc: bool = False  # a contents list (HTML, PDF, Markdown)
     numbered: bool = False  # "Table 3", "Figure 2" in HTML, Markdown, and PDF
@@ -101,7 +103,11 @@ class ReportOptions:
         _one_of("markdown_charts", self.markdown_charts, MARKDOWN_CHARTS)
         _one_of("flavour", self.flavour, FLAVOURS)
         _one_of("page", self.page, PAGES)
-        if isinstance(self.slide_rows, bool) or self.slide_rows < 1:
+        if (
+            isinstance(self.slide_rows, bool)
+            or not isinstance(self.slide_rows, int)
+            or self.slide_rows < 1
+        ):
             raise ValueError(
                 f"slide_rows must be a whole number of at least 1, not {self.slide_rows!r}."
             )

@@ -7,6 +7,8 @@ footer goes on the last slide only. The renderers' own tests build on this split
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from test_toolbox_report_risk import _book, _factor_inputs
 
 from quant_toolbox.data import demo_returns
@@ -124,10 +126,14 @@ def test_the_continued_pieces_of_a_table_carry_its_rows_in_order_and_its_header(
 
 
 def test_the_risk_report_is_one_slide_per_section_and_the_footer_is_on_the_last() -> None:
-    slides = _slides(_risk_report())
+    document = _risk_report()
+    slides = _slides(document)
 
     assert [slide.heading for slide in slides] == RISK_REPORT_SLIDES
     assert [slide.footer for slide in slides] == [""] * (len(slides) - 1) + ["For internal use."]
+    assert slides[0].block is None  # the title slide shows no block
+    for slide, block in zip(slides[1:], document.blocks, strict=True):
+        assert slide.block is block  # each section's own block, not a copy or another one
 
 
 def test_a_risk_report_at_three_rows_continues_each_table_longer_than_three_rows() -> None:
@@ -193,6 +199,13 @@ def test_the_footer_is_on_the_last_slide_only_and_a_title_slide_can_be_the_last(
     slides = _slides(document, ReportOptions(slide_rows=1))
 
     assert [slide.footer for slide in slides] == ["", "", "", "Past performance is not a guide."]
+    piece = TableBlock("T", [Column("A")], [[1.0]])  # one row a piece: equal to the split rows
+    assert [slide.block for slide in slides] == [
+        None,
+        piece,
+        replace(piece, rows=[[2.0]]),
+        replace(piece, rows=[[3.0]]),
+    ]
     empty = _slides(Document("Empty", footer="Only the title."))
     assert [(slide.heading, slide.block, slide.footer) for slide in empty] == [
         ("Empty", None, "Only the title.")

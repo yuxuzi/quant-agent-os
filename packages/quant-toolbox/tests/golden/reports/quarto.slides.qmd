@@ -6,8 +6,6 @@ author: "Research desk"
 format: revealjs
 ---
 
-_Sources: fund administrator, index provider._
-
 ## Headline
 
 | Return | Volatility |
@@ -39,7 +37,7 @@ _Net of fees. Index is the benchmark._
 
 _Dates 2024-01-31 to 2024-04-30._
 
-![](fund_files/01-growth-of-1.svg){fig-alt="Growth of 1"}
+![](fund_qmd_files/01-growth-of-1.svg){fig-alt="Growth of 1"}
 
 _Monthly, compounded._
 
@@ -50,7 +48,7 @@ _Monthly, compounded._
 | 2022 | 10.00% |
 | 2023 | -2.00% |
 
-![](fund_files/02-calendar-years.svg){fig-alt="Calendar years"}
+![](fund_qmd_files/02-calendar-years.svg){fig-alt="Calendar years"}
 
 ## Side by side
 
@@ -74,7 +72,7 @@ _Monthly, compounded._
 
 _Dates 2024-01-31 to 2024-04-30._
 
-![](fund_files/03-side-by-side-drawdown.svg){fig-alt="Drawdown"}
+![](fund_qmd_files/03-side-by-side-drawdown.svg){fig-alt="Drawdown"}
 
 :::
 
@@ -96,7 +94,7 @@ _Dates 2024-01-31 to 2024-04-30._
 
 _Dates 2024-01-31 to 2024-04-30._
 
-![](fund_files/04-views-growth-of-1.svg){fig-alt="Growth of 1"}
+![](fund_qmd_files/04-views-growth-of-1.svg){fig-alt="Growth of 1"}
 
 ### Table 2. Metrics
 
@@ -129,5 +127,7 @@ _Dates 2024-01-31 to 2024-04-30._
 ::: {.callout-important}
 - Limit exceeded in March.
 :::
+
+_Sources: fund administrator, index provider._
 
 Past performance is not a guide.

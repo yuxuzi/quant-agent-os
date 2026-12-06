@@ -189,6 +189,7 @@ class _Node:
     block: Block
     in_group: bool  # inside any group: plotly fits its container
     narrow: bool  # inside a columns group: a chart is drawn at the column's width
+    cells: tuple[int, ...] = ()  # the columns of each columns group above, outermost first
 
 
 def _walk(
@@ -197,18 +198,20 @@ def _walk(
     *,
     in_group: bool = False,
     narrow: bool = False,
+    cells: tuple[int, ...] = (),
 ) -> Iterator[_Node]:
     """Every block in reading order, groups before their blocks: the one walk the renderers and
     `flatten` share, so the first chart is the same chart everywhere."""
     for index, block in enumerate(blocks):
         path = (*prefix, index)
-        yield _Node(path, block, in_group, narrow)
+        yield _Node(path, block, in_group, narrow, cells)
         if isinstance(block, GroupBlock):
             yield from _walk(
                 block.blocks,
                 path,
                 in_group=True,
                 narrow=narrow or block.arrange == "columns",
+                cells=(*cells, block.columns) if block.arrange == "columns" else cells,
             )
 
 
@@ -313,9 +316,9 @@ def _markdown(
     document = flatten(document)
     urls = iter(chart_urls) if chart_urls is not None else None
     titles = _titles(document, bool(options and options.numbered))
-    lines = [f"# {document.title}", ""]
+    lines = [f"# {_heading(document.title)}", ""]
     if document.subtitle:
-        lines += [document.subtitle, ""]
+        lines += [_md(document.subtitle), ""]
     if provenance(document):
         lines += [f"_{_md(provenance(document))}_", ""]
     if options is not None and options.toc and document.blocks:
@@ -323,7 +326,7 @@ def _markdown(
         lines += [f"- [{_md(title)}](#{_anchor(title)})" for title in titles]
         lines += [""]
     for block, title in zip(document.blocks, titles, strict=True):
-        lines += [f"## {title}", ""]
+        lines += [f"## {_heading(title)}", ""]
         if isinstance(block, CalloutBlock):
             lines += [f"> **{block.level.title()}:** {_md(line)}" for line in block.lines] + [""]
             continue
@@ -446,31 +449,41 @@ class _QuartoContext:
         return self.options.layout == "slides"
 
 
-def _quarto_text(document: Document, options: ReportOptions, urls: list[str]) -> str:
+def _quarto_text(
+    document: Document, options: ReportOptions, urls: list[str], *, brand: str | None = None
+) -> str:
     """``document`` as Quarto Markdown (a ``.qmd``): YAML front matter, then the blocks in Markdown
     with Quarto's callouts, columns, tab sets, and numbered cross-references. Each chart links a
     file from ``urls`` (in reading order), so the text has no executable cell. A slide deck is
-    split as `_slides` splits it, each slide headed by ``##``."""
+    split as `_slides` splits it, each slide headed by ``##``. ``brand`` is the path of the theme
+    file, when there is one, which the front matter names."""
     context = _QuartoContext(
         options=options,
         names=_named(list(_walk(document.blocks)), options.numbered),
         charts=iter(urls),
     )
-    parts: list[list[str]] = [_quarto_front(document, options)]
-    if document.sources:
-        parts.append([f"_Sources: {_md(', '.join(document.sources))}._"])
+    parts: list[list[str]] = [_quarto_front(document, options, brand)]
+    sources = [f"_Sources: {_md(', '.join(document.sources))}._"] if document.sources else []
     if context.deck:
-        for slide in _slides(document, options):
-            if slide.block is None:  # the title slide is the front matter
-                continue
+        # Text before the first "##" would be an untitled slide, so in a deck the sources go on
+        # the last slide, just before its footer. A deck with no blocks has no such slide: its
+        # sources and footer follow the front matter, on the title slide.
+        shown = [slide for slide in _slides(document, options) if slide.block is not None]
+        for number, slide in enumerate(shown):
+            assert slide.block is not None  # the title slide is not in shown
             parts.append([f"## {_heading(slide.heading)}"])
             if isinstance(slide.block, GroupBlock):
                 parts.append(_quarto_group(slide.block, slide.path, 2, context))
             else:
                 parts.append(_quarto_leaf(slide.block, slide.path, context, captioned=False))
+            if number == len(shown) - 1:
+                parts.append(sources)
             if slide.footer:
                 parts.append([_md(slide.footer)])
+        if not shown:
+            parts += [sources, [_md(document.footer)] if document.footer else []]
     else:
+        parts.append(sources)
         for index, block in enumerate(document.blocks):
             parts.append(_quarto_block(block, (index,), 2, context, own_title=True))
         if document.footer:
@@ -478,22 +491,25 @@ def _quarto_text(document: Document, options: ReportOptions, urls: list[str]) ->
     return "\n".join(_stack(parts)) + "\n"
 
 
-def _quarto_front(document: Document, options: ReportOptions) -> list[str]:
-    """The YAML front matter: the title, subtitle, date, and author, and the output format. Every
-    string is JSON-quoted, which is valid YAML, so a colon or a quote in a title still parses."""
-    lines = ["---", f"title: {_yaml(document.title)}"]
+def _quarto_front(document: Document, options: ReportOptions, brand: str | None) -> list[str]:
+    """The YAML front matter: the title, subtitle, date, and author, the output format, and the
+    theme file when there is one. Every string is JSON-quoted, which is valid YAML, so a colon or
+    a quote in a title still parses."""
+    lines = ["---", f"title: {_yaml(_escape_markup(document.title))}"]
     if document.subtitle:
-        lines.append(f"subtitle: {_yaml(document.subtitle)}")
+        lines.append(f"subtitle: {_yaml(_escape_markup(document.subtitle))}")
     if document.as_of is not None:
         lines.append(f"date: {_yaml(document.as_of.isoformat())}")
     if document.author:
-        lines.append(f"author: {_yaml(document.author)}")
+        lines.append(f"author: {_yaml(_escape_markup(document.author))}")
     if options.layout == "slides":
         lines.append("format: revealjs")
     elif options.toc:
         lines += ["format:", "  html:", "    toc: true"]
     else:
         lines.append("format: html")
+    if brand is not None:
+        lines.append(f"brand: {_yaml(brand)}")
     return [*lines, "---"]
 
 
@@ -526,6 +542,15 @@ def _quarto_leaf(
     has no heading of its own (``own_title``); otherwise Quarto's own label for its level shows."""
     if isinstance(block, CalloutBlock):
         style = _QUARTO_CALLOUTS[block.level]
+        if own_title and _MARKUP.search(block.title):
+            # Quarto reads a title attribute as raw HTML, so a title with markup is the callout
+            # body's first heading instead, where its text is escaped like any other.
+            return [
+                f"::: {{.callout-{style}}}",
+                f"## {_heading(block.title)}",
+                *[f"- {_md(line)}" for line in block.lines],
+                ":::",
+            ]
         title = f' title="{_attr(block.title)}"' if own_title and block.title else ""
         return [
             f"::: {{.callout-{style}{title}}}",
@@ -620,8 +645,8 @@ def _stack(parts: list[list[str]]) -> list[str]:
 
 
 def _heading(text: str) -> str:
-    """A title as a heading: one line."""
-    return " ".join(text.split())
+    """A title as a heading: one line, with its markup escaped."""
+    return _escape_markup(" ".join(text.split()))
 
 
 def _attr(text: str) -> str:
@@ -787,6 +812,7 @@ def _body(block: Block, path: tuple[int, ...], page: _Page) -> str:
             in_group=node.in_group,
             narrow=node.narrow,
             slide=page.slide,
+            cells=node.cells,
         )
         return _figure(block, drawn)
     assert isinstance(block, TextBlock)  # a group is never a leaf: _walk yields its blocks
@@ -976,15 +1002,16 @@ def _draw(
     in_group: bool = False,
     narrow: bool = False,
     slide: bool = False,
+    cells: tuple[int, ...] = (),
 ) -> str:
     """A chart's markup. ``in_group`` makes plotly fit its container; ``narrow`` (a column) draws
     pygal at the column's width, so its labels keep their size. On a ``slide`` a chart is drawn
-    at slide size, and plotly leaves its title off, since the slide's heading shows it."""
+    at slide size, and plotly leaves its title off, since the slide's heading shows it. A chart
+    in a cell of a slide's columns groups is as wide as its innermost cell (`_slide_cell_width`)."""
     include = ("cdn" if charts.endswith("cdn") else True) if first else False
     if charts == "static":
         from quant_toolbox.report.svg import (
             COLUMN_WIDTH,
-            SLIDE_COLUMN_WIDTH,
             SLIDE_HEIGHT,
             SLIDE_WIDTH,
             WIDTH,
@@ -992,7 +1019,7 @@ def _draw(
         )
 
         if slide:
-            width = SLIDE_COLUMN_WIDTH if narrow else SLIDE_WIDTH
+            width = _slide_cell_width(cells) if narrow else SLIDE_WIDTH
             return chart_svg(block, theme=theme, width=width, height=SLIDE_HEIGHT)
         return chart_svg(block, theme=theme, width=COLUMN_WIDTH if narrow else WIDTH)
     from quant_toolbox.report.interactive import SLIDE_HEIGHT, _chart_html, chart_html
@@ -1007,6 +1034,26 @@ def _draw(
             title=False,
         )
     return chart_html(block, include_plotlyjs=include, theme=theme, responsive=in_group)
+
+
+SLIDE_CELL_GAP = 16  # between the cells of a slide's columns, as the page's column style sets it
+
+
+def _slide_cell_width(cells: tuple[int, ...]) -> int:
+    """A static chart's width in its innermost cell, given the columns of each columns group around
+    it, outermost first. The outermost cell of a slide is the deck's `SLIDE_COLUMN_WIDTH` for two
+    columns or fewer, and otherwise shares the slide's width less the gaps. A cell inside another
+    cell shares that cell's width less the gaps, so a nested chart is narrower than one in a
+    single group."""
+    from quant_toolbox.report.svg import SLIDE_COLUMN_WIDTH, SLIDE_WIDTH
+
+    width = SLIDE_WIDTH
+    for depth, columns in enumerate(cells):
+        if depth == 0 and columns <= 2:
+            width = SLIDE_COLUMN_WIDTH
+        else:
+            width = (width - SLIDE_CELL_GAP * (columns - 1)) // columns
+    return width
 
 
 def _named(nodes: list[_Node], numbered: bool) -> dict[tuple[int, ...], str]:
@@ -1132,13 +1179,25 @@ def _style(theme: ReportOptions | None, extra: str = "") -> str:
     return style
 
 
+_MARKUP = re.compile(r"[\\<>&\[\]]")
+
+
+def _escape_markup(text: str) -> str:
+    """``text`` with each backslash, ``<``, ``>``, ``&``, ``[``, and ``]`` backslash-escaped, so
+    Pandoc (Quarto) reads it as the characters themselves: never raw HTML, an entity, or a link or
+    image such as ``[x](javascript:...)`` or ``![a](http://...)``. The renderer's own links and
+    image references are written after this, never through it."""
+    return _MARKUP.sub(lambda match: "\\" + match.group(0), text)
+
+
 def _md(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")
+    """Text for a Markdown table cell or line: one line, with pipes and markup escaped."""
+    return _escape_markup(text).replace("|", "\\|").replace("\n", " ")
 
 
 def _alt(text: str) -> str:
-    """Text for a Markdown image's alternative text, with its brackets escaped."""
-    return _md(text).replace("[", "\\[").replace("]", "\\]")
+    """Text for a Markdown image's alternative text: escaped as any text is, brackets included."""
+    return _md(text)
 
 
 def _slug(text: str) -> str:

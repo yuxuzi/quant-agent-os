@@ -1,0 +1,3 @@
+# The tutorials quote each file's sha256 and make_data.py's test compares bytes, so no OS may
+# convert these files' line endings on checkout.
+*.csv -text

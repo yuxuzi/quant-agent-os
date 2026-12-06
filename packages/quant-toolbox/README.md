@@ -96,10 +96,10 @@ toc = true  # a contents list
 ```
 
 A deck is the same document with `layout="slides"`: a title slide, then one 16:9 slide per block or
-group, and a table longer than `slide_rows` (12) continues on the next slide. Slides are HTML and PDF
-only; `.md`, `.json`, and `.xlsx` refuse them, by name. HTML slides scroll from one to the next with no
-script. Printing gives one slide per page, and a slide too tall for a page runs on to the next
-page rather than being cut off. PDF slides are landscape pages.
+group, and a table longer than `slide_rows` (12) continues on the next slide. Slides are HTML, PDF,
+and `.qmd` (reveal.js through Quarto), and a `.md` with `flavour="quarto"`; `.json`, `.xlsx`, and a
+plain `.md` refuse them, by name. HTML slides scroll from one to the next with no script. Printing gives one slide per page, and a slide too tall
+for a page runs on to the next page rather than being cut off. PDF slides are landscape pages.
 
 ```python
 from dataclasses import replace
@@ -120,6 +120,10 @@ write_report(
 )  # text and chart files
 ```
 
+Each text file keeps its charts in its own folder, `<name>_<suffix>_files` (so `fund.qmd` gets
+`fund_qmd_files/`, and `fund.md` gets `fund_md_files/`). A rewrite replaces that folder, so a chart
+that is no longer in the report does not stay behind.
+
 The firm runs Quarto itself, for the format it wants. The toolbox starts no program:
 
 ```bash
@@ -129,8 +133,8 @@ quarto render out/fund-deck.qmd          # the deck, as reveal.js
 ```
 
 The supported formats, tested with Quarto 1.11.9 (Pandoc 3.10): HTML, Typst PDF, and reveal.js, with
-no edits. A `_brand.yml` beside the `.qmd` carries a theme other than the default (the palette, the
-accent, the first font family, and the logo). Quarto's `--to pptx` and `--to docx` give the tables and
+no edits. A theme other than the default is a `_brand.yml` inside the `.qmd`'s chart folder, which the
+front matter names with `brand:` (the palette, the accent, the first font family, and the logo). Quarto's `--to pptx` and `--to docx` give the tables and
 text. In the check, their charts were embedded as SVG with no PNG fallback, because pandoc needs
 `rsvg-convert` to make one, and the pptx dropped the table captions. Neither was viewed in Office, so
 they are documented as tables and text only.

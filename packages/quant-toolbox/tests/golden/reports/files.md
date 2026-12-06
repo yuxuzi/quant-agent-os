@@ -31,7 +31,7 @@ _Net of fees. Index is the benchmark._
 
 _Dates 2024-01-31 to 2024-04-30._
 
-![Growth of 1](fund_files/01-growth-of-1.svg)
+![Growth of 1](fund_md_files/01-growth-of-1.svg)
 
 _Monthly, compounded._
 
@@ -42,7 +42,7 @@ _Monthly, compounded._
 | 2022 | 10.00% |
 | 2023 | -2.00% |
 
-![Calendar years](fund_files/02-calendar-years.svg)
+![Calendar years](fund_md_files/02-calendar-years.svg)
 
 ## Observations
 

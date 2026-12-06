@@ -62,6 +62,7 @@ def _line() -> ChartBlock:
         ({"page": "a3"}, "Unknown page 'a3'"),
         ({"slide_rows": 0}, "slide_rows must be"),
         ({"slide_rows": True}, "slide_rows must be"),
+        ({"slide_rows": 1.5}, "slide_rows must be"),
         ({"colours": ()}, "at least one hex colour"),
         ({"colours": ("red",)}, "hex code"),
         ({"accent": "#12345"}, "hex code"),
@@ -328,5 +329,6 @@ def test_the_example_writes_the_report_and_its_options(tmp_path: Path) -> None:
     qmd = (tmp_path / "report.qmd").read_text(encoding="utf-8")
     assert qmd.startswith('---\ntitle: "Synthetic fund: report options"') and "format:" in qmd
     assert "{.panel-tabset}" in qmd and ":::: {.columns}" in qmd  # the example's two groups
-    assert len(list((tmp_path / "report_files").glob("*.svg"))) == 3  # one per chart
-    assert (tmp_path / "_brand.yml").is_file()  # the example's theme is not the default
+    assert len(list((tmp_path / "report_qmd_files").glob("*.svg"))) == 3  # one per chart
+    brand = tmp_path / "report_qmd_files" / "_brand.yml"
+    assert brand.is_file()  # the example's theme is not the default

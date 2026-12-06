@@ -42,6 +42,19 @@ All notable changes to this project are documented here. The format follows
   reports, and the index choice always come from the same add. A second add waits up to 10 seconds, then is
   refused with the lock's path.
 - **Quant Toolbox 1.0.3's `cleaning fix` can be retried after an interruption** (see its changelog).
+- Quant Toolbox reports: a Markdown or Quarto link or image written in report text is shown as text, not as a live link or image.
+- Quant Toolbox reports: a failed `.md` or `.qmd` rewrite keeps the old text and the old chart folder together.
+- Quant Toolbox reports: a `fund.MD` gets the chart folder `fund_MD_files`, with its suffix's case.
+- Quant Toolbox reports: a plain `.md` rewrite removes the chart folder left by an earlier one with chart files.
+- Quant Toolbox reports: a chart in a columns group nested inside another is sized to its own cell on a slide.
+- Quant Toolbox reports: a group nested inside a PDF deck's group shares its cell's height, so it stays on the slide.
+- Quant Toolbox reports: Markdown and Quarto text escapes `<`, `>`, `&`, so a title such as `<img onerror=...>` is shown as text, not run as HTML.
+- Quant Toolbox reports: a `.qmd`'s `_brand.yml` now sits inside its chart folder, named by the front matter's `brand:`, not at the directory level.
+- Quant Toolbox reports: chart files go in `<name>_<suffix>_files` beside each `.md` or `.qmd`, a rewrite replaces the folder as one set, and a long chart title is cut to 60 characters in its file name.
+- Quant Toolbox reports: a `.qmd` deck puts its sources on the last slide, not on an untitled first one.
+- Quant Toolbox reports: PDF decks no longer fail on an empty group, keep the numbers of grouped tables and charts, and lay out a group inside a group in one cell.
+- Quant Toolbox reports: a static chart in a slide group of more than two columns is sized to its cell.
+- Quant Toolbox reports: `slide_rows` must be a whole number; a fraction is refused.
 
 ## [1.0.3] - 2026-12-06
 

@@ -29,10 +29,10 @@ LOGO = GOLDEN / "logo.svg"
 DATES = [dt.date(2024, 1, 31), dt.date(2024, 2, 29), dt.date(2024, 3, 29), dt.date(2024, 4, 30)]
 # The four charts in reading order, as write_report names their files.
 LINKS = [
-    "fund_files/01-growth-of-1.svg",
-    "fund_files/02-calendar-years.svg",
-    "fund_files/03-side-by-side-drawdown.svg",
-    "fund_files/04-views-growth-of-1.svg",
+    "fund_qmd_files/01-growth-of-1.svg",
+    "fund_qmd_files/02-calendar-years.svg",
+    "fund_qmd_files/03-side-by-side-drawdown.svg",
+    "fund_qmd_files/04-views-growth-of-1.svg",
 ]
 
 
@@ -146,7 +146,7 @@ def test_a_numbered_table_and_chart_take_their_titles_as_labelled_captions() -> 
     text = _text(quarto_fixture(), numbered=True)
 
     assert ": Returns by horizon {#tbl-returns-by-horizon}" in text
-    assert "![Growth of 1](fund_files/01-growth-of-1.svg){#fig-growth-of-1}" in text
+    assert "![Growth of 1](fund_qmd_files/01-growth-of-1.svg){#fig-growth-of-1}" in text
     assert "## Returns by horizon" not in text  # the caption is the title
 
 
@@ -176,7 +176,7 @@ def test_columns_are_divs_with_their_widths() -> None:
 def test_a_chart_in_a_numbered_report_is_linked_with_its_file_only() -> None:
     text = _text(quarto_fixture(), numbered=True)
 
-    assert "](fund_files/" in text and "plotly" not in text and "<svg" not in text
+    assert "](fund_qmd_files/" in text and "plotly" not in text and "<svg" not in text
     assert "```{python}" not in text  # no executable cell
 
 
@@ -196,14 +196,15 @@ def test_write_report_writes_the_qmd_and_its_chart_files(tmp_path: Path) -> None
     )
 
     assert path.read_text(encoding="utf-8").startswith('---\ntitle: "Golden fund"')
-    names = sorted(item.name for item in (tmp_path / "fund_files").iterdir())
+    names = sorted(item.name for item in (tmp_path / "fund_qmd_files").iterdir())
     assert names == [
         "01-growth-of-1.svg",
         "02-calendar-years.svg",
         "03-side-by-side-drawdown.svg",
         "04-views-growth-of-1.svg",
     ]
-    assert not (tmp_path / "_brand.yml").exists()  # the default theme writes no brand file
+    assert not (tmp_path / "fund_qmd_files" / "_brand.yml").exists()  # no brand file by default
+    assert "brand:" not in path.read_text(encoding="utf-8")  # and no brand key
 
 
 def test_a_qmd_with_the_flavour_quarto_on_md_is_quarto_text(tmp_path: Path) -> None:
@@ -213,10 +214,12 @@ def test_a_qmd_with_the_flavour_quarto_on_md_is_quarto_text(tmp_path: Path) -> N
     )
 
     assert path.read_text(encoding="utf-8").startswith("---\n")
-    assert (tmp_path / "fund_files" / "01-growth-of-1.svg").is_file()
+    assert (tmp_path / "fund_md_files" / "01-growth-of-1.svg").is_file()
 
 
-def test_a_theme_other_than_the_default_writes_brand_yml_beside_the_qmd(tmp_path: Path) -> None:
+def test_a_theme_other_than_the_default_writes_brand_yml_in_the_chart_folder(
+    tmp_path: Path,
+) -> None:
     pytest.importorskip("pygal")
     options = ReportOptions(
         accent="#0b3d91",
@@ -224,12 +227,15 @@ def test_a_theme_other_than_the_default_writes_brand_yml_beside_the_qmd(tmp_path
         font="Georgia, serif",
         logo=str(LOGO),
     )
-    write_report(quarto_fixture(), tmp_path / "fund.qmd", options=options)
+    path = write_report(quarto_fixture(), tmp_path / "fund.qmd", options=options)
 
-    assert (tmp_path / "_brand.yml").read_text(encoding="utf-8") == (
+    folder = tmp_path / "fund_qmd_files"
+    assert (folder / "_brand.yml").read_text(encoding="utf-8") == (
         GOLDEN / "quarto.brand.yml"
     ).read_text(encoding="utf-8")
-    assert (tmp_path / "fund_files" / "logo.svg").read_bytes() == LOGO.read_bytes()
+    assert (folder / "logo.svg").read_bytes() == LOGO.read_bytes()
+    assert not (tmp_path / "_brand.yml").exists()  # never at the directory level
+    assert 'brand: "fund_qmd_files/_brand.yml"\n---' in path.read_text(encoding="utf-8")
 
 
 def test_the_default_palette_is_not_a_theme() -> None:
@@ -265,3 +271,112 @@ def test_a_markdown_file_with_the_quarto_flavour_may_be_a_deck(tmp_path: Path) -
     )
 
     assert "format: revealjs" in path.read_text(encoding="utf-8")
+
+
+def test_markup_in_a_title_line_cell_or_source_is_escaped_in_markdown_and_quarto() -> None:
+    import re
+
+    from quant_toolbox.report import render_markdown
+
+    hostile = "<b>x</b> & y"
+    document = Document(
+        hostile,
+        subtitle=hostile,
+        blocks=[
+            TextBlock(hostile, [hostile]),
+            CalloutBlock("Callout <i>only</i> & y", [hostile], level="warning"),
+            TableBlock(hostile, [Column("Name", "text"), Column("Fund")], [[hostile, 0.1]]),
+            GroupBlock(hostile, [TextBlock(hostile, [hostile])], arrange="tabs"),
+        ],
+        footer=hostile,
+        sources=(hostile,),
+        author=hostile,
+    )
+    for text in (render_markdown(document), _text(document)):
+        assert "<b>" not in text and "</b>" not in text
+        assert not re.search(r"(?<!\\)[<&]", text)  # no raw tag or entity, only escaped ones
+    assert r"\<b\>x\</b\> \& y" in render_markdown(document)
+    # A callout title with markup is the body's first heading, not a title attribute: Quarto reads
+    # an attribute as raw HTML.
+    qmd = _text(document)
+    start = qmd.index("::: {.callout-warning}")
+    heading = qmd.index("## Callout " + r"\<i\>only\</i\> \& y")
+    assert start < heading < qmd.index(":::", start + len("::: {.callout-warning}"))
+    assert "title=" not in qmd
+    plain = Document("Plain", blocks=[CalloutBlock("Plain title", ["One."])])
+    assert '{.callout-warning title="Plain title"}' in _text(plain)
+
+
+def test_a_missing_logo_refuses_the_report_and_leaves_the_folder_alone(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    stale = tmp_path / "fund_qmd_files"
+    stale.mkdir()
+    (stale / "old.svg").write_text("<svg/>", encoding="utf-8")
+    options = ReportOptions(logo=str(tmp_path / "missing.svg"))
+
+    with pytest.raises(ValueError, match="is not a file"):
+        write_report(quarto_fixture(), tmp_path / "fund.qmd", options=options)
+    assert not (tmp_path / "fund.qmd").exists()
+    assert (stale / "old.svg").is_file()  # checked before anything was removed or written
+
+
+def test_a_qmd_with_no_chart_and_no_brand_has_no_folder(tmp_path: Path) -> None:
+    stale = tmp_path / "t_qmd_files"
+    stale.mkdir()
+    write_report(Document("Text", blocks=[TextBlock("Notes", ["One."])]), tmp_path / "t.qmd")
+
+    assert not stale.exists()
+    assert (tmp_path / "t.qmd").is_file()
+
+
+def test_a_deck_puts_its_sources_on_the_last_slide_not_on_an_untitled_one() -> None:
+    text = _text(quarto_fixture(), layout="slides")
+    front_end = text.index("\n---\n", 4) + len("\n---\n")
+
+    assert text[front_end : text.index("## ")].strip() == ""  # nothing before the first slide
+    assert text.rindex("\n## ") < text.index("_Sources:") < text.index("Past performance")
+
+
+def test_a_deck_with_no_blocks_still_shows_its_sources_and_footer() -> None:
+    document = Document("Empty deck", footer="Past performance.", sources=("administrator",))
+    text = _text(document, layout="slides")
+    front_end = text.index("\n---\n", 4) + len("\n---\n")
+
+    assert "## " not in text
+    assert text[front_end:].split() == ["_Sources:", "administrator._", "Past", "performance."]
+
+
+def test_links_images_and_backslashes_in_text_are_literal_in_markdown_and_quarto() -> None:
+    from quant_toolbox.report import render_markdown
+
+    hostile = r"[x](javascript:alert(1)) ![a](http://evil/x.png) C:\data"
+    document = Document(
+        hostile,
+        subtitle=hostile,
+        blocks=[
+            TextBlock(hostile, [hostile]),
+            CalloutBlock(hostile, [hostile], level="warning"),
+            TableBlock(hostile, [Column("Name", "text"), Column("Fund")], [[hostile, 0.1]]),
+        ],
+        footer=hostile,
+        sources=(hostile,),
+        author=hostile,
+    )
+    escaped = r"\[x\](javascript:alert(1)) !\[a\](http://evil/x.png) C:\\data"
+    for text in (render_markdown(document), _text(document)):
+        assert escaped in text
+        assert "[x](javascript" not in text and "![a](http" not in text
+
+
+def test_a_deck_is_written_as_a_md_only_with_the_quarto_flavour(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    path = write_report(
+        quarto_fixture(),
+        tmp_path / "deck.md",
+        options=ReportOptions(layout="slides", flavour="quarto"),
+    )
+    assert "format: revealjs" in path.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match=r"\.md is not one"):  # a plain .md is no deck
+        write_report(
+            quarto_fixture(), tmp_path / "plain.md", options=ReportOptions(layout="slides")
+        )
