@@ -30,9 +30,10 @@ from quant_toolbox.report._document import (
     TableBlock,
     TextBlock,
     _cell_kind,
-    _flatten_blocks,
+    _named,
     _slides,
     _titles,
+    _walk,
     flatten,
     format_cell,
     provenance,
@@ -60,10 +61,17 @@ _PADDING = 0.8  # table cell padding, in mm
 # Minus, en and em dashes, curly quotes, an ellipsis, and a no-break space, as Latin-1 text.
 _PLAIN = str.maketrans(
     {
-        0x2212: "-", 0x2013: "-", 0x2014: "-", 0x2018: "'", 0x2019: "'", 0x201C: '"',
-        0x201D: '"', 0x2026: "...", 0x00A0: " ",
+        0x2212: "-",
+        0x2013: "-",
+        0x2014: "-",
+        0x2018: "'",
+        0x2019: "'",
+        0x201C: '"',
+        0x201D: '"',
+        0x2026: "...",
+        0x00A0: " ",
     }
-)  # fmt: skip
+)
 
 
 def render_pdf(
@@ -130,6 +138,7 @@ def _render_deck(
     report.set_title(report.clean(document.title))
     report.set_creator("quant-toolbox")
     font_note = report.lost_characters(document)
+    names = _named(list(_walk(document.blocks)), options.numbered)
     for slide in _slides(document, options):
         report.add_page()
         if slide.block is None:
@@ -142,7 +151,7 @@ def _render_deck(
                 report.epw, 9, report.clean(slide.heading), new_x="LMARGIN", new_y="NEXT"
             )
             report.ln(3)
-            _deck_body(fpdf, report, slide.block, colours)
+            _deck_body(fpdf, report, slide.block, slide.path, colours, names)
         if slide.footer:
             report.draw_footer(slide.footer)
     return bytes(report.output())
@@ -168,39 +177,102 @@ def _title_slide(
         _note(report, FONT_NOTE, size=8)
 
 
-def _deck_body(fpdf: Any, pdf: Any, block: Block, colours: tuple[str, ...]) -> None:
+def _deck_body(
+    fpdf: Any,
+    pdf: Any,
+    block: Block,
+    path: tuple[int, ...],
+    colours: tuple[str, ...],
+    names: dict[tuple[int, ...], str],
+) -> None:
     """A slide's body under its heading. A block takes the page's width and height. A group lays
-    its blocks out in its columns, each under its own heading, and a tabs group stacks them."""
+    its blocks out in its columns, each under its own heading, and a tabs group stacks them. The
+    headings are the names of `_named`, so a numbered table keeps its number."""
     top = pdf.get_y()
     bottom = pdf.h - pdf.b_margin
-    grouped = isinstance(block, GroupBlock)
     if isinstance(block, GroupBlock):
-        leaves = _flatten_blocks(block.blocks)
-        cols = block.columns if block.arrange == "columns" else 1
+        end = _deck_group(
+            fpdf,
+            pdf,
+            block,
+            path,
+            colours,
+            names,
+            left=pdf.l_margin,
+            width=pdf.epw,
+            top=top,
+            bottom=bottom,
+        )
     else:
-        leaves, cols = [block], 1
-    rows = -(-len(leaves) // cols)  # a ceiling: the rows the blocks need
-    span = (pdf.epw - SLIDE_GAP * (cols - 1)) / cols
-    row_height = max((bottom - top - SLIDE_GAP * (rows - 1)) / rows, 30.0)
+        room = max(bottom - top, 30.0) - 6.0  # a note's line below a chart
+        pdf.set_xy(pdf.l_margin, top)
+        _deck_block(fpdf, pdf, block, colours, left=pdf.l_margin, width=pdf.epw, height=room)
+        end = max(top, pdf.get_y())
+    pdf.set_y(end + SLIDE_GAP)
+
+
+def _deck_group(
+    fpdf: Any,
+    pdf: Any,
+    group: GroupBlock,
+    path: tuple[int, ...],
+    colours: tuple[str, ...],
+    names: dict[tuple[int, ...], str],
+    *,
+    left: float,
+    width: float,
+    top: float,
+    bottom: float,
+    nested: bool = False,
+) -> float:
+    """``group``'s blocks in the box from ``top`` to ``bottom``, and the bottom the last row
+    reaches. Columns take ``group.columns`` to a row; tabs stack one to a row. Each block has its
+    heading, and a group inside takes one cell and is laid out in its own way. A group with no
+    blocks draws nothing, so its heading is the only thing on its slide."""
+    if not group.blocks:
+        return top
+    cols = group.columns if group.arrange == "columns" else 1
+    rows = -(-len(group.blocks) // cols)  # a ceiling: the rows the blocks need
+    span = (width - SLIDE_GAP * (cols - 1)) / cols
+    # A slide's rows are at least 30 mm; a nested group's rows share its cell, however small.
+    floor = 0.0 if nested else 30.0
+    row_height = max((bottom - top - SLIDE_GAP * (rows - 1)) / rows, floor)
     row_top = top
+    row_bottom = top
     for row in range(rows):
         row_bottom = row_top
         for col in range(cols):
             index = row * cols + col
-            if index >= len(leaves):
+            if index >= len(group.blocks):
                 break
-            leaf = leaves[index]
-            left = pdf.l_margin + col * (span + SLIDE_GAP)
-            pdf.set_xy(left, row_top)
-            if grouped:
-                pdf.set_font(pdf.family, "B", 11)
-                pdf.set_text_color(*_TEXT)
-                pdf.cell(span, 7, pdf.clean(leaf.title), new_x="LEFT", new_y="NEXT")
-            room = row_height - (7.0 if grouped else 0.0) - 6.0  # a note's line below a chart
-            _deck_block(fpdf, pdf, leaf, colours, left=left, width=span, height=room)
-            row_bottom = max(row_bottom, pdf.get_y())
+            child = group.blocks[index]
+            child_path = (*path, index)
+            cell_left = left + col * (span + SLIDE_GAP)
+            pdf.set_xy(cell_left, row_top)
+            pdf.set_font(pdf.family, "B", 11)
+            pdf.set_text_color(*_TEXT)
+            pdf.cell(span, 7, pdf.clean(names[child_path]), new_x="LEFT", new_y="NEXT")
+            if isinstance(child, GroupBlock):
+                cell_end = _deck_group(
+                    fpdf,
+                    pdf,
+                    child,
+                    child_path,
+                    colours,
+                    names,
+                    left=cell_left,
+                    width=span,
+                    top=pdf.get_y(),
+                    bottom=row_top + row_height,
+                    nested=True,
+                )
+            else:
+                room = row_height - 7.0 - 6.0  # a note's line below a chart
+                _deck_block(fpdf, pdf, child, colours, left=cell_left, width=span, height=room)
+                cell_end = pdf.get_y()
+            row_bottom = max(row_bottom, cell_end)
         row_top = row_bottom + SLIDE_GAP
-    pdf.set_y(row_top)
+    return row_bottom
 
 
 def _deck_block(

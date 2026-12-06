@@ -261,7 +261,7 @@ prints one slide per page. Golden tests cover how a document splits into slides.
 
 ### R3. Markdown charts, and the Quarto flavour
 
-- `markdown_charts="files"` for `.md`: charts are written as pygal SVG files in `<name>_files/`
+- `markdown_charts="files"` for `.md`: charts are written as pygal SVG files in `<stem>_md_files/` (`<stem>_qmd_files/` for a `.qmd`, which also holds its `_brand.yml`)
   (through `chart_svg(standalone=True)`, which already exists), and the Markdown links them. That
   fixes today's "see the HTML report" in plain Markdown too. It needs the `charts` extra, as
   static HTML does.

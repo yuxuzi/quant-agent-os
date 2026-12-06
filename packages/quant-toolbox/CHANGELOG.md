@@ -12,6 +12,20 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   but before `versions.json` listed it left a folder whose next commit failed on the existing file.
   A version now exists once the index lists it, and committing again replaces the files the interrupted
   commit left. Files of listed versions are still never overwritten.
+- Report Markdown and Quarto text: a `[link](...)` or `![image](...)` in a title, line, cell, or source is shown as text, not written as a live link or image.
+- A `.md` or `.qmd` rewrite writes its text and its chart folder as one update: if either step fails, the old text and the old folder are both kept.
+- A chart folder keeps its text file's suffix case: `fund.MD` gets `fund_MD_files`, so it never shares `fund.md`'s folder.
+- A plain `.md` rewrite (no chart files) removes the chart folder an earlier `markdown_charts="files"` report left beside it.
+- HTML slides: a chart in a columns group nested inside another columns group is as wide as its own cell, not the whole slide.
+- PDF decks: the blocks of a group nested inside a group share its cell's height, so many of them stay on the slide instead of spilling onto more pages.
+- Report Markdown and Quarto text: titles, text, callouts, cells, sources, and footers escape `<`, `>`, `&`, and backslashes, so no raw HTML reaches `quarto render`.
+- A `.qmd`'s theme (`_brand.yml`) now sits inside its chart folder, and its front matter names it with `brand:`, so no file is left at the directory level; the logo is named relative to that folder.
+- Report chart files: each text file's charts go in `<name>_<suffix>_files` (`fund_md_files` beside `fund.md`), so `.md` and `.qmd` never share a folder; a rewrite replaces the folder as one set, a missing logo or charts extra writes nothing, and a chart title is cut at 60 characters in its file name.
+- A `.qmd` deck puts its sources on the last slide, just before its footer, so they no longer make an untitled first slide; a deck with no blocks shows its sources and footer on the title slide.
+- PDF decks: an empty group shows its heading only (it used to fail); a grouped table or chart keeps its "Table 1." or "Figure 1." number; and a group inside a group takes one cell, laid out in its own columns or tabs.
+- HTML slides: a static chart in a group of more than two columns is sized to its own cell, not the two-column width.
+- The public API lock now pins each tuple, string, int, and float constant's value, so a change to one (such as `REPORT_FORMATS` gaining `.qmd`) is caught. No public name changed.
+- Report options: `slide_rows` must be a whole number; a fraction such as 1.5 is refused.
 
 ## [1.0.3] - 2026-12-06
 

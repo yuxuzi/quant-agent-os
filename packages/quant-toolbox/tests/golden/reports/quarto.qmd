@@ -34,7 +34,7 @@ _Net of fees. Index is the benchmark._
 
 _Dates 2024-01-31 to 2024-04-30._
 
-![Growth of 1](fund_files/01-growth-of-1.svg){#fig-growth-of-1}
+![Growth of 1](fund_qmd_files/01-growth-of-1.svg){#fig-growth-of-1}
 
 _Monthly, compounded._
 
@@ -43,7 +43,7 @@ _Monthly, compounded._
 | 2022 | 10.00% |
 | 2023 | -2.00% |
 
-![Calendar years](fund_files/02-calendar-years.svg){#fig-calendar-years}
+![Calendar years](fund_qmd_files/02-calendar-years.svg){#fig-calendar-years}
 
 ## Side by side
 
@@ -65,7 +65,7 @@ _Monthly, compounded._
 
 _Dates 2024-01-31 to 2024-04-30._
 
-![Drawdown](fund_files/03-side-by-side-drawdown.svg){#fig-drawdown}
+![Drawdown](fund_qmd_files/03-side-by-side-drawdown.svg){#fig-drawdown}
 
 :::
 
@@ -87,7 +87,7 @@ _Dates 2024-01-31 to 2024-04-30._
 
 _Dates 2024-01-31 to 2024-04-30._
 
-![](fund_files/04-views-growth-of-1.svg){fig-alt="Growth of 1"}
+![](fund_qmd_files/04-views-growth-of-1.svg){fig-alt="Growth of 1"}
 
 ### Table 2. Metrics
 
