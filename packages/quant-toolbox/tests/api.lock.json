@@ -199,7 +199,7 @@
     "Cell": "union: None | float | int | str",
     "ChartBlock": "dataclass(title: str, dates: list[dt.date], series: dict[str, list[float]], note: str, kind: str, labels: list[str], percent: bool)",
     "Column": "dataclass(name: str, kind: str)",
-    "Document": "dataclass(title: str, subtitle: str, blocks: list[Block], footer: str, as_of: dt.date | None, sources: tuple[str, ...])",
+    "Document": "dataclass(title: str, subtitle: str, blocks: list[Block], footer: str, as_of: dt.date | None, sources: tuple[str, ...], author: str)",
     "HEADLINE": "constant: tuple",
     "INTERPRETATION": "constant: list",
     "METRIC_KINDS": "constant: dict",

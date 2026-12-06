@@ -238,6 +238,7 @@ class Document:
 
     ``as_of`` (the date the figures stand for) and ``sources`` (where they came from) are shown
     under the title in every format, so a reader knows what the numbers are before reading them.
+    ``author`` (who prepared the report) is shown there too, first, when it is set.
     """
 
     title: str
@@ -246,11 +247,14 @@ class Document:
     footer: str = ""
     as_of: dt.date | None = None
     sources: tuple[str, ...] = ()
+    author: str = ""
 
 
 def provenance(document: Document) -> str:
-    """The as-of date and sources as one line, or empty text when the document has neither."""
+    """The author, as-of date, and sources as one line; empty text when there are none."""
     parts = []
+    if document.author:
+        parts.append(f"By {document.author}")
     if document.as_of is not None:
         parts.append(f"As of {document.as_of.isoformat()}")
     if document.sources:
@@ -555,6 +559,8 @@ def to_dict(document: Document) -> dict[str, Any]:
         plain["as_of"] = document.as_of.isoformat()
     if document.sources:
         plain["sources"] = list(document.sources)
+    if document.author:
+        plain["author"] = document.author
     plain["blocks"] = [_plain_block(block) for block in document.blocks]
     return plain | ({"footer": document.footer} if document.footer else {})
 
