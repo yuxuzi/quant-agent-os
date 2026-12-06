@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A preview of the data mapping** (decision 0037; [the 1.0.4 plan](docs/plans/release-1.0.4.md), W1 and
+  W2): `quant_platform._mapping` reads a TOML file that fills the standard tables from SQL sources or CSV
+  files and serves each dataset under the id the firm already uses. A mapping is refused with every problem
+  named (an unknown table, setting, or column, or a required column left unmapped), and so is a read whose
+  source lacks a mapped column or whose rows fail `quant_toolbox.data.model.validate`; nothing is served
+  partly. Restated figures serve their latest vintage, or the one known on a given day. A preview: its
+  names are private and its file format may change before 1.1.
+
 ## [1.0.3] - 2026-12-06
 
 ### Added

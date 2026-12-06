@@ -130,6 +130,15 @@ Quant Toolbox additions from the reports plan ([R2 and R3](quant-toolbox-reports
   benchmark and `prices` has no return field; and whether a coded column (Corvane's `sector_code`,
   Sablecroft's coded strategies) stays the fund's or becomes text from `securities`.
 
+### Step 2 status (2026-12-06)
+
+The preview is `quant_platform/_mapping.py` (`load_mapping`, `MappedDatasetStore`), tested offline in
+`tests/server/test_mapping_preview.py` on SQLite and CSV. Settled with the owner: a fund names its own
+datasets in the mapping file (`[datasets.px_ret_usd]`), so its tools and access files do not change; a
+security's return is a `prices` field (`field = "total_return_usd"`), with no change to the tables. Left
+for step 3, where the funds show whether they need them: a fill value for missing cells (Corvane's
+weights), Excel and Parquet files, and caching, since the preview reads its sources on every call.
+
 ## 4. Release exit criteria
 
 Ship 1.0.4 when the criteria marked 1.0.4 have evidence, the two mock-fund mapping rehearsals pass from
