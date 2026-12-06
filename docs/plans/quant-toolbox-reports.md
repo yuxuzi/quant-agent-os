@@ -8,7 +8,7 @@ commitment. It keeps the toolbox's rules: numpy as the only required dependency 
 0035](../decisions/0035-what-1.0-promises.md)), stated conventions, and reports that compute
 nothing themselves.
 
-Status (2026-12-05): R1 is on main (#137) and ships in [1.0.3](release-1.0.3.md); R2 and R3 are open.
+Status (2026-12-05): R1 (#137) and R2 (#138) are on main and ship in [1.0.3](release-1.0.3.md); R3 is in progress.
 
 ## Starting point
 
