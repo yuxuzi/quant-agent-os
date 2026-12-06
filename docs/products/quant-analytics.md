@@ -50,6 +50,10 @@ generated report compute the same way ([decision 0026](../decisions/0026-quant-t
   - **Alignment and gaps:** series from different datasets are joined on their dates, and rows
     with a missing value are left out. Both are counted in the warnings; nothing is filled in.
 
+To see the tools solve a fund's problems through an AI client, from a performance review to a risk
+committee's what-if and a signal's costs, work through
+[Quant Analytics with an AI client](../tutorials/analytics/README.md).
+
 ## See the result in your client
 
 `analyze_performance` links a page, `ui://quant-agent-os/performance.html`, which a client that shows

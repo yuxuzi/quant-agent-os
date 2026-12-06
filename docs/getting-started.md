@@ -194,6 +194,7 @@ uv run mypy                      # strict
 activation is needed. After changing a skill, regenerate the client bundles with
 `uv run python scripts/client_bundles.py`.
 
-Next: play with the [tutorial](tutorial.md). To generate projects, see
+Next: play with the [tutorial](tutorial.md), or work through six scenarios at a fictional fund in
+[Quant Analytics with an AI client](tutorials/analytics/README.md). To generate projects, see
 [Quant App Factory](products/quant-app-factory.md). For how it fits together, see
 [architecture.md](architecture.md) and [configuration.md](configuration.md).
