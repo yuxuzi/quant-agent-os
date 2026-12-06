@@ -8,5 +8,5 @@ typography:
   base:
     family: "Georgia"
 logo:
-  small: "fund_qmd_files/logo.svg"
-  medium: "fund_qmd_files/logo.svg"
+  small: "logo.svg"
+  medium: "logo.svg"

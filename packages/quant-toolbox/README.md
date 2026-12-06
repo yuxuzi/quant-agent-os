@@ -133,8 +133,8 @@ quarto render out/fund-deck.qmd          # the deck, as reveal.js
 ```
 
 The supported formats, tested with Quarto 1.11.9 (Pandoc 3.10): HTML, Typst PDF, and reveal.js, with
-no edits. A `_brand.yml` beside the `.qmd` carries a theme other than the default (the palette, the
-accent, the first font family, and the logo). Quarto's `--to pptx` and `--to docx` give the tables and
+no edits. A theme other than the default is a `_brand.yml` inside the `.qmd`'s chart folder, which the
+front matter names with `brand:` (the palette, the accent, the first font family, and the logo). Quarto's `--to pptx` and `--to docx` give the tables and
 text. In the check, their charts were embedded as SVG with no PNG fallback, because pandoc needs
 `rsvg-convert` to make one, and the pptx dropped the table captions. Neither was viewed in Office, so
 they are documented as tables and text only.

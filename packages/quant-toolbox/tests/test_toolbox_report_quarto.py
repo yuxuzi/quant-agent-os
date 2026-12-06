@@ -203,7 +203,8 @@ def test_write_report_writes_the_qmd_and_its_chart_files(tmp_path: Path) -> None
         "03-side-by-side-drawdown.svg",
         "04-views-growth-of-1.svg",
     ]
-    assert not (tmp_path / "_brand.yml").exists()  # the default theme writes no brand file
+    assert not (tmp_path / "fund_qmd_files" / "_brand.yml").exists()  # no brand file by default
+    assert "brand:" not in path.read_text(encoding="utf-8")  # and no brand key
 
 
 def test_a_qmd_with_the_flavour_quarto_on_md_is_quarto_text(tmp_path: Path) -> None:
@@ -216,7 +217,9 @@ def test_a_qmd_with_the_flavour_quarto_on_md_is_quarto_text(tmp_path: Path) -> N
     assert (tmp_path / "fund_md_files" / "01-growth-of-1.svg").is_file()
 
 
-def test_a_theme_other_than_the_default_writes_brand_yml_beside_the_qmd(tmp_path: Path) -> None:
+def test_a_theme_other_than_the_default_writes_brand_yml_in_the_chart_folder(
+    tmp_path: Path,
+) -> None:
     pytest.importorskip("pygal")
     options = ReportOptions(
         accent="#0b3d91",
@@ -224,12 +227,15 @@ def test_a_theme_other_than_the_default_writes_brand_yml_beside_the_qmd(tmp_path
         font="Georgia, serif",
         logo=str(LOGO),
     )
-    write_report(quarto_fixture(), tmp_path / "fund.qmd", options=options)
+    path = write_report(quarto_fixture(), tmp_path / "fund.qmd", options=options)
 
-    assert (tmp_path / "_brand.yml").read_text(encoding="utf-8") == (
+    folder = tmp_path / "fund_qmd_files"
+    assert (folder / "_brand.yml").read_text(encoding="utf-8") == (
         GOLDEN / "quarto.brand.yml"
     ).read_text(encoding="utf-8")
-    assert (tmp_path / "fund_qmd_files" / "logo.svg").read_bytes() == LOGO.read_bytes()
+    assert (folder / "logo.svg").read_bytes() == LOGO.read_bytes()
+    assert not (tmp_path / "_brand.yml").exists()  # never at the directory level
+    assert 'brand: "fund_qmd_files/_brand.yml"\n---' in path.read_text(encoding="utf-8")
 
 
 def test_the_default_palette_is_not_a_theme() -> None:

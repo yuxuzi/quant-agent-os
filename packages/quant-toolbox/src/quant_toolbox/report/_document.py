@@ -446,17 +446,20 @@ class _QuartoContext:
         return self.options.layout == "slides"
 
 
-def _quarto_text(document: Document, options: ReportOptions, urls: list[str]) -> str:
+def _quarto_text(
+    document: Document, options: ReportOptions, urls: list[str], *, brand: str | None = None
+) -> str:
     """``document`` as Quarto Markdown (a ``.qmd``): YAML front matter, then the blocks in Markdown
     with Quarto's callouts, columns, tab sets, and numbered cross-references. Each chart links a
     file from ``urls`` (in reading order), so the text has no executable cell. A slide deck is
-    split as `_slides` splits it, each slide headed by ``##``."""
+    split as `_slides` splits it, each slide headed by ``##``. ``brand`` is the path of the theme
+    file, when there is one, which the front matter names."""
     context = _QuartoContext(
         options=options,
         names=_named(list(_walk(document.blocks)), options.numbered),
         charts=iter(urls),
     )
-    parts: list[list[str]] = [_quarto_front(document, options)]
+    parts: list[list[str]] = [_quarto_front(document, options, brand)]
     if document.sources:
         parts.append([f"_Sources: {_md(', '.join(document.sources))}._"])
     if context.deck:
@@ -478,9 +481,10 @@ def _quarto_text(document: Document, options: ReportOptions, urls: list[str]) ->
     return "\n".join(_stack(parts)) + "\n"
 
 
-def _quarto_front(document: Document, options: ReportOptions) -> list[str]:
-    """The YAML front matter: the title, subtitle, date, and author, and the output format. Every
-    string is JSON-quoted, which is valid YAML, so a colon or a quote in a title still parses."""
+def _quarto_front(document: Document, options: ReportOptions, brand: str | None) -> list[str]:
+    """The YAML front matter: the title, subtitle, date, and author, the output format, and the
+    theme file when there is one. Every string is JSON-quoted, which is valid YAML, so a colon or
+    a quote in a title still parses."""
     lines = ["---", f"title: {_yaml(_escape_markup(document.title))}"]
     if document.subtitle:
         lines.append(f"subtitle: {_yaml(_escape_markup(document.subtitle))}")
@@ -494,6 +498,8 @@ def _quarto_front(document: Document, options: ReportOptions) -> list[str]:
         lines += ["format:", "  html:", "    toc: true"]
     else:
         lines.append("format: html")
+    if brand is not None:
+        lines.append(f"brand: {_yaml(brand)}")
     return [*lines, "---"]
 
 

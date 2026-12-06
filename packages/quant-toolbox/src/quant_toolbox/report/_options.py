@@ -74,7 +74,8 @@ class ReportOptions:
     ``flavour="quarto"`` writes Quarto Markdown, which is what a ``.qmd`` is: the same text with
     YAML front matter, callouts, columns, tab sets, and numbered cross-references. Its charts are
     always files beside it, and a theme that differs from the default is written as ``_brand.yml``
-    beside it. The firm runs ``quarto render`` itself.
+    inside that folder, named by the front matter's ``brand``. The firm runs ``quarto render``
+    itself.
 
     ``toc=True`` always shows a contents list. Without it, an HTML page of more than six blocks
     gets one, as before. ``numbered`` labels tables "Table 1." and charts "Figure 1." in

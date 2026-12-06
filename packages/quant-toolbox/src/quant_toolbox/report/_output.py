@@ -51,8 +51,9 @@ def write_report(
     Markdown charts are written as SVG files beside the text: always for a ``.qmd``, and for a
     ``.md`` when ``markdown_charts="files"`` (or ``flavour="quarto"``) is set. Their folder is
     ``<stem>_<suffix>_files``, so ``fund.md`` and ``fund.qmd`` each have their own. A ``.qmd`` whose
-    theme differs from the default also gets a ``_brand.yml`` beside it, and a logo is copied into
-    the folder. A report with no chart and no brand has no folder; a stale one is removed.
+    theme differs from the default also gets a ``_brand.yml`` inside that folder, which its front
+    matter names, with the logo copied beside it. A report with no chart and no brand has no folder;
+    a stale one is removed.
 
     ``layout="slides"`` makes a deck, so it is written as ``.html``, ``.pdf``, or ``.qmd`` (a
     reveal.js deck); any other suffix is refused, since it would otherwise be a report without the
@@ -116,18 +117,19 @@ def _text_with_files(
     svgs = [chart_svg(chart, standalone=True, theme=options) for chart in charts]
     folder = _asset_folder(target)
     urls = [quote(f"{folder}/{name}", safe="/") for name in names]
-    text = _quarto_text(document, options, urls) if quarto else _markdown(document, options, urls)
+    brand_file = f"{folder}/_brand.yml" if brand else None
+    if quarto:
+        text = _quarto_text(document, options, urls, brand=brand_file)
+    else:
+        text = _markdown(document, options, urls)
 
     def write(staging: Path) -> None:
         for name, svg in zip(names, svgs, strict=True):
             (staging / name).write_text(svg, encoding="utf-8")
-        if brand and options.logo:
-            logo = staging / f"logo{Path(options.logo).suffix.lower()}"
-            logo.write_bytes(Path(options.logo).read_bytes())
+        if brand:
+            _write_brand(staging, options)
 
     _publish_folder(target.parent, folder, write, needed=bool(charts) or brand)
-    if brand:
-        _write_brand(target.parent, options, folder)
     return text
 
 
@@ -177,11 +179,11 @@ def _differs_from_default(options: ReportOptions) -> bool:
     )
 
 
-def _write_brand(folder: Path, options: ReportOptions, files: str) -> None:
-    """Write ``_brand.yml`` beside the ``.qmd``, in Quarto's brand schema: a palette of the
+def _write_brand(folder: Path, options: ReportOptions) -> None:
+    """Write ``_brand.yml`` into the chart folder, in Quarto's brand schema: a palette of the
     colours as ``c1``, ``c2``, and so on, the accent as the primary colour, the first font family
-    as the base typeface, and the logo. The logo, copied into the ``files`` folder, is named by a
-    path from the ``.qmd``'s folder."""
+    as the base typeface, and the logo. The logo is copied into the same folder, so the brand file
+    names it as ``logo.svg``, a path beside it."""
     lines = ["color:", "  palette:"]
     lines += [
         f"    c{number}: {json.dumps(colour)}" for number, colour in enumerate(options.colours, 1)
@@ -190,6 +192,8 @@ def _write_brand(folder: Path, options: ReportOptions, files: str) -> None:
     family = options.font.split(",")[0].strip().strip("'\"")
     lines += ["typography:", "  base:", f"    family: {json.dumps(family)}"]
     if options.logo:
-        logo = f"{files}/logo{Path(options.logo).suffix.lower()}"
+        source = Path(options.logo)
+        logo = f"logo{source.suffix.lower()}"
+        (folder / logo).write_bytes(source.read_bytes())
         lines += ["logo:", f"  small: {json.dumps(logo)}", f"  medium: {json.dumps(logo)}"]
     (folder / "_brand.yml").write_text("\n".join(lines) + "\n", encoding="utf-8")
