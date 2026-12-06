@@ -1,8 +1,7 @@
-# 1.0.3: a census of 25 more funds, pytemplate-uv 3.8, and Quant Toolbox reports R1
+# 1.0.3: a census of 25 more funds, pytemplate-uv 3.8, Quant Toolbox cleaning and reports
 
-Status: prepared on branch `release/1.0.3` on 2026-12-05 and not tagged. The tag is the owner's decision.
-It carries [Quant Toolbox reports R1](quant-toolbox-reports.md) (pull request #137) and needs that pull
-request merged first.
+Status: released as `1.0.3` on 2026-12-06, on the owner's word (pull requests #137, #139, and #141). It also
+carries Quant Toolbox reports R1 to R3 ([plan](quant-toolbox-reports.md)): options, slides, and Quarto.
 
 ## What a patch release may carry
 
@@ -28,7 +27,7 @@ definitions, and calls are unchanged.
 
 ## Owner decisions
 
-1. **Tag `v1.0.3`** after #137 and this branch merge. Then follow [releasing](../releasing.md): publish
+1. **Tagged `v1.0.3`** on 2026-12-06. Then, following [releasing](../releasing.md): publish
    the three pack mirrors at their new versions, open one pytemplate-hub pull request, and run the
    clean-home install check.
 2. **Census items left for 1.1** (L1 to L6 in the findings). Each would change documented behaviour or add a
