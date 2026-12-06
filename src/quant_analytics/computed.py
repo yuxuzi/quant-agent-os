@@ -258,12 +258,15 @@ def carried_forward_warnings(
     """
     found = data.carried_forward(assets, dates)
     # An asset that is zero on every date is as likely a cash sleeve as a stale price (census).
-    constant = [item.asset for item in found.assets if item.zero_returns == item.window]
+    observed = {
+        asset: sum(math.isfinite(value) for value in values) for asset, values in assets.items()
+    }
+    constant = [item.asset for item in found.assets if item.zero_returns == observed[item.asset]]
     flagged = [
         f"{item.asset} ({item.zero_returns} of {item.window} exact zero, "
         f"longest run {item.longest_run})"
         for item in found.assets
-        if item.zero_returns < item.window
+        if item.asset not in constant
     ]
     warnings: list[str] = []
     if constant:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -127,3 +128,9 @@ def test_an_asset_zero_on_every_date_is_named_as_cash_or_a_stale_price() -> None
         "CASH returned exactly zero on every date: a cash sleeve, or a price that never updates. "
         "The figures use the returns as given."
     ]
+
+
+def test_a_cash_sleeve_with_a_blank_is_still_named_as_cash() -> None:
+    """Review finding: a blank made the window longer than the zeros, so cash read as stale."""
+    warnings = carried_forward_warnings({"CASH": [math.nan] + [0.0] * 7, "A": [0.01, -0.02] * 4})
+    assert len(warnings) == 1 and warnings[0].startswith("CASH returned exactly zero on every date")

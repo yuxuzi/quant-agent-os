@@ -30,17 +30,18 @@ All notable changes to this project are documented here. The format follows
 
 - **`list_datasets` names an unreadable file instead of failing.** In the mock-fund census, one NAV file with a
   repeated date, or one holdings file with a text column, failed the whole listing, so a client saw no dataset
-  at all. The listing now leaves that dataset out and names it with its error in `warnings` (five by name, then
-  a count); a tool that reads it still refuses with the same error.
+  at all. The listing now leaves that dataset out, or one the server cannot open, and names it with its error in
+  `warnings` (five by name, then a count); a tool that reads it still refuses with the same error.
 - **`analyze_risk` evidence states the ten largest volatility contributors and sums the rest** in one statement.
   A 400-name book returned 405 evidence statements that repeated its contributions table (70 KB of a 167 KB
   answer). The `contributions` table is unchanged.
 - **Returns filed in percent are caught at every frequency.** The percent check used one threshold (a typical
   return above 0.2), a monthly figure, so a daily fund that filed 0.12 for 0.12% got a 543% annualized return
-  with no warning. Quant Toolbox now scales it with the frequency (about 0.044 daily), and `analyze_performance`
-  checks the benchmark too.
+  with no warning. Quant Toolbox now takes the typical return of 200% annualized volatility as
+  the limit (about 0.085 daily; monthly and quarterly unchanged). Every analytics tool passes the frequency, and
+  `analyze_performance` checks the benchmark too.
 - **An asset that returns exactly zero on every date is called a cash sleeve or a stale price**, not only a
-  carried-forward price; two census funds' cash sleeves were reported as stale.
+  carried-forward price; two census funds' cash sleeves were reported as stale. Blanks do not count against it.
 
 ### Changed
 

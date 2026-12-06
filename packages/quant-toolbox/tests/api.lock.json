@@ -56,6 +56,7 @@
     "meta_path": "def(path: 'Path') -> 'Path'",
     "parse_date": "def(value: 'Any') -> 'dt.date'",
     "percent_like": "def(name: 'str', values: 'Sequence[float]', *, periods_per_year: 'int | None' = None) -> 'list[str]'",
+    "percent_threshold": "def(periods_per_year: 'int | None' = None, base: 'float' = 0.2) -> 'float'",
     "period_noun": "def(periods_per_year: 'int') -> 'str'",
     "periods_behind": "def(last: 'dt.date', as_of: 'dt.date', frequency: 'Frequency') -> 'float'",
     "pivot_long": "def(rows: 'Rows', index: 'str', column: 'str', value: 'str', *, duplicates: 'Duplicates' = 'error', fill: 'float | None' = None, index_values: 'Sequence[object] | None' = None) -> 'Rows'",

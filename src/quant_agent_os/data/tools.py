@@ -99,7 +99,7 @@ def _readable(
     for dataset_id in ids:
         try:
             infos.append(store.get(dataset_id).info())
-        except DatasetError as error:
+        except (DatasetError, OSError) as error:
             unreadable.append((dataset_id, str(error)))
     return infos, unreadable
 

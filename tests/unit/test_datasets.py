@@ -565,3 +565,25 @@ def test_guarded_and_memory_stores_check_the_store_they_wrap(tmp_path: Path) -> 
     with pytest.raises(FileNotFoundError):
         wrapped.check()
     MemoryDatasetStore().check()  # nothing underneath to read
+
+
+def test_a_file_the_server_cannot_open_is_named_like_a_malformed_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review finding: a PermissionError on one file still failed the whole listing."""
+    store = _store(tmp_path)
+    (tmp_path / "datasets" / "locked.csv").write_text("date,fund\n2024-01-02,0.1\n")
+    read = store.get
+
+    def get(dataset_id: str) -> Any:
+        if dataset_id == "locked":
+            raise PermissionError(13, "Permission denied", "locked.csv")
+        return read(dataset_id)
+
+    monkeypatch.setattr(store, "get", get)
+    (spec,) = dataset_tools(store)
+    listed = check_tool(spec, {}).output
+    assert listed is not None and [info["id"] for info in listed["datasets"]] == ["returns"]
+    assert listed["warnings"] == [
+        "Not listed, since it cannot be read: [Errno 13] Permission denied: 'locked.csv'"
+    ]

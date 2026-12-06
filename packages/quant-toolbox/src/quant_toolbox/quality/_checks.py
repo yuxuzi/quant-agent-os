@@ -25,6 +25,7 @@ from quant_toolbox.data import (
     infer_frequency,
     period_noun,
     periods_behind,
+    percent_threshold,
 )
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality._model import (
@@ -160,9 +161,7 @@ def _percent_units(subject: Subject, config: QualityConfig) -> list[Finding]:
         if not finite:
             continue
         typical = statistics.median(finite)
-        threshold = config.percent_like
-        if subject.periods_per_year is not None:
-            threshold *= math.sqrt(12 / subject.periods_per_year)
+        threshold = percent_threshold(subject.periods_per_year, config.percent_like)
         if typical > threshold:
             findings.append(
                 Finding(

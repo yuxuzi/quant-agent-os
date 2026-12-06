@@ -413,14 +413,18 @@ def test_damaged_provenance_warns_instead_of_looking_absent(tmp_path: Path) -> N
         assert read_meta(path) == {}
 
 
-def test_the_percent_threshold_scales_with_frequency_and_is_exact_at_monthly() -> None:
-    from quant_toolbox.data._checks import percent_threshold
-
-    assert percent_threshold(12) == data.PERCENT_LIKE == 0.2
-    assert percent_threshold(252) == pytest.approx(0.2 * (12 / 252) ** 0.5)
-    assert percent_threshold(252) == pytest.approx(0.0436, abs=1e-4)
-    assert percent_threshold(365) == pytest.approx(0.0363, abs=1e-4)
-    assert percent_threshold(None) == 0.2
+def test_the_percent_threshold_is_what_200_percent_volatility_shows_capped_at_monthly() -> None:
+    assert (
+        data.percent_threshold(None)
+        == data.percent_threshold(12)
+        == data.percent_threshold(4)
+        == 0.2
+    )
+    assert data.percent_threshold(252) == pytest.approx(0.6745 * 2.0 / 252**0.5)
+    assert data.percent_threshold(252) == pytest.approx(0.085, abs=1e-3)
+    assert data.percent_threshold(365) == pytest.approx(0.0706, abs=1e-3)
+    assert data.percent_threshold(52) == pytest.approx(0.187, abs=1e-3)
+    assert data.percent_threshold(252, base=0.05) == 0.05
 
 
 def test_daily_returns_in_percent_are_flagged_only_when_the_frequency_is_given() -> None:
@@ -431,11 +435,21 @@ def test_daily_returns_in_percent_are_flagged_only_when_the_frequency_is_given()
     assert len(flagged) == 1 and "look like percentages" in flagged[0]
 
 
-def test_daily_crypto_fractions_are_not_flagged_at_365() -> None:
+@pytest.mark.parametrize(("periods", "volatility"), [(365, 0.65), (365, 1.5), (252, 1.5)])
+def test_volatile_fractions_are_not_flagged(periods: int, volatility: float) -> None:
+    """Crypto and levered names reach about 150% a year; their fractions are not percentages."""
     rng = np.random.default_rng(20261205)
-    values = rng.normal(0.0, 0.034, 1000).tolist()
+    values = rng.normal(0.0, volatility / periods**0.5, 1000).tolist()
 
-    assert data.percent_like("coin", values, periods_per_year=365) == []
+    assert data.percent_like("coin", values, periods_per_year=periods) == []
+
+
+def test_a_low_volatility_fund_filed_in_percent_is_flagged_daily() -> None:
+    """The census's Ulverston: a 2.6%-a-year credit fund filed as 0.12 for 0.12%."""
+    rng = np.random.default_rng(5)
+    values = (100 * rng.normal(0.0002, 0.026 / 252**0.5, 1300)).tolist()
+
+    assert data.percent_like("fund", values, periods_per_year=252)
 
 
 def test_monthly_fractions_are_not_flagged_at_twelve() -> None:

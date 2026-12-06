@@ -18,6 +18,10 @@ from quant_toolbox.data._tables import Table
 
 MIN_OBSERVATIONS = 12  # below this, a metric of a return series is unreliable
 PERCENT_LIKE = 0.2  # a typical return above this is more likely a percent than a fraction
+# The highest annualized volatility taken for a real series (crypto and levered names reach about
+# 150%); a fund filed in percent shows 100 times its own, so 2% or more is caught.
+PLAUSIBLE_VOLATILITY = 2.0
+MEDIAN_ABSOLUTE = 0.6745  # median of |x| for a normal x with unit standard deviation
 OUTLIER = 0.5  # a per-bar move beyond this is unusual
 
 
@@ -28,21 +32,22 @@ def short_sample(name: str, count: int, minimum: int = MIN_OBSERVATIONS) -> list
     return [f"Only {count} observations for {name}; results are unreliable below {minimum}."]
 
 
-def percent_threshold(periods_per_year: int | None = None) -> float:
+def percent_threshold(periods_per_year: int | None = None, base: float = PERCENT_LIKE) -> float:
     """The typical size above which returns look like percentages, at this frequency.
 
-    With None, `PERCENT_LIKE` (0.2, a monthly figure). With a frequency, it scales with the
-    square root of the period length, so a daily return of 0.1% (0.001) is not a percentage
-    but a daily return of 0.1 is. At 12 periods a year it is exactly `PERCENT_LIKE`.
+    With None, ``base`` (`PERCENT_LIKE`, 0.2). With a frequency, the smaller of ``base`` and the
+    typical absolute return of a series with `PLAUSIBLE_VOLATILITY` (200% a year): about 0.085
+    daily (252), 0.071 at 365, and 0.187 weekly. Monthly and quarterly data keep ``base``.
     """
     if periods_per_year is None:
-        return PERCENT_LIKE
+        return base
     if periods_per_year < 1:
         raise ValueError(
             f"periods_per_year is the number of returns per year, 1 or more (12 monthly, 252 "
             f"daily), not {periods_per_year}."
         )
-    return PERCENT_LIKE * math.sqrt(12 / periods_per_year)
+    plausible = MEDIAN_ABSOLUTE * PLAUSIBLE_VOLATILITY / math.sqrt(periods_per_year)
+    return min(base, plausible)
 
 
 def percent_like(
@@ -50,9 +55,9 @@ def percent_like(
 ) -> list[str]:
     """A warning when returns look like percentages, else nothing.
 
-    The threshold is a typical size above 0.2 (`PERCENT_LIKE`) with None, which is the monthly
-    figure. With ``periods_per_year``, it scales to that frequency, about 0.0436 at 252 (daily)
-    and 0.0363 at 365. A ``periods_per_year`` below 1 is a ValueError.
+    The threshold is `percent_threshold`: a typical size above 0.2 (`PERCENT_LIKE`) with None,
+    and with ``periods_per_year`` no more than a series with 200% annualized volatility shows
+    (about 0.085 daily). A ``periods_per_year`` below 1 is a ValueError.
     """
     threshold = percent_threshold(periods_per_year)
     finite = [abs(float(value)) for value in values if np.isfinite(value)]
