@@ -19,7 +19,7 @@ All notable changes to this project are documented here. The format follows
   [the reports plan](docs/plans/quant-toolbox-reports.md)): `layout="slides"` on `write_report` makes a deck
   in HTML or PDF from the same document. A title slide, then one slide per block or group; a table longer
   than `slide_rows` (12) continues on the next slide, and the footer is on the last slide only. HTML decks
-  scroll slide by slide with no script and print one slide to a page; PDF decks are 13.333 by 7.5 inch
+  scroll slide by slide with no script and print one slide to a page (a taller slide runs on); PDF decks are 13.333 by 7.5 inch
   landscape pages. A deck is refused by name for `.md`, `.json`, and `.xlsx`. Default output is unchanged.
 - **Website at quantagentos.com**: a workflow publishes `website/` to GitHub Pages on each push to `main`
   that changes it, with the domain, a canonical URL, social tags, `robots.txt`, and a sitemap. The header

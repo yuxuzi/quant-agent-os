@@ -22,7 +22,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   or group. A table of more than `slide_rows` rows (default 12) continues on the next slide, headed
   "(continued)", with its header repeated and its note on the last piece. The footer is on the last slide
   only. HTML slides are 16:9 and scroll-snap from one to the next with no script; a print gives one slide per
-  page (`@page` is 13.333 by 7.5 inches). Static charts are drawn at slide size; plotly leaves its title off a
+  page (`@page` is 13.333 by 7.5 inches), and a slide too tall for a page continues on the next one. Static charts are drawn at slide size; plotly leaves its title off a
   slide, since the heading shows it. PDF slides are landscape pages of the same size, with a group's columns
   side by side. `page` does not apply to slides, and `toc` does not either. A deck is refused by name for
   `.md`, `.json`, and `.xlsx`, and `render_markdown` refuses it too.

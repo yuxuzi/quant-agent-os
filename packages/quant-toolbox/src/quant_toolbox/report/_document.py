@@ -940,7 +940,8 @@ _STYLE = """.tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0; }
 
 # A deck: each slide fills the screen, its content box is 16:9 and centred, and the page
 # scroll-snaps from slide to slide with no script. A print gives one slide per page, 13.333 by 7.5
-# inches. A slide's content is clipped when it prints, so a page never spills onto the next one.
+# inches, when the slide fits a page. A slide taller than a page (a tab group prints all its tabs)
+# continues onto the next page rather than being cut off, so nothing is lost in print.
 _SLIDE_STYLE = """@page { size: 13.333in 7.5in; margin: 0 }
 html { scroll-snap-type: y mandatory; }
 body { max-width: none; margin: 0; padding: 0; }
@@ -957,11 +958,11 @@ body { max-width: none; margin: 0; padding: 0; }
 .slide footer { margin-top: 16px; }
 @media print {
   html { scroll-snap-type: none; }
-  .slide { display: block; height: 7.5in; width: 13.333in; break-after: page;
-    page-break-after: always; }
+  .slide { display: block; height: auto; width: 13.333in; break-inside: auto;
+    break-after: page; page-break-after: always; }
   .slide:last-child { break-after: auto; page-break-after: auto; }
-  .slide-box { width: 13.333in; height: 7.5in; aspect-ratio: auto; padding: 0.4in 0.5in;
-    overflow: hidden; }
+  .slide-box { width: 13.333in; height: auto; min-height: 7.5in; aspect-ratio: auto;
+    padding: 0.4in 0.5in; box-sizing: border-box; overflow: visible; }
   .slide svg { max-height: 5.4in; }
 }
 """
