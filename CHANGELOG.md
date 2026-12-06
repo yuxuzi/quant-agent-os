@@ -13,8 +13,14 @@ All notable changes to this project are documented here. The format follows
   font, logo, CSS), a contents list, numbered tables and figures, and the PDF page size, loaded from a firm's
   `report.toml`; `TableBlock(display="tiles")` for headline numbers; `GroupBlock` for columns and tabs, with
   `flatten` for formats that cannot draw them; `Document.author`; and `sections=` on the tear sheet, the
-  factsheet, and the risk report. The default output is unchanged. Slides, Markdown charts, and Quarto are
-  not in this release.
+  factsheet, and the risk report. The default output is unchanged. Markdown charts and Quarto are not in
+  this release.
+- **Quant Toolbox reports: slides** (`quant_toolbox.report`, R2 of
+  [the reports plan](docs/plans/quant-toolbox-reports.md)): `layout="slides"` on `write_report` makes a deck
+  in HTML or PDF from the same document. A title slide, then one slide per block or group; a table longer
+  than `slide_rows` (12) continues on the next slide, and the footer is on the last slide only. HTML decks
+  scroll slide by slide with no script and print one slide to a page (a taller slide runs on); PDF decks are 13.333 by 7.5 inch
+  landscape pages. A deck is refused by name for `.md`, `.json`, and `.xlsx`. Default output is unchanged.
 - **Website at quantagentos.com**: a workflow publishes `website/` to GitHub Pages on each push to `main`
   that changes it, with the domain, a canonical URL, social tags, `robots.txt`, and a sitemap. The header
   and footer link to the repository, getting started, releases, and the changelog. The published demo

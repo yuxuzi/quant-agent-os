@@ -1,4 +1,5 @@
-"""Write one HTML report with options: headline tiles, a columns group, and a tabs group.
+"""Write one HTML report with options (headline tiles, a columns group, and a tabs group), and the
+same document as a deck of slides.
 
 The data is synthetic, from numpy's random generator with a fixed seed. The charts need the
 ``charts`` extra (pygal), so run the example with it:
@@ -6,8 +7,10 @@ The data is synthetic, from numpy's random generator with a fixed seed. The char
     cd packages/quant-toolbox
     uv run --extra charts python examples/report_options.py [output-folder]
 
-The folder (``report_out`` by default) gets ``report.html`` and a ``report.toml`` with the options
-in it. Without the extra, the table-only parts of a document still render with numpy alone, but
+The folder (``report_out`` by default, in the current directory, as before) gets ``report.html``,
+``deck.html`` (the same document with ``layout="slides"``), and ``report.toml`` with the options in
+it. A PDF deck is one more ``write_report`` call to ``deck.pdf``, which needs the ``pdf`` extra.
+Without the charts extra, the table-only parts of a document still render with numpy alone, but
 `render_html` draws a chart with pygal and so raises `MissingExtraError`, naming the extra.
 """
 
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -91,7 +95,8 @@ def build(seed: int = 7) -> tuple[Document, list[dt.date], np.ndarray]:
 
 
 def main(folder: Path) -> Path:
-    """Write ``report.html`` and ``report.toml`` into ``folder``; return the HTML path."""
+    """Write ``report.html``, ``deck.html``, and ``report.toml`` into ``folder``; return the path of
+    the report's HTML."""
     document, _, _ = build()
     options = ReportOptions(
         accent="#0b3d91",
@@ -102,9 +107,10 @@ def main(folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "report.toml").write_text(dump_config(options, "Report options"), encoding="utf-8")
     assert ReportOptions.load(folder / "report.toml") == options  # the file reads back unchanged
+    write_report(document, folder / "deck.html", options=replace(options, layout="slides"))
     return write_report(document, folder / "report.html", options=options)
 
 
 if __name__ == "__main__":
     target = main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path("report_out"))
-    print(f"wrote {target}")
+    print(f"wrote {target} and the deck beside it")

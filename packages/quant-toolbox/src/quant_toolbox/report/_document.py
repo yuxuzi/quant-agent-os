@@ -287,6 +287,7 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
     ``options`` adds a contents list (``toc``) and numbered titles (``numbered``); see
     `ReportOptions`. Without options the text is as it always was.
     """
+    _refuse_deck(options, ".md")
     document = flatten(document)
     titles = _titles(document, bool(options and options.numbered))
     lines = [f"# {document.title}", ""]
@@ -406,13 +407,17 @@ def render_html(
     if charts not in CHART_MODES:
         raise ValueError(f"charts must be one of {', '.join(CHART_MODES)}, not {charts!r}.")
     nodes = list(_walk(document.blocks))
+    deck = options is not None and options.layout == "slides"
     page = _Page(
         charts=charts,
         theme=options,
         names=_named(nodes, bool(options and options.numbered)),
         nodes={node.path: node for node in nodes},
         first_chart=next((node.path for node in nodes if isinstance(node.block, ChartBlock)), None),
+        slide=deck,
     )
+    if options is not None and deck:
+        return _deck_html(document, page, options)
     parts = [
         "<!doctype html>",
         '<html lang="en"><head><meta charset="utf-8">',
@@ -442,6 +447,59 @@ def render_html(
     return "\n".join(parts) + "\n"
 
 
+def _deck_html(document: Document, page: _Page, options: ReportOptions) -> str:
+    """``document`` as a deck: a title slide, then one section per slide of `_slides`, with its
+    footer on the last. The page runs no script: CSS scroll-snap moves from slide to slide, and
+    printing gives one slide per page."""
+    parts = [
+        "<!doctype html>",
+        '<html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{escape(document.title)}</title>",
+        f"<style>{_style(options, _extra_styles(document) + _SLIDE_STYLE)}</style></head><body>",
+        '<main class="deck">',
+    ]
+    for number, slide in enumerate(_slides(document, options)):
+        if slide.block is None:
+            classes, content = "slide title-slide", _title_slide_html(document, options)
+        else:
+            classes = "slide"
+            if isinstance(slide.block, GroupBlock):
+                body = _group_html(slide.block, slide.path, page)
+            else:
+                body = _body(slide.block, slide.path, page)
+            content = f"<h2>{escape(slide.heading)}</h2>{body}"
+        footer = f"<footer>{escape(slide.footer)}</footer>" if slide.footer else ""
+        parts.append(
+            f'<section class="{classes}" id="s{number}"><div class="slide-box">'
+            f"{content}{footer}</div></section>"
+        )
+    parts += ["</main>", "</body></html>"]
+    return "\n".join(parts) + "\n"
+
+
+def _title_slide_html(document: Document, options: ReportOptions) -> str:
+    """The title slide's content: the logo, the title, the subtitle, and the provenance line."""
+    parts = []
+    if options.logo:
+        parts.append(f'<img class="logo" alt="" src="{logo_data_uri(options.logo)}">')
+    parts.append(f"<h1>{escape(document.title)}</h1>")
+    if document.subtitle:
+        parts.append(f'<p class="subtitle">{escape(document.subtitle)}</p>')
+    if provenance(document):
+        parts.append(f'<p class="provenance">{escape(provenance(document))}</p>')
+    return "".join(parts)
+
+
+def _refuse_deck(options: ReportOptions | None, suffix: str) -> None:
+    """Refuse ``layout="slides"`` for a format that cannot be a deck, not drop it quietly."""
+    if options is not None and options.layout == "slides":
+        raise ValueError(
+            f"layout='slides' makes a deck, and {suffix} is not one: write the slides as .html "
+            "or .pdf."
+        )
+
+
 @dataclass(frozen=True)
 class _Page:
     """What the HTML renderer needs about the whole page, in one place."""
@@ -451,6 +509,7 @@ class _Page:
     names: dict[tuple[int, ...], str]  # each block's heading, by its place in the document
     nodes: dict[tuple[int, ...], _Node]
     first_chart: tuple[int, ...] | None  # the chart that carries plotly.js, in reading order
+    slide: bool = False  # a deck: charts are drawn at slide size, and plotly has no title
 
 
 def _section(block: Block, number: int, page: _Page) -> str:
@@ -483,6 +542,7 @@ def _body(block: Block, path: tuple[int, ...], page: _Page) -> str:
             theme=page.theme,
             in_group=node.in_group,
             narrow=node.narrow,
+            slide=page.slide,
         )
         return _figure(block, drawn)
     assert isinstance(block, TextBlock)  # a group is never a leaf: _walk yields its blocks
@@ -671,21 +731,38 @@ def _draw(
     theme: ReportOptions | None,
     in_group: bool = False,
     narrow: bool = False,
+    slide: bool = False,
 ) -> str:
     """A chart's markup. ``in_group`` makes plotly fit its container; ``narrow`` (a column) draws
-    pygal at the column's width, so its labels keep their size."""
+    pygal at the column's width, so its labels keep their size. On a ``slide`` a chart is drawn
+    at slide size, and plotly leaves its title off, since the slide's heading shows it."""
+    include = ("cdn" if charts.endswith("cdn") else True) if first else False
     if charts == "static":
-        from quant_toolbox.report.svg import COLUMN_WIDTH, WIDTH, chart_svg
+        from quant_toolbox.report.svg import (
+            COLUMN_WIDTH,
+            SLIDE_COLUMN_WIDTH,
+            SLIDE_HEIGHT,
+            SLIDE_WIDTH,
+            WIDTH,
+            chart_svg,
+        )
 
+        if slide:
+            width = SLIDE_COLUMN_WIDTH if narrow else SLIDE_WIDTH
+            return chart_svg(block, theme=theme, width=width, height=SLIDE_HEIGHT)
         return chart_svg(block, theme=theme, width=COLUMN_WIDTH if narrow else WIDTH)
-    from quant_toolbox.report.interactive import chart_html
+    from quant_toolbox.report.interactive import SLIDE_HEIGHT, _chart_html, chart_html
 
-    return chart_html(
-        block,
-        include_plotlyjs=("cdn" if charts.endswith("cdn") else True) if first else False,
-        theme=theme,
-        responsive=in_group,
-    )
+    if slide:
+        return _chart_html(
+            block,
+            include_plotlyjs=include,
+            theme=theme,
+            responsive=True,
+            height=SLIDE_HEIGHT,
+            title=False,
+        )
+    return chart_html(block, include_plotlyjs=include, theme=theme, responsive=in_group)
 
 
 def _named(nodes: list[_Node], numbered: bool) -> dict[tuple[int, ...], str]:
@@ -711,6 +788,60 @@ def _titles(document: Document, numbered: bool) -> list[str]:
     """Each top-level block's heading, for a flat document (its groups already flattened)."""
     names = _named(list(_walk(document.blocks)), numbered)
     return [names[(index,)] for index in range(len(document.blocks))]
+
+
+@dataclass(frozen=True)
+class _Slide:
+    """One slide of a deck: its heading, the block it shows (None on the title slide), the place of
+    that block in the document (the key of its names and charts), and its footer, which only the
+    last slide carries."""
+
+    heading: str
+    block: Block | None
+    path: tuple[int, ...]
+    footer: str = ""
+
+
+def _slides(document: Document, options: ReportOptions | None = None) -> list[_Slide]:
+    """The slides of ``document``, in order, shared by the HTML and PDF decks.
+
+    The first is the title slide: its heading is the title, and it shows no block. Each top-level
+    block is one slide, and so is each group. A table of more rows than ``options.slide_rows``
+    continues on the next slide, headed "(continued)", with its header repeated and its note on the
+    last piece only. A tile table (at most two rows) is never split. The footer is on the last slide
+    only. ``options.numbered`` numbers the headings as it does elsewhere; contents do not apply.
+    """
+    if options is None:
+        options = ReportOptions()
+    names = _named(list(_walk(document.blocks)), options.numbered)
+    slides = [_Slide(document.title, None, ())]
+    for index, block in enumerate(document.blocks):
+        path = (index,)
+        name = names[path]
+        if (
+            isinstance(block, TableBlock)
+            and block.display == "table"
+            and len(block.rows) > options.slide_rows
+        ):
+            for piece, start in enumerate(range(0, len(block.rows), options.slide_rows)):
+                stop = min(start + options.slide_rows, len(block.rows))
+                heading = name if piece == 0 else f"{name} (continued)"
+                shown = _table_piece(block, start, stop, last=stop == len(block.rows))
+                slides.append(_Slide(heading, shown, path))
+        else:
+            slides.append(_Slide(name, block, path))
+    if document.footer:
+        slides[-1] = replace(slides[-1], footer=document.footer)
+    return slides
+
+
+def _table_piece(block: TableBlock, start: int, stop: int, *, last: bool) -> TableBlock:
+    """Rows ``start`` to ``stop`` of ``block`` as a table of their own. Its note is on the last
+    piece only, so a note is not repeated on each slide of a long table."""
+    kinds = None if block.row_kinds is None else block.row_kinds[start:stop]
+    return replace(
+        block, rows=block.rows[start:stop], row_kinds=kinds, note=block.note if last else ""
+    )
 
 
 def _anchor(title: str) -> str:
@@ -804,6 +935,35 @@ _STYLE = """.tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0; }
 @media (prefers-color-scheme: dark) {
   .tile { border-color: #374151; } .tile-label { color: #9ca3af; }
   .tile-compare.gain { color: #4ade80; } .tile-compare.loss { color: #f87171; }
+}
+"""
+
+# A deck: each slide fills the screen, its content box is 16:9 and centred, and the page
+# scroll-snaps from slide to slide with no script. A print gives one slide per page, 13.333 by 7.5
+# inches, when the slide fits a page. A slide taller than a page (a tab group prints all its tabs)
+# continues onto the next page rather than being cut off, so nothing is lost in print.
+_SLIDE_STYLE = """@page { size: 13.333in 7.5in; margin: 0 }
+html { scroll-snap-type: y mandatory; }
+body { max-width: none; margin: 0; padding: 0; }
+.slide { height: 100vh; scroll-snap-align: start; display: flex; align-items: center;
+  justify-content: center; }
+.slide-box { box-sizing: border-box; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9;
+  padding: 3.5vh 3.5vw; overflow: auto; font-size: 16px; }
+.slide h2 { font-size: 26px; margin: 0 0 14px; }
+.title-slide .slide-box { display: flex; flex-direction: column; justify-content: center; }
+.title-slide h1 { font-size: 44px; margin: 0 0 12px; } .title-slide .subtitle { font-size: 20px; }
+.slide th, .slide td { font-size: 15px; padding: 5px 10px; }
+.slide .note, .slide figcaption, .slide .callout { font-size: 14px; }
+.slide svg { width: 100%; height: auto; max-height: 62vh; }
+.slide footer { margin-top: 16px; }
+@media print {
+  html { scroll-snap-type: none; }
+  .slide { display: block; height: auto; width: 13.333in; break-inside: auto;
+    break-after: page; page-break-after: always; }
+  .slide:last-child { break-after: auto; page-break-after: auto; }
+  .slide-box { width: 13.333in; height: auto; min-height: 7.5in; aspect-ratio: auto;
+    padding: 0.4in 0.5in; box-sizing: border-box; overflow: visible; }
+  .slide svg { max-height: 5.4in; }
 }
 """
 

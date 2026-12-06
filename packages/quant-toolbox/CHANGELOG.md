@@ -10,13 +10,22 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 - **`ReportOptions`** (`quant_toolbox.report`): how a report is shown, kept apart from what it says. A
   frozen dataclass with the theme (`colours`, `accent`, `font`, `logo`, `css`), contents (`toc`), numbering
-  (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). The fields for slides
-  (`layout`, `slide_rows`), Markdown charts (`markdown_charts`), and Quarto (`flavour`) are declared now, and
-  a value they cannot take yet is refused by name. `ReportOptions.load(path)` reads a flat `report.toml`; a
+  (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). The fields for Markdown
+  charts (`markdown_charts`) and Quarto (`flavour`) are declared now, and a value they cannot take yet is
+  refused by name. `layout` and `slide_rows` are described under slides below. `ReportOptions.load(path)` reads a flat `report.toml`; a
   relative `logo` resolves against its folder, and a missing logo is a `ValueError` that names it. The
   options are the keyword `options=` of `render_html`, `render_markdown`, `write_report`, `render_pdf`, and
   `write_pdf`. The docstring says which format uses each option. Default options give the output they gave
   before.
+- **Slides: `write_report(..., options=ReportOptions(layout="slides"))`**: a deck in HTML or PDF from the same
+  document. A title slide (title, subtitle, author, as-of date, sources), then one slide per top-level block
+  or group. A table of more than `slide_rows` rows (default 12) continues on the next slide, headed
+  "(continued)", with its header repeated and its note on the last piece. The footer is on the last slide
+  only. HTML slides are 16:9 and scroll-snap from one to the next with no script; a print gives one slide per
+  page (`@page` is 13.333 by 7.5 inches), and a slide too tall for a page continues on the next one. Static charts are drawn at slide size; plotly leaves its title off a
+  slide, since the heading shows it. PDF slides are landscape pages of the same size, with a group's columns
+  side by side. `page` does not apply to slides, and `toc` does not either. A deck is refused by name for
+  `.md`, `.json`, and `.xlsx`, and `render_markdown` refuses it too.
 - **`TableBlock.display="tiles"`**: headline numbers as tiles in HTML, one tile per column, with an optional
   second row of comparisons coloured by sign. Any other shape is refused when the block is built. PDF,
   Markdown, Excel, and JSON show the table, and JSON writes `display` only for tiles. Tiles are not numbered.

@@ -56,7 +56,6 @@ def _line() -> ChartBlock:
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"layout": "slides"}, "not built yet"),
         ({"layout": "deck"}, "Unknown layout 'deck'"),
         ({"markdown_charts": "files"}, "not built yet"),
         ({"markdown_charts": "svg"}, "Unknown markdown_charts 'svg'"),
@@ -77,6 +76,11 @@ def test_a_value_that_is_not_built_or_not_known_is_refused_by_name(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         ReportOptions(**change)  # type: ignore[arg-type]
+
+
+def test_slides_are_a_layout_the_options_accept() -> None:
+    assert ReportOptions(layout="slides").layout == "slides"
+    assert ReportOptions(layout="slides", slide_rows=3, page="letter").slide_rows == 3
 
 
 def test_the_defaults_are_the_options_of_today() -> None:
@@ -320,3 +324,6 @@ def test_the_example_writes_the_report_and_its_options(tmp_path: Path) -> None:
     assert '<nav class="toc"' in html and 'class="cols"' in html and 'class="tabs"' in html
     assert "Table 1. Monthly returns</label>" in html  # numbered, as a tab's label
     assert (tmp_path / "report.toml").read_text(encoding="utf-8").startswith("# Report options")
+    deck = (tmp_path / "deck.html").read_text(encoding="utf-8")
+    assert '<section class="slide title-slide"' in deck and "@page { size: 13.333in" in deck
+    assert "<footer>Synthetic data for an example" in deck  # the footer, on the last slide
