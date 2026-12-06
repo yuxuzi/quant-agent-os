@@ -460,20 +460,27 @@ def _quarto_text(
         charts=iter(urls),
     )
     parts: list[list[str]] = [_quarto_front(document, options, brand)]
-    if document.sources:
-        parts.append([f"_Sources: {_md(', '.join(document.sources))}._"])
+    sources = [f"_Sources: {_md(', '.join(document.sources))}._"] if document.sources else []
     if context.deck:
-        for slide in _slides(document, options):
-            if slide.block is None:  # the title slide is the front matter
-                continue
+        # Text before the first "##" would be an untitled slide, so in a deck the sources go on
+        # the last slide, just before its footer. A deck with no blocks has no such slide: its
+        # sources and footer follow the front matter, on the title slide.
+        shown = [slide for slide in _slides(document, options) if slide.block is not None]
+        for number, slide in enumerate(shown):
+            assert slide.block is not None  # the title slide is not in shown
             parts.append([f"## {_heading(slide.heading)}"])
             if isinstance(slide.block, GroupBlock):
                 parts.append(_quarto_group(slide.block, slide.path, 2, context))
             else:
                 parts.append(_quarto_leaf(slide.block, slide.path, context, captioned=False))
+            if number == len(shown) - 1:
+                parts.append(sources)
             if slide.footer:
                 parts.append([_md(slide.footer)])
+        if not shown:
+            parts += [sources, [_md(document.footer)] if document.footer else []]
     else:
+        parts.append(sources)
         for index, block in enumerate(document.blocks):
             parts.append(_quarto_block(block, (index,), 2, context, own_title=True))
         if document.footer:

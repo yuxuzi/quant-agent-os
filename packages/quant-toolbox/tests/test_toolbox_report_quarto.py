@@ -319,3 +319,20 @@ def test_a_qmd_with_no_chart_and_no_brand_has_no_folder(tmp_path: Path) -> None:
 
     assert not stale.exists()
     assert (tmp_path / "t.qmd").is_file()
+
+
+def test_a_deck_puts_its_sources_on_the_last_slide_not_on_an_untitled_one() -> None:
+    text = _text(quarto_fixture(), layout="slides")
+    front_end = text.index("\n---\n", 4) + len("\n---\n")
+
+    assert text[front_end : text.index("## ")].strip() == ""  # nothing before the first slide
+    assert text.rindex("\n## ") < text.index("_Sources:") < text.index("Past performance")
+
+
+def test_a_deck_with_no_blocks_still_shows_its_sources_and_footer() -> None:
+    document = Document("Empty deck", footer="Past performance.", sources=("administrator",))
+    text = _text(document, layout="slides")
+    front_end = text.index("\n---\n", 4) + len("\n---\n")
+
+    assert "## " not in text
+    assert text[front_end:].split() == ["_Sources:", "administrator._", "Past", "performance."]
