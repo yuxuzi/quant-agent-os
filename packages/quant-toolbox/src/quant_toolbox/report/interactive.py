@@ -10,15 +10,18 @@ import math
 from typing import Any
 
 from quant_toolbox._optional import require
-from quant_toolbox.report._document import COLOURS, ChartBlock
+from quant_toolbox.report._document import ChartBlock
+from quant_toolbox.report._options import COLOURS, DEFAULT_FONT, ReportOptions
 
 
-def figure(block: ChartBlock) -> Any:
-    """``block`` as a plotly ``Figure``, for a notebook or further styling."""
+def figure(block: ChartBlock, *, theme: ReportOptions | None = None) -> Any:
+    """``block`` as a plotly ``Figure``, for a notebook or further styling. ``theme`` (a
+    `ReportOptions`) sets the trace colours and the font; None is the default look."""
     graph = require("plotly.graph_objects", extra="interactive", purpose="interactive charts")
+    colours = COLOURS if theme is None else tuple(theme.colours)
     traces = []
     for index, (name, values) in enumerate(block.series.items()):
-        colour = COLOURS[index % len(COLOURS)]
+        colour = colours[index % len(colours)]
         cleaned = [float(v) if v is not None and math.isfinite(v) else None for v in values]
         if block.kind == "bar":
             traces.append(graph.Bar(x=block.labels, y=cleaned, name=name, marker_color=colour))
@@ -36,12 +39,20 @@ def figure(block: ChartBlock) -> Any:
         legend={"orientation": "h"},
         showlegend=len(block.series) > 1,
     )
+    if theme is not None and theme.font != DEFAULT_FONT:
+        chart.update_layout(font={"family": theme.font})
     if block.percent:
         chart.update_yaxes(tickformat=".1%")
     return chart
 
 
-def chart_html(block: ChartBlock, *, include_plotlyjs: bool | str = True) -> str:
+def chart_html(
+    block: ChartBlock,
+    *,
+    include_plotlyjs: bool | str = True,
+    theme: ReportOptions | None = None,
+) -> str:
     """``block`` as an HTML fragment; plotly.js inline (``True``), from its CDN (``"cdn"``), or
-    not at all (``False``, when the page already has it)."""
-    return str(figure(block).to_html(full_html=False, include_plotlyjs=include_plotlyjs))
+    not at all (``False``, when the page already has it). ``theme`` is as in `figure`."""
+    chart = figure(block, theme=theme)
+    return str(chart.to_html(full_html=False, include_plotlyjs=include_plotlyjs))

@@ -10,24 +10,20 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 from dataclasses import dataclass, field
 from html import escape
 from typing import Any
 
-Cell = float | int | str | None
-# Ten colours, each at least 3:1 against white (WCAG non-text contrast), none near black.
-COLOURS = (
-    "#2563eb",
-    "#dc2626",
-    "#16a34a",
-    "#9333ea",
-    "#ea580c",
-    "#0891b2",
-    "#db2777",
-    "#a16207",
-    "#4f46e5",
-    "#64748b",
+from quant_toolbox.report._options import (
+    COLOURS,  # noqa: F401  # kept importable from here: the tests and chart code read it
+    DEFAULT_ACCENT,
+    DEFAULT_FONT,
+    ReportOptions,
+    logo_data_uri,
 )
+
+Cell = float | int | str | None
 CHART_MODES = ("static", "interactive", "interactive-cdn")
 CALLOUT_LEVELS = ("info", "warning", "error")
 
@@ -177,15 +173,24 @@ def _number(value: float) -> str:
     return f"{value:,.0f}"
 
 
-def render_markdown(document: Document) -> str:
-    """Return ``document`` as Markdown. Charts are not drawn here; the HTML report has them."""
+def render_markdown(document: Document, *, options: ReportOptions | None = None) -> str:
+    """Return ``document`` as Markdown. Charts are not drawn here; the HTML report has them.
+
+    ``options`` adds a contents list (``toc``) and numbered titles (``numbered``); see
+    `ReportOptions`. Without options the text is as it always was.
+    """
+    titles = _titles(document, bool(options and options.numbered))
     lines = [f"# {document.title}", ""]
     if document.subtitle:
         lines += [document.subtitle, ""]
     if provenance(document):
         lines += [f"_{_md(provenance(document))}_", ""]
-    for block in document.blocks:
-        lines += [f"## {block.title}", ""]
+    if options is not None and options.toc and document.blocks:
+        lines += ["## Contents", ""]
+        lines += [f"- [{_md(title)}](#{_anchor(title)})" for title in titles]
+        lines += [""]
+    for block, title in zip(document.blocks, titles, strict=True):
+        lines += [f"## {title}", ""]
         if isinstance(block, CalloutBlock):
             lines += [f"> **{block.level.title()}:** {_md(line)}" for line in block.lines] + [""]
             continue
@@ -276,37 +281,44 @@ def _markdown_chart(block: ChartBlock) -> list[str]:
     return lines
 
 
-def render_html(document: Document, *, charts: str = "static") -> str:
+def render_html(
+    document: Document, *, charts: str = "static", options: ReportOptions | None = None
+) -> str:
     """Return ``document`` as one HTML page; every value is escaped.
 
     ``charts`` is ``static`` (SVG drawn by pygal: the page is self-contained and runs no
     script), ``interactive`` (plotly, with plotly.js inline once, so the page works offline), or
     ``interactive-cdn`` (plotly.js from its CDN: a small file that needs the viewer online).
-    A document of more than six blocks opens with a table of contents.
+    A document of more than six blocks opens with a table of contents, and ``options`` (a
+    `ReportOptions`) sets the theme, a contents list, and numbered titles.
     """
     if charts not in CHART_MODES:
         raise ValueError(f"charts must be one of {', '.join(CHART_MODES)}, not {charts!r}.")
     drawn = 0
+    titles = _titles(document, bool(options and options.numbered))
     parts = [
         "<!doctype html>",
         '<html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{escape(document.title)}</title>",
-        f"<style>{_STYLE}</style></head><body>",
-        f"<h1>{escape(document.title)}</h1>",
+        f"<style>{_style(options)}</style></head><body>",
     ]
+    if options is not None and options.logo:
+        parts.append(f'<img class="logo" alt="" src="{logo_data_uri(options.logo)}">')
+    parts.append(f"<h1>{escape(document.title)}</h1>")
     if document.subtitle:
         parts.append(f'<p class="subtitle">{escape(document.subtitle)}</p>')
     if provenance(document):
         parts.append(f'<p class="provenance">{escape(provenance(document))}</p>')
-    if len(document.blocks) > TOC_THRESHOLD:
+    contents = len(document.blocks) > TOC_THRESHOLD or bool(options and options.toc)
+    if contents and document.blocks:
         items = "".join(
-            f'<li><a href="#{_section_id(number)}">{escape(block.title)}</a></li>'
-            for number, block in enumerate(document.blocks, 1)
+            f'<li><a href="#{_section_id(number)}">{escape(title)}</a></li>'
+            for number, title in enumerate(titles, 1)
         )
         parts.append(f'<nav class="toc" aria-label="Contents"><ol>{items}</ol></nav>')
-    for number, block in enumerate(document.blocks, 1):
-        parts.append(f'<section id="{_section_id(number)}"><h2>{escape(block.title)}</h2>')
+    for number, (block, title) in enumerate(zip(document.blocks, titles, strict=True), 1):
+        parts.append(f'<section id="{_section_id(number)}"><h2>{escape(title)}</h2>')
         if isinstance(block, CalloutBlock):
             items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
             parts.append(f'<div class="callout {block.level}" role="note"><ul>{items}</ul></div>')
@@ -315,7 +327,7 @@ def render_html(document: Document, *, charts: str = "static") -> str:
             if block.note:
                 parts.append(f'<p class="note">{escape(block.note)}</p>')
         elif isinstance(block, ChartBlock):
-            parts.append(_figure(block, _draw(block, charts, first=drawn == 0)))
+            parts.append(_figure(block, _draw(block, charts, first=drawn == 0, theme=options)))
             drawn += 1
         else:
             items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
@@ -423,16 +435,55 @@ def _sign(value: Cell, shade: bool) -> str:
     return " gain" if value > 0 else " loss" if value < 0 else ""
 
 
-def _draw(block: ChartBlock, charts: str, *, first: bool) -> str:
+def _draw(block: ChartBlock, charts: str, *, first: bool, theme: ReportOptions | None) -> str:
     if charts == "static":
         from quant_toolbox.report.svg import chart_svg
 
-        return chart_svg(block)
+        return chart_svg(block, theme=theme)
     from quant_toolbox.report.interactive import chart_html
 
     return chart_html(
-        block, include_plotlyjs=("cdn" if charts.endswith("cdn") else True) if first else False
+        block,
+        include_plotlyjs=("cdn" if charts.endswith("cdn") else True) if first else False,
+        theme=theme,
     )
+
+
+def _titles(document: Document, numbered: bool) -> list[str]:
+    """Each block's heading: its title, or with ``numbered``, "Table 1." or "Figure 1." before
+    it. Only tables and charts are numbered; callouts and text are not."""
+    if not numbered:
+        return [block.title for block in document.blocks]
+    titles: list[str] = []
+    tables = figures = 0
+    for block in document.blocks:
+        if isinstance(block, TableBlock):
+            tables += 1
+            titles.append(f"Table {tables}. {block.title}")
+        elif isinstance(block, ChartBlock):
+            figures += 1
+            titles.append(f"Figure {figures}. {block.title}")
+        else:
+            titles.append(block.title)
+    return titles
+
+
+def _anchor(title: str) -> str:
+    """The anchor a Markdown renderer gives a heading, as GitHub does it."""
+    return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+
+
+def _style(theme: ReportOptions | None) -> str:
+    """The page's stylesheet: the default, with the theme's accent and font, the logo's rule, and
+    the firm's CSS last. With no theme, or the default one, it is the default, byte for byte."""
+    if theme is None:
+        return _STYLE
+    style = _STYLE.replace(DEFAULT_ACCENT, theme.accent).replace(DEFAULT_FONT, theme.font)
+    if theme.logo:
+        style += ".logo { display: block; max-height: 48px; width: auto; margin: 0 0 12px; }\n"
+    if theme.css:
+        style += theme.css + "\n"
+    return style
 
 
 def _md(text: str) -> str:

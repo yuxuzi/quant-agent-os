@@ -234,8 +234,8 @@
     "provenance": "def(document: 'Document') -> 'str'",
     "quality_block": "def(report: 'QualityReport', *, title: 'str' = 'Data quality', limit: 'int' = 8) -> 'CalloutBlock | None'",
     "quarterly_table": "def(dates: 'Sequence[dt.date]', returns: 'Series', *, title: 'str' = 'Quarterly returns') -> 'TableBlock'",
-    "render_html": "def(document: 'Document', *, charts: 'str' = 'static') -> 'str'",
-    "render_markdown": "def(document: 'Document') -> 'str'",
+    "render_html": "def(document: 'Document', *, charts: 'str' = 'static', options: 'ReportOptions | None' = None) -> 'str'",
+    "render_markdown": "def(document: 'Document', *, options: 'ReportOptions | None' = None) -> 'str'",
     "returns_table": "def(dates: 'Sequence[dt.date]', series: 'Mapping[str, Series]', periods_per_year: 'int', *, periods: 'Sequence[str]' = ('1D', 'MTD', 'QTD', 'YTD', '1Y', '3Y', '5Y', 'ITD'), excess_over: 'str | None' = None, calendar: 'object' = None, title: 'str' = 'Returns by horizon') -> 'TableBlock'",
     "risk_measures_table": "def(dates: 'Sequence[dt.date]', returns: 'Series', periods_per_year: 'int', *, benchmark: 'Series | None' = None, windows: 'Sequence[int]' = (1, 3, 5), risk_free: 'float' = 0.0, calendar: 'object' = None, title: 'str' = 'Risk measures') -> 'TableBlock'",
     "risk_report": "def(*, weights: 'Mapping[str, float]', dates: 'Sequence[dt.date]', asset_returns: 'Mapping[str, Series]', periods_per_year: 'int', groups: 'Mapping[str, str] | None' = None, adv: 'Mapping[str, float] | None' = None, positions: 'Mapping[str, float] | None' = None, scenarios: 'Mapping[str, tuple[dt.date, dt.date]] | None' = None, factor_exposures: 'Mapping[str, Mapping[str, float]] | None' = None, factor_covariance: 'Mapping[str, Mapping[str, float]] | None' = None, specific_variance: 'Mapping[str, float] | None' = None, top: 'int' = 10, title: 'str' = 'Risk report', subtitle: 'str | None' = None, disclaimer: 'str' = '') -> 'Document'",
@@ -249,21 +249,21 @@
     "tear_sheet": "def(dates: 'Sequence[dt.date]', returns: 'Series', periods_per_year: 'int', *, name: 'str' = 'Fund', benchmark: 'Series | None' = None, benchmark_name: 'str' = 'Benchmark', risk_free: 'float' = 0.0, backend: 'str | None' = None, title: 'str | None' = None, calendar: 'object' = None, metrics: 'MetricsFunction | None' = None, compare: 'Mapping[str, Series] | None' = None, periods: 'Sequence[str]' = ('1D', 'MTD', 'QTD', 'YTD', '1Y', '3Y', '5Y', 'ITD')) -> 'Document'",
     "to_dict": "def(document: 'Document') -> 'dict[str, Any]'",
     "underwater_chart": "def(dates: 'Sequence[dt.date]', returns: 'Mapping[str, Sequence[float] | FloatArray]', *, title: 'str' = 'Drawdown from peak', note: 'str' = '') -> 'ChartBlock'",
-    "write_report": "def(document: 'Document', path: 'str | Path', *, charts: 'str' = 'static') -> 'Path'"
+    "write_report": "def(document: 'Document', path: 'str | Path', *, charts: 'str' = 'static', options: 'ReportOptions | None' = None) -> 'Path'"
   },
   "quant_toolbox.report.excel": {
     "write_workbook": "def(document: 'Document', path: 'Path') -> 'Path'"
   },
   "quant_toolbox.report.interactive": {
-    "chart_html": "def(block: 'ChartBlock', *, include_plotlyjs: 'bool | str' = True) -> 'str'",
-    "figure": "def(block: 'ChartBlock') -> 'Any'"
+    "chart_html": "def(block: 'ChartBlock', *, include_plotlyjs: 'bool | str' = True, theme: 'ReportOptions | None' = None) -> 'str'",
+    "figure": "def(block: 'ChartBlock', *, theme: 'ReportOptions | None' = None) -> 'Any'"
   },
   "quant_toolbox.report.pdf": {
-    "render_pdf": "def(document: 'Document', *, font: 'Path | None' = None) -> 'bytes'",
-    "write_pdf": "def(document: 'Document', path: 'Path', *, font: 'Path | None' = None) -> 'Path'"
+    "render_pdf": "def(document: 'Document', *, font: 'Path | None' = None, options: 'ReportOptions | None' = None) -> 'bytes'",
+    "write_pdf": "def(document: 'Document', path: 'Path', *, font: 'Path | None' = None, options: 'ReportOptions | None' = None) -> 'Path'"
   },
   "quant_toolbox.report.svg": {
-    "chart_svg": "def(block: 'ChartBlock', *, width: 'int' = 720, height: 'int' = 320, standalone: 'bool' = False) -> 'str'"
+    "chart_svg": "def(block: 'ChartBlock', *, width: 'int' = 720, height: 'int' = 320, standalone: 'bool' = False, theme: 'ReportOptions | None' = None) -> 'str'"
   },
   "quant_toolbox.research": {
     "BacktestResult": "dataclass(gross: FloatArray, net: FloatArray, turnover: FloatArray, held: FloatArray, forced_exits: FloatArray, costs: FloatArray)",

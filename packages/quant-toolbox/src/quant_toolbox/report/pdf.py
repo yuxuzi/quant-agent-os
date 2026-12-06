@@ -18,7 +18,6 @@ from typing import Any
 
 from quant_toolbox._optional import require
 from quant_toolbox.report._document import (
-    COLOURS,
     Block,
     CalloutBlock,
     ChartBlock,
@@ -26,10 +25,12 @@ from quant_toolbox.report._document import (
     TableBlock,
     TextBlock,
     _cell_kind,
+    _titles,
     format_cell,
     provenance,
     to_dict,
 )
+from quant_toolbox.report._options import COLOURS, ReportOptions, logo_data_uri
 
 WIDTH = 190.0  # A4 portrait, less 10 mm margins, in mm
 CHART_HEIGHT = 70.0
@@ -52,42 +53,66 @@ _PLAIN = str.maketrans(
 )  # fmt: skip
 
 
-def render_pdf(document: Document, *, font: Path | None = None) -> bytes:
+def render_pdf(
+    document: Document, *, font: Path | None = None, options: ReportOptions | None = None
+) -> bytes:
     """Return ``document`` as a PDF: title, subtitle, then each block in order.
 
     ``font`` is a Unicode TTF (one with the glyphs the text needs) used for all text. Without it
     the built-in Latin-1 font is used, and a character it cannot show is replaced, with a note on
-    the first page.
+    the first page. ``options`` (a `ReportOptions`) sets the page size, the series colours, the
+    accent (the title's colour), the logo, a contents list, and numbered titles.
     """
     fpdf = require("fpdf", extra="pdf", purpose="writing PDF reports")
     if font is not None and not font.is_file():
         raise FileNotFoundError(f"The PDF font {str(font)!r} is not a file; pass a Unicode TTF.")
-    report = _report_class(fpdf)(footer=document.footer, unicode=font is not None)
+    colours = tuple(options.colours) if options is not None else COLOURS
+    page = options.page if options is not None else "a4"
+    titles = _titles(document, bool(options and options.numbered))
+    report = _report_class(fpdf)(footer=document.footer, unicode=font is not None, page=page)
     if font is not None:
         report.add_font(_FAMILY, "", fname=str(font))
         report.add_font(_FAMILY, "B", fname=str(font))
     report.set_title(report.clean(document.title))
     report.set_creator("quant-toolbox")
     report.add_page()
-    report.set_text_color(*_TEXT)
+    if options is not None and options.logo:
+        logo_data_uri(options.logo)  # refuses a missing or non-image logo, naming it
+        report.image(options.logo, x=report.l_margin, y=report.t_margin, h=12)
+        report.set_y(report.t_margin + 14)
+    report.set_text_color(*(_rgb(options.accent) if options is not None else _TEXT))
     report.set_font(report.family, "B", 16)
     report.multi_cell(report.epw, 8, report.clean(document.title), new_x="LMARGIN", new_y="NEXT")
+    report.set_text_color(*_TEXT)
     if document.subtitle:
         _note(report, document.subtitle, size=9)
     if provenance(document):
         _note(report, provenance(document), size=8)
+    if options is not None and options.toc and document.blocks:
+        _note(report, "Contents", size=9)
+        for title in titles:
+            _note(report, title, size=8.5)
     if report.lost_characters(document):
         _note(report, FONT_NOTE, size=8)
-    for block in document.blocks:
-        _block(fpdf, report, block)
+    for block, title in zip(document.blocks, titles, strict=True):
+        _block(fpdf, report, block, title, colours)
     return bytes(report.output())
 
 
-def write_pdf(document: Document, path: Path, *, font: Path | None = None) -> Path:
-    """Write ``document`` to ``path`` as a PDF (with ``font`` as in `render_pdf`), and return the
-    path."""
-    path.write_bytes(render_pdf(document, font=font))
+def write_pdf(
+    document: Document,
+    path: Path,
+    *,
+    font: Path | None = None,
+    options: ReportOptions | None = None,
+) -> Path:
+    """Write ``document`` to ``path`` as a PDF (with ``font`` and ``options`` as in `render_pdf`),
+    and return the path."""
+    path.write_bytes(render_pdf(document, font=font, options=options))
     return path
+
+
+_PAGE_FORMATS = {"a4": "A4", "letter": "Letter"}
 
 
 def _report_class(fpdf: Any) -> Any:
@@ -95,8 +120,8 @@ def _report_class(fpdf: Any) -> Any:
     module imports without it."""
 
     class Report(fpdf.FPDF):  # type: ignore[misc]  # fpdf2 is untyped here: a runtime import
-        def __init__(self, *, footer: str, unicode: bool) -> None:
-            super().__init__(orientation="P", unit="mm", format="A4")
+        def __init__(self, *, footer: str, unicode: bool, page: str = "a4") -> None:
+            super().__init__(orientation="P", unit="mm", format=_PAGE_FORMATS[page])
             self.footer_text = footer
             self.family = _FAMILY if unicode else "helvetica"
             self.unicode = unicode
@@ -147,7 +172,7 @@ def _outside_latin1(text: str) -> bool:
     return False
 
 
-def _block(fpdf: Any, pdf: Any, block: Block) -> None:
+def _block(fpdf: Any, pdf: Any, block: Block, title: str, colours: tuple[str, ...]) -> None:
     wide = isinstance(block, TableBlock) and len(block.columns) > WIDE_COLUMNS
     wanted = "L" if wide else "P"
     if wanted != pdf.orientation:
@@ -162,7 +187,7 @@ def _block(fpdf: Any, pdf: Any, block: Block) -> None:
     pdf.ln(3)
     pdf.set_text_color(*_TEXT)
     pdf.set_font(pdf.family, "B", 11)
-    pdf.cell(pdf.epw, 7, pdf.clean(block.title), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(pdf.epw, 7, pdf.clean(title), new_x="LMARGIN", new_y="NEXT")
     if isinstance(block, CalloutBlock):
         pdf.set_font(pdf.family, "B", 8.5)
         for line in block.lines:
@@ -171,7 +196,7 @@ def _block(fpdf: Any, pdf: Any, block: Block) -> None:
     elif isinstance(block, TableBlock):
         _table(fpdf, pdf, block)
     elif isinstance(block, ChartBlock):
-        _chart(pdf, block)
+        _chart(pdf, block, colours)
     else:
         pdf.set_font(pdf.family, "", 8.5)
         for line in block.lines:
@@ -249,7 +274,7 @@ def _header_size(pdf: Any, block: TableBlock, widths: list[float]) -> float:
     return 5.0
 
 
-def _chart(pdf: Any, block: ChartBlock) -> None:
+def _chart(pdf: Any, block: ChartBlock, colours: tuple[str, ...]) -> None:
     """Draw ``block``: axes, a light grid, the series, and a legend below."""
     left, top = pdf.l_margin, pdf.get_y() + 1
     x0, y0, width, height = left + 16, top + 2, pdf.epw - 18, CHART_HEIGHT - 16
@@ -279,10 +304,10 @@ def _chart(pdf: Any, block: ChartBlock) -> None:
         pdf.set_xy(left, y_of(value) - 2)
         pdf.cell(15, 4, _tick(value, span, block.percent), align="R")
     if block.kind == "bar":
-        _bars(pdf, block, x0, y0, width, height, y_of)
+        _bars(pdf, block, x0, y0, width, height, y_of, colours)
     else:
-        _lines(pdf, block, x0, y0, width, height, y_of)
-    _legend(pdf, list(block.series), x0, y0 + height + 7)
+        _lines(pdf, block, x0, y0, width, height, y_of, colours)
+    _legend(pdf, list(block.series), x0, y0 + height + 7, colours)
     pdf.set_y(top + CHART_HEIGHT)
     pdf.set_text_color(*_TEXT)
 
@@ -295,12 +320,13 @@ def _lines(
     width: float,
     height: float,
     y_of: Any,
+    colours: tuple[str, ...],
 ) -> None:
     count = len(block.dates)
     step = width / max(count - 1, 1)
     pdf.set_line_width(0.35)
     for index, values in enumerate(block.series.values()):
-        pdf.set_draw_color(*_rgb(COLOURS[index % len(COLOURS)]))
+        pdf.set_draw_color(*_rgb(colours[index % len(colours)]))
         run: list[tuple[float, float]] = []
         for position, value in enumerate([*values, math.nan]):  # NaN ends the last run
             if math.isfinite(value):
@@ -322,11 +348,12 @@ def _bars(
     width: float,
     height: float,
     y_of: Any,
+    colours: tuple[str, ...],
 ) -> None:
     group = width / max(len(block.labels), 1)
     bar = group * 0.8 / max(len(block.series), 1)
     for index, values in enumerate(block.series.values()):
-        pdf.set_fill_color(*_rgb(COLOURS[index % len(COLOURS)]))
+        pdf.set_fill_color(*_rgb(colours[index % len(colours)]))
         for position, value in enumerate(values):
             if math.isfinite(value):
                 top, bottom = sorted((y_of(value), y_of(0.0)))
@@ -339,14 +366,14 @@ def _bars(
         pdf.cell(group, 4, pdf.clean(name)[:14], align="C")
 
 
-def _legend(pdf: Any, names: list[str], x: float, y: float) -> None:
+def _legend(pdf: Any, names: list[str], x: float, y: float, colours: tuple[str, ...]) -> None:
     pdf.set_line_width(0.8)
     for index, name in enumerate(names):
         label = pdf.clean(name)
         room = 8 + pdf.get_string_width(label) + 4
         if x + room > pdf.l_margin + pdf.epw:
             break
-        pdf.set_draw_color(*_rgb(COLOURS[index % len(COLOURS)]))
+        pdf.set_draw_color(*_rgb(colours[index % len(colours)]))
         pdf.line(x, y + 2, x + 6, y + 2)
         pdf.set_xy(x + 7, y)
         pdf.cell(room - 7, 4, label)

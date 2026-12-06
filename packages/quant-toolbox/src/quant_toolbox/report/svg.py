@@ -11,7 +11,8 @@ import re
 from typing import Any
 
 from quant_toolbox._optional import require
-from quant_toolbox.report._document import COLOURS, ChartBlock
+from quant_toolbox.report._document import ChartBlock
+from quant_toolbox.report._options import COLOURS, DEFAULT_FONT, ReportOptions
 
 WIDTH, HEIGHT = 720, 320
 LABELS = 5  # date labels on a line chart's axis
@@ -21,11 +22,19 @@ _SCRIPT = re.compile(r"<script\b.*?</script>", re.DOTALL)
 
 
 def chart_svg(
-    block: ChartBlock, *, width: int = WIDTH, height: int = HEIGHT, standalone: bool = False
+    block: ChartBlock,
+    *,
+    width: int = WIDTH,
+    height: int = HEIGHT,
+    standalone: bool = False,
+    theme: ReportOptions | None = None,
 ) -> str:
-    """``block`` as SVG markup: inline for an HTML page, or a ``.svg`` file with ``standalone``."""
+    """``block`` as SVG markup: inline for an HTML page, or a ``.svg`` file with ``standalone``.
+
+    ``theme`` (a `ReportOptions`) sets the series colours and the font; None is the default look.
+    """
     pygal = require("pygal", purpose="drawing static charts")
-    chart = _chart(pygal, block, width, height)
+    chart = _chart(pygal, block, width, height, theme)
     if standalone:
         chart.title = block.title
     svg = str(chart.render(is_unicode=True))
@@ -37,15 +46,17 @@ def chart_svg(
     return svg.strip() + "\n"
 
 
-def _chart(pygal: Any, block: ChartBlock, width: int, height: int) -> Any:
+def _chart(
+    pygal: Any, block: ChartBlock, width: int, height: int, theme: ReportOptions | None
+) -> Any:
     style = pygal.style.Style(
         background="transparent",
         plot_background="transparent",
         foreground="#374151",
         foreground_strong="#111827",
         foreground_subtle="#9ca3af",
-        colors=COLOURS,
-        font_family="system-ui, sans-serif",
+        colors=COLOURS if theme is None else tuple(theme.colours),
+        font_family=DEFAULT_FONT if theme is None else theme.font,
         label_font_size=11,
         major_label_font_size=11,
         legend_font_size=11,
