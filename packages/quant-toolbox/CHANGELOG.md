@@ -14,6 +14,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - A `.qmd` deck puts its sources on the last slide, just before its footer, so they no longer make an untitled first slide; a deck with no blocks shows its sources and footer on the title slide.
 - PDF decks: an empty group shows its heading only (it used to fail); a grouped table or chart keeps its "Table 1." or "Figure 1." number; and a group inside a group takes one cell, laid out in its own columns or tabs.
 - HTML slides: a static chart in a group of more than two columns is sized to its own cell, not the two-column width.
+- The public API lock now pins each tuple, string, int, and float constant's value, so a change to one (such as `REPORT_FORMATS` gaining `.qmd`) is caught. No public name changed.
 - Report options: `slide_rows` must be a whole number; a fraction such as 1.5 is refused.
 
 ## [1.0.3] - 2026-12-06

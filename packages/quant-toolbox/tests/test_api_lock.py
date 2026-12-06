@@ -1,7 +1,8 @@
 """Quant Toolbox's public surface is locked: a generated project pins it, so it changes on purpose.
 
 `api.lock.json` records every public name of every subpackage, with its signature (or, for a
-dataclass, its fields, for an enum, its members, and for a constant, its type). A change fails
+dataclass, its fields, for an enum, its members, and for a constant, its type, with its value when
+it is a tuple, string, int, or float). A change fails
 this test until the lock is rewritten and the package's `CHANGELOG.md` names the change:
 
     QUANT_TOOLBOX_UPDATE_LOCK=1 uv run pytest packages/quant-toolbox/tests/test_api_lock.py
@@ -53,6 +54,8 @@ def _describe(value: Any) -> str:
             return "class"
     if callable(value):
         return f"def{inspect.signature(value)}"
+    if isinstance(value, tuple | str | int | float):  # its value is part of the public contract
+        return f"constant: {type(value).__name__} = {value!r}"
     return f"constant: {type(value).__name__}"
 
 
