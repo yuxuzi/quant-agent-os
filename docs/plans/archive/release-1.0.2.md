@@ -16,7 +16,7 @@ outside that promise. So 1.0.2 carries:
 - fixes to the platform that the funds measure.
 
 Anything that adds a served tool, a setting, a command, or a file format waits for 1.1, beside the
-[1.1 plan](../release-1.0.3.md). The owner made three calls on 2026-11-30: Quant Toolbox is released as 1.0.2 and
+[1.1 plan](../release-1.0.4.md). The owner made three calls on 2026-11-30: Quant Toolbox is released as 1.0.2 and
 its version follows the platform's from now on; the `qaos app new fund-dashboard` shortcut ships in 1.0.2;
 and a tool a caller's access refuses answers as a missing one (R3-G8), as a security fix.
 

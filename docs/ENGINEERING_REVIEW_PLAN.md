@@ -10,8 +10,8 @@ fund](plans/archive/proposals-0.8.md) (which also carries the earlier proposals 
 [Quant Toolbox as one library](plans/archive/quant-toolbox.md), [1.0](plans/archive/release-1.0.md),
 and [the 1.0.2 patch](plans/archive/release-1.0.2.md).
 
-The next release is [1.0.3](plans/release-1.0.3.md): its census and Quant Toolbox reports are done, and the
-data mapping preview is open. 1.1 waits until 1.0.3's measurements show the mapping holds. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
+[1.0.3](plans/release-1.0.3.md) is released (2026-12-06). The proposed next release is
+[1.0.4: prove the data mapping](plans/release-1.0.4.md); 1.1 waits until its measurements show the mapping holds. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
 and [evolution](plans/quant-toolbox-evolution.md). [The real-paper evaluation](plans/real-corpus-eval.md)
 is a standing measurement record.
 
@@ -19,7 +19,7 @@ is a standing measurement record.
 
 | Item | State | Next step |
 | --- | --- | --- |
-| Data mapping and first-use path (1.0.3 preview, then 1.1; [decision 0037](decisions/0037-a-standard-data-model-by-mapping.md)) | The standard table model is in Quant Toolbox, but the mapping layer and `MappedDatasetStore` still need cross-fund proof. Mock funds report 240–500 lines of repeated dataset-store plumbing | Follow [the 1.0.3 plan](plans/release-1.0.3.md): a mapping preview with its checks, measured for code and setup time at Corvane and Sablecroft; the promised file, commands, and names wait for 1.1 |
+| Data mapping and first-use path (1.0.4 preview, then 1.1; [decision 0037](decisions/0037-a-standard-data-model-by-mapping.md)) | The standard table model is in Quant Toolbox, but the mapping layer and `MappedDatasetStore` still need cross-fund proof. Mock funds report 240–500 lines of repeated dataset-store plumbing | Follow [the 1.0.4 plan](plans/release-1.0.4.md): a mapping preview with its checks, measured for code and setup time at Corvane and Sablecroft; the promised file, commands, and names wait for 1.1 |
 | Name availability (B-22) | All names are provisional | Check names before any public launch |
 | Dataset limits | 20 MB, 200,000 rows, and 500 columns may be small for a firm's data | Decide with a real use |
 | Hosted embedders | No measured score floor (still 0.2), so off-topic questions can return passages | Measure one if a user chooses hosted embeddings |

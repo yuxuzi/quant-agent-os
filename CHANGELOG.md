@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.3] - 2026-12-05
+## [1.0.3] - 2026-12-06
 
 ### Added
 
@@ -181,7 +181,7 @@ All notable changes to this project are documented here. The format follows
   Linked from `AGENTS.md`.
 - **`docs/agent-layout.md`**: internal layer map of `src/quant_agent_os/` and the test directory
   structure, extracted from `AGENTS.md` for easier navigation.
-- **`docs/plans/release-1.0.3.md`** (proposed as `release-1.1.md`): proposed plan for 1.1 — make customer data usable with less glue
+- **`docs/plans/release-1.0.4.md`** (proposed as `release-1.1.md`): proposed plan for 1.1 — make customer data usable with less glue
   (mapped dataset store, validate/preview, trustworthy result context, and cross-fund proof at Corvane and
   Sablecroft).
 

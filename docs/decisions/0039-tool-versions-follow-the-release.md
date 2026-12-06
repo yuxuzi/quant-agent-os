@@ -41,12 +41,12 @@ otherwise stand.
 
 ## Exceptions
 
-- **2026-12-06, 1.0.3: context fields on `DatasetInfo`.** 1.0.3 adds optional currency, frequency, source
+- **2026-12-06, 1.0.4: context fields on `DatasetInfo`.** 1.0.4 adds optional currency, frequency, source
   date, and vintage/as-of fields to `quant_agent_os.data.DatasetInfo`, and so to `list_datasets`'s output,
   each defaulting to `None`. That changes a pinned public signature in a patch release, which
   [0035](0035-what-1.0-promises.md) does not allow, with the owner's approval. Existing calls and outputs are
   unchanged. The pull request that implements it updates the public API lock and adds a changelog entry
-  naming this exception. No other surface changes in 1.0.3 without the owner's approval.
+  naming this exception. No other surface changes in 1.0.4 without the owner's approval.
 
 ## Consequences
 

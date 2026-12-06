@@ -74,7 +74,7 @@ unverified performance claims.
   descending dates, `data.period_noun` refuse a nonpositive count, and `data.model.validate` report
   unequal column lengths instead of raising. Unknown columns in a table stay accepted, so a fund can
   carry its own terms (R3-G7); a mapping that names a column its source lacks is refused instead
-  ([1.0.3 plan](release-1.0.3.md), C2). The remaining boundary audit and the optional-integration and
+  ([1.0.4 plan](release-1.0.4.md), C2). The remaining boundary audit and the optional-integration and
   serialization review are open.
 - **Phase 3 — baseline harness delivered; no optimization attempted:** on Python 3.13.15 / NumPy
   2.5.4, with seed 2026, 2,500 bars, 40 assets, one warm-up and five timed repetitions, median
