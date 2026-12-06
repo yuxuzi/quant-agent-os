@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
+  library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
+  `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;
+  performance with its conventions and the statistics that say whether a Sharpe ratio is skill; Euler risk
+  contributions, factors, stress windows, and a what-if; a signal's information, its backtests at a cost, and a
+  walk-forward choice; the bias checks catching four planted bugs; one report written to every format and as
+  slides; and a nightly job that checks, records, and notifies. `tests/integration/test_toolbox_tutorial.py`
+  checks every line of output the tutorial quotes.
+
 - **Quant Analytics with an AI client** ([docs/tutorials/analytics/](docs/tutorials/analytics/README.md)): six
   tutorials at a fictional multi-asset fund, each a problem a fund meets in a week: a performance review and
   how far to trust its Sharpe ratio; a manager's file with percent text, a restated month, and a gap, cleaned

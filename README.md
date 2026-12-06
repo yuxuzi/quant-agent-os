@@ -127,6 +127,8 @@ examples/  scripts/  tests/  docs/
 
 - [Getting started](docs/getting-started.md), then the [tutorial](docs/tutorial.md) and
   [Quant Analytics with an AI client](docs/tutorials/analytics/README.md)
+- [Quant Toolbox in seven chapters](docs/tutorials/toolbox/README.md): the library in Python, with no
+  AI client
 - Products: [Quant Research](docs/products/quant-research.md),
   [Quant Analytics](docs/products/quant-analytics.md),
   [Quant App Factory](docs/products/quant-app-factory.md), and the library under them,
