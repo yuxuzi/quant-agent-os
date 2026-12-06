@@ -55,7 +55,7 @@
     "load_table": "def(path: 'Path', loaders: 'Mapping[str, Loader] | None' = None) -> 'Table'",
     "meta_path": "def(path: 'Path') -> 'Path'",
     "parse_date": "def(value: 'Any') -> 'dt.date'",
-    "percent_like": "def(name: 'str', values: 'Sequence[float]') -> 'list[str]'",
+    "percent_like": "def(name: 'str', values: 'Sequence[float]', *, periods_per_year: 'int | None' = None) -> 'list[str]'",
     "period_noun": "def(periods_per_year: 'int') -> 'str'",
     "periods_behind": "def(last: 'dt.date', as_of: 'dt.date', frequency: 'Frequency') -> 'float'",
     "pivot_long": "def(rows: 'Rows', index: 'str', column: 'str', value: 'str', *, duplicates: 'Duplicates' = 'error', fill: 'float | None' = None, index_values: 'Sequence[object] | None' = None) -> 'Rows'",
@@ -186,7 +186,7 @@
     "QualityError": "class",
     "QualityReport": "dataclass(name: str, findings: tuple[Finding, ...], checked: tuple[str, ...], skipped: tuple[str, ...])",
     "Run": "callable: (Subject, QualityConfig) -> list",
-    "Subject": "dataclass(name: str, dates: Sequence[dt.date], columns: Sequence[str], values: FloatArray, kind: Kind, calendar: object, as_of: dt.date | None, reference: Table | None, prices: Table | None, lifetimes: Mapping[str, Lifetime], late_periods: Mapping[str, float], calendars: Mapping[str, object], target_sum: float | None)",
+    "Subject": "dataclass(name: str, dates: Sequence[dt.date], columns: Sequence[str], values: FloatArray, kind: Kind, calendar: object, as_of: dt.date | None, reference: Table | None, prices: Table | None, lifetimes: Mapping[str, Lifetime], late_periods: Mapping[str, float], calendars: Mapping[str, object], target_sum: float | None, periods_per_year: int | None)",
     "check_model": "def(table_name: 'str', columns: 'Mapping[str, Sequence[Any]]', *, name: 'str' = '') -> 'QualityReport'",
     "check_restatements": "def(rows: 'Sequence[Mapping[str, Any]]', *, key: 'Sequence[str]' = ('entity', 'date'), value: 'str' = 'value', config: 'QualityConfig | None' = None, name: 'str' = '') -> 'QualityReport'",
     "run_checks": "def(subject: 'Subject', *, checks: 'Sequence[str | Check] | None' = None, config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None) -> 'QualityReport'"
