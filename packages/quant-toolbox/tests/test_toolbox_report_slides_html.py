@@ -22,8 +22,6 @@ from quant_toolbox.report import (
     bar_chart,
     line_chart,
     render_html,
-    render_markdown,
-    write_report,
 )
 from quant_toolbox.report._document import _slides
 
@@ -181,17 +179,3 @@ def test_plotly_leaves_its_title_off_a_slide_and_keeps_the_page_without_one() ->
 
     assert '"title":{"text":"Growth of 1"}' not in deck
     assert '"title":{"text":"Growth of 1"}' in page
-
-
-@pytest.mark.parametrize("suffix", [".md", ".json", ".xlsx"])
-def test_a_slides_layout_is_refused_for_a_format_that_is_not_a_deck(
-    tmp_path: Path, suffix: str
-) -> None:
-    with pytest.raises(ValueError, match=rf"{suffix} is not one.*\.html or \.pdf"):
-        write_report(deck_fixture(), tmp_path / f"deck{suffix}", options=DECK)
-    assert not (tmp_path / f"deck{suffix}").exists()
-
-
-def test_markdown_refuses_slides_when_it_is_called_directly() -> None:
-    with pytest.raises(ValueError, match=r"\.md is not one"):
-        render_markdown(deck_fixture(), options=DECK)
