@@ -108,22 +108,28 @@ Quant Toolbox additions from the reports plan ([R2 and R3](quant-toolbox-reports
 
 - **The shapes hold.** `quant_toolbox.data.model` has decision 0037's six tables, `validate`, the as-of
   rule (`as_of`), and the long-to-wide step (`to_wide`). `quant_platform.adapters.write_stub` already
-  writes a stub adapter whose `read` returns a table's columns. Nothing in Core or the platform calls
+  writes a stub adapter for a source the mapping cannot reach; its `read` raises `NotImplementedError`
+  until the fund fills it in, and only then returns the table's columns. Nothing in Core or the platform calls
   `as_of` or `to_wide` yet, so the mapped store is their first user.
 - **Correction: the store lives in `quant_platform`, not `quant_agent_os.data`.** Core must not import
   Quant Toolbox (AGENTS.md import rules), and the store needs the table definitions and the SQL
   helpers, as `SqlDatasetStore` does. The preview is `quant_platform/_mapping.py`, outside
   `quant_platform`'s `__all__`; 1.1 would promote `MappedDatasetStore` there.
-- **No toolbox name is needed to start.** The SQL path reuses `SqlDataset`, `fetch_rows`, and
-  `connect`; the file path reuses the CSV and Excel readers. A name is added only if a fund's mapping
+- **No toolbox name is needed to start.** The SQL path reuses `fetch_rows` and `connect`. The
+  toolbox's file readers (`load_csv`, `read_workbook`) build a date-indexed numeric `Table`, which a
+  long table with text columns such as `securities` is not, so the preview reads CSV rows itself, and
+  Excel waits until a fund needs it and a plain sheet-rows reader exists. A name is added only if a fund's mapping
   shows a gap, with its API lock and changelog.
 - **The funds' sources need no new dependency.** Both stand-ins are DuckDB: Corvane's `EstateConnection`
   (Snowflake's SQL, staged Parquet) and Sablecroft's `LocalDeltaWarehouse` (Delta tables). DuckDB and
-  `duckdb-engine` are already development dependencies, so each can be a SQLAlchemy engine for the
-  mapped store's SQL adapter.
+  `duckdb-engine` are already development dependencies. Neither stand-in is a SQLAlchemy engine as it
+  stands (each has its own `fetch`), so step 3 builds each as a `duckdb-engine` engine over one shared
+  database, running the stand-in's setup once, as the mapped store's SQL adapter needs.
 - **The baselines to measure against (C8):** `corvane_store.py` is 355 lines with 15 dataset entries on its
   own connection type, written before the shared SQL store (decision 0032); `sablecroft_store.py` is 184
-  lines. Both pivot long rows wide by hand, which `to_wide` replaces.
+  lines. Both pivot long rows wide by hand. `to_wide` replaces only the date-indexed numeric pivots; Corvane's
+  `ref_security` (securities by attribute) and its zero-filled weights need their own handling, which
+  step 3 measures as fund-owned or as a gap.
 - **Open design questions for step 2, settled in its pull request:** how a fund's datasets name
   themselves (decision 0037's `returns:book=GQ` against the ids the funds' tools and access files already
   use, such as `px_ret_usd`); where a security's return goes, since `returns` is keyed by fund, book, or
