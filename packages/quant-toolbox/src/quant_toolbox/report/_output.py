@@ -93,7 +93,7 @@ def write_report(
         text, assets = _text_with_files(document, target, options or ReportOptions(), quarto=quarto)
         _publish(target, text, assets)
     elif suffix == ".md":
-        target.write_text(render_markdown(document, options=options), encoding="utf-8")
+        _publish(target, render_markdown(document, options=options), None)  # no chart files
     else:
         target.write_text(json.dumps(to_dict(document), indent=2) + "\n", encoding="utf-8")
     return target

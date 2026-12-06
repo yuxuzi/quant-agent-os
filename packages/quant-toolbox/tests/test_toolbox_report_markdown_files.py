@@ -204,3 +204,16 @@ def test_the_suffix_keeps_its_case_in_the_folder_name(tmp_path: Path) -> None:
     assert (tmp_path / "fund_MD_files" / "01-growth-of-1.svg").is_file()
     # The exact names: a case-insensitive file system would match fund_md_files as well.
     assert sorted(item.name for item in tmp_path.iterdir()) == ["fund.MD", "fund_MD_files"]
+
+
+def test_a_plain_markdown_rewrite_removes_the_chart_folder_of_an_earlier_one(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("pygal")
+    write_report(fixture(), tmp_path / "fund.md", options=ReportOptions(markdown_charts="files"))
+    assert (tmp_path / "fund_md_files").is_dir()
+
+    write_report(fixture(), tmp_path / "fund.md", options=ReportOptions())
+
+    assert not (tmp_path / "fund_md_files").exists()
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["fund.md"]
