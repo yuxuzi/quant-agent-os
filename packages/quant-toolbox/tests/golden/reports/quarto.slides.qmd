@@ -1,0 +1,133 @@
+---
+title: "Golden fund"
+subtitle: "A fixture for the Quarto text"
+date: "2024-04-30"
+author: "Research desk"
+format: revealjs
+---
+
+_Sources: fund administrator, index provider._
+
+## Headline
+
+| Return | Volatility |
+| --- | --- |
+| 12.34% | 8.00% |
+| 2.00% | -1.00% |
+
+## Table 1. Returns by horizon
+
+| Period | Fund | Index |
+| --- | --- | --- |
+| 1 month | 1.23% | -0.45% |
+| 1 year | 12.34% | n/a |
+
+## Table 1. Returns by horizon (continued)
+
+| Period | Fund | Index |
+| --- | --- | --- |
+| Since start | -2.00% | 5.67% |
+
+_Net of fees. Index is the benchmark._
+
+## Figure 1. Growth of 1
+
+| Series | Start | End | Low | High |
+| --- | --- | --- | --- | --- |
+| Fund | 1 | 1.05 | 1 | 1.05 |
+| Index | 1 | 1.04 | 1 | 1.04 |
+
+_Dates 2024-01-31 to 2024-04-30._
+
+![](fund_files/01-growth-of-1.svg){fig-alt="Growth of 1"}
+
+_Monthly, compounded._
+
+## Figure 2. Calendar years
+
+| Label | Fund |
+| --- | --- |
+| 2022 | 10.00% |
+| 2023 | -2.00% |
+
+![](fund_files/02-calendar-years.svg){fig-alt="Calendar years"}
+
+## Side by side
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+### Notes
+
+- Two statements.
+
+:::
+
+::: {.column width="50%"}
+
+### Figure 3. Drawdown
+
+| Series | Start | End | Low | High |
+| --- | --- | --- | --- | --- |
+| Fund | 0 | -0.02 | -0.03 | 0 |
+
+_Dates 2024-01-31 to 2024-04-30._
+
+![](fund_files/03-side-by-side-drawdown.svg){fig-alt="Drawdown"}
+
+:::
+
+::::
+
+## Views
+
+::: {.panel-tabset}
+
+### Commentary
+
+- Long only.
+
+### Figure 4. Growth of 1
+
+| Series | Start | End | Low | High |
+| --- | --- | --- | --- | --- |
+| Fund | 1 | 1.05 | 1 | 1.05 |
+
+_Dates 2024-01-31 to 2024-04-30._
+
+![](fund_files/04-views-growth-of-1.svg){fig-alt="Growth of 1"}
+
+### Table 2. Metrics
+
+| Metric | Fund |
+| --- | --- |
+| Sharpe ratio | 1.23 |
+| Trades | 1,234 |
+
+:::
+
+## Observations
+
+- First statement.
+- Second \| with a pipe.
+
+## About
+
+::: {.callout-note}
+- Figures are net of fees.
+:::
+
+## Data
+
+::: {.callout-warning}
+- Two days are missing from the index.
+:::
+
+## Breach "limit"
+
+::: {.callout-important}
+- Limit exceeded in March.
+:::
+
+Past performance is not a guide.

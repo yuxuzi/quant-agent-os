@@ -1,0 +1,118 @@
+---
+title: "Golden fund"
+subtitle: "A fixture for the Quarto text"
+date: "2024-04-30"
+author: "Research desk"
+format:
+  html:
+    toc: true
+---
+
+_Sources: fund administrator, index provider._
+
+## Headline
+
+| Return | Volatility |
+| --- | --- |
+| 12.34% | 8.00% |
+| 2.00% | -1.00% |
+
+| Period | Fund | Index |
+| --- | --- | --- |
+| 1 month | 1.23% | -0.45% |
+| 1 year | 12.34% | n/a |
+| Since start | -2.00% | 5.67% |
+
+: Returns by horizon {#tbl-returns-by-horizon}
+
+_Net of fees. Index is the benchmark._
+
+| Series | Start | End | Low | High |
+| --- | --- | --- | --- | --- |
+| Fund | 1 | 1.05 | 1 | 1.05 |
+| Index | 1 | 1.04 | 1 | 1.04 |
+
+_Dates 2024-01-31 to 2024-04-30._
+
+![Growth of 1](fund_files/01-growth-of-1.svg){#fig-growth-of-1}
+
+_Monthly, compounded._
+
+| Label | Fund |
+| --- | --- |
+| 2022 | 10.00% |
+| 2023 | -2.00% |
+
+![Calendar years](fund_files/02-calendar-years.svg){#fig-calendar-years}
+
+## Side by side
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+### Notes
+
+- Two statements.
+
+:::
+
+::: {.column width="50%"}
+
+| Series | Start | End | Low | High |
+| --- | --- | --- | --- | --- |
+| Fund | 0 | -0.02 | -0.03 | 0 |
+
+_Dates 2024-01-31 to 2024-04-30._
+
+![Drawdown](fund_files/03-side-by-side-drawdown.svg){#fig-drawdown}
+
+:::
+
+::::
+
+## Views
+
+::: {.panel-tabset}
+
+### Commentary
+
+- Long only.
+
+### Figure 4. Growth of 1
+
+| Series | Start | End | Low | High |
+| --- | --- | --- | --- | --- |
+| Fund | 1 | 1.05 | 1 | 1.05 |
+
+_Dates 2024-01-31 to 2024-04-30._
+
+![](fund_files/04-views-growth-of-1.svg){fig-alt="Growth of 1"}
+
+### Table 2. Metrics
+
+| Metric | Fund |
+| --- | --- |
+| Sharpe ratio | 1.23 |
+| Trades | 1,234 |
+
+:::
+
+## Observations
+
+- First statement.
+- Second \| with a pipe.
+
+::: {.callout-note title="About"}
+- Figures are net of fees.
+:::
+
+::: {.callout-warning title="Data"}
+- Two days are missing from the index.
+:::
+
+::: {.callout-important title="Breach 'limit'"}
+- Limit exceeded in March.
+:::
+
+Past performance is not a guide.

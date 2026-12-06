@@ -58,7 +58,6 @@ def _line() -> ChartBlock:
     [
         ({"layout": "deck"}, "Unknown layout 'deck'"),
         ({"markdown_charts": "svg"}, "Unknown markdown_charts 'svg'"),
-        ({"flavour": "quarto"}, "not built yet"),
         ({"flavour": "pandoc"}, "Unknown flavour 'pandoc'"),
         ({"page": "a3"}, "Unknown page 'a3'"),
         ({"slide_rows": 0}, "slide_rows must be"),
