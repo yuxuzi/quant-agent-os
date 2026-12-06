@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 from quant_toolbox.report._document import (
     Document,
+    _charts_in_order,
+    _markdown,
     _refuse_deck,
+    _slug,
     render_html,
     render_markdown,
     to_dict,
@@ -52,8 +56,33 @@ def write_report(
     if suffix == ".html":
         text = render_html(document, charts=charts, options=options)
     elif suffix == ".md":
-        text = render_markdown(document, options=options)
+        if options is not None and options.markdown_charts == "files":
+            text = _markdown_with_files(document, target, options)
+        else:
+            text = render_markdown(document, options=options)
     else:
         text = json.dumps(to_dict(document), indent=2) + "\n"
     target.write_text(text, encoding="utf-8")
     return target
+
+
+def _markdown_with_files(document: Document, target: Path, options: ReportOptions) -> str:
+    """The Markdown text, with each chart written beside it as ``<stem>_files/NN-<slug>.svg`` and
+    linked by a relative path. Every chart is drawn before any file is written, so a missing
+    charts extra refuses the report without leaving a partial folder."""
+    from quant_toolbox.report.svg import chart_svg
+
+    charts = _charts_in_order(document)
+    names = [
+        f"{number:02d}-{_slug(chart.title) or 'chart'}.svg"
+        for number, chart in enumerate(charts, 1)
+    ]
+    svgs = [chart_svg(chart, standalone=True, theme=options) for chart in charts]
+    folder = f"{target.stem}_files"
+    urls = [quote(f"{folder}/{name}", safe="/") for name in names]
+    text = _markdown(document, options, urls)
+    if charts:
+        (target.parent / folder).mkdir(exist_ok=True)
+    for name, svg in zip(names, svgs, strict=True):
+        (target.parent / folder / name).write_text(svg, encoding="utf-8")
+    return text

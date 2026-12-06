@@ -285,10 +285,32 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
     """Return ``document`` as Markdown. Charts are not drawn here; the HTML report has them.
 
     ``options`` adds a contents list (``toc``) and numbered titles (``numbered``); see
-    `ReportOptions`. Without options the text is as it always was.
+    `ReportOptions`. Without options the text is as it always was. Chart files
+    (``markdown_charts="files"``) are written by `write_report`, which names them, so this
+    function refuses that option rather than link files it does not write.
     """
+    if options is not None and options.markdown_charts == "files":
+        raise ValueError(
+            "markdown_charts='files' writes chart files beside the Markdown: use write_report, "
+            "which writes them, rather than render_markdown, which returns text only."
+        )
+    return _markdown(document, options, None)
+
+
+def _charts_in_order(document: Document) -> list[ChartBlock]:
+    """The charts of ``document`` in reading order, as the flat Markdown shows them: the same
+    order `_markdown` and the chart files use, so the nth chart is the nth file."""
+    return [block for block in flatten(document).blocks if isinstance(block, ChartBlock)]
+
+
+def _markdown(
+    document: Document, options: ReportOptions | None, chart_urls: list[str] | None
+) -> str:
+    """The Markdown text. ``chart_urls`` lists each chart's link in reading order, or is None: a
+    chart is then a pointer to the HTML report, as it always was."""
     _refuse_deck(options, ".md")
     document = flatten(document)
+    urls = iter(chart_urls) if chart_urls is not None else None
     titles = _titles(document, bool(options and options.numbered))
     lines = [f"# {document.title}", ""]
     if document.subtitle:
@@ -317,7 +339,7 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
             if block.note:
                 lines += [f"_{_md(block.note)}_", ""]
         elif isinstance(block, ChartBlock):
-            lines += _markdown_chart(block)
+            lines += _markdown_chart(block, None if urls is None else next(urls))
         elif isinstance(block, TextBlock):
             lines += [f"- {_md(line)}" for line in block.lines] + [""]
     if document.footer:
@@ -325,8 +347,9 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _markdown_chart(block: ChartBlock) -> list[str]:
-    """A chart as a compact table of its values, with its date range and a pointer to the HTML."""
+def _markdown_chart(block: ChartBlock, url: str | None) -> list[str]:
+    """A chart as a compact table of its values, with its date range, then the chart: a link to
+    its file (``url``), or else a pointer to the HTML report."""
     if block.kind == "bar":
         columns = [Column("Label", "text")] + [
             Column(name, "percent" if block.percent else "number") for name in block.series
@@ -385,7 +408,10 @@ def _markdown_chart(block: ChartBlock) -> list[str]:
     lines.append("")
     if table.note:
         lines += [f"_{_md(table.note)}_", ""]
-    lines += ["_The HTML report draws this chart._", ""]
+    if url is None:
+        lines += ["_The HTML report draws this chart._", ""]
+    else:
+        lines += [f"![{_alt(block.title)}]({url})", ""]
     if block.note:
         lines += [f"_{_md(block.note)}_", ""]
     return lines
@@ -890,6 +916,16 @@ def _style(theme: ReportOptions | None, extra: str = "") -> str:
 
 def _md(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
+
+
+def _alt(text: str) -> str:
+    """Text for a Markdown image's alternative text, with its brackets escaped."""
+    return _md(text).replace("[", "\\[").replace("]", "\\]")
+
+
+def _slug(text: str) -> str:
+    """A title as a file-name or label part: lower case, letters and digits joined by hyphens."""
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
 def _md_header(columns: list[Column]) -> str:

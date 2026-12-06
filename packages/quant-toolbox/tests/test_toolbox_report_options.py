@@ -57,7 +57,6 @@ def _line() -> ChartBlock:
     ("change", "message"),
     [
         ({"layout": "deck"}, "Unknown layout 'deck'"),
-        ({"markdown_charts": "files"}, "not built yet"),
         ({"markdown_charts": "svg"}, "Unknown markdown_charts 'svg'"),
         ({"flavour": "quarto"}, "not built yet"),
         ({"flavour": "pandoc"}, "Unknown flavour 'pandoc'"),

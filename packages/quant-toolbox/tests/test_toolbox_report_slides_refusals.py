@@ -1,6 +1,6 @@
 """What refuses a deck, and what stays refused. A slides layout is never dropped quietly: a format
-that cannot be a deck says so by name, before it writes a file. The Quarto flavour and Markdown
-chart files are not built yet (R3), so they are refused too.
+that cannot be a deck says so by name, before it writes a file. The Quarto flavour is not built
+yet (R3), so it is refused too.
 """
 
 from __future__ import annotations
@@ -47,13 +47,8 @@ def test_qmd_is_not_a_format_yet_so_a_deck_cannot_be_written_as_one(tmp_path: Pa
 
 @pytest.mark.parametrize(
     ("change", "message"),
-    [
-        ({"flavour": "quarto"}, "flavour='quarto' is not built yet"),
-        ({"markdown_charts": "files"}, "markdown_charts='files' is not built yet"),
-    ],
+    [({"flavour": "quarto"}, "flavour='quarto' is not built yet")],
 )
-def test_the_quarto_flavour_and_markdown_chart_files_are_still_refused(
-    change: dict[str, str], message: str
-) -> None:
+def test_the_quarto_flavour_is_still_refused(change: dict[str, str], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         ReportOptions(**change)  # type: ignore[arg-type]
