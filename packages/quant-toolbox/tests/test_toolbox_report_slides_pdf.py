@@ -164,8 +164,13 @@ def test_a_nested_group_takes_one_cell_and_keeps_its_own_arrangement() -> None:
     data = _render(Document("Nested", blocks=[outer]))
 
     assert _page_count(data) == 2
-    text = _pdf_text(data)
-    assert all(word in text for word in ("Views", "Notes", "More", "Side"))
+    ((notes_x, notes_y),) = _text_positions(data, "Notes")
+    ((more_x, more_y),) = _text_positions(data, "More")
+    ((views_x, _),) = _text_positions(data, "Views")
+    ((side_x, _),) = _text_positions(data, "Side")
+    assert notes_y == more_y and more_x > notes_x  # two columns inside the nested cell
+    assert views_x == notes_x  # the nested group starts at its cell's left edge
+    assert side_x > more_x  # the outer group's second cell lies beyond the nested one
 
 
 def _text_positions(data: bytes, text: str) -> list[tuple[float, float]]:

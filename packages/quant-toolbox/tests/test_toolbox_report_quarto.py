@@ -284,7 +284,7 @@ def test_markup_in_a_title_line_cell_or_source_is_escaped_in_markdown_and_quarto
         subtitle=hostile,
         blocks=[
             TextBlock(hostile, [hostile]),
-            CalloutBlock(hostile, [hostile], level="warning"),
+            CalloutBlock("Callout <i>only</i> & y", [hostile], level="warning"),
             TableBlock(hostile, [Column("Name", "text"), Column("Fund")], [[hostile, 0.1]]),
             GroupBlock(hostile, [TextBlock(hostile, [hostile])], arrange="tabs"),
         ],
@@ -298,8 +298,11 @@ def test_markup_in_a_title_line_cell_or_source_is_escaped_in_markdown_and_quarto
     assert r"\<b\>x\</b\> \& y" in render_markdown(document)
     # A callout title with markup is the body's first heading, not a title attribute: Quarto reads
     # an attribute as raw HTML.
-    assert "## " + r"\<b\>x\</b\> \& y" + "\n" in _text(document)
-    assert "title=" not in _text(document)
+    qmd = _text(document)
+    start = qmd.index("::: {.callout-warning}")
+    heading = qmd.index("## Callout " + r"\<i\>only\</i\> \& y")
+    assert start < heading < qmd.index(":::", start + len("::: {.callout-warning}"))
+    assert "title=" not in qmd
     plain = Document("Plain", blocks=[CalloutBlock("Plain title", ["One."])])
     assert '{.callout-warning title="Plain title"}' in _text(plain)
 

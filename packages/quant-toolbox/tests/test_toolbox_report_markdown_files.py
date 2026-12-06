@@ -56,7 +56,7 @@ def test_without_charts_no_folder_is_made(tmp_path: Path) -> None:
     path = write_report(document, tmp_path / "t.md", options=ReportOptions(markdown_charts="files"))
 
     assert "![" not in path.read_text(encoding="utf-8")
-    assert not (tmp_path / "t_files").exists()
+    assert not (tmp_path / "t_md_files").exists()
 
 
 def test_a_group_chart_is_numbered_in_reading_order_and_its_title_is_kept() -> None:
