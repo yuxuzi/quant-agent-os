@@ -274,6 +274,18 @@ prints one slide per page. Golden tests cover how a document splits into slides.
 - **To check in a spike first:** whether Pandoc's pptx and docx writers embed SVG charts well
   enough. If they do not, we document pptx and docx as tables-only, rather than adding a
   rasteriser, which would be a new dependency.
+- **Spike result (2026-12-05, Quarto 1.11.9, Pandoc 3.10; no `rsvg-convert` on the machine).** A
+  tear sheet's `.qmd` was rendered to `pptx` and `docx` in a scratch folder, outside the repo. Both
+  embed the three charts as SVG media (`ppt/media/*.svg`, `word/media/*.svg`), and neither has a PNG
+  fallback: pandoc needs `rsvg-convert` to make one, and warned that it was missing. Nothing here
+  can view Office files, so display is not shown. The pptx keeps its native tables and its figure
+  captions, but drops the captions of tables (Quarto warns that a captioned float must be a single
+  image). The docx keeps its tables and both kinds of caption. **Decision: pptx and docx are
+  documented as tables and text only.** Charts in them would need a PNG fallback (`rsvg-convert` on
+  the firm's machine) and a check in Office before they could be claimed; that is a follow-up,
+  not R3, and it adds no rasteriser.
+- **Supported formats, tested with Quarto 1.11.9:** HTML, Typst PDF, and reveal.js, through the opt-in
+  smoke test (`QUANT_TOOLBOX_QUARTO_SMOKE=1`), with no edits. pptx and docx: tables and text only.
 - Tests: golden `.md` and `.qmd` text in default CI. An opt-in render smoke test runs only when
   `quarto` is on `PATH` and an environment flag is set, never in default CI.
 

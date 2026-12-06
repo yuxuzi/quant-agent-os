@@ -18,13 +18,20 @@ All notable changes to this project are documented here. The format follows
   late or stale assets, percent units, repeated dates, text columns, appraisal smoothing). Each fund's files are
   served and called as a client would, its figures checked against numpy-only known answers, and its tear sheet
   written with the new report options. `tests/mock_funds/test_census.py` keeps the findings true.
+- **Quant Toolbox reports: Markdown chart files and Quarto** (`quant_toolbox.report`, R3 of
+  [the reports plan](docs/plans/quant-toolbox-reports.md)): `markdown_charts="files"` writes each chart beside a
+  `.md` as an SVG file and links it, and a new `.qmd` output (or `flavour="quarto"`) writes Quarto Markdown for
+  `quarto render`: YAML front matter, Quarto callouts, columns, tab sets, numbered cross-references, and a
+  `_brand.yml` for a firm's theme. Quarto runs outside the toolbox, which starts no program. Checked with Quarto
+  1.11.9 for HTML, Typst PDF, and reveal.js, with an opt-in smoke test. The pptx and docx outputs are documented
+  as tables and text only: their charts are embedded as SVG with no PNG fallback, and the pptx drops table
+  captions. Default output is unchanged.
 - **Quant Toolbox reports: options, tiles, groups, and section choice** (`quant_toolbox.report`, R1 of
   [the reports plan](docs/plans/quant-toolbox-reports.md)): a `ReportOptions` for the theme (accent, colours,
   font, logo, CSS), a contents list, numbered tables and figures, and the PDF page size, loaded from a firm's
   `report.toml`; `TableBlock(display="tiles")` for headline numbers; `GroupBlock` for columns and tabs, with
   `flatten` for formats that cannot draw them; `Document.author`; and `sections=` on the tear sheet, the
-  factsheet, and the risk report. The default output is unchanged. Markdown charts and Quarto are not in
-  this release.
+  factsheet, and the risk report. The default output is unchanged.
 - **Quant Toolbox reports: slides** (`quant_toolbox.report`, R2 of
   [the reports plan](docs/plans/quant-toolbox-reports.md)): `layout="slides"` on `write_report` makes a deck
   in HTML or PDF from the same document. A title slide, then one slide per block or group; a table longer

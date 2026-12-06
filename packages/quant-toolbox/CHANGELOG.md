@@ -19,11 +19,25 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   every `Change`; `Versions` keeps the original read-only and each fixed version, its plan, and its changes,
   never overwriting a file; `to_frame` returns a typed DataFrame; `enable` and `load_plan` edit a plan;
   `python -m quant_toolbox.cleaning` runs check, fix, and history. Only numpy is needed.
+- **Markdown chart files and the Quarto flavour** (`quant_toolbox.report`, R3 of
+  [the reports plan](../../docs/plans/quant-toolbox-reports.md)). `markdown_charts="files"` writes each chart of a
+  `.md` as an SVG file in `<stem>_files/`, drawn with the theme, and links it by a relative path; it needs the
+  `charts` extra. The new `.qmd` suffix (added to `REPORT_FORMATS`) and `flavour="quarto"` write Quarto Markdown:
+  YAML front matter (title, subtitle, date from `as_of`, author, `toc`, and `format: html` or `revealjs` for a
+  deck), `callout-note`, `callout-warning`, and `callout-important` for the three callout levels, column divs
+  for a columns group, a `panel-tabset` for tabs, and, with `numbered`, `{#tbl-…}` and `{#fig-…}` labels so
+  Quarto numbers and cross-references them. A `.qmd` has no executable cell and always writes its charts as
+  files beside it. A theme other than the default is also written as `_brand.yml` beside it, with the logo copied
+  into the chart folder. `charts="interactive"` is refused for a `.qmd`, and the message says to write `.html`.
+  The toolbox never runs Quarto; `quarto render` is the firm's own step. The output was checked with Quarto
+  1.11.9 (Pandoc 3.10): HTML, Typst PDF, and reveal.js render with no edits, which an opt-in test checks.
+  Quarto's pptx and docx outputs are documented as tables and text only: their charts are embedded as SVG
+  with no PNG fallback, which was not checked in Office, and the pptx drops table captions. Default output
+  is unchanged.
 - **`ReportOptions`** (`quant_toolbox.report`): how a report is shown, kept apart from what it says. A
   frozen dataclass with the theme (`colours`, `accent`, `font`, `logo`, `css`), contents (`toc`), numbering
-  (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). The fields for Markdown
-  charts (`markdown_charts`) and Quarto (`flavour`) are declared now, and a value they cannot take yet is
-  refused by name. `layout` and `slide_rows` are described under slides below. `ReportOptions.load(path)` reads a flat `report.toml`; a
+  (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). `markdown_charts` and
+  `flavour` are described under Markdown and Quarto below. `layout` and `slide_rows` are described under slides below. `ReportOptions.load(path)` reads a flat `report.toml`; a
   relative `logo` resolves against its folder, and a missing logo is a `ValueError` that names it. The
   options are the keyword `options=` of `render_html`, `render_markdown`, `write_report`, `render_pdf`, and
   `write_pdf`. The docstring says which format uses each option. Default options give the output they gave
