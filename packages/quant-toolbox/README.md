@@ -95,6 +95,19 @@ numbered = true  # "Table 1.", "Figure 2."
 toc = true  # a contents list
 ```
 
+A deck is the same document with `layout="slides"`: a title slide, then one 16:9 slide per block or
+group, and a table longer than `slide_rows` (12) continues on the next slide. Slides are HTML and PDF
+only; `.md`, `.json`, and `.xlsx` refuse them, by name. HTML slides scroll from one to the next with no
+script, and printing gives one slide per page. PDF slides are landscape pages.
+
+```python
+from dataclasses import replace
+
+deck = replace(options, layout="slides")
+write_report(document, "out/fund-deck.html", options=deck)  # static charts need the charts extra
+write_report(document, "out/fund-deck.pdf", options=deck)  # needs the pdf extra
+```
+
 Code can change any option with `dataclasses.replace(options, layout="report")`. A `GroupBlock`
 puts blocks in `columns` or in `tabs`; `flatten(document)` turns groups into a sequence for a format
 that cannot draw them, which Markdown, PDF, and Excel do. An option a format does not use is listed in

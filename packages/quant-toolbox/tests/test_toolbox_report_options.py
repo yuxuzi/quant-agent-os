@@ -324,3 +324,6 @@ def test_the_example_writes_the_report_and_its_options(tmp_path: Path) -> None:
     assert '<nav class="toc"' in html and 'class="cols"' in html and 'class="tabs"' in html
     assert "Table 1. Monthly returns</label>" in html  # numbered, as a tab's label
     assert (tmp_path / "report.toml").read_text(encoding="utf-8").startswith("# Report options")
+    deck = (tmp_path / "deck.html").read_text(encoding="utf-8")
+    assert '<section class="slide title-slide"' in deck and "@page { size: 13.333in" in deck
+    assert "<footer>Synthetic data for an example" in deck  # the footer, on the last slide
