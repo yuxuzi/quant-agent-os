@@ -42,6 +42,14 @@ def _write_new(path: Path, text: str) -> None:
         handle.write(text)
 
 
+def _write_unindexed(path: Path, text: str) -> None:
+    """Write ``text`` to ``path``, replacing a file an interrupted commit left unindexed."""
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    temporary.replace(path)
+
+
 class Versions:
     """A folder of versions of one table.
 
@@ -49,6 +57,8 @@ class Versions:
     memory is kept as CSV text. ``commit`` applies a plan to the latest version (or ``base``) and
     writes the next one, with its plan and every change, without touching earlier files. A
     version's file is ``vN.csv``; its plan ``vN.plan.json``; its changes ``vN.changes.csv``.
+    A version exists once ``versions.json`` lists it, so a commit that stopped before that is
+    retried by committing again, which replaces the files it left.
     """
 
     def __init__(self, folder: Path | str) -> None:
@@ -128,12 +138,13 @@ class Versions:
         fixed, changes = fix(self.read(parent), plan)
         number = versions[-1].number + 1
         stem = f"v{number}"
-        _write_new(self.folder / f"{stem}.csv", fixed.to_csv())
-        _write_new(
+        # vN is not in the index yet, so any vN file is one an interrupted commit left behind.
+        _write_unindexed(self.folder / f"{stem}.csv", fixed.to_csv())
+        _write_unindexed(
             self.folder / f"{stem}.plan.json",
             json.dumps([asdict(step) for step in plan], indent=2) + "\n",
         )
-        _write_new(self.folder / f"{stem}.changes.csv", _changes_csv(changes))
+        _write_unindexed(self.folder / f"{stem}.changes.csv", _changes_csv(changes))
         version = Version(
             number, f"{stem}.csv", parent, fixed.fingerprint(), _now(), note, author, len(changes)
         )

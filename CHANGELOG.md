@@ -26,6 +26,14 @@ All notable changes to this project are documented here. The format follows
   partly. Restated figures serve their latest vintage, or the one known on a given day. A preview: its
   names are private and its file format may change before 1.1.
 
+### Fixed
+
+- **Concurrent `qaos data add` of one id.** Each add writes its own temporary file and holds a per-dataset
+  lock while it replaces the file and its index marker, so the stored file, the fingerprint the command
+  reports, and the index choice always come from the same add. A second add waits up to 10 seconds, then is
+  refused with the lock's path.
+- **Quant Toolbox 1.0.3's `cleaning fix` can be retried after an interruption** (see its changelog).
+
 ## [1.0.3] - 2026-12-06
 
 ### Added

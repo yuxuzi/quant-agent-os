@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ from quant_agent_os.data import (
     parse_date,
     readiness_probe,
 )
+from quant_agent_os.data import datasets as datasets_module
 from quant_agent_os.mcp import read_resource
 from quant_agent_os.runtime import ToolExecutor
 from quant_agent_os.testing import check_tool
@@ -199,6 +201,45 @@ def test_the_store_keeps_an_index_choice_and_the_file_unchanged(tmp_path: Path) 
 
     store.put("t", source)
     assert store.get("t").index is None
+
+
+def test_concurrent_adds_store_one_writers_file_with_its_own_index(tmp_path: Path) -> None:
+    by_obs, by_date = tmp_path / "a.csv", tmp_path / "b.csv"
+    by_obs.write_bytes(b"fund,obs\n0.1,1\n0.2,2\n0.3,3\n")
+    by_date.write_bytes(PRICES)
+    root = tmp_path / "datasets"
+    adds = [(by_obs, "obs"), (by_date, None)] * 8
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        infos = list(
+            pool.map(
+                lambda add: DirectoryDatasetStore(root).put("t", add[0], index_column=add[1]),
+                adds,
+            )
+        )
+
+    stored = DirectoryDatasetStore(root).get("t")
+    assert stored.fingerprint in {info.fingerprint for info in infos}
+    expected = by_obs if stored.index_name == "obs" else by_date
+    assert stored.fingerprint == hashlib.sha256(expected.read_bytes()).hexdigest()
+    assert {path.name for path in root.iterdir()} <= {"t.csv", "t.index"}  # no partial or lock
+
+
+def test_an_add_waits_for_another_and_then_names_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _store(tmp_path)
+    lock = tmp_path / "datasets" / "returns.lock"
+    lock.touch()
+    monkeypatch.setattr(datasets_module, "_LOCK_TIMEOUT_SECONDS", 0.1)
+    source = tmp_path / "new.csv"
+    source.write_bytes(PRICES)
+
+    with pytest.raises(DatasetError, match="being added by another command"):
+        store.put("returns", source)
+    lock.unlink()
+    store.put("returns", source)
+    assert not lock.exists()
 
 
 def test_the_store_reuses_a_parse_until_the_file_changes(tmp_path: Path) -> None:
