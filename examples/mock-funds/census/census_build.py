@@ -1,0 +1,240 @@
+"""The census funds' own data: a deterministic generator that writes each fund's files.
+
+This is the funds' side and imports nothing of the platform. For each fund in ``funds.toml`` it
+writes, under ``<root>/<slug>/``:
+
+- ``<slug>_returns.csv``: simple returns, dates by assets;
+- ``<slug>_nav.csv``: the fund's return and its benchmark's, by date;
+- ``<slug>_weights.csv``: the book's weights, a dated row (or a column of assets as rows);
+- ``<slug>_signal.csv``: for ``signal`` funds, a trailing-return score, dates by assets;
+- ``<slug>_holdings.csv``: for ``text_column`` funds, holdings with a sector name per asset;
+- ``report.toml``: the fund's report brand;
+- ``known_answers.json``: figures computed here with numpy alone, where they are well defined.
+
+The quirks a fund can have:
+
+==================  ==========================================================================
+``fat_tails``       Student-t returns with 3 degrees of freedom, scaled to the stated volatility
+``jumps``           A few one-period losses of 25% to 60% on single assets (a broken deal, a
+                    hurricane, a failed trial)
+``late_asset``      The last asset starts halfway through the history (blank before)
+``gaps``            About 2% of asset returns are blank, at random
+``cash_asset``      The last asset returns exactly zero every period
+``smoothed``        Appraisal smoothing: each return is 0.6 of the last plus 0.4 of the new
+``crash``           A 45% loss spread over four periods two thirds of the way through
+``long_short``      Half the weights are short; net near zero
+``many_assets``     More than 250 assets
+``stale_asset``     The last asset's final period is blank (a private sleeve reported late)
+``exchange_holidays`` Tokyo's fixed holidays are left out of the business days
+``leverage``        Weights sum to several times capital
+``early_end``       Two assets stop before the end (a default, an exit); blank after
+``percent_units``   The administrator writes the NAV file's returns in percent (1.5 for 1.5%)
+``positive_skew``   Returns are a steady small loss with rare large gains
+``weights_column``  Weights are filed as one column with an asset per row, not a dated row
+``repeated_date``   The NAV file repeats one date (an administrator's double posting)
+``text_column``     Holdings carry a ``sector`` text column
+==================  ==========================================================================
+
+Usage: ``python census_build.py OUT_DIR`` builds every fund.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+HERE = Path(__file__).resolve().parent
+FUNDS_FILE = HERE / "funds.toml"
+END = pd.Timestamp("2026-11-30")
+DEFAULT_SEED = 2026
+PERIODS_PER_YEAR = {"D": 252, "D365": 365, "W": 52, "M": 12, "Q": 4}
+SECTORS = ("Energy", "Materials", "Industrials", "Health Care", "Financials", "Technology")
+# Tokyo's fixed-date holidays (month, day); a business day on one of them is not a trading day.
+TOKYO_HOLIDAYS = ((1, 1), (1, 2), (1, 3), (2, 11), (2, 23), (4, 29), (5, 3), (5, 4), (5, 5))
+TOKYO_HOLIDAYS += ((8, 11), (11, 3), (11, 23), (12, 31))
+
+
+@dataclass(frozen=True)
+class FundSpec:
+    """One fund of the census, as ``funds.toml`` describes it."""
+
+    slug: str
+    name: str
+    kind: str
+    currency: str
+    frequency: str
+    years: int
+    assets: int
+    vol: float
+    accent: str
+    quirks: tuple[str, ...] = ()
+    signal: bool = False
+
+    @property
+    def periods_per_year(self) -> int:
+        """Periods per year of the fund's frequency."""
+        return PERIODS_PER_YEAR[self.frequency]
+
+
+def load_funds(path: Path = FUNDS_FILE) -> list[FundSpec]:
+    """Return the census funds in file order."""
+    funds = []
+    for entry in tomllib.loads(path.read_text(encoding="utf-8"))["fund"]:
+        entry = dict(entry)
+        entry["quirks"] = tuple(entry.get("quirks", ()))
+        funds.append(FundSpec(**entry))
+    return funds
+
+
+def _dates(spec: FundSpec) -> pd.DatetimeIndex:
+    start = END - pd.DateOffset(years=spec.years)
+    if spec.frequency == "D":
+        days = pd.bdate_range(start, END)
+        if "exchange_holidays" in spec.quirks:
+            days = days[[(day.month, day.day) not in TOKYO_HOLIDAYS for day in days]]
+        return days
+    rule = {"D365": "D", "W": "W-FRI", "M": "ME", "Q": "QE"}[spec.frequency]
+    return pd.date_range(start, END, freq=rule)
+
+
+def _returns(spec: FundSpec, rng: np.random.Generator, rows: int) -> np.ndarray:
+    n = spec.assets
+    per_period = spec.vol / np.sqrt(spec.periods_per_year)
+    drift = 0.04 / spec.periods_per_year
+    common = rng.normal(0.0, 1.0, (rows, 1))
+    if "fat_tails" in spec.quirks:
+        shocks = rng.standard_t(3, (rows, n)) / np.sqrt(3.0)
+    else:
+        shocks = rng.normal(0.0, 1.0, (rows, n))
+    values = drift + per_period * (0.5 * common + 0.85 * shocks)
+    if "positive_skew" in spec.quirks:
+        values = np.full((rows, n), -0.25 / spec.periods_per_year)
+        hits = rng.random((rows, n)) < 0.01
+        values[hits] += rng.uniform(0.05, 0.20, int(hits.sum()))
+    if "smoothed" in spec.quirks:
+        for row in range(1, rows):
+            values[row] = 0.6 * values[row - 1] + 0.4 * values[row]
+    if "jumps" in spec.quirks:
+        for _ in range(max(2, n // 8)):
+            values[rng.integers(rows // 4, rows), rng.integers(0, n)] = -rng.uniform(0.25, 0.60)
+    if "crash" in spec.quirks:
+        at = 2 * rows // 3
+        values[at : at + 4] = (1 - 0.45) ** 0.25 - 1  # four losses compounding to -45%
+    if "cash_asset" in spec.quirks:
+        values[:, -1] = 0.0
+    return np.asarray(values, dtype=float)
+
+
+def _blank(spec: FundSpec, rng: np.random.Generator, values: np.ndarray) -> np.ndarray:
+    values = values.copy()
+    rows, n = values.shape
+    if "late_asset" in spec.quirks:
+        values[: rows // 2, -1] = np.nan
+    if "gaps" in spec.quirks:
+        values[rng.random((rows, n)) < 0.02] = np.nan
+    if "stale_asset" in spec.quirks:
+        values[-1, -1] = np.nan
+    if "early_end" in spec.quirks:
+        values[rows - rows // 5 :, 0] = np.nan
+        values[rows - rows // 3 :, 1] = np.nan
+    return values
+
+
+def _weights(spec: FundSpec, rng: np.random.Generator) -> np.ndarray:
+    raw = rng.uniform(0.5, 1.5, spec.assets)
+    weights = raw / raw.sum()
+    if "long_short" in spec.quirks:
+        weights[1::2] *= -1
+        weights /= np.abs(weights).sum()
+    if "leverage" in spec.quirks:
+        weights *= 6.0 if "long_short" in spec.quirks else 2.5
+    return np.asarray(weights, dtype=float)
+
+
+def _known(spec: FundSpec, fund: np.ndarray, assets: np.ndarray, weights: np.ndarray) -> dict:
+    """Figures computed here, independently of any library, where they are well defined."""
+    ppy = spec.periods_per_year
+    wealth = np.concatenate([[1.0], np.cumprod(1.0 + fund)])  # from the starting capital
+    known: dict[str, Any] = {
+        "periods_per_year": ppy,
+        "rows": len(fund),
+        "annualized_return": float(wealth[-1] ** (ppy / len(fund)) - 1.0),
+        "annualized_volatility": float(np.std(fund, ddof=1) * np.sqrt(ppy)),
+        "max_drawdown": float(np.min(wealth / np.maximum.accumulate(wealth) - 1.0)),
+    }
+    if not np.isnan(assets).any():
+        covariance = np.cov(assets, rowvar=False, ddof=1)
+        known["portfolio_volatility"] = float(np.sqrt(weights @ covariance @ weights * ppy))
+    known["gross_exposure"] = float(np.abs(weights).sum())
+    known["net_exposure"] = float(weights.sum())
+    return known
+
+
+def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str, Any]:
+    """Write one fund's files under ``out / spec.slug`` and return its known answers."""
+    rng = np.random.default_rng([seed, sum(map(ord, spec.slug))])
+    dates = _dates(spec)
+    assets = [f"{spec.slug[:3].upper()}{i:03d}" for i in range(spec.assets)]
+    full = _returns(spec, rng, len(dates))
+    values = _blank(spec, rng, full)
+    weights = _weights(spec, rng)
+    # The fund's own return uses every asset's true return; blanks are what the files lose.
+    fund = full @ weights
+    benchmark = full.mean(axis=1)
+    folder = out / spec.slug
+    folder.mkdir(parents=True, exist_ok=True)
+    index = pd.Index(dates.strftime("%Y-%m-%d"), name="date")
+    pd.DataFrame(values, index=index, columns=assets).to_csv(folder / f"{spec.slug}_returns.csv")
+
+    scale = 100.0 if "percent_units" in spec.quirks else 1.0
+    nav = pd.DataFrame({"fund": fund * scale, "benchmark": benchmark * scale}, index=index)
+    if "repeated_date" in spec.quirks:
+        nav = pd.concat([nav.iloc[:-1], nav.iloc[[-2]], nav.iloc[[-1]]])
+    nav.to_csv(folder / f"{spec.slug}_nav.csv")
+
+    if "weights_column" in spec.quirks:
+        frame = pd.DataFrame({"weight": weights}, index=pd.Index(assets, name="asset"))
+    else:
+        frame = pd.DataFrame([weights], index=index[-1:], columns=assets)
+    frame.to_csv(folder / f"{spec.slug}_weights.csv")
+
+    if spec.signal:
+        lookback = {"D": 63, "D365": 30, "W": 13, "M": 6, "Q": 2}[spec.frequency]
+        score = pd.DataFrame(values, index=index, columns=assets).rolling(lookback).sum()
+        score.round(8).to_csv(folder / f"{spec.slug}_signal.csv")
+    if "text_column" in spec.quirks:
+        pd.DataFrame(
+            {
+                "weight": weights,
+                "sector": [SECTORS[i % len(SECTORS)] for i in range(spec.assets)],
+            },
+            index=pd.Index(assets, name="asset"),
+        ).to_csv(folder / f"{spec.slug}_holdings.csv")
+
+    (folder / "report.toml").write_text(
+        f'accent = "{spec.accent}"\nnumbered = true\n', encoding="utf-8"
+    )
+    known = _known(spec, fund, values, weights)
+    (folder / "known_answers.json").write_text(
+        json.dumps(known, indent=2, sort_keys=True), encoding="utf-8"
+    )
+    return known
+
+
+def build(out: Path, seed: int = DEFAULT_SEED) -> dict[str, dict[str, Any]]:
+    """Build every census fund under ``out`` and return their known answers by slug."""
+    return {spec.slug: build_fund(spec, out, seed) for spec in load_funds()}
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: python census_build.py OUT_DIR")
+    answers = build(Path(sys.argv[1]))
+    print(f"Built {len(answers)} funds under {sys.argv[1]}")
