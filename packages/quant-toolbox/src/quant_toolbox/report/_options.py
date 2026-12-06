@@ -138,9 +138,10 @@ def logo_data_uri(logo: str) -> str:
     path = Path(logo)
     kind = _LOGO_TYPES.get(path.suffix.lower())
     if kind is None:
-        raise ValueError(f"The logo {logo!r} must be an image: one of {', '.join(_LOGO_TYPES)}.")
+        raise ValueError(f"The logo '{logo}' must be an image: one of {', '.join(_LOGO_TYPES)}.")
     if not path.is_file():
-        raise ValueError(f"The logo {logo!r} is not a file; check the path in report.toml.")
+        # Quoted, not repr: a Windows path keeps single backslashes, as the operator wrote it.
+        raise ValueError(f"The logo '{logo}' is not a file; check the path in report.toml.")
     encoded = base64.b64encode(path.read_bytes()).decode("ascii")
     return f"data:{kind};base64,{encoded}"
 

@@ -84,8 +84,34 @@ def volatility_contributions(
     """
     check_periods(periods_per_year)
     names = list(weights)
-    returns = _matrix([asset_returns[name] for name in names])
+    if not names:
+        raise ValueError("Give at least one weight, with that asset's returns in asset_returns.")
+    missing = [name for name in names if name not in asset_returns]
+    if missing:
+        raise ValueError(
+            f"No returns for {', '.join(missing)}; give each weighted asset its returns in "
+            "asset_returns, under the same name."
+        )
+    columns = [np.asarray(asset_returns[name], dtype=np.float64) for name in names]
+    counts = {name: int(column.shape[0]) for name, column in zip(names, columns, strict=True)}
+    if len(set(counts.values())) > 1:
+        listed = ", ".join(f"{name} has {count}" for name, count in counts.items())
+        raise ValueError(
+            f"Each asset needs one return per period, the same count for all: {listed}."
+        )
+    periods = next(iter(counts.values()))
+    if periods < 2:
+        raise ValueError(
+            f"A sample covariance needs at least two returns per asset, not {periods}; give "
+            "each asset's returns over at least two periods."
+        )
+    returns = np.column_stack(columns)
     covariance = np.atleast_2d(np.cov(returns, rowvar=False, ddof=1)) * periods_per_year
+    # A column that never moves has zero variance and zero covariance; the rounding in
+    # np.cov would otherwise leave a volatility of about 1e-17 with percent contributions.
+    still = np.ptp(returns, axis=0) == 0.0
+    covariance[still, :] = 0.0
+    covariance[:, still] = 0.0
     return euler_contributions(names, [weights[name] for name in names], covariance)
 
 

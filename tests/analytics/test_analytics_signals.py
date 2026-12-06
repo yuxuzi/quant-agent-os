@@ -563,3 +563,21 @@ def test_a_signal_carried_forward_from_a_slower_frequency_is_warned_about(
     warning = next(w for w in slow["warnings"] if "carried forward" in w)
     assert "every 24 bars" in warning and "horizons 1, 5, 21 " in warning  # 119 pairs, 5 changes
     assert not any("carried forward" in w for w in daily["warnings"])
+
+
+def test_daily_returns_filed_in_percent_are_named_by_the_signal_and_backtest_tools() -> None:
+    """Review finding: the signal and backtest tools kept the monthly percent threshold."""
+    import numpy as np
+
+    from quant_analytics.signals import Panel, _common_warnings
+
+    rng = np.random.default_rng(3)
+    days = [date(2024, 1, 1) + timedelta(days=n) for n in range(400)]
+    business = [day for day in days if day.weekday() < 5][:260]
+    returns = 100 * rng.normal(0.0, 0.002, (260, 30))  # a quiet book, filed as 0.2 for 0.2%
+    panel = Panel(business, [f"a{n}" for n in range(30)], returns.copy(), returns, [])
+
+    warnings = _common_warnings(panel, lag=1, delisting_return=0.0)
+    assert any("look like percentages" in warning for warning in warnings)
+    fractions = Panel(business, panel.instruments, returns / 100, returns / 100, [])
+    assert not any("percentages" in w for w in _common_warnings(fractions, 1, 0.0))

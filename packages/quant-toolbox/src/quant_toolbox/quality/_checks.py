@@ -23,6 +23,7 @@ from quant_toolbox.data import (
     as_calendar,
     configured_calendar,
     infer_frequency,
+    percent_threshold,
     period_noun,
     periods_behind,
 )
@@ -160,7 +161,8 @@ def _percent_units(subject: Subject, config: QualityConfig) -> list[Finding]:
         if not finite:
             continue
         typical = statistics.median(finite)
-        if typical > config.percent_like:
+        threshold = percent_threshold(subject.periods_per_year, config.percent_like)
+        if typical > threshold:
             findings.append(
                 Finding(
                     f"{name}'s returns look like percentages (typical size {typical:g}); "

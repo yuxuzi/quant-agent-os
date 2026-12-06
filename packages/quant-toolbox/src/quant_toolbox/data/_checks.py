@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import statistics
 from collections.abc import Sequence
 
@@ -17,6 +18,10 @@ from quant_toolbox.data._tables import Table
 
 MIN_OBSERVATIONS = 12  # below this, a metric of a return series is unreliable
 PERCENT_LIKE = 0.2  # a typical return above this is more likely a percent than a fraction
+# The highest annualized volatility taken for a real series (crypto and levered names reach about
+# 150%); a fund filed in percent shows 100 times its own, so 2% or more is caught.
+PLAUSIBLE_VOLATILITY = 2.0
+MEDIAN_ABSOLUTE = 0.6745  # median of |x| for a normal x with unit standard deviation
 OUTLIER = 0.5  # a per-bar move beyond this is unusual
 
 
@@ -27,13 +32,39 @@ def short_sample(name: str, count: int, minimum: int = MIN_OBSERVATIONS) -> list
     return [f"Only {count} observations for {name}; results are unreliable below {minimum}."]
 
 
-def percent_like(name: str, values: Sequence[float]) -> list[str]:
-    """A warning when returns look like percentages (typical size above 0.2), else nothing."""
+def percent_threshold(periods_per_year: int | None = None, base: float = PERCENT_LIKE) -> float:
+    """The typical size above which returns look like percentages, at this frequency.
+
+    With None, ``base`` (`PERCENT_LIKE`, 0.2). With a frequency, the smaller of ``base`` and the
+    typical absolute return of a series with `PLAUSIBLE_VOLATILITY` (200% a year): about 0.085
+    daily (252), 0.071 at 365, and 0.187 weekly. Monthly and quarterly data keep ``base``.
+    """
+    if periods_per_year is None:
+        return base
+    if periods_per_year < 1:
+        raise ValueError(
+            f"periods_per_year is the number of returns per year, 1 or more (12 monthly, 252 "
+            f"daily), not {periods_per_year}."
+        )
+    plausible = MEDIAN_ABSOLUTE * PLAUSIBLE_VOLATILITY / math.sqrt(periods_per_year)
+    return min(base, plausible)
+
+
+def percent_like(
+    name: str, values: Sequence[float], *, periods_per_year: int | None = None
+) -> list[str]:
+    """A warning when returns look like percentages, else nothing.
+
+    The threshold is `percent_threshold`: a typical size above 0.2 (`PERCENT_LIKE`) with None,
+    and with ``periods_per_year`` no more than a series with 200% annualized volatility shows
+    (about 0.085 daily). A ``periods_per_year`` below 1 is a ValueError.
+    """
+    threshold = percent_threshold(periods_per_year)
     finite = [abs(float(value)) for value in values if np.isfinite(value)]
     if not finite:
         return []
     typical = statistics.median(finite)
-    if typical <= PERCENT_LIKE:
+    if typical <= threshold:
         return []
     return [
         f"Returns of {name} look like percentages (typical size {typical:g}); the tools expect "

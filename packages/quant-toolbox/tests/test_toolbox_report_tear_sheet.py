@@ -82,3 +82,16 @@ def test_a_short_series_has_no_rolling_chart_and_no_benchmark_block() -> None:
     notes = document.blocks[-1]
     assert isinstance(notes, TextBlock)
     assert "Only 8 observations for the returns; results are unreliable below 12." in notes.lines
+
+
+def test_the_tear_sheet_warns_about_percentage_daily_returns() -> None:
+    days = [dt.date(2024, 1, 1) + dt.timedelta(days=i) for i in range(320)]
+    percent = [0.1, -0.1, 0.09, -0.11, 0.1, -0.1, 0.12, -0.08] * 40  # median |r| is 0.1
+
+    document = tear_sheet(days, percent, 252, name="Pct")
+
+    warnings = [
+        block for block in document.blocks if getattr(block, "title", "") == "Data warnings"
+    ]
+    assert len(warnings) == 1
+    assert any("percentages" in line for line in warnings[0].lines)

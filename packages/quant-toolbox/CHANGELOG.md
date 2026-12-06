@@ -6,8 +6,19 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+
 ### Added
 
+- **`quant_toolbox.cleaning`**, a new subpackage for a table as it arrived: `load` reads CSV, JSON (records,
+  columns, or pandas' split form), a pandas DataFrame, a dict, or records as text cells; `check` profiles each
+  column (kind, count, missing however spelled, distinct, mean, median, standard deviation, range, outliers
+  beyond 10 median absolute deviations, the forms its cells are written in, unreadable cells) and returns its
+  issues with their source lines, a suggested plan (`Fix` steps: `normalize`, `set_missing`, `drop_duplicates`,
+  `keep_last`, `sort`), and `document()`, an analysis report for `write_report`; `fix` applies a plan and logs
+  every `Change`; `Versions` keeps the original read-only and each fixed version, its plan, and its changes,
+  never overwriting a file; `to_frame` returns a typed DataFrame; `enable` and `load_plan` edit a plan;
+  `python -m quant_toolbox.cleaning` runs check, fix, and history. Only numpy is needed.
 - **`ReportOptions`** (`quant_toolbox.report`): how a report is shown, kept apart from what it says. A
   frozen dataclass with the theme (`colours`, `accent`, `font`, `logo`, `css`), contents (`toc`), numbering
   (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). The fields for Markdown
@@ -58,6 +69,19 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   `Document.author`, `TableBlock.display`) and the `Block` union, which now includes `GroupBlock`. Every
   change is additive, and every default output is unchanged: the golden files of the fixture document in
   every format, and 20 seeded report scenarios in JSON, Markdown, and HTML, are byte for byte the same.
+
+### Fixed
+
+- The percent check follows the frequency: `percent_like(..., periods_per_year=)`, `analyze`,
+  `quality.Subject(periods_per_year=)`, and the tear sheet's data warnings flag a typical return above what a
+  series with 200% annualized volatility shows (about 0.085 daily, 0.071 at 365), capped at 0.2, so monthly and
+  quarterly data are checked as before and crypto at 150% a year is not flagged. The new `data.percent_threshold`
+  gives the figure. Found by the census's daily fund filed in percent, whose 543% annualized return and -99%
+  drawdown came with no note. Calls without a frequency keep 0.2.
+- `risk.volatility_contributions` refuses bad inputs with a ValueError that says what to pass, where it raised a
+  KeyError, NumPy's message, or a NumPy RuntimeWarning: no weights, one return per asset (a sample covariance
+  needs two), a weighted asset with no returns, and assets of different lengths. A constant asset now has zero
+  volatility and no contributions, not a volatility of about 1e-17 with percent contributions.
 
 ## [1.0.2] - 2026-12-03
 

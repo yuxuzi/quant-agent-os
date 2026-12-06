@@ -6,8 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+
 ### Added
 
+- **Quant Toolbox `cleaning`: profile, check, fix, and version a table** (CSV, JSON, or a pandas DataFrame),
+  with an analysis report and `python -m quant_toolbox.cleaning`; the original is never changed. See the
+  toolbox changelog.
+- **A census of 25 more mock funds** (`examples/mock-funds/census/`): one per business shape, from a CTA and a
+  cat-bond fund to crypto marked every calendar day and a 400-name stat arb, each with its data habits (gaps,
+  late or stale assets, percent units, repeated dates, text columns, appraisal smoothing). Each fund's files are
+  served and called as a client would, its figures checked against numpy-only known answers, and its tear sheet
+  written with the new report options. `tests/mock_funds/test_census.py` keeps the findings true.
 - **Quant Toolbox reports: options, tiles, groups, and section choice** (`quant_toolbox.report`, R1 of
   [the reports plan](docs/plans/quant-toolbox-reports.md)): a `ReportOptions` for the theme (accent, colours,
   font, logo, CSS), a contents list, numbered tables and figures, and the PDF page size, loaded from a firm's
@@ -27,8 +37,30 @@ All notable changes to this project are documented here. The format follows
   shows recorded responses and says how to call the tools live. Setup in `website/README.md`.
   The templates' pytemplate-uv link carries its mark, and the footer credits it.
 
+### Fixed
+
+- **`list_datasets` names an unreadable file instead of failing.** In the mock-fund census, one NAV file with a
+  repeated date, or one holdings file with a text column, failed the whole listing, so a client saw no dataset
+  at all. The listing now leaves that dataset out, or one the server cannot open, and names it with its error in
+  `warnings` (five by name, then a count); a tool that reads it still refuses with the same error.
+- **`analyze_risk` evidence states the ten largest volatility contributors and sums the rest** in one statement.
+  A 400-name book returned 405 evidence statements that repeated its contributions table (70 KB of a 167 KB
+  answer). The `contributions` table is unchanged.
+- **Returns filed in percent are caught at every frequency.** The percent check used one threshold (a typical
+  return above 0.2), a monthly figure, so a daily fund that filed 0.12 for 0.12% got a 543% annualized return
+  with no warning. Quant Toolbox now takes the typical return of 200% annualized volatility as
+  the limit (about 0.085 daily; monthly and quarterly unchanged). Every analytics tool passes the frequency, and
+  `analyze_performance` checks the benchmark too.
+- **An asset that returns exactly zero on every date is called a cash sleeve or a stale price**, not only a
+  carried-forward price; two census funds' cash sleeves were reported as stale. Blanks do not count against it.
+
 ### Changed
 
+- **pytemplate-uv 3.8.1, and the template packs pass its pack check.** The App Factory needs
+  `pytemplate-uv>=3.8.1`. Its `pack check` (the one pytemplate-hub runs) found that most generated projects had
+  no `AGENTS.md` or `CLAUDE.md`, that the fund dashboard's `AGENTS.md` left out `uv sync`, and that no pack
+  carried its license. Every profile now writes both files, each pack has its MIT `LICENSE`, and a test keeps
+  the check clean. Packs: `quant-apps` 2.5.1, `quant-baseline` 4.2.2, `agent-tool` 1.1.2.
 - **Website: Portfolio Intelligence leads, and every figure is real.** The demo's recorded responses were
   partly invented (the growth book's report showed a -14.2% drawdown; the tool returns -24.0%); they are now
   excerpts of real calls, written by `website/record_demo.py`. The performance-report sample is the generated

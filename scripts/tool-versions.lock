@@ -248,7 +248,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "analyze_risk": {
       "input_schema": {
@@ -963,7 +963,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "analyze_signal": {
       "input_schema": {
@@ -1521,7 +1521,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "check_spec": {
       "input_schema": {
@@ -1678,7 +1678,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "describe_template": {
       "input_schema": {
@@ -1976,7 +1976,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "find_related_signals": {
       "input_schema": {
@@ -2394,7 +2394,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "get_source_passage": {
       "input_schema": {
@@ -2621,7 +2621,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "list_datasets": {
       "input_schema": {
@@ -2864,7 +2864,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "research_report": {
       "input_schema": {
@@ -3352,7 +3352,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "run_backtest": {
       "input_schema": {
@@ -4070,7 +4070,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     "server_info": {
       "input_schema": {
@@ -4159,7 +4159,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.2"
+      "version": "1.0.3"
     }
   }
 }

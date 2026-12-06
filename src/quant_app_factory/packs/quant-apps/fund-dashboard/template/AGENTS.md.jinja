@@ -30,6 +30,7 @@ template, its version, and your answers.
 ## Check your work
 
 ```bash
+uv sync
 uv run ruff check . && uv run ruff format --check . && uv run mypy {{ package_name }} tests && uv run pytest
 ```
 
