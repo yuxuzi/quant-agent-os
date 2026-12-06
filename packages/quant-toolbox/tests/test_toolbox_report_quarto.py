@@ -29,10 +29,10 @@ LOGO = GOLDEN / "logo.svg"
 DATES = [dt.date(2024, 1, 31), dt.date(2024, 2, 29), dt.date(2024, 3, 29), dt.date(2024, 4, 30)]
 # The four charts in reading order, as write_report names their files.
 LINKS = [
-    "fund_files/01-growth-of-1.svg",
-    "fund_files/02-calendar-years.svg",
-    "fund_files/03-side-by-side-drawdown.svg",
-    "fund_files/04-views-growth-of-1.svg",
+    "fund_qmd_files/01-growth-of-1.svg",
+    "fund_qmd_files/02-calendar-years.svg",
+    "fund_qmd_files/03-side-by-side-drawdown.svg",
+    "fund_qmd_files/04-views-growth-of-1.svg",
 ]
 
 
@@ -146,7 +146,7 @@ def test_a_numbered_table_and_chart_take_their_titles_as_labelled_captions() -> 
     text = _text(quarto_fixture(), numbered=True)
 
     assert ": Returns by horizon {#tbl-returns-by-horizon}" in text
-    assert "![Growth of 1](fund_files/01-growth-of-1.svg){#fig-growth-of-1}" in text
+    assert "![Growth of 1](fund_qmd_files/01-growth-of-1.svg){#fig-growth-of-1}" in text
     assert "## Returns by horizon" not in text  # the caption is the title
 
 
@@ -176,7 +176,7 @@ def test_columns_are_divs_with_their_widths() -> None:
 def test_a_chart_in_a_numbered_report_is_linked_with_its_file_only() -> None:
     text = _text(quarto_fixture(), numbered=True)
 
-    assert "](fund_files/" in text and "plotly" not in text and "<svg" not in text
+    assert "](fund_qmd_files/" in text and "plotly" not in text and "<svg" not in text
     assert "```{python}" not in text  # no executable cell
 
 
@@ -196,7 +196,7 @@ def test_write_report_writes_the_qmd_and_its_chart_files(tmp_path: Path) -> None
     )
 
     assert path.read_text(encoding="utf-8").startswith('---\ntitle: "Golden fund"')
-    names = sorted(item.name for item in (tmp_path / "fund_files").iterdir())
+    names = sorted(item.name for item in (tmp_path / "fund_qmd_files").iterdir())
     assert names == [
         "01-growth-of-1.svg",
         "02-calendar-years.svg",
@@ -213,7 +213,7 @@ def test_a_qmd_with_the_flavour_quarto_on_md_is_quarto_text(tmp_path: Path) -> N
     )
 
     assert path.read_text(encoding="utf-8").startswith("---\n")
-    assert (tmp_path / "fund_files" / "01-growth-of-1.svg").is_file()
+    assert (tmp_path / "fund_md_files" / "01-growth-of-1.svg").is_file()
 
 
 def test_a_theme_other_than_the_default_writes_brand_yml_beside_the_qmd(tmp_path: Path) -> None:
@@ -229,7 +229,7 @@ def test_a_theme_other_than_the_default_writes_brand_yml_beside_the_qmd(tmp_path
     assert (tmp_path / "_brand.yml").read_text(encoding="utf-8") == (
         GOLDEN / "quarto.brand.yml"
     ).read_text(encoding="utf-8")
-    assert (tmp_path / "fund_files" / "logo.svg").read_bytes() == LOGO.read_bytes()
+    assert (tmp_path / "fund_qmd_files" / "logo.svg").read_bytes() == LOGO.read_bytes()
 
 
 def test_the_default_palette_is_not_a_theme() -> None:
@@ -291,3 +291,25 @@ def test_markup_in_a_title_line_cell_or_source_is_escaped_in_markdown_and_quarto
         assert not re.search(r"(?<!\\)[<&]", text)  # no raw tag or entity, only escaped ones
     assert r"\<b\>x\</b\> \& y" in render_markdown(document)
     assert r'title="\<b\>x\</b\> \& y"' in _text(document)
+
+
+def test_a_missing_logo_refuses_the_report_and_leaves_the_folder_alone(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    stale = tmp_path / "fund_qmd_files"
+    stale.mkdir()
+    (stale / "old.svg").write_text("<svg/>", encoding="utf-8")
+    options = ReportOptions(logo=str(tmp_path / "missing.svg"))
+
+    with pytest.raises(ValueError, match="is not a file"):
+        write_report(quarto_fixture(), tmp_path / "fund.qmd", options=options)
+    assert not (tmp_path / "fund.qmd").exists()
+    assert (stale / "old.svg").is_file()  # checked before anything was removed or written
+
+
+def test_a_qmd_with_no_chart_and_no_brand_has_no_folder(tmp_path: Path) -> None:
+    stale = tmp_path / "t_qmd_files"
+    stale.mkdir()
+    write_report(Document("Text", blocks=[TextBlock("Notes", ["One."])]), tmp_path / "t.qmd")
+
+    assert not stale.exists()
+    assert (tmp_path / "t.qmd").is_file()

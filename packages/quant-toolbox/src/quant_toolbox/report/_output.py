@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote
 
@@ -26,6 +29,8 @@ from quant_toolbox.report._options import (
 )
 
 REPORT_FORMATS = (".html", ".md", ".json", ".pdf", ".xlsx", ".qmd")
+# Characters of a chart's title in its file name; the NN- prefix keeps the names unique.
+CHART_FILE_SLUG = 60
 
 
 def write_report(
@@ -45,8 +50,9 @@ def write_report(
 
     Markdown charts are written as SVG files beside the text: always for a ``.qmd``, and for a
     ``.md`` when ``markdown_charts="files"`` (or ``flavour="quarto"``) is set. Their folder is
-    ``<stem>_files``. A ``.qmd`` whose theme differs from the default also gets a ``_brand.yml``
-    beside it, and a logo is copied into the folder.
+    ``<stem>_<suffix>_files``, so ``fund.md`` and ``fund.qmd`` each have their own. A ``.qmd`` whose
+    theme differs from the default also gets a ``_brand.yml`` beside it, and a logo is copied into
+    the folder. A report with no chart and no brand has no folder; a stale one is removed.
 
     ``layout="slides"`` makes a deck, so it is written as ``.html``, ``.pdf``, or ``.qmd`` (a
     reveal.js deck); any other suffix is refused, since it would otherwise be a report without the
@@ -94,26 +100,71 @@ def _text_with_files(
     document: Document, target: Path, options: ReportOptions, *, quarto: bool
 ) -> str:
     """The Markdown or Quarto text, with each chart written beside it as
-    ``<stem>_files/NN-<slug>.svg`` and linked by a relative path. Every chart is drawn before any
-    file is written, so a missing charts extra refuses the report without a partial folder."""
+    ``<stem>_<suffix>_files/NN-<slug>.svg`` and linked by a relative path. Everything is checked and
+    drawn before a file is written, so a missing charts extra or logo refuses the report with no
+    folder. The folder is then replaced as one set (see `_publish_folder`)."""
     from quant_toolbox.report.svg import chart_svg
 
+    brand = quarto and _differs_from_default(options)
+    if brand and options.logo:
+        logo_data_uri(options.logo)  # refused now, with nothing written
     charts = _charts_in_order(document)
     names = [
-        f"{number:02d}-{_slug(chart.title) or 'chart'}.svg"
+        f"{number:02d}-{_file_slug(chart.title) or 'chart'}.svg"
         for number, chart in enumerate(charts, 1)
     ]
     svgs = [chart_svg(chart, standalone=True, theme=options) for chart in charts]
-    folder = f"{target.stem}_files"
+    folder = _asset_folder(target)
     urls = [quote(f"{folder}/{name}", safe="/") for name in names]
     text = _quarto_text(document, options, urls) if quarto else _markdown(document, options, urls)
-    if charts:
-        (target.parent / folder).mkdir(exist_ok=True)
-    for name, svg in zip(names, svgs, strict=True):
-        (target.parent / folder / name).write_text(svg, encoding="utf-8")
-    if quarto and _differs_from_default(options):
+
+    def write(staging: Path) -> None:
+        for name, svg in zip(names, svgs, strict=True):
+            (staging / name).write_text(svg, encoding="utf-8")
+        if brand and options.logo:
+            logo = staging / f"logo{Path(options.logo).suffix.lower()}"
+            logo.write_bytes(Path(options.logo).read_bytes())
+
+    _publish_folder(target.parent, folder, write, needed=bool(charts) or brand)
+    if brand:
         _write_brand(target.parent, options, folder)
     return text
+
+
+def _asset_folder(target: Path) -> str:
+    """The folder beside a text file that holds its charts: ``fund_md_files`` for ``fund.md``, so
+    a ``.md`` and a ``.qmd`` never share one, and Quarto's own ``fund_files`` is left alone."""
+    return f"{target.stem}_{target.suffix.lower().lstrip('.')}_files"
+
+
+def _file_slug(title: str) -> str:
+    """A chart's title as part of its file name: at most `CHART_FILE_SLUG` characters, with no
+    hyphen left hanging where the cut fell."""
+    return _slug(title)[:CHART_FILE_SLUG].rstrip("-")
+
+
+def _publish_folder(
+    parent: Path, folder: str, write: Callable[[Path], None], *, needed: bool
+) -> None:
+    """Make ``parent/folder`` hold exactly what ``write`` puts in it, or nothing when not
+    ``needed``. ``write`` fills a fresh sibling folder; if it fails, that folder is removed and the
+    error re-raised, so the old set is kept. Otherwise the old folder is removed and the new one
+    takes its name: no obsolete chart stays, and no set is left half written."""
+    final = parent / folder
+    if not needed:
+        if final.exists():
+            shutil.rmtree(final)
+        return
+    staging = Path(tempfile.mkdtemp(dir=parent, prefix=f".{folder}."))
+    try:
+        write(staging)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    if final.exists():
+        shutil.rmtree(final)
+    staging.chmod(0o755)  # mkdtemp makes the folder private; a report folder is readable
+    staging.rename(final)
 
 
 def _differs_from_default(options: ReportOptions) -> bool:
@@ -129,8 +180,8 @@ def _differs_from_default(options: ReportOptions) -> bool:
 def _write_brand(folder: Path, options: ReportOptions, files: str) -> None:
     """Write ``_brand.yml`` beside the ``.qmd``, in Quarto's brand schema: a palette of the
     colours as ``c1``, ``c2``, and so on, the accent as the primary colour, the first font family
-    as the base typeface, and the logo. The logo is copied into the ``files`` folder, so the brand
-    file refers to a path beside it."""
+    as the base typeface, and the logo. The logo, copied into the ``files`` folder, is named by a
+    path from the ``.qmd``'s folder."""
     lines = ["color:", "  palette:"]
     lines += [
         f"    c{number}: {json.dumps(colour)}" for number, colour in enumerate(options.colours, 1)
@@ -139,10 +190,6 @@ def _write_brand(folder: Path, options: ReportOptions, files: str) -> None:
     family = options.font.split(",")[0].strip().strip("'\"")
     lines += ["typography:", "  base:", f"    family: {json.dumps(family)}"]
     if options.logo:
-        logo_data_uri(options.logo)  # refused when the file is missing or not an image
-        source = Path(options.logo)
-        logo = f"{files}/logo{source.suffix.lower()}"
-        (folder / logo).parent.mkdir(exist_ok=True)
-        (folder / logo).write_bytes(source.read_bytes())
+        logo = f"{files}/logo{Path(options.logo).suffix.lower()}"
         lines += ["logo:", f"  small: {json.dumps(logo)}", f"  medium: {json.dumps(logo)}"]
     (folder / "_brand.yml").write_text("\n".join(lines) + "\n", encoding="utf-8")

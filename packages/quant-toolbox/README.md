@@ -120,6 +120,10 @@ write_report(
 )  # text and chart files
 ```
 
+Each text file keeps its charts in its own folder, `<name>_<suffix>_files` (so `fund.qmd` gets
+`fund_qmd_files/`, and `fund.md` gets `fund_md_files/`). A rewrite replaces that folder, so a chart
+that is no longer in the report does not stay behind.
+
 The firm runs Quarto itself, for the format it wants. The toolbox starts no program:
 
 ```bash

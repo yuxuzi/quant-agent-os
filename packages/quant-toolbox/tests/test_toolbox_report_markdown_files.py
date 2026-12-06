@@ -23,7 +23,8 @@ from quant_toolbox.report._document import _charts_in_order, _markdown
 from quant_toolbox.report._options import ReportOptions
 
 GOLDEN = Path(__file__).parent / "golden" / "reports"
-LINKS = ["fund_files/01-growth-of-1.svg", "fund_files/02-calendar-years.svg"]
+LINKS = ["fund_md_files/01-growth-of-1.svg", "fund_md_files/02-calendar-years.svg"]
+DATES = [dt.date(2024, 1, 31), dt.date(2024, 2, 29)]
 
 
 def test_the_markdown_with_chart_links_is_golden() -> None:
@@ -38,7 +39,7 @@ def test_write_report_writes_each_chart_beside_the_markdown(tmp_path: Path) -> N
     path = write_report(fixture(), tmp_path / "fund.md", options=options)
 
     assert path.read_text(encoding="utf-8") == (GOLDEN / "files.md").read_text(encoding="utf-8")
-    folder = tmp_path / "fund_files"
+    folder = tmp_path / "fund_md_files"
     assert sorted(item.name for item in folder.iterdir()) == [
         "01-growth-of-1.svg",
         "02-calendar-years.svg",
@@ -102,4 +103,37 @@ def test_a_missing_charts_extra_refuses_before_any_file_is_written(
             fixture(), tmp_path / "fund.md", options=ReportOptions(markdown_charts="files")
         )
     assert not (tmp_path / "fund.md").exists()
-    assert not (tmp_path / "fund_files").exists()
+    assert not (tmp_path / "fund_md_files").exists()
+
+
+def test_an_obsolete_chart_is_removed_when_the_report_is_written_again(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    options = ReportOptions(markdown_charts="files")
+    write_report(fixture(), tmp_path / "fund.md", options=options)
+    one = Document("Again", blocks=[line_chart("Equity", DATES, {"Fund": [1.0, 1.1]})])
+    write_report(one, tmp_path / "fund.md", options=options)
+
+    names = sorted(item.name for item in (tmp_path / "fund_md_files").iterdir())
+    assert names == ["01-equity.svg"]
+
+
+def test_the_md_and_qmd_siblings_keep_separate_folders(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    write_report(fixture(), tmp_path / "fund.md", options=ReportOptions(markdown_charts="files"))
+    write_report(fixture(), tmp_path / "fund.qmd")
+
+    for folder in ("fund_md_files", "fund_qmd_files"):
+        names = sorted(item.name for item in (tmp_path / folder).iterdir())
+        assert names == ["01-growth-of-1.svg", "02-calendar-years.svg"]
+    assert "fund_md_files/01-growth-of-1.svg" in (tmp_path / "fund.md").read_text("utf-8")
+    assert "fund_qmd_files/01-growth-of-1.svg" in (tmp_path / "fund.qmd").read_text("utf-8")
+
+
+def test_a_title_of_300_characters_writes_a_short_file_name(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    long = Document("Long", blocks=[line_chart("a" * 300, DATES, {"Fund": [1.0, 1.1]})])
+    write_report(long, tmp_path / "long.md", options=ReportOptions(markdown_charts="files"))
+
+    (name,) = [item.name for item in (tmp_path / "long_md_files").iterdir()]
+    assert name == "01-" + "a" * 60 + ".svg"
+    assert "(long_md_files/01-" + "a" * 60 + ".svg)" in (tmp_path / "long.md").read_text("utf-8")

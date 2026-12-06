@@ -329,5 +329,5 @@ def test_the_example_writes_the_report_and_its_options(tmp_path: Path) -> None:
     qmd = (tmp_path / "report.qmd").read_text(encoding="utf-8")
     assert qmd.startswith('---\ntitle: "Synthetic fund: report options"') and "format:" in qmd
     assert "{.panel-tabset}" in qmd and ":::: {.columns}" in qmd  # the example's two groups
-    assert len(list((tmp_path / "report_files").glob("*.svg"))) == 3  # one per chart
+    assert len(list((tmp_path / "report_qmd_files").glob("*.svg"))) == 3  # one per chart
     assert (tmp_path / "_brand.yml").is_file()  # the example's theme is not the default

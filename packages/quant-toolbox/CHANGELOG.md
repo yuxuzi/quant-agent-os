@@ -9,6 +9,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 ### Fixed
 
 - Report Markdown and Quarto text: titles, text, callouts, cells, sources, and footers escape `<`, `>`, `&`, and backslashes, so no raw HTML reaches `quarto render`.
+- Report chart files: each text file's charts go in `<name>_<suffix>_files` (`fund_md_files` beside `fund.md`), so `.md` and `.qmd` never share a folder; a rewrite replaces the folder as one set, a missing logo or charts extra writes nothing, and a chart title is cut at 60 characters in its file name.
 - Report options: `slide_rows` must be a whole number; a fraction such as 1.5 is refused.
 
 ## [1.0.3] - 2026-12-06

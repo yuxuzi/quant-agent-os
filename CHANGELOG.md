@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Quant Toolbox reports: Markdown and Quarto text escapes `<`, `>`, `&`, so a title such as `<img onerror=...>` is shown as text, not run as HTML.
+- Quant Toolbox reports: chart files go in `<name>_<suffix>_files` beside each `.md` or `.qmd`, a rewrite replaces the folder as one set, and a long chart title is cut to 60 characters in its file name.
 - Quant Toolbox reports: `slide_rows` must be a whole number; a fraction is refused.
 
 ## [1.0.3] - 2026-12-06
