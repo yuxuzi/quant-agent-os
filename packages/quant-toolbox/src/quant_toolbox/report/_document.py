@@ -713,6 +713,60 @@ def _titles(document: Document, numbered: bool) -> list[str]:
     return [names[(index,)] for index in range(len(document.blocks))]
 
 
+@dataclass(frozen=True)
+class _Slide:
+    """One slide of a deck: its heading, the block it shows (None on the title slide), the place of
+    that block in the document (the key of its names and charts), and its footer, which only the
+    last slide carries."""
+
+    heading: str
+    block: Block | None
+    path: tuple[int, ...]
+    footer: str = ""
+
+
+def _slides(document: Document, options: ReportOptions | None = None) -> list[_Slide]:
+    """The slides of ``document``, in order, shared by the HTML and PDF decks.
+
+    The first is the title slide: its heading is the title, and it shows no block. Each top-level
+    block is one slide, and so is each group. A table of more rows than ``options.slide_rows``
+    continues on the next slide, headed "(continued)", with its header repeated and its note on the
+    last piece only. A tile table (at most two rows) is never split. The footer is on the last slide
+    only. ``options.numbered`` numbers the headings as it does elsewhere; contents do not apply.
+    """
+    if options is None:
+        options = ReportOptions()
+    names = _named(list(_walk(document.blocks)), options.numbered)
+    slides = [_Slide(document.title, None, ())]
+    for index, block in enumerate(document.blocks):
+        path = (index,)
+        name = names[path]
+        if (
+            isinstance(block, TableBlock)
+            and block.display == "table"
+            and len(block.rows) > options.slide_rows
+        ):
+            for piece, start in enumerate(range(0, len(block.rows), options.slide_rows)):
+                stop = min(start + options.slide_rows, len(block.rows))
+                heading = name if piece == 0 else f"{name} (continued)"
+                shown = _table_piece(block, start, stop, last=stop == len(block.rows))
+                slides.append(_Slide(heading, shown, path))
+        else:
+            slides.append(_Slide(name, block, path))
+    if document.footer:
+        slides[-1] = replace(slides[-1], footer=document.footer)
+    return slides
+
+
+def _table_piece(block: TableBlock, start: int, stop: int, *, last: bool) -> TableBlock:
+    """Rows ``start`` to ``stop`` of ``block`` as a table of their own. Its note is on the last
+    piece only, so a note is not repeated on each slide of a long table."""
+    kinds = None if block.row_kinds is None else block.row_kinds[start:stop]
+    return replace(
+        block, rows=block.rows[start:stop], row_kinds=kinds, note=block.note if last else ""
+    )
+
+
 def _anchor(title: str) -> str:
     """The anchor a Markdown renderer gives a heading, as GitHub does it."""
     return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
