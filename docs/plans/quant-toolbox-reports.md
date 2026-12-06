@@ -279,9 +279,10 @@ prints one slide per page. Golden tests cover how a document splits into slides.
 
 - `REPORT_FORMATS` gains `.qmd` (an added value).
 
-**Exit:** golden `.qmd` tests pass in default CI. Quarto is not installed on the development
-machine, so the owner checks on a machine with Quarto that a tear sheet's `.qmd` renders with a current Quarto to HTML, Typst PDF, and reveal.js
-with no edits. The supported formats and the tested Quarto version are written down.
+**Exit:** golden `.qmd` tests pass in default CI, and the opt-in smoke test renders a tear sheet's
+`.qmd` with Quarto 1.11.9 (Pandoc 3.10) to HTML, Typst PDF, and reveal.js with no edits. The pptx
+and docx spike is run with the same Quarto. The supported formats and the tested Quarto version
+are written down.
 
 ### Documentation, in every phase
 
@@ -318,9 +319,9 @@ Settled at the final review on 2026-12-05, on the recommended answers:
    decks. `.md`, `.json`, and `.xlsx` refuse `layout="slides"`; `.qmd` maps it to `format:
    revealjs`. The other options follow the table under "Where each option applies", so one firm-wide
    `report.toml` works for every format.
-4. **PowerPoint and Word: through the Quarto export only.** No `python-pptx`. Without a spike on a
-   machine with Quarto, pptx and docx are documented as untested, and HTML, Typst PDF, and reveal.js
-   are the outputs the opt-in smoke test covers.
+4. **PowerPoint and Word: through the Quarto export only.** No `python-pptx`. The R3 spike on Quarto
+   1.11.9 decides whether pptx and docx are documented with charts or as tables and text only. HTML,
+   Typst PDF, and reveal.js are the outputs the opt-in smoke test covers.
 5. **Release: each phase merges to main and ships in the next platform release.** Under [decision
    0039](../decisions/0039-tool-versions-follow-the-release.md), which amends 0027's release of the
    toolbox, Quant Toolbox carries the platform's version in every release, so there is no separate
