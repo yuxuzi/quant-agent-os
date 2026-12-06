@@ -53,6 +53,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 ### Fixed
 
 - The percent check scales with frequency: `percent_like(..., periods_per_year=)`, `analyze`, `quality.Subject(periods_per_year=)`, and the tear sheet's data warnings use a threshold of 0.2 times the square root of 12 over the periods per year (0.0436 daily at 252). Found by the census's daily fund filed in percent, whose 543% annualized return and -99% drawdown came with no note. Calls without a frequency keep 0.2.
+- `risk.volatility_contributions` refuses bad inputs with a ValueError that says what to pass, where it raised a
+  KeyError, NumPy's message, or a NumPy RuntimeWarning: no weights, one return per asset (a sample covariance
+  needs two), a weighted asset with no returns, and assets of different lengths. A constant asset now has zero
+  volatility and no contributions, not a volatility of about 1e-17 with percent contributions.
 
 ## [1.0.2] - 2026-12-03
 

@@ -305,3 +305,34 @@ def test_euler_contributions_match_volatility_contributions() -> None:
     assert sum(c for c in components if c is not None) == pytest.approx(ewma.volatility)
     with pytest.raises(ValueError):
         euler_contributions(["a"], [1.0, 2.0], np.eye(2))
+
+
+def test_volatility_contributions_refuses_no_assets_with_what_to_pass() -> None:
+    with pytest.raises(ValueError, match="at least one weight, with that asset's returns"):
+        volatility_contributions({}, {}, 252)
+
+
+def test_volatility_contributions_refuses_one_return_per_asset_with_what_is_needed() -> None:
+    with pytest.raises(ValueError, match="at least two returns per asset, not 1"):
+        volatility_contributions({"a": 0.5, "b": 0.5}, {"a": [0.01], "b": [0.02]}, 252)
+
+
+def test_volatility_contributions_names_a_weighted_asset_with_no_returns() -> None:
+    with pytest.raises(ValueError, match="No returns for b; give each weighted asset"):
+        volatility_contributions({"a": 0.5, "b": 0.5}, {"a": [0.01, -0.01, 0.02]}, 252)
+
+
+def test_volatility_contributions_names_assets_of_different_lengths() -> None:
+    returns = {"a": [0.01, -0.02, 0.03, 0.0, 0.01], "b": [0.01, 0.02]}
+
+    with pytest.raises(ValueError, match="a has 5, b has 2"):
+        volatility_contributions({"a": 0.5, "b": 0.5}, returns, 252)
+
+
+def test_a_constant_asset_has_zero_volatility_and_no_contributions() -> None:
+    flat = [0.01] * 30
+    breakdown = volatility_contributions({"a": 0.5, "b": 0.5}, {"a": flat, "b": flat}, 252)
+
+    assert breakdown.volatility == 0.0
+    assert breakdown.diversification_ratio is None
+    assert all(item.percent is None for item in breakdown.contributions.values())
