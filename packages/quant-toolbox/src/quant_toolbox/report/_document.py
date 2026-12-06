@@ -37,11 +37,18 @@ class Column:
 
 
 ROW_KINDS = ("percent", "ratio", "number", "text")
+TABLE_DISPLAYS = ("table", "tiles")
 
 
 @dataclass(frozen=True)
 class TableBlock:
-    """A table of cells, with None shown as n/a."""
+    """A table of cells, with None shown as n/a.
+
+    ``display="tiles"`` shows the table as headline number tiles in HTML: each column is one tile,
+    its name the label, and the first row its value. An optional second row gives a comparison
+    (a change, say), coloured by its sign. Any other shape is refused. PDF, Markdown, Excel, and
+    JSON show the table itself, so the tiles lose nothing.
+    """
 
     title: str
     columns: list[Column]
@@ -51,8 +58,21 @@ class TableBlock:
     # One kind per row (percent, ratio, number, or text) for the non-text columns, so a row of
     # metrics can show each metric in its own kind. None: every cell takes its column's kind.
     row_kinds: list[str] | None = None
+    display: str = "table"  # "table", or "tiles" (headline numbers; see above)
 
     def __post_init__(self) -> None:
+        if self.display not in TABLE_DISPLAYS:
+            raise ValueError(
+                f"A table's display is one of {', '.join(TABLE_DISPLAYS)}, not {self.display!r}."
+            )
+        if self.display == "tiles":
+            if not self.columns or len(self.rows) not in (1, 2):
+                raise ValueError(
+                    f"A tile table has one row of values and an optional second row of "
+                    f"comparisons, not {len(self.rows)} rows of {len(self.columns)} columns."
+                )
+            if any(len(row) != len(self.columns) for row in self.rows):
+                raise ValueError("Every row of a tile table has one value per tile (column).")
         if self.row_kinds is not None and len(self.row_kinds) != len(self.rows):
             raise ValueError(
                 f"row_kinds has {len(self.row_kinds)} kinds for {len(self.rows)} rows; "
@@ -301,7 +321,7 @@ def render_html(
         '<html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{escape(document.title)}</title>",
-        f"<style>{_style(options)}</style></head><body>",
+        f"<style>{_style(options, _extra_styles(document))}</style></head><body>",
     ]
     if options is not None and options.logo:
         parts.append(f'<img class="logo" alt="" src="{logo_data_uri(options.logo)}">')
@@ -323,7 +343,7 @@ def render_html(
             items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
             parts.append(f'<div class="callout {block.level}" role="note"><ul>{items}</ul></div>')
         elif isinstance(block, TableBlock):
-            parts.append(_html_table(block))
+            parts.append(_html_tiles(block) if block.display == "tiles" else _html_table(block))
             if block.note:
                 parts.append(f'<p class="note">{escape(block.note)}</p>')
         elif isinstance(block, ChartBlock):
@@ -368,6 +388,7 @@ def to_dict(document: Document) -> dict[str, Any]:
                     "note": block.note,
                     **({"shade": True} if block.shade else {}),
                     **({"row_kinds": list(block.row_kinds)} if block.row_kinds is not None else {}),
+                    **({"display": block.display} if block.display != "table" else {}),
                 }
             )
         elif isinstance(block, ChartBlock):
@@ -428,6 +449,36 @@ def _html_table(block: TableBlock) -> str:
     )
 
 
+def _html_tiles(block: TableBlock) -> str:
+    """A tile table: one tile per column, its value large, and its comparison (if any) below,
+    coloured by sign."""
+    tiles = []
+    for position, column in enumerate(block.columns):
+        value = _tile_text(block, 0, position)
+        compare = ""
+        if len(block.rows) == 2:
+            shown = block.rows[1][position]
+            text = escape(format_cell(shown, _tile_kind(block, 1, position)))
+            compare = f'<div class="tile-compare{_sign(shown, True)}">{text}</div>'
+        tiles.append(
+            f'<div class="tile"><div class="tile-label">{escape(column.name)}</div>'
+            f'<div class="tile-value">{value}</div>{compare}</div>'
+        )
+    return '<div class="tiles">' + "".join(tiles) + "</div>"
+
+
+def _tile_kind(block: TableBlock, row: int, position: int) -> str:
+    """The kind a tile's row is shown as: the row's kind, unless the column is text."""
+    kind = block.columns[position].kind
+    if block.row_kinds is None or kind == "text":
+        return kind
+    return block.row_kinds[row]
+
+
+def _tile_text(block: TableBlock, row: int, position: int) -> str:
+    return escape(format_cell(block.rows[row][position], _tile_kind(block, row, position)))
+
+
 def _sign(value: Cell, shade: bool) -> str:
     """The class that colours a shaded table's number by its sign, or nothing."""
     if not shade or isinstance(value, str) or value is None or not math.isfinite(value):
@@ -473,12 +524,22 @@ def _anchor(title: str) -> str:
     return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
 
 
-def _style(theme: ReportOptions | None) -> str:
-    """The page's stylesheet: the default, with the theme's accent and font, the logo's rule, and
-    the firm's CSS last. With no theme, or the default one, it is the default, byte for byte."""
+def _extra_styles(document: Document) -> str:
+    """The stylesheet a document's own blocks need, added after the default: none for a document
+    of plain tables, charts, and text, so its page is the default page."""
+    if any(isinstance(block, TableBlock) and block.display == "tiles" for block in document.blocks):
+        return _TILE_STYLE
+    return ""
+
+
+def _style(theme: ReportOptions | None, extra: str = "") -> str:
+    """The page's stylesheet: the default, then ``extra`` (what the document's blocks need), then
+    the logo's rule and the firm's CSS last. With no theme, or the default one, and no ``extra``,
+    it is the default, byte for byte."""
+    style = _STYLE + extra
     if theme is None:
-        return _STYLE
-    style = _STYLE.replace(DEFAULT_ACCENT, theme.accent).replace(DEFAULT_FONT, theme.font)
+        return style
+    style = style.replace(DEFAULT_ACCENT, theme.accent).replace(DEFAULT_FONT, theme.font)
     if theme.logo:
         style += ".logo { display: block; max-height: 48px; width: auto; margin: 0 0 12px; }\n"
     if theme.css:
@@ -498,6 +559,18 @@ def _md_header(columns: list[Column]) -> str:
 def _plain(value: Cell) -> Cell:
     return None if isinstance(value, float) and not math.isfinite(value) else value
 
+
+# Added to the page only when a document has tile tables, so other pages stay byte for byte.
+_TILE_STYLE = """.tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0; }
+.tile { flex: 1 1 150px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; }
+.tile-label { color: #4b5563; font-size: 12px; } .tile-value { font-size: 22px;
+  font-variant-numeric: tabular-nums; } .tile-compare { font-size: 12px; }
+.tile-compare.gain { color: #15803d; } .tile-compare.loss { color: #b91c1c; }
+@media (prefers-color-scheme: dark) {
+  .tile { border-color: #374151; } .tile-label { color: #9ca3af; }
+  .tile-compare.gain { color: #4ade80; } .tile-compare.loss { color: #f87171; }
+}
+"""
 
 _STYLE = """
 body { font: 14px/1.5 system-ui, sans-serif; color: #1f2937; background: #fff;

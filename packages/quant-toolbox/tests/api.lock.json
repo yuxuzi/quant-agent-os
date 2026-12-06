@@ -205,7 +205,7 @@
     "METRIC_KINDS": "constant: dict",
     "REPORT_FORMATS": "constant: tuple",
     "RETURN_PERIODS": "constant: tuple",
-    "TableBlock": "dataclass(title: str, columns: list[Column], rows: list[list[Cell]], note: str, shade: bool, row_kinds: list[str] | None)",
+    "TableBlock": "dataclass(title: str, columns: list[Column], rows: list[list[Cell]], note: str, shade: bool, row_kinds: list[str] | None, display: str)",
     "TextBlock": "dataclass(title: str, lines: list[str])",
     "annual_table": "def(dates: 'Sequence[dt.date]', returns: 'Series', *, title: 'str' = 'Annual returns') -> 'TableBlock'",
     "bar_chart": "def(title: 'str', labels: 'Sequence[str]', series: 'Mapping[str, Sequence[float] | FloatArray]', *, note: 'str' = '', percent: 'bool' = False) -> 'ChartBlock'",
