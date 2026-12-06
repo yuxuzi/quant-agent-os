@@ -1,7 +1,7 @@
 # 1.0: robust at five mock funds
 
 Status: released as `1.0.0` on 2026-11-24. The tag and
-[decision 0035](../decisions/0035-what-1.0-promises.md) record the owner's release decision.
+[decision 0035](../../decisions/0035-what-1.0-promises.md) record the owner's release decision.
 
 0.8.0 showed that one fund could adopt the platform. The four mock funds that followed recorded thirteen
 generic gaps, and 0.8.0 and 0.9.0 closed six. 1.0 is the release a fund can rely on: its public surfaces
@@ -50,8 +50,8 @@ commands before handing back, and its result is reviewed before the pull request
 
 ## 3. Mock-fund rounds
 
-The five funds are [Kestrel Point](../../examples/pilot-fund/README.md) (multi-asset, its own servers) and
-the [four in `examples/mock-funds`](../../examples/mock-funds/README.md): a CLO manager and an alternatives
+The five funds are [Kestrel Point](../../../examples/pilot-fund/README.md) (multi-asset, its own servers) and
+the [four in `examples/mock-funds`](../../../examples/mock-funds/README.md): a CLO manager and an alternatives
 allocator on Azure, a long-only equity manager and a credit hedge fund on AWS. A round adopts the candidate
 at all five and writes down what it finds.
 

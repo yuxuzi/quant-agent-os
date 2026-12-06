@@ -1,8 +1,8 @@
 # 0038: Data-quality checks and notices in Quant Toolbox
 
 - Status: proposed on 2026-12-01, from the owner's direction; builds on [0026](0026-quant-toolbox.md),
-  [0033](0033-trading-calendars.md), and [0037](0037-a-standard-data-model-by-mapping.md); the 1.1 plan's
-  criterion C4
+  [0033](0033-trading-calendars.md), and [0037](0037-a-standard-data-model-by-mapping.md); the 1.0.3 plan's
+  criterion C4 (proposed for 1.1 until 2026-12-05)
 - Date: 2026-12-01
 
 ## Context

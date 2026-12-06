@@ -2,11 +2,11 @@
 
 Status: released as `1.0.2` on 2026-12-03 (proposed on 2026-11-30). The release also carries the backtest
 basics, served tool versions that follow the platform's (decision 0039), and mock-fund round 5; see the
-[changelog](../../CHANGELOG.md).
+[changelog](../../../CHANGELOG.md).
 
 ## What a patch release may carry
 
-[Decision 0035](../decisions/0035-what-1.0-promises.md) lets a patch release only fix the promised
+[Decision 0035](../../decisions/0035-what-1.0-promises.md) lets a patch release only fix the promised
 surfaces. The template packs, the examples and mock funds, and Quant Toolbox (under its own version) are
 outside that promise. So 1.0.2 carries:
 
@@ -16,7 +16,7 @@ outside that promise. So 1.0.2 carries:
 - fixes to the platform that the funds measure.
 
 Anything that adds a served tool, a setting, a command, or a file format waits for 1.1, beside the
-[1.1 plan](release-1.1.md). The owner made three calls on 2026-11-30: Quant Toolbox is released as 1.0.2 and
+[1.1 plan](../release-1.0.3.md). The owner made three calls on 2026-11-30: Quant Toolbox is released as 1.0.2 and
 its version follows the platform's from now on; the `qaos app new fund-dashboard` shortcut ships in 1.0.2;
 and a tool a caller's access refuses answers as a missing one (R3-G8), as a security fix.
 
@@ -64,7 +64,7 @@ generated application the firm owns and runs on its own machine.
 | Step | State |
 | --- | --- |
 | E1 | Done: Halyard, Merrow, and Ostley, 44 tests, each fund's `FINDINGS.md` |
-| E2 | Done: rows R3-G1 to R3-G8 in [the mock funds' README](../../examples/mock-funds/README.md#three-more-shapes-round-3) |
+| E2 | Done: rows R3-G1 to R3-G8 in [the mock funds' README](../../../examples/mock-funds/README.md#three-more-shapes-round-3) |
 | E3 | Built: `risk.present_value`, `risk.pv01`, `risk.discount_factors`, `risk.net_books`, `research.volatility_scale`, with known answers and the API lock. Released as Quant Toolbox 1.0.2, whose version now follows the platform's. Round 3b has the three funds adopt them |
 | E4 | Done: `fund-dashboard` in `quant-apps` 2.5.0 |
 | E5 | Done: a dataset may hold one row (R3-G4) |

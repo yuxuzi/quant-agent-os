@@ -5,7 +5,7 @@ people in through its identity provider, and serve its warehouse, documents, and
 to their AI clients. It follows the 0.8.0 pilot at **Kestrel Point Capital**, a fictional fund in
 [examples/pilot-fund](../examples/pilot-fund/README.md), and every step below is one that
 [`drill.sh`](../examples/pilot-fund/drill.sh) runs, timed. What the pilot found on the way is in
-[part 5 of the plan](plans/proposals-0.8.md#5-what-the-pilot-found).
+[part 5 of the plan](plans/archive/proposals-0.8.md#5-what-the-pilot-found).
 
 The general guides still apply: [deployment](deployment.md) for a server in Docker, and
 [operations](operations.md) for backups and upgrades there. This runbook is the same work for a fund that

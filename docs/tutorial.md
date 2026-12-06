@@ -1074,7 +1074,7 @@ Wrote .../qaos-tutorial/kestrel.db (783 days, 40 instruments); momentum IC 0.022
 
 The finished tools pass the same contract checks as the platform's own, on the fund's real warehouse.
 Getting there took the developer about 650 changed lines of a 731-line draft, counted in the
-[pilot's findings](plans/proposals-0.8.md#5-what-the-pilot-found).
+[pilot's findings](plans/archive/proposals-0.8.md#5-what-the-pilot-found).
 
 > **What this shows:** your existing code can be served without being rewritten, and the business
 > logic stays where it is. The converter is a developer's aid, not a promise

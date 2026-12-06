@@ -153,7 +153,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [1.0.0] - 2026-11-24
 
-1.0 is the release a fund can rely on ([plan](docs/plans/release-1.0.md)). It speaks MCP 2026-07-28 as well as the
+1.0 is the release a fund can rely on ([plan](docs/plans/archive/release-1.0.md)). It speaks MCP 2026-07-28 as well as the
 earlier handshake, keeps a record of AI use for compliance staff, draws a performance result in clients that show
 MCP Apps, and runs in a fund's cloud with readiness, JSON logs, and file secrets. Five mock funds adopted it over two
 rounds, and what they found is fixed or written down. From this release the public surfaces follow semantic
@@ -305,7 +305,7 @@ holds.
 ## [0.8.0] - 2026-11-19
 
 0.8.0 was driven by a pilot at a fictional multi-asset fund, Kestrel Point Capital
-([plan](docs/plans/proposals-0.8.md)): install the platform from a built wheel, sign the fund's people in through
+([plan](docs/plans/archive/proposals-0.8.md)): install the platform from a built wheel, sign the fund's people in through
 its own gateway, read its warehouse in place, answer its research, backtest, and risk questions, and serve its
 existing code. `examples/pilot-fund/drill.sh` runs that day offline in about 30 seconds; what it found, and what
 was fixed, is in part 5 of the plan. Four more mock funds in `examples/mock-funds/` record where the platform
@@ -456,7 +456,7 @@ template packs' own versions do not change.
   risk-engine service, behind its gateway's sign-in and desk entitlements. `drill.sh` installs the built wheels
   into a clean folder and runs the fund's day offline, timed, from install to audit;
   `tests/integration/test_pilot_fund.py` tells it in process. What it found is in part 5 of the
-  [0.8.0 plan](docs/plans/proposals-0.8.md#5-what-the-pilot-found).
+  [0.8.0 plan](docs/plans/archive/proposals-0.8.md#5-what-the-pilot-found).
 
 - **The tutorial runs on 0.8.0.** It shows sign-in through a firm's identity provider beside API keys, standing
   approvals for named tools, and a new optional Lab 10 that drafts tools from the pilot fund's legacy code and

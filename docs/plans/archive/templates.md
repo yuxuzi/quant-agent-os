@@ -5,7 +5,7 @@ commit and digest pins for git packs, writes `AGENTS.md` into its own profiles, 
 profile an `mcp` component. This plan brings App Factory in step, and makes where a template comes
 from, what it is called, and how a fix reaches a project the same story everywhere.
 
-Status key: `[x]` done and verified, `[ ]` open.
+Status: done and verified on 2026-11-12 (decision 0025). Status key: `[x]` done and verified, `[ ]` open.
 
 ## 1. What is inconsistent today
 

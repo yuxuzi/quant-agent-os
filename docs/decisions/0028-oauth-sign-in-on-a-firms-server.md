@@ -5,7 +5,7 @@
   without a command that serves sign-in
 - Date: 2026-11-17
 - Extended by: [0031](0031-jwks-sign-in.md), for providers with no introspection endpoint
-- Plan: [0.8.0](../plans/proposals-0.8.md), workstream W2
+- Plan: [0.8.0](../plans/archive/proposals-0.8.md), workstream W2
 
 ## Context
 
