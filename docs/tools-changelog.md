@@ -32,6 +32,20 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.0.3
+
+Every served tool takes 1.0.3. No schema or permission changed; these are patch fixes from the mock-fund
+census:
+
+- `list_datasets` leaves out a dataset it cannot read, or cannot open, and names it with its error in
+  `warnings`, instead of failing the whole listing.
+- `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` check for returns filed in
+  percent at the data's frequency (about 0.085 typical daily; monthly and quarterly unchanged), and
+  `analyze_performance` checks the benchmark too.
+- `analyze_risk` evidence states the ten largest volatility contributors and the rest in one statement; the
+  `contributions` table is unchanged. An asset that is zero on every observed date is named as a cash sleeve
+  or a stale price.
+
 ## 1.0.2
 
 **The tool versions follow the release** ([decision 0039](decisions/0039-tool-versions-follow-the-release.md)).

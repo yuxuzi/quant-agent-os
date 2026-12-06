@@ -10,7 +10,7 @@ and needs only numpy. It is its own package, `quant-toolbox`, in `packages/quant
 one tag releases both ([decision 0039](../decisions/0039-tool-versions-follow-the-release.md)):
 
 ```bash
-uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.2#subdirectory=packages/quant-toolbox"
+uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.3#subdirectory=packages/quant-toolbox"
 ```
 
 The platform's `toolbox` extra installs the same package, so `quant-agent-os[toolbox]` still works.

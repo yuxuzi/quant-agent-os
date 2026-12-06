@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+
 ### Added
 
 - **`ReportOptions`** (`quant_toolbox.report`): how a report is shown, kept apart from what it says. A

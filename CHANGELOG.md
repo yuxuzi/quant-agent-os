@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+
 ### Added
 
 - **A census of 25 more mock funds** (`examples/mock-funds/census/`): one per business shape, from a CTA and a
