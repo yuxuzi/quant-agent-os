@@ -62,6 +62,7 @@ def _line() -> ChartBlock:
         ({"page": "a3"}, "Unknown page 'a3'"),
         ({"slide_rows": 0}, "slide_rows must be"),
         ({"slide_rows": True}, "slide_rows must be"),
+        ({"slide_rows": 1.5}, "slide_rows must be"),
         ({"colours": ()}, "at least one hex colour"),
         ({"colours": ("red",)}, "hex code"),
         ({"accent": "#12345"}, "hex code"),

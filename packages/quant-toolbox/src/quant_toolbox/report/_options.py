@@ -101,7 +101,11 @@ class ReportOptions:
         _one_of("markdown_charts", self.markdown_charts, MARKDOWN_CHARTS)
         _one_of("flavour", self.flavour, FLAVOURS)
         _one_of("page", self.page, PAGES)
-        if isinstance(self.slide_rows, bool) or self.slide_rows < 1:
+        if (
+            isinstance(self.slide_rows, bool)
+            or not isinstance(self.slide_rows, int)
+            or self.slide_rows < 1
+        ):
             raise ValueError(
                 f"slide_rows must be a whole number of at least 1, not {self.slide_rows!r}."
             )

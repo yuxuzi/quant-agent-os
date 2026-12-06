@@ -6,6 +6,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Report options: `slide_rows` must be a whole number; a fraction such as 1.5 is refused.
+
 ## [1.0.3] - 2026-12-06
 
 ### Added

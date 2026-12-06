@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Quant Toolbox reports: `slide_rows` must be a whole number; a fraction is refused.
+
 ## [1.0.3] - 2026-12-06
 
 ### Added
