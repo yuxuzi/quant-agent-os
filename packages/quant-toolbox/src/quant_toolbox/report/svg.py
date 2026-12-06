@@ -15,6 +15,7 @@ from quant_toolbox.report._document import ChartBlock
 from quant_toolbox.report._options import COLOURS, DEFAULT_FONT, ReportOptions
 
 WIDTH, HEIGHT = 720, 320
+COLUMN_WIDTH = 400  # a chart in a column of a page: narrower, so its labels keep their size
 LABELS = 5  # date labels on a line chart's axis
 _XML_DECLARATION = re.compile(r"^<\?xml[^>]*\?>\s*")
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)

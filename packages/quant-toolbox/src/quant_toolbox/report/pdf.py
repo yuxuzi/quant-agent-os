@@ -26,6 +26,7 @@ from quant_toolbox.report._document import (
     TextBlock,
     _cell_kind,
     _titles,
+    flatten,
     format_cell,
     provenance,
     to_dict,
@@ -64,6 +65,7 @@ def render_pdf(
     accent (the title's colour), the logo, a contents list, and numbered titles.
     """
     fpdf = require("fpdf", extra="pdf", purpose="writing PDF reports")
+    document = flatten(document)
     if font is not None and not font.is_file():
         raise FileNotFoundError(f"The PDF font {str(font)!r} is not a file; pass a Unicode TTF.")
     colours = tuple(options.colours) if options is not None else COLOURS
@@ -197,7 +199,7 @@ def _block(fpdf: Any, pdf: Any, block: Block, title: str, colours: tuple[str, ..
         _table(fpdf, pdf, block)
     elif isinstance(block, ChartBlock):
         _chart(pdf, block, colours)
-    else:
+    elif isinstance(block, TextBlock):
         pdf.set_font(pdf.family, "", 8.5)
         for line in block.lines:
             pdf.multi_cell(pdf.epw, 4.5, pdf.clean(f"- {line}"), new_x="LMARGIN", new_y="NEXT")

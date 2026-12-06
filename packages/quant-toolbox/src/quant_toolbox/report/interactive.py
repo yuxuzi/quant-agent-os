@@ -51,8 +51,11 @@ def chart_html(
     *,
     include_plotlyjs: bool | str = True,
     theme: ReportOptions | None = None,
+    responsive: bool = False,
 ) -> str:
     """``block`` as an HTML fragment; plotly.js inline (``True``), from its CDN (``"cdn"``), or
-    not at all (``False``, when the page already has it). ``theme`` is as in `figure`."""
+    not at all (``False``, when the page already has it). ``theme`` is as in `figure`.
+    ``responsive`` lets the chart fill its container, as a chart in a group needs."""
     chart = figure(block, theme=theme)
-    return str(chart.to_html(full_html=False, include_plotlyjs=include_plotlyjs))
+    config = {"responsive": True} if responsive else None
+    return str(chart.to_html(full_html=False, include_plotlyjs=include_plotlyjs, config=config))

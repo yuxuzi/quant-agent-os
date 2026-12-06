@@ -192,7 +192,7 @@
     "run_checks": "def(subject: 'Subject', *, checks: 'Sequence[str | Check] | None' = None, config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None) -> 'QualityReport'"
   },
   "quant_toolbox.report": {
-    "Block": "union: CalloutBlock | ChartBlock | TableBlock | TextBlock",
+    "Block": "union: CalloutBlock | ChartBlock | GroupBlock | TableBlock | TextBlock",
     "CALLOUT_LEVELS": "constant: tuple",
     "CHART_MODES": "constant: tuple",
     "CalloutBlock": "dataclass(title: str, lines: list[str], level: str)",
@@ -255,7 +255,7 @@
     "write_workbook": "def(document: 'Document', path: 'Path') -> 'Path'"
   },
   "quant_toolbox.report.interactive": {
-    "chart_html": "def(block: 'ChartBlock', *, include_plotlyjs: 'bool | str' = True, theme: 'ReportOptions | None' = None) -> 'str'",
+    "chart_html": "def(block: 'ChartBlock', *, include_plotlyjs: 'bool | str' = True, theme: 'ReportOptions | None' = None, responsive: 'bool' = False) -> 'str'",
     "figure": "def(block: 'ChartBlock', *, theme: 'ReportOptions | None' = None) -> 'Any'"
   },
   "quant_toolbox.report.pdf": {

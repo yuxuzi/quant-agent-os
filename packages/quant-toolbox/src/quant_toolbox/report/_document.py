@@ -11,7 +11,8 @@ from __future__ import annotations
 import datetime as dt
 import math
 import re
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
 from html import escape
 from typing import Any
 
@@ -144,7 +145,91 @@ class CalloutBlock:
             )
 
 
-Block = TableBlock | ChartBlock | TextBlock | CalloutBlock
+@dataclass(frozen=True)
+class GroupBlock:
+    """Blocks shown side by side (``arrange="columns"``, ``columns`` wide) or as tabs (one tab per
+    block, labelled by its title). A group may sit in a group, once: a group inside a group cannot
+    hold a group."""
+
+    title: str
+    blocks: list[Block]
+    arrange: str = "columns"
+    columns: int = 2
+
+    def __post_init__(self) -> None:
+        if self.arrange not in GROUP_ARRANGEMENTS:
+            raise ValueError(
+                f"A group is arranged as {' or '.join(GROUP_ARRANGEMENTS)}, not {self.arrange!r}."
+            )
+        if isinstance(self.columns, bool) or not isinstance(self.columns, int) or self.columns < 1:
+            raise ValueError(
+                f"A group's columns is a whole number of at least 1, not {self.columns!r}."
+            )
+        for child in self.blocks:
+            if isinstance(child, GroupBlock) and any(
+                isinstance(g, GroupBlock) for g in child.blocks
+            ):
+                raise ValueError(
+                    f"Groups nest once: {child.title!r} sits in {self.title!r} and holds a group, "
+                    "which is one level too deep."
+                )
+
+
+Block = TableBlock | ChartBlock | TextBlock | CalloutBlock | GroupBlock
+
+GROUP_ARRANGEMENTS = ("columns", "tabs")
+
+
+@dataclass(frozen=True)
+class _Node:
+    """A block at its place in a document: its path of indexes, and how it is drawn in context."""
+
+    path: tuple[int, ...]
+    block: Block
+    in_group: bool  # inside any group: plotly fits its container
+    narrow: bool  # inside a columns group: a chart is drawn at the column's width
+
+
+def _walk(
+    blocks: list[Block],
+    prefix: tuple[int, ...] = (),
+    *,
+    in_group: bool = False,
+    narrow: bool = False,
+) -> Iterator[_Node]:
+    """Every block in reading order, groups before their blocks: the one walk the renderers and
+    `flatten` share, so the first chart is the same chart everywhere."""
+    for index, block in enumerate(blocks):
+        path = (*prefix, index)
+        yield _Node(path, block, in_group, narrow)
+        if isinstance(block, GroupBlock):
+            yield from _walk(
+                block.blocks,
+                path,
+                in_group=True,
+                narrow=narrow or block.arrange == "columns",
+            )
+
+
+def flatten(document: Document) -> Document:
+    """``document`` with every group replaced by its blocks, for a format that cannot draw a
+    group. Columns become a sequence. Tabs become sub-titled blocks, each title prefixed "Group
+    — Child". Nothing else changes, so a document with no groups comes back with the same blocks."""
+    return replace(document, blocks=_flatten_blocks(document.blocks))
+
+
+def _flatten_blocks(blocks: list[Block]) -> list[Block]:
+    flat: list[Block] = []
+    for block in blocks:
+        if not isinstance(block, GroupBlock):
+            flat.append(block)
+        elif block.arrange == "columns":
+            flat += _flatten_blocks(block.blocks)
+        else:
+            for child in block.blocks:
+                for leaf in _flatten_blocks([child]):
+                    flat.append(replace(leaf, title=f"{block.title} \u2014 {leaf.title}"))
+    return flat
 
 
 @dataclass(frozen=True)
@@ -199,6 +284,7 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
     ``options`` adds a contents list (``toc``) and numbered titles (``numbered``); see
     `ReportOptions`. Without options the text is as it always was.
     """
+    document = flatten(document)
     titles = _titles(document, bool(options and options.numbered))
     lines = [f"# {document.title}", ""]
     if document.subtitle:
@@ -228,7 +314,7 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
                 lines += [f"_{_md(block.note)}_", ""]
         elif isinstance(block, ChartBlock):
             lines += _markdown_chart(block)
-        else:
+        elif isinstance(block, TextBlock):
             lines += [f"- {_md(line)}" for line in block.lines] + [""]
     if document.footer:
         lines += ["---", "", _md(document.footer), ""]
@@ -310,12 +396,20 @@ def render_html(
     script), ``interactive`` (plotly, with plotly.js inline once, so the page works offline), or
     ``interactive-cdn`` (plotly.js from its CDN: a small file that needs the viewer online).
     A document of more than six blocks opens with a table of contents, and ``options`` (a
-    `ReportOptions`) sets the theme, a contents list, and numbered titles.
+    `ReportOptions`) sets the theme, a contents list, and numbered titles. Groups draw as columns
+    or as tabs whose inactive panels are hidden without script; plotly.js is inline once, in the
+    first chart in reading order, wherever it sits.
     """
     if charts not in CHART_MODES:
         raise ValueError(f"charts must be one of {', '.join(CHART_MODES)}, not {charts!r}.")
-    drawn = 0
-    titles = _titles(document, bool(options and options.numbered))
+    nodes = list(_walk(document.blocks))
+    page = _Page(
+        charts=charts,
+        theme=options,
+        names=_named(nodes, bool(options and options.numbered)),
+        nodes={node.path: node for node in nodes},
+        first_chart=next((node.path for node in nodes if isinstance(node.block, ChartBlock)), None),
+    )
     parts = [
         "<!doctype html>",
         '<html lang="en"><head><meta charset="utf-8">',
@@ -333,30 +427,110 @@ def render_html(
     contents = len(document.blocks) > TOC_THRESHOLD or bool(options and options.toc)
     if contents and document.blocks:
         items = "".join(
-            f'<li><a href="#{_section_id(number)}">{escape(title)}</a></li>'
-            for number, title in enumerate(titles, 1)
+            f'<li><a href="#{_section_id(number)}">{escape(page.names[(number - 1,)])}</a></li>'
+            for number in range(1, len(document.blocks) + 1)
         )
         parts.append(f'<nav class="toc" aria-label="Contents"><ol>{items}</ol></nav>')
-    for number, (block, title) in enumerate(zip(document.blocks, titles, strict=True), 1):
-        parts.append(f'<section id="{_section_id(number)}"><h2>{escape(title)}</h2>')
-        if isinstance(block, CalloutBlock):
-            items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
-            parts.append(f'<div class="callout {block.level}" role="note"><ul>{items}</ul></div>')
-        elif isinstance(block, TableBlock):
-            parts.append(_html_tiles(block) if block.display == "tiles" else _html_table(block))
-            if block.note:
-                parts.append(f'<p class="note">{escape(block.note)}</p>')
-        elif isinstance(block, ChartBlock):
-            parts.append(_figure(block, _draw(block, charts, first=drawn == 0, theme=options)))
-            drawn += 1
-        else:
-            items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
-            parts.append(f"<ul>{items}</ul>")
-        parts.append("</section>")
+    for number, block in enumerate(document.blocks, 1):
+        parts.append(_section(block, number, page))
     if document.footer:
         parts.append(f"<footer>{escape(document.footer)}</footer>")
     parts.append("</body></html>")
     return "\n".join(parts) + "\n"
+
+
+@dataclass(frozen=True)
+class _Page:
+    """What the HTML renderer needs about the whole page, in one place."""
+
+    charts: str
+    theme: ReportOptions | None
+    names: dict[tuple[int, ...], str]  # each block's heading, by its place in the document
+    nodes: dict[tuple[int, ...], _Node]
+    first_chart: tuple[int, ...] | None  # the chart that carries plotly.js, in reading order
+
+
+def _section(block: Block, number: int, page: _Page) -> str:
+    path = (number - 1,)
+    if isinstance(block, GroupBlock):
+        heading = f"<h2>{escape(block.title)}</h2>"
+        body = _group_html(block, path, page)
+    else:
+        heading = f"<h2>{escape(page.names[path])}</h2>"
+        body = _body(block, path, page)
+    return "\n".join([f'<section id="{_section_id(number)}">{heading}', body, "</section>"])
+
+
+def _body(block: Block, path: tuple[int, ...], page: _Page) -> str:
+    """A leaf block's content, without its heading."""
+    if isinstance(block, CalloutBlock):
+        items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
+        return f'<div class="callout {block.level}" role="note"><ul>{items}</ul></div>'
+    if isinstance(block, TableBlock):
+        table = _html_tiles(block) if block.display == "tiles" else _html_table(block)
+        if not block.note:
+            return table
+        return table + "\n" + f'<p class="note">{escape(block.note)}</p>'
+    if isinstance(block, ChartBlock):
+        node = page.nodes[path]
+        drawn = _draw(
+            block,
+            page.charts,
+            first=path == page.first_chart,
+            theme=page.theme,
+            in_group=node.in_group,
+            narrow=node.narrow,
+        )
+        return _figure(block, drawn)
+    assert isinstance(block, TextBlock)  # a group is never a leaf: _walk yields its blocks
+    items = "".join(f"<li>{escape(line)}</li>" for line in block.lines)
+    return f"<ul>{items}</ul>"
+
+
+def _group_html(group: GroupBlock, path: tuple[int, ...], page: _Page) -> str:
+    """A group's markup: its blocks in columns, or as tabs whose panels CSS shows one at a time."""
+    if group.arrange == "columns":
+        cells = []
+        for index, child in enumerate(group.blocks):
+            child_path = (*path, index)
+            content = _content(child, child_path, page)
+            cells.append(
+                f'<div class="cell"><h3>{escape(page.names[child_path])}</h3>{content}</div>'
+            )
+        style = f"grid-template-columns: repeat({group.columns}, minmax(0, 1fr))"
+        return f'<div class="cols" style="{style}">' + "".join(cells) + "</div>"
+    gid = _gid(path)
+    inputs, labels, panels = [], [], []
+    for index, child in enumerate(group.blocks):
+        child_path = (*path, index)
+        checked = " checked" if index == 0 else ""
+        inputs.append(
+            f'<input type="radio" name="{gid}" id="{gid}-{index}" class="tab-input"{checked}>'
+        )
+        labels.append(f'<label for="{gid}-{index}">{escape(page.names[child_path])}</label>')
+        panels.append(
+            f'<div class="tab-panel" id="{gid}-p{index}">{_content(child, child_path, page)}</div>'
+        )
+    return (
+        '<div class="tabs">'
+        + "".join(inputs)
+        + '<div class="tab-bar">'
+        + "".join(labels)
+        + '</div><div class="tab-panels">'
+        + "".join(panels)
+        + "</div></div>"
+    )
+
+
+def _content(block: Block, path: tuple[int, ...], page: _Page) -> str:
+    if isinstance(block, GroupBlock):
+        return _group_html(block, path, page)
+    return _body(block, path, page)
+
+
+def _gid(path: tuple[int, ...]) -> str:
+    """The id a group's markup and its tab CSS share."""
+    return "g" + "-".join(str(index) for index in path)
 
 
 TOC_THRESHOLD = 6
@@ -376,52 +550,50 @@ def _figure(block: ChartBlock, markup: str) -> str:
 
 def to_dict(document: Document) -> dict[str, Any]:
     """Return ``document`` as plain data for JSON, with NaN as None."""
-    blocks: list[dict[str, Any]] = []
-    for block in document.blocks:
-        if isinstance(block, TableBlock):
-            blocks.append(
-                {
-                    "type": "table",
-                    "title": block.title,
-                    "columns": [column.name for column in block.columns],
-                    "rows": [[_plain(value) for value in row] for row in block.rows],
-                    "note": block.note,
-                    **({"shade": True} if block.shade else {}),
-                    **({"row_kinds": list(block.row_kinds)} if block.row_kinds is not None else {}),
-                    **({"display": block.display} if block.display != "table" else {}),
-                }
-            )
-        elif isinstance(block, ChartBlock):
-            chart: dict[str, Any] = {
-                "type": "chart",
-                "title": block.title,
-                "dates": [day.isoformat() for day in block.dates],
-                "series": {
-                    name: [_plain(value) for value in values]
-                    for name, values in block.series.items()
-                },
-            }
-            if block.kind == "bar":
-                chart |= {"kind": "bar", "labels": block.labels}
-            blocks.append(chart)
-        elif isinstance(block, CalloutBlock):
-            blocks.append(
-                {
-                    "type": "callout",
-                    "title": block.title,
-                    "level": block.level,
-                    "lines": block.lines,
-                }
-            )
-        else:
-            blocks.append({"type": "text", "title": block.title, "lines": block.lines})
     plain: dict[str, Any] = {"title": document.title, "subtitle": document.subtitle}
     if document.as_of is not None:
         plain["as_of"] = document.as_of.isoformat()
     if document.sources:
         plain["sources"] = list(document.sources)
-    plain["blocks"] = blocks
+    plain["blocks"] = [_plain_block(block) for block in document.blocks]
     return plain | ({"footer": document.footer} if document.footer else {})
+
+
+def _plain_block(block: Block) -> dict[str, Any]:
+    if isinstance(block, GroupBlock):
+        return {
+            "type": "group",
+            "title": block.title,
+            "arrange": block.arrange,
+            "columns": block.columns,
+            "blocks": [_plain_block(child) for child in block.blocks],
+        }
+    if isinstance(block, TableBlock):
+        return {
+            "type": "table",
+            "title": block.title,
+            "columns": [column.name for column in block.columns],
+            "rows": [[_plain(value) for value in row] for row in block.rows],
+            "note": block.note,
+            **({"shade": True} if block.shade else {}),
+            **({"row_kinds": list(block.row_kinds)} if block.row_kinds is not None else {}),
+            **({"display": block.display} if block.display != "table" else {}),
+        }
+    if isinstance(block, ChartBlock):
+        chart: dict[str, Any] = {
+            "type": "chart",
+            "title": block.title,
+            "dates": [day.isoformat() for day in block.dates],
+            "series": {
+                name: [_plain(value) for value in values] for name, values in block.series.items()
+            },
+        }
+        if block.kind == "bar":
+            chart |= {"kind": "bar", "labels": block.labels}
+        return chart
+    if isinstance(block, CalloutBlock):
+        return {"type": "callout", "title": block.title, "level": block.level, "lines": block.lines}
+    return {"type": "text", "title": block.title, "lines": block.lines}
 
 
 def _html_table(block: TableBlock) -> str:
@@ -486,37 +658,53 @@ def _sign(value: Cell, shade: bool) -> str:
     return " gain" if value > 0 else " loss" if value < 0 else ""
 
 
-def _draw(block: ChartBlock, charts: str, *, first: bool, theme: ReportOptions | None) -> str:
+def _draw(
+    block: ChartBlock,
+    charts: str,
+    *,
+    first: bool,
+    theme: ReportOptions | None,
+    in_group: bool = False,
+    narrow: bool = False,
+) -> str:
+    """A chart's markup. ``in_group`` makes plotly fit its container; ``narrow`` (a column) draws
+    pygal at the column's width, so its labels keep their size."""
     if charts == "static":
-        from quant_toolbox.report.svg import chart_svg
+        from quant_toolbox.report.svg import COLUMN_WIDTH, WIDTH, chart_svg
 
-        return chart_svg(block, theme=theme)
+        return chart_svg(block, theme=theme, width=COLUMN_WIDTH if narrow else WIDTH)
     from quant_toolbox.report.interactive import chart_html
 
     return chart_html(
         block,
         include_plotlyjs=("cdn" if charts.endswith("cdn") else True) if first else False,
         theme=theme,
+        responsive=in_group,
     )
 
 
-def _titles(document: Document, numbered: bool) -> list[str]:
-    """Each block's heading: its title, or with ``numbered``, "Table 1." or "Figure 1." before
-    it. Only tables and charts are numbered; callouts and text are not."""
-    if not numbered:
-        return [block.title for block in document.blocks]
-    titles: list[str] = []
+def _named(nodes: list[_Node], numbered: bool) -> dict[tuple[int, ...], str]:
+    """Each node's heading by its place: a group's title, or a block's title with, when
+    ``numbered``, "Table 1." or "Figure 1." before it. Callouts and text are not numbered."""
+    names: dict[tuple[int, ...], str] = {}
     tables = figures = 0
-    for block in document.blocks:
-        if isinstance(block, TableBlock):
+    for node in nodes:
+        block = node.block
+        if isinstance(block, TableBlock) and numbered:
             tables += 1
-            titles.append(f"Table {tables}. {block.title}")
-        elif isinstance(block, ChartBlock):
+            names[node.path] = f"Table {tables}. {block.title}"
+        elif isinstance(block, ChartBlock) and numbered:
             figures += 1
-            titles.append(f"Figure {figures}. {block.title}")
+            names[node.path] = f"Figure {figures}. {block.title}"
         else:
-            titles.append(block.title)
-    return titles
+            names[node.path] = block.title
+    return names
+
+
+def _titles(document: Document, numbered: bool) -> list[str]:
+    """Each top-level block's heading, for a flat document (its groups already flattened)."""
+    names = _named(list(_walk(document.blocks)), numbered)
+    return [names[(index,)] for index in range(len(document.blocks))]
 
 
 def _anchor(title: str) -> str:
@@ -527,9 +715,25 @@ def _anchor(title: str) -> str:
 def _extra_styles(document: Document) -> str:
     """The stylesheet a document's own blocks need, added after the default: none for a document
     of plain tables, charts, and text, so its page is the default page."""
-    if any(isinstance(block, TableBlock) and block.display == "tiles" for block in document.blocks):
-        return _TILE_STYLE
-    return ""
+    nodes = list(_walk(document.blocks))
+    parts = []
+    if any(isinstance(n.block, TableBlock) and n.block.display == "tiles" for n in nodes):
+        parts.append(_TILE_STYLE)
+    if any(isinstance(n.block, GroupBlock) and n.block.arrange == "columns" for n in nodes):
+        parts.append(_COLUMN_STYLE)
+    tabs = [n for n in nodes if isinstance(n.block, GroupBlock) and n.block.arrange == "tabs"]
+    if tabs:
+        parts.append(_TAB_STYLE)
+        for node in tabs:
+            gid = _gid(node.path)
+            for index in range(len(node.block.blocks)):  # type: ignore[union-attr]
+                parts.append(
+                    f'#{gid}-{index}:checked ~ .tab-bar label[for="{gid}-{index}"] '
+                    "{ font-weight: 600; color: #111827; border-bottom-color: #2563eb; }\n"
+                    f"#{gid}-{index}:checked ~ .tab-panels > #{gid}-p{index} "
+                    "{ visibility: visible; height: auto; overflow: visible; }\n"
+                )
+    return "".join(parts)
 
 
 def _style(theme: ReportOptions | None, extra: str = "") -> str:
@@ -562,6 +766,31 @@ def _plain(value: Cell) -> Cell:
 
 # Added to the page only when a document has tile tables, so other pages stay byte for byte.
 _TILE_STYLE = """.tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0; }
+.tile { flex: 1 1 150px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; }
+.tile-label { color: #4b5563; font-size: 12px; } .tile-value { font-size: 22px;
+  font-variant-numeric: tabular-nums; } .tile-compare { font-size: 12px; }
+.tile-compare.gain { color: #15803d; } .tile-compare.loss { color: #b91c1c; }
+@media (prefers-color-scheme: dark) {
+  .tile { border-color: #374151; } .tile-label { color: #9ca3af; }
+  .tile-compare.gain { color: #4ade80; } .tile-compare.loss { color: #f87171; }
+}
+"""
+# Groups: columns collapse to one column on a narrow screen; tabs hide inactive panels with
+# visibility, height, and overflow, never display: none, so a chart in a hidden tab still measures
+# its real width. The per-tab rules that show the checked tab are added by _extra_styles.
+_COLUMN_STYLE = """.cols { display: grid; gap: 16px; align-items: start; } .cell { min-width: 0; }
+@media (max-width: 720px) { .cols { grid-template-columns: 1fr !important; } }
+"""
+_TAB_STYLE = """.tabs { position: relative; margin: 8px 0; }
+.tab-input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.tab-bar { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #e5e7eb; }
+.tab-bar label { padding: 4px 10px; cursor: pointer; color: #4b5563;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab-panel { visibility: hidden; height: 0; overflow: hidden; }
+@media print { .tab-panel { visibility: visible; height: auto; overflow: visible; } }
+"""
+
+_STYLE = """.tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0; }
 .tile { flex: 1 1 150px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; }
 .tile-label { color: #4b5563; font-size: 12px; } .tile-value { font-size: 22px;
   font-variant-numeric: tabular-nums; } .tile-compare { font-size: 12px; }
