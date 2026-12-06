@@ -201,3 +201,19 @@ def test_a_chart_in_a_three_column_slide_group_is_narrower_than_in_two() -> None
 
     assert 'viewBox="0 0 322 440"' in html3  # each of three cells: (1000 - 2 * 16) // 3
     assert 'viewBox="0 0 560 440"' in html2  # two columns keep the deck's column width
+
+
+def test_a_chart_in_a_columns_group_nested_in_another_is_as_wide_as_its_parent_cell() -> None:
+    pytest.importorskip("pygal")
+    dates = [dt.date(2024, 1, 31), dt.date(2024, 2, 29)]
+
+    def chart(title: str) -> ChartBlock:
+        return line_chart(title, dates, {"Fund": [1.0, 1.1]})
+
+    inner = GroupBlock("Inner", [chart("A"), chart("B")], columns=2)
+    nested = Document("Nested", blocks=[GroupBlock("Outer", [inner, chart("C")], columns=2)])
+    html = render_html(nested, options=DECK)
+
+    assert 'viewBox="0 0 272 440"' in html  # (560 - 16) // 2: half of the outer cell
+    assert 'viewBox="0 0 560 440"' in html  # the chart directly in the outer cell keeps 560
+    assert 'viewBox="0 0 1000 440"' not in html  # a nested chart is not the full slide width
