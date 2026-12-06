@@ -17,7 +17,7 @@ The platform's `toolbox` extra installs the same package, so `quant-agent-os[too
 
 ## What it holds
 
-Nine subpackages in layers; each imports only the ones above it.
+Ten subpackages in layers; each imports only the ones above it.
 
 | Layer | Subpackage | Holds |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ Nine subpackages in layers; each imports only the ones above it.
 | 4 | `quant_toolbox.report` | a report as data (tables, charts, text) rendered to Markdown, HTML, JSON, PDF, or Excel, with `write_report` choosing by suffix; callouts that put warnings, such as data-quality findings, above the numbers; an as-of date and sources under every title; the investor tear sheet, the monthly factsheet, and the risk report, each built from sections that stand alone; chart builders; run reports and comparisons; metric formatting |
 | 4 | `quant_toolbox.audit` | provenance, code versions, run folders that are never reused, JSON-safe results |
 | 5 | `quant_toolbox.testing` | bias checks for a project's own signals and strategies: no look-ahead, the future never changes the past, costs only cost, no edge on random walks; the contract a firm's own notification channel must meet |
+| 5 | `quant_toolbox.cleaning` | a data engineer's check of a table as it arrived (CSV, JSON, a pandas DataFrame, or Python): each column's kind, counts, missing however spelled, mean, median, spread, range, suspicious outliers, mixed date, time, and number forms, repeated or unsorted dates; issues with their source lines and an analysis report; a plan that fixes them, lossless steps on, lossy ones off, ambiguous ones waiting for a choice; versions kept beside the read-only original with every change logged; `python -m quant_toolbox.cleaning` |
 
 Import from a subpackage, never from a file whose name starts with an underscore:
 

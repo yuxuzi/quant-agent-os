@@ -100,6 +100,29 @@ puts blocks in `columns` or in `tabs`; `flatten(document)` turns groups into a s
 that cannot draw them, which Markdown, PDF, and Excel do. An option a format does not use is listed in
 the `ReportOptions` docstring. The runnable example is `examples/report_options.py`.
 
+## Clean a table
+
+`cleaning` checks a table as it arrived and fixes it by a plan you can read, keeping every version:
+
+```python
+from quant_toolbox import cleaning
+from quant_toolbox.report import write_report
+
+found = cleaning.check("prices.csv")  # also .json, a pandas DataFrame, a dict, or records
+write_report(found.document(), "check.html")  # profiles, issues with their lines, and the plan
+plan = cleaning.enable(found.plan, "normalize", "date", day_first=True)  # settle 01/02/2024
+
+versions = cleaning.Versions("work/prices")
+versions.start("prices.csv")  # the original, copied byte for byte and read-only
+versions.commit(plan, note="standard formats")  # v1.csv, v1.plan.json, v1.changes.csv
+frame = cleaning.to_frame(versions.read(), found.kinds)  # typed, if pandas is installed
+```
+
+Lossless steps (one form per column, missing cells empty, exact repeats, sorting) are on; steps that
+lose text or rows are off until you turn them on; an ambiguous one waits for its choice. From a shell:
+`python -m quant_toolbox.cleaning check prices.csv --report check.html --plan plan.json`, then
+`... fix prices.csv --into work/prices --plan plan.json`, and `... history work/prices`.
+
 ## Test
 
 ```bash

@@ -10,6 +10,15 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`quant_toolbox.cleaning`**, a new subpackage for a table as it arrived: `load` reads CSV, JSON (records,
+  columns, or pandas' split form), a pandas DataFrame, a dict, or records as text cells; `check` profiles each
+  column (kind, count, missing however spelled, distinct, mean, median, standard deviation, range, outliers
+  beyond 10 median absolute deviations, the forms its cells are written in, unreadable cells) and returns its
+  issues with their source lines, a suggested plan (`Fix` steps: `normalize`, `set_missing`, `drop_duplicates`,
+  `keep_last`, `sort`), and `document()`, an analysis report for `write_report`; `fix` applies a plan and logs
+  every `Change`; `Versions` keeps the original read-only and each fixed version, its plan, and its changes,
+  never overwriting a file; `to_frame` returns a typed DataFrame; `enable` and `load_plan` edit a plan;
+  `python -m quant_toolbox.cleaning` runs check, fix, and history. Only numpy is needed.
 - **`ReportOptions`** (`quant_toolbox.report`): how a report is shown, kept apart from what it says. A
   frozen dataclass with the theme (`colours`, `accent`, `font`, `logo`, `css`), contents (`toc`), numbering
   (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). The fields for slides

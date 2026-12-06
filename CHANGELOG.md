@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Quant Toolbox `cleaning`: profile, check, fix, and version a table** (CSV, JSON, or a pandas DataFrame),
+  with an analysis report and `python -m quant_toolbox.cleaning`; the original is never changed. See the
+  toolbox changelog.
 - **A census of 25 more mock funds** (`examples/mock-funds/census/`): one per business shape, from a CTA and a
   cat-bond fund to crypto marked every calendar day and a 400-name stat arb, each with its data habits (gaps,
   late or stale assets, percent units, repeated dates, text columns, appraisal smoothing). Each fund's files are
