@@ -118,3 +118,12 @@ def test_a_dataset_gets_both_warnings_with_its_dates(tmp_path: Path) -> None:
     assert record.output is not None
     warnings: list[Any] = record.output["warnings"]
     assert [item for item in warnings if item in EXPECTED] == EXPECTED
+
+
+def test_an_asset_zero_on_every_date_is_named_as_cash_or_a_stale_price() -> None:
+    """Census finding: two funds' cash sleeves were reported as carried-forward prices."""
+    warnings = carried_forward_warnings({"CASH": [0.0] * 8, "A": [0.01, -0.02] * 4})
+    assert warnings == [
+        "CASH returned exactly zero on every date: a cash sleeve, or a price that never updates. "
+        "The figures use the returns as given."
+    ]

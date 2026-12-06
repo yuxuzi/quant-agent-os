@@ -33,7 +33,7 @@ from quant_agent_os.data import DirectoryDatasetStore  # noqa: E402
 from quant_agent_os.runtime import ToolCall, ToolExecutor  # noqa: E402
 from quant_agent_os.tools import PermissionPolicy, ToolRegistry  # noqa: E402
 from quant_platform import compose  # noqa: E402
-from quant_toolbox.report import ReportOptions, tear_sheet, write_report  # noqa: E402
+from quant_toolbox.report import CalloutBlock, ReportOptions, tear_sheet, write_report  # noqa: E402
 
 # The sections a branded monthly or quarterly letter shows; daily funds show every section.
 LETTER_SECTIONS = ("warnings", "headline", "returns", "benchmark", "drawdowns", "notes")
@@ -88,9 +88,7 @@ def _figures(tool: str, output: dict[str, Any]) -> dict[str, Any]:
             for name in ("periods", "periods_per_year", "volatility", "gross_exposure")
         } | {"net_exposure": output.get("net_exposure")}
     if tool == "list_datasets":
-        return {
-            item["id"]: item.get("periods_per_year") for item in output.get("datasets", [])
-        }
+        return {item["id"]: item.get("periods_per_year") for item in output.get("datasets", [])}
     if tool in ("analyze_signal", "run_backtest"):
         return {"periods_per_year": output.get("periods_per_year")}
     return {}
@@ -116,8 +114,7 @@ def _report(spec: FundSpec, folder: Path, store: DirectoryDatasetStore) -> Obser
     except Exception as error:  # the census records any failure as a finding
         return Observation(spec.slug, "tear_sheet", "error", f"{type(error).__name__}: {error}")
     warnings = [
-        str(getattr(block, "text", "")) for block in document.blocks
-        if type(block).__name__ == "CalloutBlock"
+        line for block in document.blocks if isinstance(block, CalloutBlock) for line in block.lines
     ]
     return Observation(
         fund=spec.slug,
@@ -163,7 +160,9 @@ def run_fund(spec: FundSpec, root: Path) -> list[Observation]:
     if spec.signal:
         signal = {"dataset": f"{spec.slug}_signal"}
         observations.append(
-            _call(executor, spec.slug, "analyze_signal", signal=signal, returns={"dataset": returns})
+            _call(
+                executor, spec.slug, "analyze_signal", signal=signal, returns={"dataset": returns}
+            )
         )
         observations.append(
             _call(
@@ -214,8 +213,10 @@ def _table(results: dict[str, list[Observation]], root: Path) -> str:
         for item in observations:
             errors = compare(item, known)
             worst = max(errors.values(), default=math.nan)
-            note = (item.error or "")[:90] if item.status != "ok" else (
-                f"{worst:.2e}" if errors else ""
+            note = (
+                (item.error or "")[:90]
+                if item.status != "ok"
+                else (f"{worst:.2e}" if errors else "")
             )
             lines.append(
                 f"| {slug} | {item.call} | {item.status} | {item.output_bytes / 1000:.1f} | "

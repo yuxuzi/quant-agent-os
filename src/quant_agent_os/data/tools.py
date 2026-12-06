@@ -7,12 +7,14 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from quant_agent_os import __version__
-from quant_agent_os.data.datasets import DatasetInfo, DatasetStore
+from quant_agent_os.data.datasets import DatasetError, DatasetInfo, DatasetStore
 from quant_agent_os.evidence import Evidence
 from quant_agent_os.tools import Permission, ResourceSpec, ToolSpec, tool
 
 LISTED_COLUMNS = 20
 """A listing names this many columns of each dataset; one dataset by id names them all."""
+UNREADABLE_NAMED = 5
+"""A listing names this many unreadable datasets, each with its error, and counts the rest."""
 
 
 class DatasetQuery(BaseModel):
@@ -48,14 +50,27 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
         ids = [params.dataset_id] if params.dataset_id else store.ids()
         if params.prefix:
             ids = [dataset_id for dataset_id in ids if dataset_id.startswith(params.prefix)]
-        infos = [store.get(dataset_id).info() for dataset_id in ids]
-        if not params.dataset_id:
+        unreadable: list[tuple[str, str]] = []
+        if params.dataset_id:
+            infos = [store.get(params.dataset_id).info()]
+        else:
+            infos, unreadable = _readable(store, ids)
             infos = [
                 info.model_copy(update={"columns": info.columns[:LISTED_COLUMNS]}) for info in infos
             ]
-        warnings = [] if infos else ["No datasets have been added; see `qaos data add`."]
-        if params.prefix and not infos:
+        warnings = [] if ids else ["No datasets have been added; see `qaos data add`."]
+        if params.prefix and not ids:
             warnings = [f"No dataset id starts with '{params.prefix}'."]
+        if unreadable:
+            warnings += [
+                f"Dataset '{dataset_id}' cannot be read and is not listed: {error}"
+                for dataset_id, error in unreadable[:UNREADABLE_NAMED]
+            ]
+            if len(unreadable) > UNREADABLE_NAMED:
+                warnings.append(
+                    f"{len(unreadable) - UNREADABLE_NAMED} more datasets cannot be read; pass "
+                    "dataset_id for one dataset's error."
+                )
         shortened = [info.id for info in infos if len(info.columns) < info.column_count]
         if shortened:
             warnings.append(
@@ -69,6 +84,22 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
         )
 
     return [list_datasets]
+
+
+def _readable(store: DatasetStore, ids: list[str]) -> tuple[list[DatasetInfo], list[tuple[str, str]]]:
+    """Each readable dataset's description, and each unreadable one's id and error.
+
+    One malformed file must not hide every other dataset: a listing names it instead, and a
+    tool that reads it refuses with the same error.
+    """
+    infos: list[DatasetInfo] = []
+    unreadable: list[tuple[str, str]] = []
+    for dataset_id in ids:
+        try:
+            infos.append(store.get(dataset_id).info())
+        except DatasetError as error:
+            unreadable.append((dataset_id, str(error)))
+    return infos, unreadable
 
 
 def dataset_resources() -> list[ResourceSpec]:

@@ -221,3 +221,26 @@ def test_an_exact_hedge_has_no_volatility_rather_than_rounding_noise() -> None:
     assert breakdown.diversification_ratio is None
     assert all(item.percent is None for item in breakdown.contributions.values())
     assert factors.variance_shares is None and factors.r_squared is None
+
+
+def test_evidence_states_the_largest_contributors_and_sums_the_rest() -> None:
+    """Census finding: a 400-name book's evidence repeated its contributions as 400 statements."""
+    rng = np.random.default_rng(7)
+    names = [f"a{n:02d}" for n in range(30)]
+    returns = {name: rng.normal(0.0, 0.01 * (1 + n), 120).tolist() for n, name in enumerate(names)}
+    output = portfolio_risk(
+        RiskInput(
+            portfolio_id="book",
+            weights={name: 1 / 30 for name in names},
+            asset_returns=returns,
+            periods_per_year=252,
+        )
+    )
+
+    shares = {n: item.percent_contribution or 0.0 for n, item in output.contributions.items()}
+    top = sorted(shares, key=lambda name: -abs(shares[name]))[:10]
+    stated = [e.statement.split()[0] for e in output.evidence if " contributes " in e.statement]
+    assert len(shares) == 30 and sorted(stated) == sorted(top)
+    rest = sum(percent for name, percent in shares.items() if name not in top)
+    (together,) = [e.statement for e in output.evidence if e.statement.startswith("The other")]
+    assert together == f"The other 20 assets contribute {rest:.1%} of the volatility of book together."

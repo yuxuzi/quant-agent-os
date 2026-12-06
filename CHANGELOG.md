@@ -21,6 +21,18 @@ All notable changes to this project are documented here. The format follows
   shows recorded responses and says how to call the tools live. Setup in `website/README.md`.
   The templates' pytemplate-uv link carries its mark, and the footer credits it.
 
+### Fixed
+
+- **`list_datasets` names an unreadable file instead of failing.** In the mock-fund census, one NAV file with a
+  repeated date, or one holdings file with a text column, failed the whole listing, so a client saw no dataset
+  at all. The listing now leaves that dataset out and names it with its error in `warnings` (five by name, then
+  a count); a tool that reads it still refuses with the same error.
+- **`analyze_risk` evidence states the ten largest volatility contributors and sums the rest** in one statement.
+  A 400-name book returned 405 evidence statements that repeated its contributions table (70 KB of a 167 KB
+  answer). The `contributions` table is unchanged.
+- **An asset that returns exactly zero on every date is called a cash sleeve or a stale price**, not only a
+  carried-forward price; two census funds' cash sleeves were reported as stale.
+
 ### Changed
 
 - **pytemplate-uv 3.8.1, and the template packs pass its pack check.** The App Factory needs

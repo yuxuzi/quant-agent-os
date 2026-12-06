@@ -279,6 +279,24 @@ def test_list_datasets_shortens_wide_datasets_and_filters_by_prefix(tmp_path: Pa
     assert empty is not None and empty["warnings"] == ["No dataset id starts with 'zz'."]
 
 
+def test_one_unreadable_file_is_named_and_hides_no_other_dataset(tmp_path: Path) -> None:
+    """Census finding: a repeated date or a text column in one file failed the whole listing."""
+    store = _store(tmp_path)
+    folder = tmp_path / "datasets"
+    (folder / "holdings.csv").write_text("asset,weight,sector\nA,0.5,Energy\nB,0.5,Tech\n")
+    (folder / "nav.csv").write_text("date,fund\n2024-01-02,0.1\n2024-01-02,0.2\n")
+    (spec,) = dataset_tools(store)
+
+    listed = check_tool(spec, {}).output
+    assert listed is not None
+    assert [info["id"] for info in listed["datasets"]] == ["returns"]
+    holdings, nav = listed["warnings"]
+    assert holdings.startswith("Dataset 'holdings' cannot be read and is not listed:")
+    assert "'Energy' is not a number" in holdings
+    assert nav.startswith("Dataset 'nav' cannot be read") and "repeats index values" in nav
+    assert check_tool(spec, {"dataset_id": "nav"}, expect="error").error
+
+
 def test_the_dataset_resource_reads_through_list_datasets(tmp_path: Path) -> None:
     executor = ToolExecutor(ToolRegistry(dataset_tools(_store(tmp_path))), PermissionPolicy())
 
