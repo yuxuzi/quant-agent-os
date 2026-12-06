@@ -127,8 +127,23 @@ def performance(platform: Any) -> None:
     print("  Conventions: sharpe_ratio = " + output["conventions"]["sharpe_ratio"])
 
 
+def print_window(output: dict[str, Any]) -> None:
+    """The figures tutorial 3's table compares, over the months the series was given."""
+    metrics = output["metrics"]
+    print(
+        f"  {output['periods']} months: Sharpe {num(metrics['sharpe_ratio'])} (standard error "
+        f"{num(metrics['sharpe_standard_error'])}), max drawdown {pct(metrics['max_drawdown'])}, "
+        f"skew {num(metrics['skewness'])}, excess kurtosis {num(metrics['excess_kurtosis'])}"
+    )
+    needed = metrics["minimum_track_record"]
+    print(
+        f"  Probabilistic Sharpe {metrics['probabilistic_sharpe_ratio']:.3f}, minimum track record "
+        + ("n/a" if needed is None else f"{needed:.0f} months")
+    )
+
+
 def managers(platform: Any) -> None:
-    """Tutorial 2: Orrin and Calder, each on its own history and against the flagship's months."""
+    """Tutorial 3: Orrin and Calder, each on its own history and against the flagship's months."""
     for dataset, column in (("orrin_returns", "orrin"), ("calder", "calder")):
         print_performance(
             call(platform, "analyze_performance", returns={"dataset": dataset, "column": column})
@@ -141,11 +156,19 @@ def managers(platform: Any) -> None:
             benchmark={"dataset": "flagship_monthly", "column": "flagship"},
         )
         metrics = output["metrics"]
+        print_window(output)
         print(
-            f"  Against the flagship over {output['periods']} shared months: correlation "
-            f"{num(metrics['correlation'])}, beta {num(metrics['beta'])}, down capture "
-            f"{num(metrics['down_capture'])}"
+            f"  Against the flagship: correlation {num(metrics['correlation'])}, beta "
+            f"{num(metrics['beta'])}, down capture {num(metrics['down_capture'])}"
         )
+        print("  Warnings: " + "; ".join(output["warnings"]))
+    flagship = call(
+        platform,
+        "analyze_performance",
+        returns={"dataset": "flagship_monthly", "column": "flagship"},
+    )
+    print_window(flagship)
+    print(f"  Volatility {pct(flagship['metrics']['annualized_volatility'])}")
 
 
 def print_risk(output: dict[str, Any]) -> None:

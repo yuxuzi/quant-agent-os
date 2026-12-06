@@ -73,7 +73,8 @@ These are the ideas to take into the committee room. The figures are the ones ab
   allows for the skew and fat tails. Orrin's 0.921 is under the usual 95%, despite the higher
   Sharpe. Calder's 0.953 is just over it.
 - **The minimum track record turns that into time.** Orrin needs 41 months to reach 95% and has
-  30. On its own history, Calder needs 117 and has 118. Ask for the minimum track record
+  30. Calder needs 91 of its 94 months shared with the flagship, and 117 of its 118 on its whole
+  history: either way, only just. Ask for the minimum track record
   whenever a manager's pitch leads with its Sharpe ratio.
 - **The sample may not contain the risk.** Orrin's worst month, -7.10% (August 2024 in its file),
   is its only large loss in 30 months. The statistics measure the history that exists; a strategy that sells
@@ -119,14 +120,26 @@ walkthrough managers
   Data versions: calder c98af20e1482
 
 > analyze_performance(returns=orrin_returns.orrin, benchmark=flagship_monthly.flagship)
-  Against the flagship over 30 shared months: correlation 0.10, beta 0.06, down capture -0.18
+  30 months: Sharpe 1.96 (standard error 1.39), max drawdown -7.10%, skew -4.20, excess kurtosis 18.92
+  Probabilistic Sharpe 0.921, minimum track record 41 months
+  Against the flagship: correlation 0.10, beta 0.06, down capture -0.18
+  Warnings: Aligned on 30 shared dates; left out 65 rows of 'flagship_monthly'.
 
 > analyze_performance(returns=calder.calder, benchmark=flagship_monthly.flagship)
-  Against the flagship over 94 shared months: correlation -0.02, beta -0.02, down capture -0.26
+  94 months: Sharpe 0.61 (standard error 0.36), max drawdown -25.05%, skew -0.06, excess kurtosis -0.63
+  Probabilistic Sharpe 0.953, minimum track record 91 months
+  Against the flagship: correlation -0.02, beta -0.02, down capture -0.26
+  Warnings: Aligned on 95 shared dates; left out 24 rows of 'calder'.; Left out 1 rows where calder.calder is missing; nothing was filled in.
+
+> analyze_performance(returns=flagship_monthly.flagship)
+  95 months: Sharpe 0.83 (standard error 0.39), max drawdown -23.58%, skew -0.56, excess kurtosis 0.87
+  Probabilistic Sharpe 0.984, minimum track record 56 months
+  Volatility 13.53%
 ```
 
-The first two calls use each manager's whole history, and the last two only the months the
-flagship shares. Calder's Sharpe ratio is 0.54 over its ten years and 0.61 over the 94 months it
+The first two calls use each manager's whole history. The next two use only the months each
+manager shares with the flagship, which is what the client compared, so the table in step 1 is
+these blocks. Calder's Sharpe ratio is 0.54 over its ten years and 0.61 over the 94 months it
 shares with the flagship. Each result says how many periods it used, and the alignment is a
 warning in the output. When two analysts disagree on a figure, the window is the first thing to
 check.
@@ -136,7 +149,7 @@ check.
 | Ask | What you should see |
 | --- | --- |
 | "Show each manager on its own full history, not just the months it shares with the flagship." | The figures in the first two blocks above, with Calder's 118 months |
-| "Which months did the tool leave out, and why?" | The warnings: the flagship's 65 months before Orrin started, Calder's 24 before the flagship, and Calder's missing month |
+| "Which months did the tool leave out, and why?" | The warnings in the blocks above: 65 of the flagship's months before Orrin started, 24 of Calder's before the flagship's, and Calder's missing month |
 | "What would a 5% sleeve of each do to the flagship's volatility?" | No tool combines a fund with a manager here. A good answer says what it would need, such as a combined series added as a dataset, rather than estimating it |
 
 > **What this shows:** the question a committee should ask, *is this record long enough to

@@ -90,7 +90,7 @@ Open `board-pack/board_deck.html` in a browser and scroll: one slide per section
 | --- | --- |
 | Title | Fund, benchmark, author, as-of date |
 | Headline tiles | Annualized return 10.48%, volatility 10.30%, Sharpe ratio 1.02, Sortino ratio 1.48 |
-| Returns by horizon | Last day, MTD, QTD, YTD, 1Y, 3Y, 5Y, and since inception for the fund, the benchmark, and the difference. YTD is 21.48% against 20.69%, and since inception 10.48% against 7.42% a year |
+| Returns by horizon | Last day, MTD, QTD, YTD, 1Y, 3Y, 5Y, and since inception for the fund, the benchmark, and the difference. YTD is 21.48% against 20.69%, and since inception (ITD) 10.48% against 7.42% a year |
 | Against the benchmark | Alpha 2.76%, beta 1.02, information ratio 0.80, capture ratios |
 | Growth of 1, deepest drawdowns, monthly returns | The COVID drawdown of -24.24%, from 2019-12-26 to 2020-03-23 and recovered by 2020-07-14, and each month's return |
 

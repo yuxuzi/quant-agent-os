@@ -132,10 +132,11 @@ qaos runs show
 a4d1915f2b64420b85bf77e6812ff7df  2026-12-06 15:27:33  mcp       -                 completed  -  analyze_performance
 ```
 
-`mcp` rows are the client's calls and `sdk` rows are `walkthrough`'s. Show one by its id:
+`mcp` rows are the client's calls and `sdk` rows are `walkthrough`'s. Show one by its id, the
+first column of your own list:
 
 ```bash
-qaos runs show a4d1915f2b64420b85bf77e6812ff7df
+qaos runs show RUN_ID     # one id from the list above
 ```
 
 ```text

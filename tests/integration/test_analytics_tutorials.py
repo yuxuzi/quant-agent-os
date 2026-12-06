@@ -155,6 +155,8 @@ def test_performance_review_shows_what_the_tools_return(
 
 def test_the_managers_file_is_refused_then_cleaned_as_shown(tmp_path: Path) -> None:
     doc = flat((DOCS / "2-the-managers-file.md").read_text(encoding="utf-8"))
+    for line in (DATA / "calder_returns.csv").read_text(encoding="utf-8").splitlines()[:4]:
+        assert line in doc  # step 1's `head -4`
     file = str(DATA / "calder_returns.csv")
     refused = CliRunner().invoke(app, ["data", "add", file, "--id", "calder"])
     assert refused.exit_code != 0

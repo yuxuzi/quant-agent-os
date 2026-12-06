@@ -170,5 +170,7 @@ Quit Claude Code with `/exit`, then:
 rm -rf ~/qaos-analytics
 ```
 
+If you set `QAOS_TUT` to another folder before sourcing `env.sh`, remove that folder instead.
+
 The data the tutorials use is in [`examples/analytics-tutorials/`](../../../examples/analytics-tutorials/README.md),
 written by a generator anyone can rerun.

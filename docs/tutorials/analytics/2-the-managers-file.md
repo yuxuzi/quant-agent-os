@@ -28,7 +28,7 @@ head -4 calder_returns.csv
 date,calder
 2016-01-29,0.47%
 2016-02-29,-2.73%
-2016-03-31,2.75%
+2016-03-31,3.90%
 ```
 
 ## Step 2: Try to add it
@@ -46,6 +46,8 @@ not guess that `0.47%` means 0.0047.
 
 ## Step 3: See everything that is wrong
 
+Steps 3 to 5 also run in `$DESK/inbox`; in a new terminal, `source` `env.sh` and `cd "$DESK/inbox"` first.
+
 ```bash
 cleaning check calder_returns.csv --report calder-check.html --plan calder-plan.json
 ```
@@ -60,7 +62,8 @@ Report: calder-check.html
 Plan: calder-plan.json
 ```
 
-Open `calder-check.html` in a browser. It is the same analysis as a report, with a profile of
+`check` exits with status 1 because it found an error, so a script can stop on it. Both files it
+wrote are in `$DESK/inbox`. Open `calder-check.html` in a browser. It is the same analysis as a report, with a profile of
 each column, to attach to the due-diligence file. Then look at the proposed plan:
 
 ```bash

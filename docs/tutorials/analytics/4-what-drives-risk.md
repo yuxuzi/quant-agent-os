@@ -84,7 +84,8 @@ How to read it:
   equity, is 87% of the book.
 - **Historical stress** applies today's weights to each window's compounded sleeve returns. It
   answers *what would today's book have lost?* without assuming any model. The six windows before
-  2018 are not in this history, and the output says so instead of making them up.
+  2018 are not in this history. The output says *6 of 12 scenario windows are not covered by the
+  dates* instead of making them up.
 - **VaR and expected shortfall** are per day, at 95%. The VaR adjusts for skew and fat tails
   (Cornish-Fisher).
 
@@ -114,6 +115,11 @@ From our run's answer:
 > risk but doesn't change what drives it. us_large becomes the biggest contributor at 34.4%. […]
 > **Trend's hedge benefit shrinks as it grows.** At 4% it contributed −0.3% of risk. At 10% it
 > contributes +0.1%.
+
+Check the model's count against the table. Losses shrink in four of the five windows where the
+book lost money, and the yen carry unwind gets slightly worse. The answer's "5 of the 6" is loose,
+though it went on to name the yen carry exception. This is why the figures to quote are the
+tool's, and why `walkthrough` exists.
 
 That is the useful finding for the committee: the trade lowers risk, but it does not change what
 drives it. To change that, the committee has to look at `us_large` too. The next question writes

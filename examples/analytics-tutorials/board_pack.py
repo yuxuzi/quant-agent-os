@@ -1,13 +1,14 @@
 """Harwick Vale's quarterly board pack: the flagship's tear sheet and the book's risk report,
 in the firm's house style, as a web page, a PDF, and a slide deck.
 
-Tutorial 5 asks an AI coding assistant to write a script like this one; this is the reference
+Tutorial 6 asks an AI coding assistant to write a script like this one; this is the reference
 answer to compare with. It computes everything with Quant Toolbox on the files in `data/`, the
 same library the analytics tools use, and writes only into the folder it is given:
 
     uv run python examples/analytics-tutorials/board_pack.py [FOLDER]   # default: ./board-pack
 
-It needs the toolbox's `charts` and `pdf` extras, which `uv sync --all-extras` installs.
+It needs the toolbox's `charts` and `pdf` extras, which the tutorials' setup installs (the
+`analytics` extra brings `charts`).
 """
 
 from __future__ import annotations
