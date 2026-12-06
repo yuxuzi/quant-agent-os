@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format follows
 
 - Quant Toolbox reports: a Markdown or Quarto link or image written in report text is shown as text, not as a live link or image.
 - Quant Toolbox reports: a failed `.md` or `.qmd` rewrite keeps the old text and the old chart folder together.
+- Quant Toolbox reports: a `fund.MD` gets the chart folder `fund_MD_files`, with its suffix's case.
 - Quant Toolbox reports: Markdown and Quarto text escapes `<`, `>`, `&`, so a title such as `<img onerror=...>` is shown as text, not run as HTML.
 - Quant Toolbox reports: a `.qmd`'s `_brand.yml` now sits inside its chart folder, named by the front matter's `brand:`, not at the directory level.
 - Quant Toolbox reports: chart files go in `<name>_<suffix>_files` beside each `.md` or `.qmd`, a rewrite replaces the folder as one set, and a long chart title is cut to 60 characters in its file name.

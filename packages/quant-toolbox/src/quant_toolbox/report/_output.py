@@ -188,8 +188,9 @@ def _temp_text(parent: Path, name: str, text: str) -> Path:
 
 def _asset_folder(target: Path) -> str:
     """The folder beside a text file that holds its charts: ``fund_md_files`` for ``fund.md``, so
-    a ``.md`` and a ``.qmd`` never share one, and Quarto's own ``fund_files`` is left alone."""
-    return f"{target.stem}_{target.suffix.lower().lstrip('.')}_files"
+    a ``.md`` and a ``.qmd`` never share one, and Quarto's own ``fund_files`` is left alone. The
+    suffix keeps its case, so ``fund.MD`` gets ``fund_MD_files``, not ``fund.md``'s folder."""
+    return f"{target.stem}_{target.suffix.lstrip('.')}_files"
 
 
 def _file_slug(title: str) -> str:

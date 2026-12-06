@@ -195,3 +195,12 @@ def test_a_failed_text_replace_restores_the_old_folder(
     assert path.read_text(encoding="utf-8") == old_text
     assert _snapshot(tmp_path / "fund_md_files") == old_folder
     assert [item.name for item in tmp_path.iterdir() if item.name.startswith(".")] == []
+
+
+def test_the_suffix_keeps_its_case_in_the_folder_name(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    write_report(fixture(), tmp_path / "fund.MD", options=ReportOptions(markdown_charts="files"))
+
+    assert (tmp_path / "fund_MD_files" / "01-growth-of-1.svg").is_file()
+    # The exact names: a case-insensitive file system would match fund_md_files as well.
+    assert sorted(item.name for item in tmp_path.iterdir()) == ["fund.MD", "fund_MD_files"]
