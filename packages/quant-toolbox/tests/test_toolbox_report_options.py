@@ -97,6 +97,7 @@ def test_the_defaults_are_the_options_of_today() -> None:
 
 
 def test_default_options_change_no_output() -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     document = fixture()
 
     assert _normalise(render_html(document, options=ReportOptions())) == _normalise(
@@ -110,6 +111,7 @@ def test_default_options_change_no_output() -> None:
 
 
 def test_the_theme_reaches_the_page_style_and_is_appended_css_last(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     html = render_html(fixture(), options=themed())
     style = html[html.index("<style>") : html.index("</style>")]
 
@@ -205,6 +207,7 @@ def test_numbering_and_contents_in_markdown() -> None:
 
 
 def test_contents_in_html_always_and_numbered_figures() -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     html = render_html(_small(), options=ReportOptions(toc=True, numbered=True))
 
     assert '<nav class="toc"' in html
@@ -213,6 +216,7 @@ def test_contents_in_html_always_and_numbered_figures() -> None:
 
 
 def test_an_html_page_with_few_blocks_has_no_contents_unless_asked() -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     assert '<nav class="toc"' not in render_html(_small())
     assert '<nav class="toc"' in render_html(_small(), options=ReportOptions(toc=True))
 
@@ -253,6 +257,7 @@ def test_pdf_draws_a_logo_from_the_theme(tmp_path: Path) -> None:
 def test_write_report_passes_options_to_html_and_markdown_and_ignores_them_for_json(
     tmp_path: Path,
 ) -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     document = fixture()
     options = ReportOptions(toc=True, numbered=True)
 

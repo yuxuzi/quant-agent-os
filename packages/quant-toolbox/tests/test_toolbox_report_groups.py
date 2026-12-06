@@ -123,6 +123,7 @@ def test_json_writes_a_group_as_its_arrangement_and_blocks() -> None:
 
 
 def test_a_tabs_page_is_scriptless_and_hides_panels_without_display_none() -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     html = render_html(groups_document())
 
     assert "<script" not in html
@@ -187,6 +188,7 @@ def test_plotly_fits_its_container_inside_a_group_and_its_default_is_the_same() 
 
 
 def test_a_group_numbers_its_tables_and_figures_in_reading_order() -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     html = render_html(groups_document(), options=ReportOptions(numbered=True))
 
     assert "<h3>Table 1. Monthly</h3>" in html

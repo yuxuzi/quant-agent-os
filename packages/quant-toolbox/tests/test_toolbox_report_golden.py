@@ -80,6 +80,7 @@ def _read(name: str) -> str:
 
 
 def test_static_html_is_unchanged() -> None:
+    pytest.importorskip("pygal")  # a chart is drawn by pygal, the charts extra
     assert _normalise(render_html(fixture(), charts="static")) == _read("fixture.static.html")
 
 
