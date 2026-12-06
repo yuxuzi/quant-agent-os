@@ -8,7 +8,7 @@ commitment. It keeps the toolbox's rules: numpy as the only required dependency 
 0035](../decisions/0035-what-1.0-promises.md)), stated conventions, and reports that compute
 nothing themselves.
 
-Status (2026-12-05): R1 (#137) and R2 (#138) are on main and ship in [1.0.3](release-1.0.3.md); R3 is in progress.
+Status (2026-12-06): done. R1 (#137), R2 (#138), and R3 (#141) are on main and ship in [1.0.3](release-1.0.3.md).
 
 ## Starting point
 
@@ -276,14 +276,27 @@ prints one slide per page. Golden tests cover how a document splits into slides.
 - **To check in a spike first:** whether Pandoc's pptx and docx writers embed SVG charts well
   enough. If they do not, we document pptx and docx as tables-only, rather than adding a
   rasteriser, which would be a new dependency.
+- **Spike result (2026-12-05, Quarto 1.11.9, Pandoc 3.10; no `rsvg-convert` on the machine).** A
+  tear sheet's `.qmd` was rendered to `pptx` and `docx` in a scratch folder, outside the repo. Both
+  embed the three charts as SVG media (`ppt/media/*.svg`, `word/media/*.svg`), and neither has a PNG
+  fallback: pandoc needs `rsvg-convert` to make one, and warned that it was missing. Nothing here
+  can view Office files, so display is not shown. The pptx keeps its native tables and its figure
+  captions, but drops the captions of tables (Quarto warns that a captioned float must be a single
+  image). The docx keeps its tables and both kinds of caption. **Decision: pptx and docx are
+  documented as tables and text only.** Charts in them would need a PNG fallback (`rsvg-convert` on
+  the firm's machine) and a check in Office before they could be claimed; that is a follow-up,
+  not R3, and it adds no rasteriser.
+- **Supported formats, tested with Quarto 1.11.9:** HTML, Typst PDF, and reveal.js, through the opt-in
+  smoke test (`QUANT_TOOLBOX_QUARTO_SMOKE=1`), with no edits. pptx and docx: tables and text only.
 - Tests: golden `.md` and `.qmd` text in default CI. An opt-in render smoke test runs only when
   `quarto` is on `PATH` and an environment flag is set, never in default CI.
 
 - `REPORT_FORMATS` gains `.qmd` (an added value).
 
-**Exit:** golden `.qmd` tests pass in default CI. Quarto is not installed on the development
-machine, so the owner checks on a machine with Quarto that a tear sheet's `.qmd` renders with a current Quarto to HTML, Typst PDF, and reveal.js
-with no edits. The supported formats and the tested Quarto version are written down.
+**Exit:** golden `.qmd` tests pass in default CI, and the opt-in smoke test renders a tear sheet's
+`.qmd` with Quarto 1.11.9 (Pandoc 3.10) to HTML, Typst PDF, and reveal.js with no edits. The pptx
+and docx spike is run with the same Quarto. The supported formats and the tested Quarto version
+are written down.
 
 ### Documentation, in every phase
 
@@ -320,9 +333,9 @@ Settled at the final review on 2026-12-05, on the recommended answers:
    decks. `.md`, `.json`, and `.xlsx` refuse `layout="slides"`; `.qmd` maps it to `format:
    revealjs`. The other options follow the table under "Where each option applies", so one firm-wide
    `report.toml` works for every format.
-4. **PowerPoint and Word: through the Quarto export only.** No `python-pptx`. Without a spike on a
-   machine with Quarto, pptx and docx are documented as untested, and HTML, Typst PDF, and reveal.js
-   are the outputs the opt-in smoke test covers.
+4. **PowerPoint and Word: through the Quarto export only.** No `python-pptx`. The R3 spike on Quarto
+   1.11.9 decides whether pptx and docx are documented with charts or as tables and text only. HTML,
+   Typst PDF, and reveal.js are the outputs the opt-in smoke test covers.
 5. **Release: each phase merges to main and ships in the next platform release.** Under [decision
    0039](../decisions/0039-tool-versions-follow-the-release.md), which amends 0027's release of the
    toolbox, Quant Toolbox carries the platform's version in every release, so there is no separate

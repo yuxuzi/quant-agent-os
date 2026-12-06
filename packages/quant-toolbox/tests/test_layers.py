@@ -31,6 +31,7 @@ LAYERS = {
     "report": 4,
     "audit": 4,
     "testing": 5,
+    "cleaning": 5,
 }
 STDLIB = set(sys.stdlib_module_names) | {"__future__"}
 MODULES = sorted(path for path in ROOT.rglob("*.py"))
@@ -53,7 +54,7 @@ def _imports(path: Path, *, top_level: bool) -> set[str]:
     return found
 
 
-def test_the_seven_subpackages_are_the_ones_documented() -> None:
+def test_the_subpackages_are_the_ones_documented() -> None:
     found = {path.parent.name for path in ROOT.glob("*/__init__.py")}
 
     assert found == set(LAYERS) == set(quant_toolbox.SUBPACKAGES)

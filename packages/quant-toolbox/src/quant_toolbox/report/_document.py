@@ -9,6 +9,7 @@ as an interactive plotly chart with ``charts="interactive"``.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 import re
 from collections.abc import Iterator
@@ -285,9 +286,32 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
     """Return ``document`` as Markdown. Charts are not drawn here; the HTML report has them.
 
     ``options`` adds a contents list (``toc``) and numbered titles (``numbered``); see
-    `ReportOptions`. Without options the text is as it always was.
+    `ReportOptions`. Without options the text is as it always was. Chart files
+    (``markdown_charts="files"``) are written by `write_report`, which names them, so this
+    function refuses that option rather than link files it does not write.
     """
+    if options is not None and (options.markdown_charts == "files" or options.flavour == "quarto"):
+        raise ValueError(
+            "markdown_charts='files' and flavour='quarto' write chart files beside the text: use "
+            "write_report, which writes them, rather than render_markdown, which returns text only."
+        )
+    return _markdown(document, options, None)
+
+
+def _charts_in_order(document: Document) -> list[ChartBlock]:
+    """The charts of ``document`` in reading order, as the flat Markdown shows them: the same
+    order `_markdown` and the chart files use, so the nth chart is the nth file."""
+    return [block for block in flatten(document).blocks if isinstance(block, ChartBlock)]
+
+
+def _markdown(
+    document: Document, options: ReportOptions | None, chart_urls: list[str] | None
+) -> str:
+    """The Markdown text. ``chart_urls`` lists each chart's link in reading order, or is None: a
+    chart is then a pointer to the HTML report, as it always was."""
+    _refuse_deck(options, ".md")
     document = flatten(document)
+    urls = iter(chart_urls) if chart_urls is not None else None
     titles = _titles(document, bool(options and options.numbered))
     lines = [f"# {document.title}", ""]
     if document.subtitle:
@@ -304,19 +328,12 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
             lines += [f"> **{block.level.title()}:** {_md(line)}" for line in block.lines] + [""]
             continue
         if isinstance(block, TableBlock):
-            lines.append(_md_header(block.columns))
-            lines.append("|" + " --- |" * len(block.columns))
-            for row_index, row in enumerate(block.rows):
-                cells = [
-                    _md(format_cell(value, _cell_kind(block, row_index, number)))
-                    for number, value in zip(range(len(block.columns)), row, strict=True)
-                ]
-                lines.append("| " + " | ".join(cells) + " |")
+            lines += _table_lines(block)
             lines.append("")
             if block.note:
                 lines += [f"_{_md(block.note)}_", ""]
         elif isinstance(block, ChartBlock):
-            lines += _markdown_chart(block)
+            lines += _markdown_chart(block, None if urls is None else next(urls))
         elif isinstance(block, TextBlock):
             lines += [f"- {_md(line)}" for line in block.lines] + [""]
     if document.footer:
@@ -324,8 +341,9 @@ def render_markdown(document: Document, *, options: ReportOptions | None = None)
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _markdown_chart(block: ChartBlock) -> list[str]:
-    """A chart as a compact table of its values, with its date range and a pointer to the HTML."""
+def _chart_table(block: ChartBlock) -> TableBlock:
+    """A chart's values as a table: each series' start, end, and range, or each bar's value, with
+    the date range as its note."""
     if block.kind == "bar":
         columns = [Column("Label", "text")] + [
             Column(name, "percent" if block.percent else "number") for name in block.series
@@ -373,21 +391,248 @@ def _markdown_chart(block: ChartBlock) -> list[str]:
                 rows.append([name, start, end, low, high])
         span = f"Dates {ends[0].isoformat()} to {ends[-1].isoformat()}. " if ends else ""
         note = span + ("Change is the end less the start. " if block.percent else "")
-    table = TableBlock(block.title, columns, rows, note=note.strip())
-    lines = [
-        _md_header(table.columns),
-        "|" + " --- |" * len(table.columns),
-    ]
-    for row in table.rows:
-        cells = [_md(format_cell(v, c.kind)) for v, c in zip(row, table.columns, strict=True)]
-        lines.append("| " + " | ".join(cells) + " |")
+    return TableBlock(block.title, columns, rows, note=note.strip())
+
+
+def _markdown_chart(block: ChartBlock, url: str | None) -> list[str]:
+    """A chart as a compact table of its values, with its date range, then the chart: a link to
+    its file (``url``), or else a pointer to the HTML report."""
+    table = _chart_table(block)
+    lines = _table_lines(table)
     lines.append("")
     if table.note:
         lines += [f"_{_md(table.note)}_", ""]
-    lines += ["_The HTML report draws this chart._", ""]
+    if url is None:
+        lines += ["_The HTML report draws this chart._", ""]
+    else:
+        lines += [f"![{_alt(block.title)}]({url})", ""]
     if block.note:
         lines += [f"_{_md(block.note)}_", ""]
     return lines
+
+
+def _table_lines(block: TableBlock) -> list[str]:
+    """A table as Markdown pipe-table lines: its header, its rule, and one line a row."""
+    lines = [_md_header(block.columns), "|" + " --- |" * len(block.columns)]
+    for row_index, row in enumerate(block.rows):
+        cells = [
+            _md(format_cell(value, _cell_kind(block, row_index, number)))
+            for number, value in zip(range(len(block.columns)), row, strict=True)
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+    return lines
+
+
+_QUARTO_CALLOUTS = {"info": "note", "warning": "warning", "error": "important"}
+
+
+@dataclass
+class _QuartoContext:
+    """What one Quarto document needs while it is written: its options, each heading's text, the
+    chart files still to link (in reading order), and the labels used so far."""
+
+    options: ReportOptions
+    names: dict[tuple[int, ...], str]
+    charts: Iterator[str]
+    labels: set[str] = field(default_factory=set)
+    count: int = 0
+
+    @property
+    def numbered(self) -> bool:
+        return self.options.numbered
+
+    @property
+    def deck(self) -> bool:
+        return self.options.layout == "slides"
+
+
+def _quarto_text(document: Document, options: ReportOptions, urls: list[str]) -> str:
+    """``document`` as Quarto Markdown (a ``.qmd``): YAML front matter, then the blocks in Markdown
+    with Quarto's callouts, columns, tab sets, and numbered cross-references. Each chart links a
+    file from ``urls`` (in reading order), so the text has no executable cell. A slide deck is
+    split as `_slides` splits it, each slide headed by ``##``."""
+    context = _QuartoContext(
+        options=options,
+        names=_named(list(_walk(document.blocks)), options.numbered),
+        charts=iter(urls),
+    )
+    parts: list[list[str]] = [_quarto_front(document, options)]
+    if document.sources:
+        parts.append([f"_Sources: {_md(', '.join(document.sources))}._"])
+    if context.deck:
+        for slide in _slides(document, options):
+            if slide.block is None:  # the title slide is the front matter
+                continue
+            parts.append([f"## {_heading(slide.heading)}"])
+            if isinstance(slide.block, GroupBlock):
+                parts.append(_quarto_group(slide.block, slide.path, 2, context))
+            else:
+                parts.append(_quarto_leaf(slide.block, slide.path, context, captioned=False))
+            if slide.footer:
+                parts.append([_md(slide.footer)])
+    else:
+        for index, block in enumerate(document.blocks):
+            parts.append(_quarto_block(block, (index,), 2, context, own_title=True))
+        if document.footer:
+            parts.append([_md(document.footer)])
+    return "\n".join(_stack(parts)) + "\n"
+
+
+def _quarto_front(document: Document, options: ReportOptions) -> list[str]:
+    """The YAML front matter: the title, subtitle, date, and author, and the output format. Every
+    string is JSON-quoted, which is valid YAML, so a colon or a quote in a title still parses."""
+    lines = ["---", f"title: {_yaml(document.title)}"]
+    if document.subtitle:
+        lines.append(f"subtitle: {_yaml(document.subtitle)}")
+    if document.as_of is not None:
+        lines.append(f"date: {_yaml(document.as_of.isoformat())}")
+    if document.author:
+        lines.append(f"author: {_yaml(document.author)}")
+    if options.layout == "slides":
+        lines.append("format: revealjs")
+    elif options.toc:
+        lines += ["format:", "  html:", "    toc: true"]
+    else:
+        lines.append("format: html")
+    return [*lines, "---"]
+
+
+def _quarto_block(
+    block: Block, path: tuple[int, ...], level: int, context: _QuartoContext, *, own_title: bool
+) -> list[str]:
+    """A block at heading ``level``. ``own_title`` is False where the heading is the thing a
+    reader sees first and must stay: a tab's label, or a slide's heading. Otherwise a numbered
+    table or chart takes its title as its caption, and a callout takes it as its title."""
+    if isinstance(block, GroupBlock):
+        heading = [f"{'#' * level} {_heading(block.title)}"]
+        return _stack([heading, _quarto_group(block, path, level, context)])
+    captioned = own_title and context.numbered and not context.deck and _is_numbered(block)
+    titled = own_title and (captioned or isinstance(block, CalloutBlock))
+    heading = [] if titled else [f"{'#' * level} {_heading(context.names[path])}"]
+    leaf = _quarto_leaf(block, path, context, captioned=captioned, own_title=own_title)
+    return _stack([heading, leaf])
+
+
+def _quarto_leaf(
+    block: Block,
+    path: tuple[int, ...],
+    context: _QuartoContext,
+    *,
+    captioned: bool,
+    own_title: bool = False,
+) -> list[str]:
+    """A block's own content, without its heading. ``captioned`` makes a table or chart take its
+    title as a caption, with a label that Quarto numbers. A callout takes its title only when it
+    has no heading of its own (``own_title``); otherwise Quarto's own label for its level shows."""
+    if isinstance(block, CalloutBlock):
+        style = _QUARTO_CALLOUTS[block.level]
+        title = f' title="{_attr(block.title)}"' if own_title and block.title else ""
+        return [
+            f"::: {{.callout-{style}{title}}}",
+            *[f"- {_md(line)}" for line in block.lines],
+            ":::",
+        ]
+    if isinstance(block, TableBlock):
+        lines = _table_lines(block)
+        if captioned:
+            label = _label(context, "tbl", block.title)
+            lines += ["", f": {_md(block.title)} {{#tbl-{label}}}"]
+        if block.note:
+            lines += ["", f"_{_md(block.note)}_"]
+        return lines
+    if isinstance(block, ChartBlock):
+        url = next(context.charts)
+        table = _chart_table(block)
+        lines = _table_lines(table)
+        if table.note:
+            lines += ["", f"_{_md(table.note)}_"]
+        if captioned:
+            label = _label(context, "fig", block.title)
+            lines += ["", f"![{_alt(block.title)}]({url}){{#fig-{label}}}"]
+        else:  # alternative text only: no caption, since the heading already shows the title
+            lines += ["", f'![]({url}){{fig-alt="{_attr(block.title)}"}}']
+        if block.note:
+            lines += ["", f"_{_md(block.note)}_"]
+        return lines
+    assert isinstance(block, TextBlock)  # a group is never a leaf
+    return [f"- {_md(line)}" for line in block.lines]
+
+
+def _quarto_group(
+    group: GroupBlock, path: tuple[int, ...], level: int, context: _QuartoContext
+) -> list[str]:
+    """A group's blocks: side by side in Quarto's column divs, ``group.columns`` to a row, or as
+    tabs (a panel tab set, whose tabs are the children's headings one level down)."""
+    children = group.blocks
+    if group.arrange == "tabs":
+        tabs = [
+            _quarto_block(child, (*path, index), level + 1, context, own_title=False)
+            for index, child in enumerate(children)
+        ]
+        return _stack([["::: {.panel-tabset}"], *tabs, [":::"]])
+    rows = []
+    for start in range(0, len(children), group.columns):
+        indexes = range(start, min(start + group.columns, len(children)))
+        width = 100 // len(indexes)
+        cells = [
+            _stack(
+                [
+                    [f'::: {{.column width="{width}%"}}'],
+                    _quarto_block(
+                        children[index], (*path, index), level + 1, context, own_title=True
+                    ),
+                    [":::"],
+                ]
+            )
+            for index in indexes
+        ]
+        rows.append(_stack([[":::: {.columns}"], *cells, ["::::"]]))
+    return _stack(rows)
+
+
+def _is_numbered(block: Block) -> bool:
+    """Whether a block is numbered as a table or a figure: a chart, or a table that is not tiles."""
+    return isinstance(block, ChartBlock) or (
+        isinstance(block, TableBlock) and block.display != "tiles"
+    )
+
+
+def _label(context: _QuartoContext, kind: str, title: str) -> str:
+    """A unique cross-reference label for a table (``tbl``) or figure (``fig``), from its title."""
+    context.count += 1
+    base = _slug(title) or f"{kind}-{context.count}"
+    label, number = base, 2
+    while f"{kind}-{label}" in context.labels:
+        label, number = f"{base}-{number}", number + 1
+    context.labels.add(f"{kind}-{label}")
+    return label
+
+
+def _stack(parts: list[list[str]]) -> list[str]:
+    """The non-empty parts, one after another, with a blank line between each pair."""
+    lines: list[str] = []
+    for part in parts:
+        if part:
+            if lines:
+                lines.append("")
+            lines.extend(part)
+    return lines
+
+
+def _heading(text: str) -> str:
+    """A title as a heading: one line."""
+    return " ".join(text.split())
+
+
+def _attr(text: str) -> str:
+    """A title as a quoted attribute value: double quotes become single ones, so it stays one
+    quoted string."""
+    return " ".join(text.replace('"', "'").replace("\\", "/").split())
+
+
+def _yaml(text: str) -> str:
+    """A string as YAML: JSON-quoted, which YAML reads as the same double-quoted string."""
+    return json.dumps(text, ensure_ascii=False)
 
 
 def render_html(
@@ -406,13 +651,17 @@ def render_html(
     if charts not in CHART_MODES:
         raise ValueError(f"charts must be one of {', '.join(CHART_MODES)}, not {charts!r}.")
     nodes = list(_walk(document.blocks))
+    deck = options is not None and options.layout == "slides"
     page = _Page(
         charts=charts,
         theme=options,
         names=_named(nodes, bool(options and options.numbered)),
         nodes={node.path: node for node in nodes},
         first_chart=next((node.path for node in nodes if isinstance(node.block, ChartBlock)), None),
+        slide=deck,
     )
+    if options is not None and deck:
+        return _deck_html(document, page, options)
     parts = [
         "<!doctype html>",
         '<html lang="en"><head><meta charset="utf-8">',
@@ -442,6 +691,59 @@ def render_html(
     return "\n".join(parts) + "\n"
 
 
+def _deck_html(document: Document, page: _Page, options: ReportOptions) -> str:
+    """``document`` as a deck: a title slide, then one section per slide of `_slides`, with its
+    footer on the last. The page runs no script: CSS scroll-snap moves from slide to slide, and
+    printing gives one slide per page."""
+    parts = [
+        "<!doctype html>",
+        '<html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{escape(document.title)}</title>",
+        f"<style>{_style(options, _extra_styles(document) + _SLIDE_STYLE)}</style></head><body>",
+        '<main class="deck">',
+    ]
+    for number, slide in enumerate(_slides(document, options)):
+        if slide.block is None:
+            classes, content = "slide title-slide", _title_slide_html(document, options)
+        else:
+            classes = "slide"
+            if isinstance(slide.block, GroupBlock):
+                body = _group_html(slide.block, slide.path, page)
+            else:
+                body = _body(slide.block, slide.path, page)
+            content = f"<h2>{escape(slide.heading)}</h2>{body}"
+        footer = f"<footer>{escape(slide.footer)}</footer>" if slide.footer else ""
+        parts.append(
+            f'<section class="{classes}" id="s{number}"><div class="slide-box">'
+            f"{content}{footer}</div></section>"
+        )
+    parts += ["</main>", "</body></html>"]
+    return "\n".join(parts) + "\n"
+
+
+def _title_slide_html(document: Document, options: ReportOptions) -> str:
+    """The title slide's content: the logo, the title, the subtitle, and the provenance line."""
+    parts = []
+    if options.logo:
+        parts.append(f'<img class="logo" alt="" src="{logo_data_uri(options.logo)}">')
+    parts.append(f"<h1>{escape(document.title)}</h1>")
+    if document.subtitle:
+        parts.append(f'<p class="subtitle">{escape(document.subtitle)}</p>')
+    if provenance(document):
+        parts.append(f'<p class="provenance">{escape(provenance(document))}</p>')
+    return "".join(parts)
+
+
+def _refuse_deck(options: ReportOptions | None, suffix: str) -> None:
+    """Refuse ``layout="slides"`` for a format that cannot be a deck, not drop it quietly."""
+    if options is not None and options.layout == "slides":
+        raise ValueError(
+            f"layout='slides' makes a deck, and {suffix} is not one: write the slides as .html "
+            "or .pdf, or as .qmd for Quarto's reveal.js."
+        )
+
+
 @dataclass(frozen=True)
 class _Page:
     """What the HTML renderer needs about the whole page, in one place."""
@@ -451,6 +753,7 @@ class _Page:
     names: dict[tuple[int, ...], str]  # each block's heading, by its place in the document
     nodes: dict[tuple[int, ...], _Node]
     first_chart: tuple[int, ...] | None  # the chart that carries plotly.js, in reading order
+    slide: bool = False  # a deck: charts are drawn at slide size, and plotly has no title
 
 
 def _section(block: Block, number: int, page: _Page) -> str:
@@ -483,6 +786,7 @@ def _body(block: Block, path: tuple[int, ...], page: _Page) -> str:
             theme=page.theme,
             in_group=node.in_group,
             narrow=node.narrow,
+            slide=page.slide,
         )
         return _figure(block, drawn)
     assert isinstance(block, TextBlock)  # a group is never a leaf: _walk yields its blocks
@@ -671,21 +975,38 @@ def _draw(
     theme: ReportOptions | None,
     in_group: bool = False,
     narrow: bool = False,
+    slide: bool = False,
 ) -> str:
     """A chart's markup. ``in_group`` makes plotly fit its container; ``narrow`` (a column) draws
-    pygal at the column's width, so its labels keep their size."""
+    pygal at the column's width, so its labels keep their size. On a ``slide`` a chart is drawn
+    at slide size, and plotly leaves its title off, since the slide's heading shows it."""
+    include = ("cdn" if charts.endswith("cdn") else True) if first else False
     if charts == "static":
-        from quant_toolbox.report.svg import COLUMN_WIDTH, WIDTH, chart_svg
+        from quant_toolbox.report.svg import (
+            COLUMN_WIDTH,
+            SLIDE_COLUMN_WIDTH,
+            SLIDE_HEIGHT,
+            SLIDE_WIDTH,
+            WIDTH,
+            chart_svg,
+        )
 
+        if slide:
+            width = SLIDE_COLUMN_WIDTH if narrow else SLIDE_WIDTH
+            return chart_svg(block, theme=theme, width=width, height=SLIDE_HEIGHT)
         return chart_svg(block, theme=theme, width=COLUMN_WIDTH if narrow else WIDTH)
-    from quant_toolbox.report.interactive import chart_html
+    from quant_toolbox.report.interactive import SLIDE_HEIGHT, _chart_html, chart_html
 
-    return chart_html(
-        block,
-        include_plotlyjs=("cdn" if charts.endswith("cdn") else True) if first else False,
-        theme=theme,
-        responsive=in_group,
-    )
+    if slide:
+        return _chart_html(
+            block,
+            include_plotlyjs=include,
+            theme=theme,
+            responsive=True,
+            height=SLIDE_HEIGHT,
+            title=False,
+        )
+    return chart_html(block, include_plotlyjs=include, theme=theme, responsive=in_group)
 
 
 def _named(nodes: list[_Node], numbered: bool) -> dict[tuple[int, ...], str]:
@@ -711,6 +1032,60 @@ def _titles(document: Document, numbered: bool) -> list[str]:
     """Each top-level block's heading, for a flat document (its groups already flattened)."""
     names = _named(list(_walk(document.blocks)), numbered)
     return [names[(index,)] for index in range(len(document.blocks))]
+
+
+@dataclass(frozen=True)
+class _Slide:
+    """One slide of a deck: its heading, the block it shows (None on the title slide), the place of
+    that block in the document (the key of its names and charts), and its footer, which only the
+    last slide carries."""
+
+    heading: str
+    block: Block | None
+    path: tuple[int, ...]
+    footer: str = ""
+
+
+def _slides(document: Document, options: ReportOptions | None = None) -> list[_Slide]:
+    """The slides of ``document``, in order, shared by the HTML and PDF decks.
+
+    The first is the title slide: its heading is the title, and it shows no block. Each top-level
+    block is one slide, and so is each group. A table of more rows than ``options.slide_rows``
+    continues on the next slide, headed "(continued)", with its header repeated and its note on the
+    last piece only. A tile table (at most two rows) is never split. The footer is on the last slide
+    only. ``options.numbered`` numbers the headings as it does elsewhere; contents do not apply.
+    """
+    if options is None:
+        options = ReportOptions()
+    names = _named(list(_walk(document.blocks)), options.numbered)
+    slides = [_Slide(document.title, None, ())]
+    for index, block in enumerate(document.blocks):
+        path = (index,)
+        name = names[path]
+        if (
+            isinstance(block, TableBlock)
+            and block.display == "table"
+            and len(block.rows) > options.slide_rows
+        ):
+            for piece, start in enumerate(range(0, len(block.rows), options.slide_rows)):
+                stop = min(start + options.slide_rows, len(block.rows))
+                heading = name if piece == 0 else f"{name} (continued)"
+                shown = _table_piece(block, start, stop, last=stop == len(block.rows))
+                slides.append(_Slide(heading, shown, path))
+        else:
+            slides.append(_Slide(name, block, path))
+    if document.footer:
+        slides[-1] = replace(slides[-1], footer=document.footer)
+    return slides
+
+
+def _table_piece(block: TableBlock, start: int, stop: int, *, last: bool) -> TableBlock:
+    """Rows ``start`` to ``stop`` of ``block`` as a table of their own. Its note is on the last
+    piece only, so a note is not repeated on each slide of a long table."""
+    kinds = None if block.row_kinds is None else block.row_kinds[start:stop]
+    return replace(
+        block, rows=block.rows[start:stop], row_kinds=kinds, note=block.note if last else ""
+    )
 
 
 def _anchor(title: str) -> str:
@@ -761,6 +1136,16 @@ def _md(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _alt(text: str) -> str:
+    """Text for a Markdown image's alternative text, with its brackets escaped."""
+    return _md(text).replace("[", "\\[").replace("]", "\\]")
+
+
+def _slug(text: str) -> str:
+    """A title as a file-name or label part: lower case, letters and digits joined by hyphens."""
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
 def _md_header(columns: list[Column]) -> str:
     """A table's header row; an unnamed column (a blank corner) is ``| |``, as in 1.0.1."""
     return "|" + "|".join(f" {_md(c.name)} " if c.name else " " for c in columns) + "|"
@@ -804,6 +1189,35 @@ _STYLE = """.tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0; }
 @media (prefers-color-scheme: dark) {
   .tile { border-color: #374151; } .tile-label { color: #9ca3af; }
   .tile-compare.gain { color: #4ade80; } .tile-compare.loss { color: #f87171; }
+}
+"""
+
+# A deck: each slide fills the screen, its content box is 16:9 and centred, and the page
+# scroll-snaps from slide to slide with no script. A print gives one slide per page, 13.333 by 7.5
+# inches, when the slide fits a page. A slide taller than a page (a tab group prints all its tabs)
+# continues onto the next page rather than being cut off, so nothing is lost in print.
+_SLIDE_STYLE = """@page { size: 13.333in 7.5in; margin: 0 }
+html { scroll-snap-type: y mandatory; }
+body { max-width: none; margin: 0; padding: 0; }
+.slide { height: 100vh; scroll-snap-align: start; display: flex; align-items: center;
+  justify-content: center; }
+.slide-box { box-sizing: border-box; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9;
+  padding: 3.5vh 3.5vw; overflow: auto; font-size: 16px; }
+.slide h2 { font-size: 26px; margin: 0 0 14px; }
+.title-slide .slide-box { display: flex; flex-direction: column; justify-content: center; }
+.title-slide h1 { font-size: 44px; margin: 0 0 12px; } .title-slide .subtitle { font-size: 20px; }
+.slide th, .slide td { font-size: 15px; padding: 5px 10px; }
+.slide .note, .slide figcaption, .slide .callout { font-size: 14px; }
+.slide svg { width: 100%; height: auto; max-height: 62vh; }
+.slide footer { margin-top: 16px; }
+@media print {
+  html { scroll-snap-type: none; }
+  .slide { display: block; height: auto; width: 13.333in; break-inside: auto;
+    break-after: page; page-break-after: always; }
+  .slide:last-child { break-after: auto; page-break-after: auto; }
+  .slide-box { width: 13.333in; height: auto; min-height: 7.5in; aspect-ratio: auto;
+    padding: 0.4in 0.5in; box-sizing: border-box; overflow: visible; }
+  .slide svg { max-height: 5.4in; }
 }
 """
 

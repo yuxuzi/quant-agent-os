@@ -50,6 +50,7 @@ from quant_toolbox.data._checks import (
     OUTLIER,
     PERCENT_LIKE,
     percent_like,
+    percent_threshold,
     return_notes,
     short_sample,
 )
@@ -128,6 +129,7 @@ __all__ = [
     "meta_path",
     "parse_date",
     "percent_like",
+    "percent_threshold",
     "period_noun",
     "periods_behind",
     "pivot_long",

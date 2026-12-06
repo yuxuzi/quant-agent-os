@@ -4,7 +4,7 @@ Quant Analytics, the App Factory's template packs, and the applications they gen
 it, so a formula, a table reader, or a report renderer exists once. It is MIT licensed, and it
 imports nothing of the platform.
 
-Nine subpackages, in layers (a layer imports only the ones before it):
+Ten subpackages, in layers (a layer imports only the ones before it):
 
 1. `quant_toolbox.data`: tables, price panels, configuration files, data checks, synthetic data;
    `quant_toolbox.notify`: notices and the channels that send them.
@@ -14,7 +14,8 @@ Nine subpackages, in layers (a layer imports only the ones before it):
    evaluation, portfolio weights, and the backtest engine.
 4. `quant_toolbox.report` and `quant_toolbox.audit`: report documents, charts, and renderers;
    provenance and run folders.
-5. `quant_toolbox.testing`: bias checks a project's tests call.
+5. `quant_toolbox.testing`: bias checks a project's tests call; `quant_toolbox.cleaning`: profile a
+   table, find its issues, fix them by plan, and keep every version beside the original.
 
 Importing this package imports none of them; each loads on first use. Only numpy is needed to
 import any subpackage. pygal, plotly, openpyxl, pandas, and empyrical are optional, loaded by the
@@ -44,12 +45,14 @@ SUBPACKAGES = (
     "report",
     "audit",
     "testing",
+    "cleaning",
 )
 __all__ = [
     "SUBPACKAGES",
     "MissingExtraError",
     "__version__",
     "audit",
+    "cleaning",
     "data",
     "features",
     "notify",
@@ -64,6 +67,7 @@ __all__ = [
 if TYPE_CHECKING:
     from quant_toolbox import (
         audit,
+        cleaning,
         data,
         notify,
         performance,

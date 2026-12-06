@@ -10,8 +10,8 @@ fund](plans/archive/proposals-0.8.md) (which also carries the earlier proposals 
 [Quant Toolbox as one library](plans/archive/quant-toolbox.md), [1.0](plans/archive/release-1.0.md),
 and [the 1.0.2 patch](plans/archive/release-1.0.2.md).
 
-The proposed next release is [1.0.3: prove the data mapping](plans/release-1.0.3.md). 1.1 waits until
-its measurements show the mapping holds. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
+The next release is [1.0.3](plans/release-1.0.3.md): its census and Quant Toolbox reports are done, and the
+data mapping preview is open. 1.1 waits until 1.0.3's measurements show the mapping holds. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
 and [evolution](plans/quant-toolbox-evolution.md). [The real-paper evaluation](plans/real-corpus-eval.md)
 is a standing measurement record.
 

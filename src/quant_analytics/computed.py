@@ -28,6 +28,7 @@ RISK_CONVENTIONS = risk.CONVENTIONS
 FACTOR_CONVENTIONS = risk.FACTOR_CONVENTIONS
 TAIL_CUTOFF = 0.05  # parametric value at risk and expected shortfall at 95%
 LISTED = 5  # items named in a warning before "and N more"
+CONTRIBUTORS_STATED = 10  # largest volatility contributors with their own evidence statement
 # Conventions this package states itself, for measures the toolbox names differently.
 EXTRA_CONVENTIONS = {
     "best_period": "the highest single-period return",
@@ -242,8 +243,9 @@ def _sample_warnings(params: ReturnsInput) -> list[str]:
     return data.short_sample(params.series_id, len(params.returns))
 
 
-def _unit_warnings(name: str, values: list[float]) -> list[str]:
-    return data.percent_like(name, values)
+def _unit_warnings(name: str, values: list[float], periods_per_year: int) -> list[str]:
+    # The threshold scales with the frequency: a fixed one missed daily returns in percent (census).
+    return data.percent_like(name, values, periods_per_year=periods_per_year)
 
 
 def carried_forward_warnings(
@@ -255,12 +257,23 @@ def carried_forward_warnings(
     the figures are computed on the returns as given.
     """
     found = data.carried_forward(assets, dates)
+    # An asset that is zero on every date is as likely a cash sleeve as a stale price (census).
+    observed = {
+        asset: sum(math.isfinite(value) for value in values) for asset, values in assets.items()
+    }
+    constant = [item.asset for item in found.assets if item.zero_returns == observed[item.asset]]
     flagged = [
         f"{item.asset} ({item.zero_returns} of {item.window} exact zero, "
         f"longest run {item.longest_run})"
         for item in found.assets
+        if item.asset not in constant
     ]
     warnings: list[str] = []
+    if constant:
+        warnings.append(
+            f"{_listed(constant)} returned exactly zero on every date: a cash sleeve, or a price "
+            "that never updates. The figures use the returns as given."
+        )
     if flagged:
         noun = "asset" if len(flagged) == 1 else "assets"
         warnings.append(
@@ -299,8 +312,9 @@ def performance(params: PerformanceInput) -> PerformanceOutput:
     """Compute every metric of ``params.returns`` (and against ``params.benchmark``)."""
     returns, periods = params.returns, params.periods_per_year
     computed = metrics.all_metrics(returns, periods, params.risk_free)
-    warnings = _sample_warnings(params) + _unit_warnings(params.series_id, returns)
+    warnings = _sample_warnings(params) + _unit_warnings(params.series_id, returns, periods)
     if params.benchmark is not None:
+        warnings += _unit_warnings("the benchmark", params.benchmark, periods)
         computed |= metrics.benchmark_metrics(returns, params.benchmark, periods, params.risk_free)
         captured = metrics.capture_ratios(returns, params.benchmark)
         computed |= {name: captured[name] for name in ("up_capture", "down_capture", "correlation")}
@@ -355,7 +369,7 @@ def portfolio_risk(params: RiskInput) -> RiskOutput:
             f"{MIN_OBSERVATIONS}."
         )
     for asset, values in params.asset_returns.items():
-        warnings += _unit_warnings(asset, values)
+        warnings += _unit_warnings(asset, values, params.periods_per_year)
     if breakdown.volatility == 0.0:
         warnings.append(
             f"{name} does not vary, or varies only by rounding (an exact hedge), so its "
@@ -379,11 +393,26 @@ def portfolio_risk(params: RiskInput) -> RiskOutput:
             f"{name} has {size.effective_positions:.1f} effective positions "
             f"(Herfindahl {size.herfindahl:.3f})."
         )
-    statements += [
-        f"{asset} contributes {item.percent:.1%} of the volatility of {name}."
+    shares = [
+        (asset, item.percent)
         for asset, item in breakdown.contributions.items()
         if item.percent is not None
     ]
+    # The contributions table holds every asset; evidence states the largest, and the rest in one
+    # line, so a 400-name book does not repeat its table as 400 statements (census, Lowther).
+    ranked = sorted(shares, key=lambda pair: -abs(pair[1]))
+    stated = {asset for asset, _ in ranked[:CONTRIBUTORS_STATED]}
+    statements += [
+        f"{asset} contributes {percent:.1%} of the volatility of {name}."
+        for asset, percent in shares
+        if asset in stated
+    ]
+    if len(shares) > len(stated):
+        rest = sum(percent for asset, percent in shares if asset not in stated)
+        statements.append(
+            f"The other {len(shares) - len(stated)} assets contribute {rest:.1%} of the "
+            f"volatility of {name} together."
+        )
 
     factors: FactorRisk | None = None
     if params.factor_returns is not None:

@@ -683,3 +683,23 @@ def test_a_missing_weight_counts_as_zero_turnover() -> None:
 
     [finding] = _only("turnover", weights, QualityConfig(max_turnover=0.4))
     assert finding.dates == (DAYS[1],)
+
+
+def test_percent_units_scale_with_periods_per_year() -> None:
+    values = np.array([[0.1 if i % 2 == 0 else -0.1] for i in range(80)])  # median |r| 0.1
+    subject = Subject(name="fund", dates=DAYS, columns=["A"], values=values, periods_per_year=252)
+
+    findings = run_checks(subject, checks=["percent_units"]).findings
+    unscaled = run_checks(
+        dataclasses.replace(subject, periods_per_year=None), checks=["percent_units"]
+    ).findings
+
+    assert len(findings) == 1 and "look like percentages" in findings[0].message
+    assert unscaled == ()
+
+
+def test_a_subject_with_a_frequency_below_one_is_refused() -> None:
+    values = np.zeros((len(DAYS), 1))
+
+    with pytest.raises(QualityError, match="periods_per_year"):
+        Subject(name="fund", dates=DAYS, columns=["A"], values=values, periods_per_year=0)

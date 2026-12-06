@@ -317,3 +317,22 @@ def test_analyze_needs_one_date_per_return() -> None:
         analyze([dt.date(2024, 1, 1)], [0.01, 0.02], 252)
     with pytest.raises(ValueError, match="one return per date"):
         analyze(business_days(3), [0.01, 0.02, 0.0], 252, benchmark=[0.01])
+
+
+def test_analyze_notes_percent_daily_returns_and_not_fractions() -> None:
+    days = [dt.date(2024, 1, 1) + dt.timedelta(days=i) for i in range(320)]
+    percent = [0.1, -0.1, 0.09, -0.11, 0.1, -0.1, 0.12, -0.08] * 40  # median |r| is 0.1
+    fractions = [0.001, -0.001, 0.0009, -0.0011, 0.001, -0.001, 0.0012, -0.0008] * 40
+
+    noted = analyze(days, percent, 252)
+    clean = analyze(days, fractions, 252)
+
+    assert any("look like percentages" in note for note in noted.notes)
+    assert not any("percentages" in note for note in clean.notes)
+
+
+def test_analyze_refuses_a_frequency_below_one() -> None:
+    days = [dt.date(2024, 1, d) for d in range(1, 6)]
+
+    with pytest.raises(ValueError, match="periods_per_year"):
+        analyze(days, [0.01, -0.01, 0.02, 0.0, 0.01], 0)

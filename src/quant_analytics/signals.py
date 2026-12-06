@@ -26,6 +26,7 @@ import numpy as np
 import numpy.typing as npt
 from pydantic import BaseModel, Field
 
+from quant_agent_os.data import infer_periods_per_year
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_toolbox import data, research
 from quant_toolbox import performance as metrics
@@ -127,7 +128,9 @@ def _stopped(panel: Panel) -> list[str]:
 def _common_warnings(panel: Panel, lag: int, delisting_return: float) -> list[str]:
     warnings: list[str] = []
     finite = panel.returns[np.isfinite(panel.returns)]
-    warnings += data.percent_like("the returns", finite.tolist())
+    # The percent threshold follows the dates' frequency (census: daily returns filed in percent).
+    periods = infer_periods_per_year(list(panel.dates)) if len(panel.dates) > 1 else None
+    warnings += data.percent_like("the returns", finite.tolist(), periods_per_year=periods)
     if lag == 0:
         warnings.append(
             "lag is 0: trades happen on the signal's own close, which assumes the signal and the "

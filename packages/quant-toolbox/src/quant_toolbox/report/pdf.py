@@ -8,6 +8,10 @@ Text is in the PDF's built-in Helvetica unless ``font`` names a Unicode TTF, whi
 all text. Without one, a character outside Latin-1 is replaced (a dash or quote by its plain form,
 anything else by ``?``), and the first page says so. A table of more than eight columns goes on a
 landscape page. The footer is printed on every page.
+
+``layout="slides"`` makes a deck: a title slide, then one landscape 16:9 page per slide of the
+shared split (`_slides`), each with its heading. A group's blocks sit side by side in its columns,
+each under its own heading. The footer is on the last page only.
 """
 
 from __future__ import annotations
@@ -22,9 +26,12 @@ from quant_toolbox.report._document import (
     CalloutBlock,
     ChartBlock,
     Document,
+    GroupBlock,
     TableBlock,
     TextBlock,
     _cell_kind,
+    _flatten_blocks,
+    _slides,
     _titles,
     flatten,
     format_cell,
@@ -36,6 +43,11 @@ from quant_toolbox.report._options import COLOURS, ReportOptions, logo_data_uri
 WIDTH = 190.0  # A4 portrait, less 10 mm margins, in mm
 CHART_HEIGHT = 70.0
 WIDE_COLUMNS = 8  # a table with more columns than this goes on a landscape page
+SLIDE_WIDTH = 13.333 * 25.4  # a slide is 13.333 by 7.5 inches, in mm: 16:9
+SLIDE_HEIGHT = 7.5 * 25.4
+SLIDE_GAP = 6.0  # between the columns of a slide, and between its rows, in mm
+SLIDE_HEADING = 20.0  # pt
+SLIDE_TABLE = 10.0  # pt: a table on a slide is larger than on a page
 FONT_NOTE = "Some characters could not be shown in this PDF; pass font= a Unicode TTF."
 _FAMILY = "ReportFont"
 _TEXT = (31, 41, 55)
@@ -65,16 +77,16 @@ def render_pdf(
     accent (the title's colour), the logo, a contents list, and numbered titles.
     """
     fpdf = require("fpdf", extra="pdf", purpose="writing PDF reports")
-    document = flatten(document)
     if font is not None and not font.is_file():
         raise FileNotFoundError(f"The PDF font {str(font)!r} is not a file; pass a Unicode TTF.")
+    if options is not None and options.layout == "slides":
+        return _render_deck(fpdf, document, font=font, options=options)
+    document = flatten(document)
     colours = tuple(options.colours) if options is not None else COLOURS
     page = options.page if options is not None else "a4"
     titles = _titles(document, bool(options and options.numbered))
     report = _report_class(fpdf)(footer=document.footer, unicode=font is not None, page=page)
-    if font is not None:
-        report.add_font(_FAMILY, "", fname=str(font))
-        report.add_font(_FAMILY, "B", fname=str(font))
+    _add_fonts(report, font)
     report.set_title(report.clean(document.title))
     report.set_creator("quant-toolbox")
     report.add_page()
@@ -101,6 +113,127 @@ def render_pdf(
     return bytes(report.output())
 
 
+def _add_fonts(report: Any, font: Path | None) -> None:
+    """Register ``font`` (a Unicode TTF) as the report's regular and bold face, if one is given."""
+    if font is not None:
+        report.add_font(_FAMILY, "", fname=str(font))
+        report.add_font(_FAMILY, "B", fname=str(font))
+
+
+def _render_deck(
+    fpdf: Any, document: Document, *, font: Path | None, options: ReportOptions
+) -> bytes:
+    """``document`` as a deck: one 16:9 page per slide, the footer on the last page only."""
+    colours = tuple(options.colours)
+    report = _report_class(fpdf)(footer="", unicode=font is not None, page="a4", slide=True)
+    _add_fonts(report, font)
+    report.set_title(report.clean(document.title))
+    report.set_creator("quant-toolbox")
+    font_note = report.lost_characters(document)
+    for slide in _slides(document, options):
+        report.add_page()
+        if slide.block is None:
+            _title_slide(report, document, options, font_note=font_note)
+        else:
+            report.set_xy(report.l_margin, report.t_margin)
+            report.set_text_color(*_TEXT)
+            report.set_font(report.family, "B", SLIDE_HEADING)
+            report.multi_cell(
+                report.epw, 9, report.clean(slide.heading), new_x="LMARGIN", new_y="NEXT"
+            )
+            report.ln(3)
+            _deck_body(fpdf, report, slide.block, colours)
+        if slide.footer:
+            report.draw_footer(slide.footer)
+    return bytes(report.output())
+
+
+def _title_slide(
+    report: Any, document: Document, options: ReportOptions, *, font_note: bool
+) -> None:
+    """The title slide: the logo, the title in the accent colour, a subtitle, and provenance."""
+    if options.logo:
+        logo_data_uri(options.logo)  # refuses a missing or non-image logo, naming it
+        report.image(options.logo, x=report.l_margin, y=report.t_margin, h=14)
+    report.set_y(70)
+    report.set_text_color(*_rgb(options.accent))
+    report.set_font(report.family, "B", 30)
+    report.multi_cell(report.epw, 12, report.clean(document.title), new_x="LMARGIN", new_y="NEXT")
+    report.set_text_color(*_TEXT)
+    if document.subtitle:
+        _note(report, document.subtitle, size=16)
+    if provenance(document):
+        _note(report, provenance(document), size=11)
+    if font_note:
+        _note(report, FONT_NOTE, size=8)
+
+
+def _deck_body(fpdf: Any, pdf: Any, block: Block, colours: tuple[str, ...]) -> None:
+    """A slide's body under its heading. A block takes the page's width and height. A group lays
+    its blocks out in its columns, each under its own heading, and a tabs group stacks them."""
+    top = pdf.get_y()
+    bottom = pdf.h - pdf.b_margin
+    grouped = isinstance(block, GroupBlock)
+    if isinstance(block, GroupBlock):
+        leaves = _flatten_blocks(block.blocks)
+        cols = block.columns if block.arrange == "columns" else 1
+    else:
+        leaves, cols = [block], 1
+    rows = -(-len(leaves) // cols)  # a ceiling: the rows the blocks need
+    span = (pdf.epw - SLIDE_GAP * (cols - 1)) / cols
+    row_height = max((bottom - top - SLIDE_GAP * (rows - 1)) / rows, 30.0)
+    row_top = top
+    for row in range(rows):
+        row_bottom = row_top
+        for col in range(cols):
+            index = row * cols + col
+            if index >= len(leaves):
+                break
+            leaf = leaves[index]
+            left = pdf.l_margin + col * (span + SLIDE_GAP)
+            pdf.set_xy(left, row_top)
+            if grouped:
+                pdf.set_font(pdf.family, "B", 11)
+                pdf.set_text_color(*_TEXT)
+                pdf.cell(span, 7, pdf.clean(leaf.title), new_x="LEFT", new_y="NEXT")
+            room = row_height - (7.0 if grouped else 0.0) - 6.0  # a note's line below a chart
+            _deck_block(fpdf, pdf, leaf, colours, left=left, width=span, height=room)
+            row_bottom = max(row_bottom, pdf.get_y())
+        row_top = row_bottom + SLIDE_GAP
+    pdf.set_y(row_top)
+
+
+def _deck_block(
+    fpdf: Any,
+    pdf: Any,
+    block: Block,
+    colours: tuple[str, ...],
+    *,
+    left: float,
+    width: float,
+    height: float,
+) -> None:
+    """``block`` in the box at ``left``, ``width`` wide: a chart ``height`` tall, a table at its
+    natural height, and text and callouts as lines. Its note goes under it."""
+    if isinstance(block, CalloutBlock):
+        pdf.set_font(pdf.family, "B", 10)
+        for line in block.lines:
+            pdf.set_x(left)
+            text = pdf.clean(f"{block.level.title()}: {line}")
+            pdf.multi_cell(width, 5.2, text, new_x="LEFT", new_y="NEXT")
+    elif isinstance(block, TableBlock):
+        _table(fpdf, pdf, block, size=SLIDE_TABLE, left=left, width=width)
+    elif isinstance(block, ChartBlock):
+        _chart(pdf, block, colours, left=left, box_width=width, box_height=height)
+    elif isinstance(block, TextBlock):
+        pdf.set_font(pdf.family, "", 10)
+        for line in block.lines:
+            pdf.set_x(left)
+            pdf.multi_cell(width, 5.2, pdf.clean(f"- {line}"), new_x="LEFT", new_y="NEXT")
+    if isinstance(block, TableBlock | ChartBlock) and block.note:
+        _note(pdf, block.note, left=left, width=width)
+
+
 def write_pdf(
     document: Document,
     path: Path,
@@ -122,14 +255,20 @@ def _report_class(fpdf: Any) -> Any:
     module imports without it."""
 
     class Report(fpdf.FPDF):  # type: ignore[misc]  # fpdf2 is untyped here: a runtime import
-        def __init__(self, *, footer: str, unicode: bool, page: str = "a4") -> None:
-            super().__init__(orientation="P", unit="mm", format=_PAGE_FORMATS[page])
+        def __init__(
+            self, *, footer: str, unicode: bool, page: str = "a4", slide: bool = False
+        ) -> None:
+            if slide:
+                # fpdf2 swaps the sides of a landscape format, so the short side comes first
+                super().__init__(orientation="L", unit="mm", format=(SLIDE_HEIGHT, SLIDE_WIDTH))
+            else:
+                super().__init__(orientation="P", unit="mm", format=_PAGE_FORMATS[page])
             self.footer_text = footer
             self.family = _FAMILY if unicode else "helvetica"
             self.unicode = unicode
-            self.orientation = "P"
+            self.orientation = "L" if slide else "P"
             self.set_margins(10, 12, 10)
-            self.set_auto_page_break(True, margin=20 if footer else 12)
+            self.set_auto_page_break(True, margin=20 if footer or slide else 12)
 
         def clean(self, text: str) -> str:
             """``text`` as this document prints it: whole with a Unicode font, else in Latin-1."""
@@ -147,10 +286,17 @@ def _report_class(fpdf: Any) -> Any:
             """Print the document's footer on every page."""
             if not self.footer_text:
                 return
+            self.draw_footer(self.footer_text)
+
+        def draw_footer(self, text: str) -> None:
+            """Print ``text`` in the footer's place at the foot of the current page. The automatic
+            break is off while it prints: the footer sits below the break line by design."""
+            self.set_auto_page_break(False)
             self.set_y(-16)
             self.set_font(self.family, "", 7.5)
             self.set_text_color(*_MUTED)
-            self.multi_cell(self.epw, 3.5, self.clean(self.footer_text), new_x="LMARGIN")
+            self.multi_cell(self.epw, 3.5, self.clean(text), new_x="LMARGIN")
+            self.set_auto_page_break(True, margin=self.b_margin)
 
     return Report
 
@@ -230,19 +376,33 @@ def _keep_together_height(fpdf: Any, pdf: Any, block: CalloutBlock | TextBlock) 
     return height
 
 
-def _table(fpdf: Any, pdf: Any, block: TableBlock) -> None:
+def _table(
+    fpdf: Any,
+    pdf: Any,
+    block: TableBlock,
+    *,
+    size: float = 8.0,
+    left: float | None = None,
+    width: float | None = None,
+) -> None:
+    """``block`` as a table at ``left`` (the margin by default) and ``width`` (the text width by
+    default). ``size`` is the font size, unless the table is wide and its headers need less."""
     if not block.columns:
-        _note(pdf, "No rows.")
+        _note(pdf, "No rows.", left=left, width=width)
         return
+    span = pdf.epw if width is None else width
     text = [column.kind == "text" for column in block.columns]
     weights = [2.2 if is_text else 1.0 for is_text in text]
-    widths = [pdf.epw * weight / sum(weights) for weight in weights]
-    size = _header_size(pdf, block, widths) if len(block.columns) > WIDE_COLUMNS else 8.0
+    widths = [span * weight / sum(weights) for weight in weights]
+    if len(block.columns) > WIDE_COLUMNS:
+        size = _header_size(pdf, block, widths)
     pdf.set_font(pdf.family, "", size)
     pdf.set_draw_color(*_RULE)
     pdf.set_line_width(0.2)
+    if left is not None:
+        pdf.set_x(left)
     with pdf.table(
-        width=pdf.epw,
+        width=span,
         col_widths=weights,
         text_align=["LEFT" if is_text else "RIGHT" for is_text in text],
         borders_layout="HORIZONTAL_LINES",
@@ -276,17 +436,28 @@ def _header_size(pdf: Any, block: TableBlock, widths: list[float]) -> float:
     return 5.0
 
 
-def _chart(pdf: Any, block: ChartBlock, colours: tuple[str, ...]) -> None:
-    """Draw ``block``: axes, a light grid, the series, and a legend below."""
-    left, top = pdf.l_margin, pdf.get_y() + 1
-    x0, y0, width, height = left + 16, top + 2, pdf.epw - 18, CHART_HEIGHT - 16
+def _chart(
+    pdf: Any,
+    block: ChartBlock,
+    colours: tuple[str, ...],
+    *,
+    left: float | None = None,
+    box_width: float | None = None,
+    box_height: float = CHART_HEIGHT,
+) -> None:
+    """Draw ``block`` in a box at ``left``, ``box_width`` wide and ``box_height`` tall (the text
+    width and the page's chart height by default): axes, a light grid, the series, and a legend."""
+    left = pdf.l_margin if left is None else left
+    box_w = pdf.epw if box_width is None else box_width
+    top = pdf.get_y() + 1
+    x0, y0, width, height = left + 16, top + 2, box_w - 18, box_height - 16
     points = [value for values in block.series.values() for value in values if math.isfinite(value)]
     pdf.set_font(pdf.family, "", 7)
     pdf.set_text_color(*_MUTED)
     if not points:
         pdf.set_xy(x0, y0 + height / 2)
         pdf.cell(width, 4, "No data to draw.", align="C")
-        pdf.set_y(top + CHART_HEIGHT)
+        pdf.set_y(top + box_height)
         return
     low, high = min(points), max(points)
     if block.kind == "bar":
@@ -309,8 +480,8 @@ def _chart(pdf: Any, block: ChartBlock, colours: tuple[str, ...]) -> None:
         _bars(pdf, block, x0, y0, width, height, y_of, colours)
     else:
         _lines(pdf, block, x0, y0, width, height, y_of, colours)
-    _legend(pdf, list(block.series), x0, y0 + height + 7, colours)
-    pdf.set_y(top + CHART_HEIGHT)
+    _legend(pdf, list(block.series), x0, y0 + height + 7, colours, right=left + box_w)
+    pdf.set_y(top + box_height)
     pdf.set_text_color(*_TEXT)
 
 
@@ -368,12 +539,22 @@ def _bars(
         pdf.cell(group, 4, pdf.clean(name)[:14], align="C")
 
 
-def _legend(pdf: Any, names: list[str], x: float, y: float, colours: tuple[str, ...]) -> None:
+def _legend(
+    pdf: Any,
+    names: list[str],
+    x: float,
+    y: float,
+    colours: tuple[str, ...],
+    *,
+    right: float | None = None,
+) -> None:
+    """A legend in one row from ``x``, stopping at ``right`` (the text width's end by default)."""
+    end = pdf.l_margin + pdf.epw if right is None else right
     pdf.set_line_width(0.8)
     for index, name in enumerate(names):
         label = pdf.clean(name)
         room = 8 + pdf.get_string_width(label) + 4
-        if x + room > pdf.l_margin + pdf.epw:
+        if x + room > end:
             break
         pdf.set_draw_color(*_rgb(colours[index % len(colours)]))
         pdf.line(x, y + 2, x + 6, y + 2)
@@ -382,10 +563,22 @@ def _legend(pdf: Any, names: list[str], x: float, y: float, colours: tuple[str, 
         x += room
 
 
-def _note(pdf: Any, text: str, *, size: float = 7.5) -> None:
+def _note(
+    pdf: Any,
+    text: str,
+    *,
+    size: float = 7.5,
+    left: float | None = None,
+    width: float | None = None,
+) -> None:
+    """A small muted note at the margin, or in a box at ``left``, ``width`` wide, on a slide."""
     pdf.set_font(pdf.family, "", size)
     pdf.set_text_color(*_MUTED)
-    pdf.multi_cell(pdf.epw, size * 0.5, pdf.clean(text), new_x="LMARGIN", new_y="NEXT")
+    if left is None:
+        pdf.multi_cell(pdf.epw, size * 0.5, pdf.clean(text), new_x="LMARGIN", new_y="NEXT")
+    else:
+        pdf.set_x(left)
+        pdf.multi_cell(width or pdf.epw, size * 0.5, pdf.clean(text), new_x="LEFT", new_y="NEXT")
     pdf.set_text_color(*_TEXT)
 
 

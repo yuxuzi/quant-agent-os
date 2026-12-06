@@ -72,7 +72,8 @@ class Subject:
     many periods late it may publish, over `QualityConfig.late_periods`. ``calendars`` gives a
     column its own market's calendar (anything `data.as_calendar` reads, with a range), so a gap
     on that market's holiday is not missing. ``target_sum`` is what weights must add up to on
-    every date: 1.0 for a fully invested book or a benchmark.
+    every date: 1.0 for a fully invested book or a benchmark. ``periods_per_year`` (None for
+    unknown) scales the percent check to the frequency; see `QualityConfig.percent_like`.
     """
 
     name: str
@@ -88,8 +89,16 @@ class Subject:
     late_periods: Mapping[str, float] = field(default_factory=dict)
     calendars: Mapping[str, object] = field(default_factory=dict)
     target_sum: float | None = None
+    # Last, so positional arguments to the fields above keep their meaning. With it, the percent
+    # check scales its threshold to this frequency; None keeps `QualityConfig.percent_like`.
+    periods_per_year: int | None = None
 
     def __post_init__(self) -> None:
+        if self.periods_per_year is not None and self.periods_per_year < 1:
+            raise QualityError(
+                f"{self.name}: periods_per_year is the number of returns per year, 1 or more "
+                f"(12 monthly, 252 daily), not {self.periods_per_year}."
+            )
         if self.kind not in KINDS:
             raise QualityError(f"kind must be one of {', '.join(KINDS)}, not {self.kind!r}.")
         shape = np.shape(self.values)

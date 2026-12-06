@@ -6,17 +6,51 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+
 ### Added
 
+- **`quant_toolbox.cleaning`**, a new subpackage for a table as it arrived: `load` reads CSV, JSON (records,
+  columns, or pandas' split form), a pandas DataFrame, a dict, or records as text cells; `check` profiles each
+  column (kind, count, missing however spelled, distinct, mean, median, standard deviation, range, outliers
+  beyond 10 median absolute deviations, the forms its cells are written in, unreadable cells) and returns its
+  issues with their source lines, a suggested plan (`Fix` steps: `normalize`, `set_missing`, `drop_duplicates`,
+  `keep_last`, `sort`), and `document()`, an analysis report for `write_report`; `fix` applies a plan and logs
+  every `Change`; `Versions` keeps the original read-only and each fixed version, its plan, and its changes,
+  never overwriting a file; `to_frame` returns a typed DataFrame; `enable` and `load_plan` edit a plan;
+  `python -m quant_toolbox.cleaning` runs check, fix, and history. Only numpy is needed.
+- **Markdown chart files and the Quarto flavour** (`quant_toolbox.report`, R3 of
+  [the reports plan](../../docs/plans/quant-toolbox-reports.md)). `markdown_charts="files"` writes each chart of a
+  `.md` as an SVG file in `<stem>_files/`, drawn with the theme, and links it by a relative path; it needs the
+  `charts` extra. The new `.qmd` suffix (added to `REPORT_FORMATS`) and `flavour="quarto"` write Quarto Markdown:
+  YAML front matter (title, subtitle, date from `as_of`, author, `toc`, and `format: html` or `revealjs` for a
+  deck), `callout-note`, `callout-warning`, and `callout-important` for the three callout levels, column divs
+  for a columns group, a `panel-tabset` for tabs, and, with `numbered`, `{#tbl-…}` and `{#fig-…}` labels so
+  Quarto numbers and cross-references them. A `.qmd` has no executable cell and always writes its charts as
+  files beside it. A theme other than the default is also written as `_brand.yml` beside it, with the logo copied
+  into the chart folder. `charts="interactive"` is refused for a `.qmd`, and the message says to write `.html`.
+  The toolbox never runs Quarto; `quarto render` is the firm's own step. The output was checked with Quarto
+  1.11.9 (Pandoc 3.10): HTML, Typst PDF, and reveal.js render with no edits, which an opt-in test checks.
+  Quarto's pptx and docx outputs are documented as tables and text only: their charts are embedded as SVG
+  with no PNG fallback, which was not checked in Office, and the pptx drops table captions. Default output
+  is unchanged.
 - **`ReportOptions`** (`quant_toolbox.report`): how a report is shown, kept apart from what it says. A
   frozen dataclass with the theme (`colours`, `accent`, `font`, `logo`, `css`), contents (`toc`), numbering
-  (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). The fields for slides
-  (`layout`, `slide_rows`), Markdown charts (`markdown_charts`), and Quarto (`flavour`) are declared now, and
-  a value they cannot take yet is refused by name. `ReportOptions.load(path)` reads a flat `report.toml`; a
+  (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). `markdown_charts` and
+  `flavour` are described under Markdown and Quarto below. `layout` and `slide_rows` are described under slides below. `ReportOptions.load(path)` reads a flat `report.toml`; a
   relative `logo` resolves against its folder, and a missing logo is a `ValueError` that names it. The
   options are the keyword `options=` of `render_html`, `render_markdown`, `write_report`, `render_pdf`, and
   `write_pdf`. The docstring says which format uses each option. Default options give the output they gave
   before.
+- **Slides: `write_report(..., options=ReportOptions(layout="slides"))`**: a deck in HTML or PDF from the same
+  document. A title slide (title, subtitle, author, as-of date, sources), then one slide per top-level block
+  or group. A table of more than `slide_rows` rows (default 12) continues on the next slide, headed
+  "(continued)", with its header repeated and its note on the last piece. The footer is on the last slide
+  only. HTML slides are 16:9 and scroll-snap from one to the next with no script; a print gives one slide per
+  page (`@page` is 13.333 by 7.5 inches), and a slide too tall for a page continues on the next one. Static charts are drawn at slide size; plotly leaves its title off a
+  slide, since the heading shows it. PDF slides are landscape pages of the same size, with a group's columns
+  side by side. `page` does not apply to slides, and `toc` does not either. A deck is refused by name for
+  `.md`, `.json`, and `.xlsx`, and `render_markdown` refuses it too.
 - **`TableBlock.display="tiles"`**: headline numbers as tiles in HTML, one tile per column, with an optional
   second row of comparisons coloured by sign. Any other shape is refused when the block is built. PDF,
   Markdown, Excel, and JSON show the table, and JSON writes `display` only for tiles. Tiles are not numbered.
@@ -49,6 +83,19 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   `Document.author`, `TableBlock.display`) and the `Block` union, which now includes `GroupBlock`. Every
   change is additive, and every default output is unchanged: the golden files of the fixture document in
   every format, and 20 seeded report scenarios in JSON, Markdown, and HTML, are byte for byte the same.
+
+### Fixed
+
+- The percent check follows the frequency: `percent_like(..., periods_per_year=)`, `analyze`,
+  `quality.Subject(periods_per_year=)`, and the tear sheet's data warnings flag a typical return above what a
+  series with 200% annualized volatility shows (about 0.085 daily, 0.071 at 365), capped at 0.2, so monthly and
+  quarterly data are checked as before and crypto at 150% a year is not flagged. The new `data.percent_threshold`
+  gives the figure. Found by the census's daily fund filed in percent, whose 543% annualized return and -99%
+  drawdown came with no note. Calls without a frequency keep 0.2.
+- `risk.volatility_contributions` refuses bad inputs with a ValueError that says what to pass, where it raised a
+  KeyError, NumPy's message, or a NumPy RuntimeWarning: no weights, one return per asset (a sample covariance
+  needs two), a weighted asset with no returns, and assets of different lengths. A constant asset now has zero
+  volatility and no contributions, not a volatility of about 1e-17 with percent contributions.
 
 ## [1.0.2] - 2026-12-03
 

@@ -1,0 +1,3 @@
+# Golden inputs are compared byte for byte (the logo is embedded as base64), so no OS may
+# convert their line endings on checkout.
+logo.svg -text

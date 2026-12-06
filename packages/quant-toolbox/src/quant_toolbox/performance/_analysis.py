@@ -117,7 +117,7 @@ def analyze(
             )
     known = values[np.isfinite(values)]
     notes = short_sample("the returns", int(known.size)) + percent_like(
-        "the returns", known.tolist()
+        "the returns", known.tolist(), periods_per_year=periods_per_year
     )
     compared = None
     if benchmark is not None:
@@ -126,7 +126,11 @@ def analyze(
             raise ValueError("The benchmark needs one return per date, like the returns.")
         both = int((np.isfinite(values) & np.isfinite(reference)).sum())
         notes += short_sample("bars with both returns and benchmark", both)
-        notes += percent_like("the benchmark", reference[np.isfinite(reference)].tolist())
+        notes += percent_like(
+            "the benchmark",
+            reference[np.isfinite(reference)].tolist(),
+            periods_per_year=periods_per_year,
+        )
         compared = {
             **benchmark_metrics(values, reference, periods_per_year, risk_free, backend=backend),
             **capture_ratios(values, reference),

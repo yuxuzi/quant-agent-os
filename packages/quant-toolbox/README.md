@@ -12,7 +12,7 @@ platform. MIT licensed.
 Releases are tagged in the Quant-Agent-OS repository; install with uv:
 
 ```bash
-uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.2#subdirectory=packages/quant-toolbox"
+uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.3#subdirectory=packages/quant-toolbox"
 ```
 
 | Extra | Adds | For |
@@ -95,10 +95,73 @@ numbered = true  # "Table 1.", "Figure 2."
 toc = true  # a contents list
 ```
 
+A deck is the same document with `layout="slides"`: a title slide, then one 16:9 slide per block or
+group, and a table longer than `slide_rows` (12) continues on the next slide. Slides are HTML and PDF
+only; `.md`, `.json`, and `.xlsx` refuse them, by name. HTML slides scroll from one to the next with no
+script. Printing gives one slide per page, and a slide too tall for a page runs on to the next
+page rather than being cut off. PDF slides are landscape pages.
+
+```python
+from dataclasses import replace
+
+deck = replace(options, layout="slides")
+write_report(document, "out/fund-deck.html", options=deck)  # static charts need the charts extra
+write_report(document, "out/fund-deck.pdf", options=deck)  # needs the pdf extra
+```
+
+One document, three outputs (a report, a deck, and a `.qmd`), one `report.toml`, then `quarto render`.
+The `.qmd` is the same document as Quarto Markdown, with its charts as SVG files beside it:
+
+```python
+write_report(document, "out/fund.qmd", options=options)  # charts need the charts extra
+write_report(document, "out/fund-deck.qmd", options=deck)  # a reveal.js deck
+write_report(
+    document, "out/fund.md", options=replace(options, markdown_charts="files")
+)  # text and chart files
+```
+
+The firm runs Quarto itself, for the format it wants. The toolbox starts no program:
+
+```bash
+quarto render out/fund.qmd               # HTML, the format the file names
+quarto render out/fund.qmd --to typst    # PDF, by Typst
+quarto render out/fund-deck.qmd          # the deck, as reveal.js
+```
+
+The supported formats, tested with Quarto 1.11.9 (Pandoc 3.10): HTML, Typst PDF, and reveal.js, with
+no edits. A `_brand.yml` beside the `.qmd` carries a theme other than the default (the palette, the
+accent, the first font family, and the logo). Quarto's `--to pptx` and `--to docx` give the tables and
+text. In the check, their charts were embedded as SVG with no PNG fallback, because pandoc needs
+`rsvg-convert` to make one, and the pptx dropped the table captions. Neither was viewed in Office, so
+they are documented as tables and text only.
+
 Code can change any option with `dataclasses.replace(options, layout="report")`. A `GroupBlock`
 puts blocks in `columns` or in `tabs`; `flatten(document)` turns groups into a sequence for a format
 that cannot draw them, which Markdown, PDF, and Excel do. An option a format does not use is listed in
 the `ReportOptions` docstring. The runnable example is `examples/report_options.py`.
+
+## Clean a table
+
+`cleaning` checks a table as it arrived and fixes it by a plan you can read, keeping every version:
+
+```python
+from quant_toolbox import cleaning
+from quant_toolbox.report import write_report
+
+found = cleaning.check("prices.csv")  # also .json, a pandas DataFrame, a dict, or records
+write_report(found.document(), "check.html")  # profiles, issues with their lines, and the plan
+plan = cleaning.enable(found.plan, "normalize", "date", day_first=True)  # settle 01/02/2024
+
+versions = cleaning.Versions("work/prices")
+versions.start("prices.csv")  # the original, copied byte for byte and read-only
+versions.commit(plan, note="standard formats")  # v1.csv, v1.plan.json, v1.changes.csv
+frame = cleaning.to_frame(versions.read(), found.kinds)  # typed, if pandas is installed
+```
+
+Lossless steps (one form per column, missing cells empty, exact repeats, sorting) are on; steps that
+lose text or rows are off until you turn them on; an ambiguous one waits for its choice. From a shell:
+`python -m quant_toolbox.cleaning check prices.csv --report check.html --plan plan.json`, then
+`... fix prices.csv --into work/prices --plan plan.json`, and `... history work/prices`.
 
 ## Test
 

@@ -316,3 +316,10 @@ def test_a_spec_can_use_a_registered_template(tmp_path: Path, settings_file: Pat
 
     assert planned.exit_code == 0, planned.output
     assert "momo_app/backtest.py" in planned.output
+
+
+@pytest.mark.parametrize("pack", sorted(BUILT_IN_PACKS))
+def test_built_in_packs_pass_pytemplate_uvs_own_check(pack: str) -> None:
+    """pytemplate-uv's static pack check (the hub's too) finds no error and no warning."""
+    report = api.check_pack(BUILT_IN_PACKS[pack])
+    assert [(problem.code, problem.message) for problem in report.problems] == []
