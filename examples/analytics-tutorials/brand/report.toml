@@ -1,0 +1,9 @@
+# Harwick Vale Capital's house style for every report Quant Toolbox writes.
+# Fictional firm. Each key is a field of quant_toolbox.report.ReportOptions.
+accent = "#1f4e5f"
+colours = ["#1f4e5f", "#e0a526", "#7a8b99", "#a23b2a"]
+font = "Helvetica, Arial, sans-serif"
+logo = "harwick-logo.svg"
+numbered = true
+toc = false
+page = "letter"
