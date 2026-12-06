@@ -125,3 +125,44 @@ def test_write_report_writes_a_pdf_deck(tmp_path: Path) -> None:
     assert _page_count(data) == len(_slides(deck_fixture(), DECK))
     ((width, _),) = _page_boxes(data)
     assert abs(width - SLIDE_POINTS[0]) < TOLERANCE
+
+
+def test_an_empty_group_slide_draws_its_heading_and_nothing_else() -> None:
+    pytest.importorskip("fpdf")
+    from quant_toolbox.report import GroupBlock
+
+    data = _render(Document("Empty group", blocks=[GroupBlock("Nothing yet", [])]))
+
+    assert _page_count(data) == 2  # the title slide and the group's slide
+    assert "Nothing yet" in _pdf_text(data)
+
+
+def test_a_grouped_table_and_chart_keep_their_numbered_headings() -> None:
+    pytest.importorskip("fpdf")
+    import datetime as dt
+
+    from quant_toolbox.report import Column, GroupBlock, TableBlock, line_chart
+
+    dates = [dt.date(2024, 1, 31), dt.date(2024, 2, 29)]
+    table = TableBlock("Returns", [Column("Period", "text"), Column("Fund")], [["1 year", 0.1]])
+    chart = line_chart("Growth", dates, {"Fund": [1.0, 1.1]})
+    document = Document("Numbered", blocks=[GroupBlock("Pair", [table, chart], columns=2)])
+    text = _pdf_text(_render(document, ReportOptions(layout="slides", numbered=True)))
+
+    assert "Table 1. Returns" in text and "Figure 1. Growth" in text
+    assert "Pair" in text  # the group's own heading still shows on its slide
+
+
+def test_a_nested_group_takes_one_cell_and_keeps_its_own_arrangement() -> None:
+    pytest.importorskip("fpdf")
+    from quant_toolbox.report import GroupBlock, TextBlock
+
+    inner = GroupBlock(
+        "Views", [TextBlock("Notes", ["First."]), TextBlock("More", ["Second."])], columns=2
+    )
+    outer = GroupBlock("Outer", [inner, TextBlock("Side", ["Third."])], columns=2)
+    data = _render(Document("Nested", blocks=[outer]))
+
+    assert _page_count(data) == 2
+    text = _pdf_text(data)
+    assert all(word in text for word in ("Views", "Notes", "More", "Side"))
