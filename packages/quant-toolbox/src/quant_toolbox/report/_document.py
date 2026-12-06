@@ -189,6 +189,7 @@ class _Node:
     block: Block
     in_group: bool  # inside any group: plotly fits its container
     narrow: bool  # inside a columns group: a chart is drawn at the column's width
+    columns: int = 0  # the columns of the nearest columns group above, or 0: its cell's share
 
 
 def _walk(
@@ -197,18 +198,20 @@ def _walk(
     *,
     in_group: bool = False,
     narrow: bool = False,
+    columns: int = 0,
 ) -> Iterator[_Node]:
     """Every block in reading order, groups before their blocks: the one walk the renderers and
     `flatten` share, so the first chart is the same chart everywhere."""
     for index, block in enumerate(blocks):
         path = (*prefix, index)
-        yield _Node(path, block, in_group, narrow)
+        yield _Node(path, block, in_group, narrow, columns)
         if isinstance(block, GroupBlock):
             yield from _walk(
                 block.blocks,
                 path,
                 in_group=True,
                 narrow=narrow or block.arrange == "columns",
+                columns=block.columns if block.arrange == "columns" else columns,
             )
 
 
@@ -802,6 +805,7 @@ def _body(block: Block, path: tuple[int, ...], page: _Page) -> str:
             in_group=node.in_group,
             narrow=node.narrow,
             slide=page.slide,
+            columns=node.columns,
         )
         return _figure(block, drawn)
     assert isinstance(block, TextBlock)  # a group is never a leaf: _walk yields its blocks
@@ -991,15 +995,16 @@ def _draw(
     in_group: bool = False,
     narrow: bool = False,
     slide: bool = False,
+    columns: int = 0,
 ) -> str:
     """A chart's markup. ``in_group`` makes plotly fit its container; ``narrow`` (a column) draws
     pygal at the column's width, so its labels keep their size. On a ``slide`` a chart is drawn
-    at slide size, and plotly leaves its title off, since the slide's heading shows it."""
+    at slide size, and plotly leaves its title off, since the slide's heading shows it. A chart
+    in a cell of a slide's ``columns`` group is as wide as that cell (see `_slide_cell_width`)."""
     include = ("cdn" if charts.endswith("cdn") else True) if first else False
     if charts == "static":
         from quant_toolbox.report.svg import (
             COLUMN_WIDTH,
-            SLIDE_COLUMN_WIDTH,
             SLIDE_HEIGHT,
             SLIDE_WIDTH,
             WIDTH,
@@ -1007,7 +1012,7 @@ def _draw(
         )
 
         if slide:
-            width = SLIDE_COLUMN_WIDTH if narrow else SLIDE_WIDTH
+            width = _slide_cell_width(columns) if narrow else SLIDE_WIDTH
             return chart_svg(block, theme=theme, width=width, height=SLIDE_HEIGHT)
         return chart_svg(block, theme=theme, width=COLUMN_WIDTH if narrow else WIDTH)
     from quant_toolbox.report.interactive import SLIDE_HEIGHT, _chart_html, chart_html
@@ -1022,6 +1027,19 @@ def _draw(
             title=False,
         )
     return chart_html(block, include_plotlyjs=include, theme=theme, responsive=in_group)
+
+
+SLIDE_CELL_GAP = 16  # between the cells of a slide's columns, as the page's column style sets it
+
+
+def _slide_cell_width(columns: int) -> int:
+    """A static chart's width in one cell of a slide's ``columns`` group. Two columns or fewer keep
+    the deck's `SLIDE_COLUMN_WIDTH`; more share the slide's width, less the gaps between cells."""
+    from quant_toolbox.report.svg import SLIDE_COLUMN_WIDTH, SLIDE_WIDTH
+
+    if columns <= 2:
+        return SLIDE_COLUMN_WIDTH
+    return (SLIDE_WIDTH - SLIDE_CELL_GAP * (columns - 1)) // columns
 
 
 def _named(nodes: list[_Node], numbered: bool) -> dict[tuple[int, ...], str]:
