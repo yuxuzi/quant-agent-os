@@ -5,10 +5,10 @@ network fails during a demonstration. Each call goes through the same platform a
 reads the same datasets by id, and is recorded the same way, so `qaos runs` lists it too.
 
     walkthrough performance   # tutorial 1: the flagship against its benchmark
-    walkthrough managers      # tutorial 2: two managers, after Calder's file is cleaned and added
-    walkthrough risk          # tutorial 3: what drives the book's risk
-    walkthrough what-if       # tutorial 3: the same book with less tech and more trend
-    walkthrough signal        # tutorial 4: a signal's information and its backtests after costs
+    walkthrough managers      # tutorial 3: two managers, after Calder's file is cleaned and added
+    walkthrough risk          # tutorial 4: what drives the book's risk
+    walkthrough what-if       # tutorial 4: the same book with less tech and more trend
+    walkthrough signal        # tutorial 5: a signal's information and its backtests after costs
 
 `walkthrough` is the shell function `env.sh` defines; without it, run
 `uv run python examples/analytics-tutorials/walkthrough.py SCENARIO` with QUANT_AGENT_OS_HOME set.
@@ -40,14 +40,17 @@ WHAT_IF = {
 
 
 def pct(value: float | None) -> str:
+    """A fraction as a percentage with two decimals, or n/a."""
     return "n/a" if value is None else f"{100 * value:.2f}%"
 
 
 def num(value: float | None) -> str:
+    """A number with two decimals, or n/a."""
     return "n/a" if value is None else f"{value:.2f}"
 
 
 def show_call(tool: str, **arguments: Any) -> None:
+    """Print the call as a client would make it, with references shown as dataset.column."""
     shown = ", ".join(f"{name}={_short(value)}" for name, value in arguments.items())
     print(f"\n> {tool}({shown})")
 
@@ -61,6 +64,7 @@ def _short(value: Any) -> str:
 
 
 def footer(output: dict[str, Any]) -> None:
+    """Print a result's warnings and the fingerprints of the data it read."""
     print("  Warnings: " + ("; ".join(output["warnings"]) or "none"))
     versions = ", ".join(
         f"{name.removeprefix('dataset:')} {digest[:12]}"
@@ -70,6 +74,7 @@ def footer(output: dict[str, Any]) -> None:
 
 
 def call(platform: Any, tool: str, **arguments: Any) -> dict[str, Any]:
+    """Show the call, make it through the platform, and return its output."""
     show_call(tool, **arguments)
     output: dict[str, Any] = platform.call(tool, **arguments).result()
     return output
@@ -93,6 +98,7 @@ PERFORMANCE_ROWS = [
 
 
 def print_performance(output: dict[str, Any]) -> None:
+    """Print an `analyze_performance` result's metrics and its minimum track record."""
     unit = {252: "daily", 12: "monthly"}.get(output["periods_per_year"], "")
     print(f"  {output['series_id']}: {output['periods']} {unit} returns")
     metrics = output["metrics"]
@@ -107,7 +113,7 @@ def print_performance(output: dict[str, Any]) -> None:
 
 
 def performance(platform: Any) -> None:
-    """Tutorial 1: the flagship against its benchmark, then the benchmark alone."""
+    """Tutorial 1: the flagship against its benchmark, the benchmark alone, then a 4% rate."""
     print_performance(
         call(
             platform,
@@ -125,6 +131,13 @@ def performance(platform: Any) -> None:
         f"{num(metrics['sharpe_ratio'])}, max drawdown {pct(metrics['max_drawdown'])}"
     )
     print("  Conventions: sharpe_ratio = " + output["conventions"]["sharpe_ratio"])
+    output = call(
+        platform,
+        "analyze_performance",
+        returns={"dataset": "flagship", "column": "flagship"},
+        risk_free=0.04,
+    )
+    print(f"  Sharpe ratio at a 4% risk-free rate: {num(output['metrics']['sharpe_ratio'])}")
 
 
 def print_window(output: dict[str, Any]) -> None:
@@ -143,7 +156,11 @@ def print_window(output: dict[str, Any]) -> None:
 
 
 def managers(platform: Any) -> None:
-    """Tutorial 3: Orrin and Calder, each on its own history and against the flagship's months."""
+    """Tutorial 3: Orrin and Calder, each on its own history and against the flagship's months.
+
+    The client in tutorial 3 made only the last three calls; the first two, on each manager's
+    whole history, show how much the window changes the figures.
+    """
     for dataset, column in (("orrin_returns", "orrin"), ("calder", "calder")):
         print_performance(
             call(platform, "analyze_performance", returns={"dataset": dataset, "column": column})
@@ -172,6 +189,7 @@ def managers(platform: Any) -> None:
 
 
 def print_risk(output: dict[str, Any]) -> None:
+    """Print an `analyze_risk` result: volatility, contributions, factors, and stress."""
     print(
         f"  Volatility {pct(output['volatility'])} a year; 95% one-day VaR "
         f"{pct(output['parametric_var'])}; expected shortfall "
@@ -202,7 +220,7 @@ def print_risk(output: dict[str, Any]) -> None:
 
 
 def risk(platform: Any) -> None:
-    """Tutorial 3: today's book, its weights read from the risk system's export."""
+    """Tutorial 4: today's book, its weights read from the risk system's export."""
     print_risk(
         call(
             platform,
@@ -216,7 +234,7 @@ def risk(platform: Any) -> None:
 
 
 def what_if(platform: Any) -> None:
-    """Tutorial 3: six points from tech to trend, as weights the client names."""
+    """Tutorial 4: six points from tech to trend, as weights the client names."""
     print_risk(
         call(
             platform,
@@ -230,7 +248,7 @@ def what_if(platform: Any) -> None:
 
 
 def signal(platform: Any) -> None:
-    """Tutorial 4: the score's information by horizon, then four backtests."""
+    """Tutorial 5: the score's information by horizon, then five backtests."""
     frames = {"signal": {"dataset": "signal_scores"}, "returns": {"dataset": "universe_returns"}}
     output = call(platform, "analyze_signal", **frames)
     print("  Horizon  rank IC  t-stat (Newey-West)  IC IR")
@@ -253,6 +271,7 @@ def signal(platform: Any) -> None:
         {"cost_bps": 10},
         {"cost_bps": 10, "rebalance": "W"},
         {"cost_bps": 10, "rebalance": "M"},
+        {"cost_bps": 10, "rebalance": "Q"},
     ]
     for variant in variants:
         result = platform.call("run_backtest", weighting="long_short", **frames, **variant).result()

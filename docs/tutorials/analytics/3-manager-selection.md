@@ -137,7 +137,8 @@ walkthrough managers
   Volatility 13.53%
 ```
 
-The first two calls use each manager's whole history. The next two use only the months each
+`walkthrough` makes five calls where the client made three. The first two, which the client did
+not make, use each manager's whole history. The next two use only the months each
 manager shares with the flagship, which is what the client compared, so the table in step 1 is
 these blocks. Calder's Sharpe ratio is 0.54 over its ten years and 0.61 over the 94 months it
 shares with the flagship. Each result says how many periods it used, and the alignment is a

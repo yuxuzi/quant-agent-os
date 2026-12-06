@@ -2,7 +2,7 @@
 
 Each tutorial shows `walkthrough` output in text blocks; every line of those blocks must be in what
 `walkthrough` prints today. The answers quoted from an AI client are one run's words and are not
-checked here, but every figure they quote is in a checked block or table.
+checked here. Figures in prose and tables are checked only where a test below names them.
 """
 
 import json
@@ -46,11 +46,10 @@ def qaos(*args: str) -> str:
     return flat(result.output)
 
 
-def cleaning(folder: Path, *args: str) -> str:
+def cleaning(folder: Path, *args: str, exit_code: int = 0) -> str:
     """Run `python -m quant_toolbox.cleaning` in folder, as the tutorial's `cleaning` does.
 
-    `check` exits 1 when it finds an error, as it does on the manager's file, so only that exit is
-    allowed besides 0.
+    `check` exits 1 when it finds an error, as it does on the manager's file; pass that exit code.
     """
     result = subprocess.run(
         [sys.executable, "-m", "quant_toolbox.cleaning", *args],
@@ -58,7 +57,7 @@ def cleaning(folder: Path, *args: str) -> str:
         capture_output=True,
         text=True,
     )
-    assert result.returncode in (0, 1), result.stderr
+    assert result.returncode == exit_code, result.stdout + result.stderr
     return result.stdout
 
 
@@ -70,7 +69,7 @@ def clean_calder(inbox: Path) -> Path:
     """Tutorial 2, steps 1 to 4: check, enable keep_last, and fix; return version 1."""
     inbox.mkdir(parents=True, exist_ok=True)
     shutil.copy(DATA / "calder_returns.csv", inbox)
-    cleaning(inbox, "check", "calder_returns.csv", "--plan", "calder-plan.json")
+    cleaning(inbox, "check", "calder_returns.csv", "--plan", "calder-plan.json", exit_code=1)
     plan = inbox / "calder-plan.json"
     steps = json.loads(plan.read_text(encoding="utf-8"))
     for step in steps:
@@ -151,6 +150,7 @@ def test_performance_review_shows_what_the_tools_return(
 
     assert_shown("1-performance-review.md", output)
     assert "Annualized return        10.48%" in output  # the README's check
+    assert "Sharpe ratio at a 4% risk-free rate: 0.63" in output  # step 3's follow-up
 
 
 def test_the_managers_file_is_refused_then_cleaned_as_shown(tmp_path: Path) -> None:
@@ -166,7 +166,9 @@ def test_the_managers_file_is_refused_then_cleaned_as_shown(tmp_path: Path) -> N
     inbox = tmp_path / "inbox"
     inbox.mkdir()
     shutil.copy(DATA / "calder_returns.csv", inbox)
-    checked = cleaning(inbox, "check", "calder_returns.csv", "--plan", "calder-plan.json")
+    checked = cleaning(
+        inbox, "check", "calder_returns.csv", "--plan", "calder-plan.json", exit_code=1
+    )
     for line in checked.splitlines()[:5]:
         assert flat(line) in doc
 
@@ -208,7 +210,10 @@ def test_the_signal_study_shows_what_the_tools_return(
 ) -> None:
     add_setup_data()
 
-    assert_shown("5-does-the-signal-pay.md", walkthrough("signal", monkeypatch, capsys))
+    output = walkthrough("signal", monkeypatch, capsys)
+
+    assert_shown("5-does-the-signal-pay.md", output)
+    assert "   10 bp          Q       4.08%    0.69" in output  # the quarterly test the client ran
 
 
 def test_the_board_pack_writes_five_files_with_the_tools_figures(tmp_path: Path) -> None:

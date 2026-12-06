@@ -114,6 +114,9 @@ walkthrough performance
 > analyze_performance(returns=flagship.benchmark)
   Benchmark alone: return 7.42%, Sharpe 0.80, max drawdown -23.85%
   Conventions: sharpe_ratio = mean excess over sample deviation, times sqrt(periods per year); the annual risk-free rate is divided by periods per year
+
+> analyze_performance(returns=flagship.flagship, risk_free=0.04)
+  Sharpe ratio at a 4% risk-free rate: 0.63
 ```
 
 Every figure the client quoted should be here. If one differs, the model changed it, and the

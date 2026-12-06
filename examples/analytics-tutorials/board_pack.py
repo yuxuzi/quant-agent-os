@@ -7,6 +7,9 @@ same library the analytics tools use, and writes only into the folder it is give
 
     uv run python examples/analytics-tutorials/board_pack.py [FOLDER]   # default: ./board-pack
 
+The house style is `brand/report.toml` in the folder you run it from, as tutorial 6 copies it into
+the desk, or this folder's `brand/report.toml` when there is none.
+
 It needs the toolbox's `charts` and `pdf` extras, which the tutorials' setup installs (the
 `analytics` extra brings `charts`).
 """
@@ -45,9 +48,15 @@ def weights() -> dict[str, float]:
         return {row["sleeve"]: float(row["weight"]) for row in csv.DictReader(handle)}
 
 
+def house_style() -> Path:
+    """The house style in the current folder, as tutorial 6 copies it, or Harwick Vale's."""
+    local = Path("brand") / "report.toml"
+    return local if local.is_file() else HERE / "brand" / "report.toml"
+
+
 def main(folder: Path) -> list[Path]:
     """Write the pack into folder and return the files written."""
-    options = ReportOptions.load(HERE / "brand" / "report.toml")
+    options = ReportOptions.load(house_style())
     fund = load_csv(DATA / "flagship.csv")
     sheet = tear_sheet(
         fund.dates,

@@ -36,7 +36,9 @@ Be exact about the limits, because a careful audience will ask:
 
 - **Your data stays on your machine; results do not.** The client sends the tools' results, such
   as figures and warnings, to its model provider, as it does with anything you ask it. The
-  returns files themselves are read only by the server on your machine.
+  returns files are read on your machine: by the server, and by any script you or the client
+  run there, such as tutorial 6's. A coding client such as Claude Code can also read local files
+  itself, and what it reads goes to its model provider, so point it only at files it may see.
 - **The model writes the words, and its wording varies.** It chooses which tools to call and how
   to explain them. It can be wrong. The numbers it quotes should match the tools' output, and
   `walkthrough` lets you check them. Where the model does its own arithmetic, it should say so; in
@@ -156,7 +158,7 @@ Questions you will get, and honest answers:
 | Question | Answer |
 | --- | --- |
 | Can the model make up a number? | It can write any number in prose. The tools' figures are on record, so `walkthrough` or `qaos runs` shows what was computed. The skill tells it to quote them unchanged, and in our runs it did, labeling its own arithmetic as its own |
-| Does our data go to the AI vendor? | The returns files do not. The results do, as text the client reads: figures, warnings, conventions. Choose a client and a model provider your firm accepts |
+| Does our data go to the AI vendor? | Not through the tools: they send results, as text the client reads (figures, warnings, conventions), never the returns files. A coding client can read local files itself if asked to, so keep it to the folders it may see, and choose a client and a model provider your firm accepts |
 | Can we use our own models, not yours? | Yes. A firm's own Python functions become tools on the same server, with three lines each. See [the leadership tutorial, Lab 5](../../tutorial.md#lab-5-make-it-usable-by-an-ai-client) and [bring your existing code](../../tutorial.md#lab-10-optional-bring-your-existing-code) |
 | Who can see what? | A served team gets keys, groups, and per-dataset access, and a refused dataset looks like a missing one. See [the leadership tutorial](../../tutorial.md), Labs 6 and 7 |
 | What does it cost to run? | The platform runs on your machine or your server. Model usage in these runs was $0.12 to $0.37 per question with Sonnet |

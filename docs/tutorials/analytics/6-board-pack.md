@@ -39,7 +39,8 @@ page = "letter"
 ```
 
 To restyle every report, change this file. To use your own firm's style, change the colours and
-the logo.
+the logo. The reference script in step 2 reads `brand/report.toml` from the folder you run it in,
+so run it from `$DESK` to use your copy.
 
 ## Step 2: Ask for the pack
 
@@ -65,7 +66,7 @@ answer listed the five files and the choices it made:
 
 A good assistant states its assumptions, and you should review them as you would a junior
 analyst's. Your client's script will differ in its details. The reference answer is
-[`board_pack.py`](../../../examples/analytics-tutorials/board_pack.py), 88 lines, which you can
+[`board_pack.py`](../../../examples/analytics-tutorials/board_pack.py), 98 lines, which you can
 run yourself:
 
 ```bash
@@ -107,7 +108,7 @@ Ask the client for changes as you would ask a colleague:
 | Ask | What changes |
 | --- | --- |
 | "Add a contents list and use A4 pages." | Two keys in `report.toml`: `toc = true` and `page = "a4"` |
-| "Leave the monthly table out of the deck but keep it in the PDF." | The `sections=` of the deck's `tear_sheet` call |
+| "Leave the monthly table out of the deck but keep it in the PDF." | A second `tear_sheet` call for the deck, with its own `sections=`. The reference script writes one tear sheet to both, so changing its `sections=` changes the PDF too |
 | "Also write the tear sheet as Quarto, so our team can add commentary." | One more output, `tear_sheet.qmd`, with a `_brand.yml` for the theme. `quarto render` is the firm's own step |
 
 > **What this shows:** the board pack is the firm's own short script, written in a minute,
