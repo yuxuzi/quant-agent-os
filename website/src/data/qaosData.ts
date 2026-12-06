@@ -150,7 +150,7 @@ export const BUILD_PATHS: BuildPath[] = [
 cd kestrel-perf-report
 uv run kestrel-perf-report report
 uv run kestrel-perf-report reconcile admin_returns.xlsx --tolerance-bps 1`,
-    sampleOutput: `Created .../kestrel-perf-report with pytemplate-uv==3.7.2.
+    sampleOutput: `Created .../kestrel-perf-report with pytemplate-uv==3.8.1.
   ok  uv sync
   ok  uv run ruff check .
   ok  uv run ruff format --check .
@@ -452,7 +452,7 @@ Its dates show 12 periods per year.
     goal: 'Generate a standalone, tested risk-monitor project, owned by the firm, from one AppSpec.',
     command: `uv run qaos app new risk-monitor desk-risk --defaults --yes
 cd desk-risk && uv run desk-risk report && uv run desk-risk check`,
-    sampleOutput: `Created .../qaos-tutorial/work/desk-risk with pytemplate-uv==3.7.2.
+    sampleOutput: `Created .../qaos-tutorial/work/desk-risk with pytemplate-uv==3.8.1.
   ok  uv sync  (0.8 s)
   ok  uv run ruff check .  (0.4 s)
   ok  uv run ruff format --check .  (0.1 s)

@@ -344,7 +344,7 @@ def test_cli_plan_summarises_and_writes_nothing(tmp_path: Path, fake_checks: Fak
     verbose = CliRunner().invoke(factory_cli.app, ["plan", spec, "-v"])
 
     assert quiet.exit_code == verbose.exit_code == 0, quiet.output
-    assert "10 files; components: none; checks: uv sync, ruff check, ruff format, mypy, pytest" in (
+    assert "12 files; components: none; checks: uv sync, ruff check, ruff format, mypy, pytest" in (
         " ".join(quiet.output.split())
     )
     assert "signal_tools/tools.py" not in quiet.output

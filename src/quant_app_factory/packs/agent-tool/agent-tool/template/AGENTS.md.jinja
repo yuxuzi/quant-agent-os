@@ -1,0 +1,22 @@
+# {{ project_name }}: instructions for coding assistants
+
+This is a tool package for Quant-Agent-OS. Each tool is a typed Python function that takes one
+pydantic model and returns another; the platform runs it with validation, permissions, a timeout,
+and a recorded run.
+
+## Rules
+
+- Add a tool by decorating a function with `@tool`, adding it to `tools()` in
+  `{{ package_name }}/tools.py`, and adding a `check_tool` test.
+- A tool reads only its input unless it declares a `Permission`. Consequential permissions need
+  per-call approval; never approve one in code or defaults.
+- Never start a program with `subprocess` from a tool, and never read a secret into its output.
+- Take data by reference (a dataset id or a resource URI) rather than as long inline values.
+- Raise specific errors with messages that say what to change.
+
+## Check your work
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check . && uv run mypy {{ package_name }} tests && uv run pytest
+```

@@ -1,0 +1,34 @@
+# {{ project_name }}: instructions for coding assistants
+
+This research project starts from the Quant-Agent-OS `quant-baseline` template, and the firm owns
+it. Change it in the smallest way that does the job.
+
+## Where a change belongs, simplest first
+
+1. **`config.toml`**: the data source, the signal and its lookback, the trade lag, quantiles,
+   costs, the rebalance schedule, and the walk-forward windows.
+2. **`{{ package_name }}/signals.py`**: a new signal, as a function of prices that uses past data
+   only.
+3. **Any other file**, if those cannot do it. Keep such changes small and tested.
+
+Metrics, tables, reports, and charts come from Quant Toolbox (`quant_toolbox`, MIT) at the version
+`pyproject.toml` pins. Import only its public names, never a module whose name starts with an
+underscore, and do not copy and edit them here.
+
+## Rules that protect the numbers
+
+- A signal at date t uses prices up to t only; trades happen `lag` bars later. Never remove the lag
+  to improve a result.
+- `walk-forward` is the honest number. Do not tune parameters on its test windows.
+- Every run writes its own results folder and never overwrites another; keep it that way.
+- Keep the known-answer tests passing. If one must change, say which and why in the commit message.
+- Results hold computed figures only, apart from interpretation. Do not write investment advice.
+
+## Check your work
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check . && uv run mypy {{ package_name }} tests && uv run pytest
+```
+
+See `LIMITATIONS.md` for what this project does not do.

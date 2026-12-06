@@ -2615,7 +2615,7 @@ wheels = [
 
 [[package]]
 name = "pytemplate-uv"
-version = "3.7.2"
+version = "3.8.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "copier" },
@@ -2623,9 +2623,9 @@ dependencies = [
     { name = "rich" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3e/3c/56b3da853f37b1eb9df848a4823452fae597794cc081b7329e70ec89b127/pytemplate_uv-3.7.2.tar.gz", hash = "sha256:a4eee05e1d36a2119e528b259645234df4c7b81244bed35d9f9fdb12c7c45d1d", size = 151418, upload-time = "2026-11-29T15:33:40.733Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/2b/822e3ec94ef23721ac2c2e2386593f6ac0114c098e2986fb28afb60a4839/pytemplate_uv-3.8.1.tar.gz", hash = "sha256:38897fb3010174adf92d78f42894a9ea32d160c251a84ef632bd57bca9ce6846", size = 214084, upload-time = "2026-12-04T22:23:21.718Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6e/c7/a83242bedab5a03c6ef338269b85cfebf313cef1d35cd8298ae0057e7914/pytemplate_uv-3.7.2-py3-none-any.whl", hash = "sha256:378fe7265d667ff703053018cc05e117de185d49b106e784020d1b2171159f2e", size = 163679, upload-time = "2026-11-29T15:33:39.039Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/b7/6d2ed2b9db25779e458df9846f06bdcd238e83894c8e4bb7e934cd109d38/pytemplate_uv-3.8.1-py3-none-any.whl", hash = "sha256:1bbef23a656ebe7bdcd23bb7fc653bc8aafb242bd529ebe51752484f8f41c444", size = 208626, upload-time = "2026-12-04T22:23:20.499Z" },
 ]
 
 [[package]]
@@ -2874,7 +2874,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.4" },
     { name = "pypdf", marker = "extra == 'pdf'", specifier = ">=6.20,<7" },
-    { name = "pytemplate-uv", marker = "extra == 'factory'", specifier = ">=3.7.1,<4" },
+    { name = "pytemplate-uv", marker = "extra == 'factory'", specifier = ">=3.8.1,<4" },
     { name = "quant-agent-os", extras = ["analytics", "excel", "factory", "interactive", "parquet", "pdf", "postgres", "server", "sql"], marker = "extra == 'all'" },
     { name = "quant-agent-os", extras = ["api", "mcp"], marker = "extra == 'server'" },
     { name = "quant-agent-os", extras = ["toolbox", "empyrical"], marker = "extra == 'analytics'" },

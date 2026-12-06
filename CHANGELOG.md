@@ -23,6 +23,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **pytemplate-uv 3.8.1, and the template packs pass its pack check.** The App Factory needs
+  `pytemplate-uv>=3.8.1`. Its `pack check` (the one pytemplate-hub runs) found that most generated projects had
+  no `AGENTS.md` or `CLAUDE.md`, that the fund dashboard's `AGENTS.md` left out `uv sync`, and that no pack
+  carried its license. Every profile now writes both files, each pack has its MIT `LICENSE`, and a test keeps
+  the check clean. Packs: `quant-apps` 2.5.1, `quant-baseline` 4.2.2, `agent-tool` 1.1.2.
 - **Website: Portfolio Intelligence leads, and every figure is real.** The demo's recorded responses were
   partly invented (the growth book's report showed a -14.2% drawdown; the tool returns -24.0%); they are now
   excerpts of real calls, written by `website/record_demo.py`. The performance-report sample is the generated
