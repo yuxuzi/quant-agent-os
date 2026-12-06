@@ -8,6 +8,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- Report Markdown and Quarto text: titles, text, callouts, cells, sources, and footers escape `<`, `>`, `&`, and backslashes, so no raw HTML reaches `quarto render`.
 - Report options: `slide_rows` must be a whole number; a fraction such as 1.5 is refused.
 
 ## [1.0.3] - 2026-12-06

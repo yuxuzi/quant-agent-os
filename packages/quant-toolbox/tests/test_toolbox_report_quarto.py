@@ -265,3 +265,29 @@ def test_a_markdown_file_with_the_quarto_flavour_may_be_a_deck(tmp_path: Path) -
     )
 
     assert "format: revealjs" in path.read_text(encoding="utf-8")
+
+
+def test_markup_in_a_title_line_cell_or_source_is_escaped_in_markdown_and_quarto() -> None:
+    import re
+
+    from quant_toolbox.report import render_markdown
+
+    hostile = "<b>x</b> & y"
+    document = Document(
+        hostile,
+        subtitle=hostile,
+        blocks=[
+            TextBlock(hostile, [hostile]),
+            CalloutBlock(hostile, [hostile], level="warning"),
+            TableBlock(hostile, [Column("Name", "text"), Column("Fund")], [[hostile, 0.1]]),
+            GroupBlock(hostile, [TextBlock(hostile, [hostile])], arrange="tabs"),
+        ],
+        footer=hostile,
+        sources=(hostile,),
+        author=hostile,
+    )
+    for text in (render_markdown(document), _text(document)):
+        assert "<b>" not in text and "</b>" not in text
+        assert not re.search(r"(?<!\\)[<&]", text)  # no raw tag or entity, only escaped ones
+    assert r"\<b\>x\</b\> \& y" in render_markdown(document)
+    assert r'title="\<b\>x\</b\> \& y"' in _text(document)

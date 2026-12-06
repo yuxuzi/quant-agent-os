@@ -313,9 +313,9 @@ def _markdown(
     document = flatten(document)
     urls = iter(chart_urls) if chart_urls is not None else None
     titles = _titles(document, bool(options and options.numbered))
-    lines = [f"# {document.title}", ""]
+    lines = [f"# {_heading(document.title)}", ""]
     if document.subtitle:
-        lines += [document.subtitle, ""]
+        lines += [_md(document.subtitle), ""]
     if provenance(document):
         lines += [f"_{_md(provenance(document))}_", ""]
     if options is not None and options.toc and document.blocks:
@@ -323,7 +323,7 @@ def _markdown(
         lines += [f"- [{_md(title)}](#{_anchor(title)})" for title in titles]
         lines += [""]
     for block, title in zip(document.blocks, titles, strict=True):
-        lines += [f"## {title}", ""]
+        lines += [f"## {_heading(title)}", ""]
         if isinstance(block, CalloutBlock):
             lines += [f"> **{block.level.title()}:** {_md(line)}" for line in block.lines] + [""]
             continue
@@ -481,13 +481,13 @@ def _quarto_text(document: Document, options: ReportOptions, urls: list[str]) ->
 def _quarto_front(document: Document, options: ReportOptions) -> list[str]:
     """The YAML front matter: the title, subtitle, date, and author, and the output format. Every
     string is JSON-quoted, which is valid YAML, so a colon or a quote in a title still parses."""
-    lines = ["---", f"title: {_yaml(document.title)}"]
+    lines = ["---", f"title: {_yaml(_escape_markup(document.title))}"]
     if document.subtitle:
-        lines.append(f"subtitle: {_yaml(document.subtitle)}")
+        lines.append(f"subtitle: {_yaml(_escape_markup(document.subtitle))}")
     if document.as_of is not None:
         lines.append(f"date: {_yaml(document.as_of.isoformat())}")
     if document.author:
-        lines.append(f"author: {_yaml(document.author)}")
+        lines.append(f"author: {_yaml(_escape_markup(document.author))}")
     if options.layout == "slides":
         lines.append("format: revealjs")
     elif options.toc:
@@ -526,7 +526,9 @@ def _quarto_leaf(
     has no heading of its own (``own_title``); otherwise Quarto's own label for its level shows."""
     if isinstance(block, CalloutBlock):
         style = _QUARTO_CALLOUTS[block.level]
-        title = f' title="{_attr(block.title)}"' if own_title and block.title else ""
+        title = (
+            f' title="{_escape_markup(_attr(block.title))}"' if own_title and block.title else ""
+        )
         return [
             f"::: {{.callout-{style}{title}}}",
             *[f"- {_md(line)}" for line in block.lines],
@@ -620,8 +622,8 @@ def _stack(parts: list[list[str]]) -> list[str]:
 
 
 def _heading(text: str) -> str:
-    """A title as a heading: one line."""
-    return " ".join(text.split())
+    """A title as a heading: one line, with its markup escaped."""
+    return _escape_markup(" ".join(text.split()))
 
 
 def _attr(text: str) -> str:
@@ -1132,8 +1134,18 @@ def _style(theme: ReportOptions | None, extra: str = "") -> str:
     return style
 
 
+_MARKUP = re.compile(r"[\\<>&]")
+
+
+def _escape_markup(text: str) -> str:
+    """``text`` with each backslash, ``<``, ``>``, and ``&`` backslash-escaped, so Pandoc (Quarto)
+    reads it as the characters themselves, never as raw HTML or an entity."""
+    return _MARKUP.sub(lambda match: "\\" + match.group(0), text)
+
+
 def _md(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")
+    """Text for a Markdown table cell or line: one line, with pipes and markup escaped."""
+    return _escape_markup(text).replace("|", "\\|").replace("\n", " ")
 
 
 def _alt(text: str) -> str:
