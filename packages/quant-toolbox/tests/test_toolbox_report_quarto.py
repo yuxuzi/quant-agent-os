@@ -341,3 +341,25 @@ def test_a_deck_with_no_blocks_still_shows_its_sources_and_footer() -> None:
 
     assert "## " not in text
     assert text[front_end:].split() == ["_Sources:", "administrator._", "Past", "performance."]
+
+
+def test_links_images_and_backslashes_in_text_are_literal_in_markdown_and_quarto() -> None:
+    from quant_toolbox.report import render_markdown
+
+    hostile = r"[x](javascript:alert(1)) ![a](http://evil/x.png) C:\data"
+    document = Document(
+        hostile,
+        subtitle=hostile,
+        blocks=[
+            TextBlock(hostile, [hostile]),
+            CalloutBlock(hostile, [hostile], level="warning"),
+            TableBlock(hostile, [Column("Name", "text"), Column("Fund")], [[hostile, 0.1]]),
+        ],
+        footer=hostile,
+        sources=(hostile,),
+        author=hostile,
+    )
+    escaped = r"\[x\](javascript:alert(1)) !\[a\](http://evil/x.png) C:\\data"
+    for text in (render_markdown(document), _text(document)):
+        assert escaped in text
+        assert "[x](javascript" not in text and "![a](http" not in text

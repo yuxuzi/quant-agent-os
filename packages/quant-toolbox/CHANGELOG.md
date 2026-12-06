@@ -8,6 +8,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- Report Markdown and Quarto text: a `[link](...)` or `![image](...)` in a title, line, cell, or source is shown as text, not written as a live link or image.
 - Report Markdown and Quarto text: titles, text, callouts, cells, sources, and footers escape `<`, `>`, `&`, and backslashes, so no raw HTML reaches `quarto render`.
 - A `.qmd`'s theme (`_brand.yml`) now sits inside its chart folder, and its front matter names it with `brand:`, so no file is left at the directory level; the logo is named relative to that folder.
 - Report chart files: each text file's charts go in `<name>_<suffix>_files` (`fund_md_files` beside `fund.md`), so `.md` and `.qmd` never share a folder; a rewrite replaces the folder as one set, a missing logo or charts extra writes nothing, and a chart title is cut at 60 characters in its file name.

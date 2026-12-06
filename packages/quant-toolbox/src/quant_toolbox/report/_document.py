@@ -1172,12 +1172,14 @@ def _style(theme: ReportOptions | None, extra: str = "") -> str:
     return style
 
 
-_MARKUP = re.compile(r"[\\<>&]")
+_MARKUP = re.compile(r"[\\<>&\[\]]")
 
 
 def _escape_markup(text: str) -> str:
-    """``text`` with each backslash, ``<``, ``>``, and ``&`` backslash-escaped, so Pandoc (Quarto)
-    reads it as the characters themselves, never as raw HTML or an entity."""
+    """``text`` with each backslash, ``<``, ``>``, ``&``, ``[``, and ``]`` backslash-escaped, so
+    Pandoc (Quarto) reads it as the characters themselves: never raw HTML, an entity, or a link or
+    image such as ``[x](javascript:...)`` or ``![a](http://...)``. The renderer's own links and
+    image references are written after this, never through it."""
     return _MARKUP.sub(lambda match: "\\" + match.group(0), text)
 
 
@@ -1187,8 +1189,8 @@ def _md(text: str) -> str:
 
 
 def _alt(text: str) -> str:
-    """Text for a Markdown image's alternative text, with its brackets escaped."""
-    return _md(text).replace("[", "\\[").replace("]", "\\]")
+    """Text for a Markdown image's alternative text: escaped as any text is, brackets included."""
+    return _md(text)
 
 
 def _slug(text: str) -> str:
