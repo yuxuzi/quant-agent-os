@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 import numpy as np
 
@@ -47,8 +47,25 @@ from quant_toolbox.report._document import (
 )
 from quant_toolbox.report._format import format_metric, frequency_name, label
 from quant_toolbox.report._returns import returns_table
+from quant_toolbox.report._sections import chosen_sections
 
 OTHER = "Other"
+# The sections of a factsheet, in the order a full one has them. "tiles" is the one optional
+# section: the fund's headline returns as tiles, not in the default.
+FACTSHEET_SECTIONS = (
+    "facts",
+    "returns",
+    "calendar",
+    "calendar_chart",
+    "equity",
+    "risk",
+    "rolling",
+    "holdings",
+    "breakdown",
+    "breakdown_chart",
+)
+FACTSHEET_VALID = (*FACTSHEET_SECTIONS, "tiles")
+FACTSHEET_TILES = ("YTD", "1Y", "3Y", "ITD")  # the fund's horizons shown as tiles, when present
 ROLLING_MEASURES = ("volatility", "beta")
 RISK_KEYS = (
     "annualized_return",
@@ -330,6 +347,7 @@ def factsheet(
     risk_free: float = 0.0,
     calendar: object = None,
     title: str | None = None,
+    sections: Iterable[str] | None = None,
 ) -> Document:
     """The monthly factsheet of ``returns`` (one per date), as a document.
 
@@ -337,7 +355,14 @@ def factsheet(
     with ``facts_kinds``, as `facts_table`'s kinds), the holdings (``weights``), and the breakdown
     (``weights`` with ``groups``, named by ``dimension``) each add their section when given.
     ``disclaimer`` is the document's footer, shown after every block.
+
+    ``sections`` chooses and orders the sections by name (`FACTSHEET_SECTIONS`, in their order, is
+    the default). A section with no data is left out. ``"tiles"`` adds the fund's returns for
+    `FACTSHEET_TILES` as tiles; it is not in the default.
     """
+    wanted = chosen_sections(
+        sections, default=FACTSHEET_SECTIONS, valid=FACTSHEET_VALID, report="factsheet"
+    )
     days = list(dates)
     fund = _values(name, returns, len(days))
     series: dict[str, FloatArray] = {name: fund}
@@ -352,40 +377,44 @@ def factsheet(
             )
         series[other] = _values(other, values, len(days))
     rolling = {name: fund} | ({benchmark_name: market} if market is not None else {})
-    blocks: list[Block] = []
+    named: dict[str, Block] = {}
     if facts:
-        blocks.append(facts_table(facts, kinds=facts_kinds))
-    blocks += [
-        returns_table(days, series, periods_per_year, excess_over=name, calendar=calendar),
-        calendar_year_table(days, series, excess_over=name),
-        calendar_year_chart(days, series, title="Calendar-year returns chart"),
-        equity_curve(days, series),
-        risk_measures_table(
-            days, fund, periods_per_year, benchmark=market, risk_free=risk_free, calendar=calendar
-        ),
-        rolling_chart(days, rolling, periods_per_year, title="Rolling one-year volatility"),
-    ]
+        named["facts"] = facts_table(facts, kinds=facts_kinds)
+    returns_block = returns_table(
+        days, series, periods_per_year, excess_over=name, calendar=calendar
+    )
+    named["returns"] = returns_block
+    if "tiles" in wanted:
+        tiles = _fund_tiles(returns_block, name)
+        if tiles is not None:
+            named["tiles"] = tiles
+    named["calendar"] = calendar_year_table(days, series, excess_over=name)
+    named["calendar_chart"] = calendar_year_chart(days, series, title="Calendar-year returns chart")
+    named["equity"] = equity_curve(days, series)
+    named["risk"] = risk_measures_table(
+        days, fund, periods_per_year, benchmark=market, risk_free=risk_free, calendar=calendar
+    )
+    named["rolling"] = rolling_chart(
+        days, rolling, periods_per_year, title="Rolling one-year volatility"
+    )
     if weights:
-        blocks.append(holdings_table(weights))
+        named["holdings"] = holdings_table(weights)
         if groups:
-            blocks.append(
-                breakdown_table(
-                    weights,
-                    groups,
-                    benchmark_weights=benchmark_weights,
-                    title=f"Breakdown by {dimension}",
-                    dimension=dimension,
-                )
+            named["breakdown"] = breakdown_table(
+                weights,
+                groups,
+                benchmark_weights=benchmark_weights,
+                title=f"Breakdown by {dimension}",
+                dimension=dimension,
             )
-            blocks.append(
-                breakdown_chart(
-                    weights,
-                    groups,
-                    benchmark_weights=benchmark_weights,
-                    title=f"Breakdown by {dimension} chart",
-                    dimension=dimension,
-                )
+            named["breakdown_chart"] = breakdown_chart(
+                weights,
+                groups,
+                benchmark_weights=benchmark_weights,
+                title=f"Breakdown by {dimension} chart",
+                dimension=dimension,
             )
+    blocks: list[Block] = [named[section] for section in wanted if section in named]
     subtitle = f"{len(days)} returns, {frequency_name(periods_per_year)}"
     subtitle += f" ({periods_per_year} per year)"
     if market is not None:
@@ -396,6 +425,27 @@ def factsheet(
         blocks=blocks,
         footer=disclaimer,
         as_of=days[-1] if days else None,
+    )
+
+
+def _fund_tiles(returns: TableBlock, name: str) -> TableBlock | None:
+    """The fund's row of the returns table, for `FACTSHEET_TILES` present in it, as tiles. None
+    when the fund has no row, or none of those horizons is in the table."""
+    row = next((row for row in returns.rows if row and row[0] == name), None)
+    if row is None:
+        return None
+    picked = [
+        (position, column)
+        for position, column in enumerate(returns.columns)
+        if column.name in FACTSHEET_TILES
+    ]
+    if not picked:
+        return None
+    return TableBlock(
+        "Fund returns",
+        [column for _, column in picked],
+        [[row[position] for position, _ in picked]],
+        display="tiles",
     )
 
 
