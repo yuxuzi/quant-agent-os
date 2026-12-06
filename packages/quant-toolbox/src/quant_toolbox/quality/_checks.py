@@ -23,9 +23,9 @@ from quant_toolbox.data import (
     as_calendar,
     configured_calendar,
     infer_frequency,
+    percent_threshold,
     period_noun,
     periods_behind,
-    percent_threshold,
 )
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality._model import (
