@@ -13,6 +13,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - A chart folder keeps its text file's suffix case: `fund.MD` gets `fund_MD_files`, so it never shares `fund.md`'s folder.
 - A plain `.md` rewrite (no chart files) removes the chart folder an earlier `markdown_charts="files"` report left beside it.
 - HTML slides: a chart in a columns group nested inside another columns group is as wide as its own cell, not the whole slide.
+- PDF decks: the blocks of a group nested inside a group share its cell's height, so many of them stay on the slide instead of spilling onto more pages.
 - Report Markdown and Quarto text: titles, text, callouts, cells, sources, and footers escape `<`, `>`, `&`, and backslashes, so no raw HTML reaches `quarto render`.
 - A `.qmd`'s theme (`_brand.yml`) now sits inside its chart folder, and its front matter names it with `brand:`, so no file is left at the directory level; the logo is named relative to that folder.
 - Report chart files: each text file's charts go in `<name>_<suffix>_files` (`fund_md_files` beside `fund.md`), so `.md` and `.qmd` never share a folder; a rewrite replaces the folder as one set, a missing logo or charts extra writes nothing, and a chart title is cut at 60 characters in its file name.

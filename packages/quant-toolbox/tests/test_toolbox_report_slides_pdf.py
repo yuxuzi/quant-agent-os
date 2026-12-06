@@ -166,3 +166,35 @@ def test_a_nested_group_takes_one_cell_and_keeps_its_own_arrangement() -> None:
     assert _page_count(data) == 2
     text = _pdf_text(data)
     assert all(word in text for word in ("Views", "Notes", "More", "Side"))
+
+
+def _text_positions(data: bytes, text: str) -> list[tuple[float, float]]:
+    """Where each drawn copy of ``text`` starts, as (x, y) in points from the page's bottom-left."""
+    streams = re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.DOTALL)
+    found = []
+    for stream in streams:
+        body = zlib.decompress(stream).decode("latin-1")
+        for match in re.finditer(
+            r"([\d.]+) ([\d.]+) Td[^()]*\(" + re.escape(text) + r"\) Tj", body
+        ):
+            found.append((float(match.group(1)), float(match.group(2))))
+    return found
+
+
+def test_a_nested_group_with_many_rows_shares_its_cell_and_stays_on_one_page() -> None:
+    pytest.importorskip("fpdf")
+    import datetime as dt
+
+    from quant_toolbox.report import GroupBlock, TextBlock, line_chart
+
+    dates = [dt.date(2024, 1, 31), dt.date(2024, 2, 29)]
+    charts = [line_chart(f"Item {n}", dates, {"Fund": [1.0, 1.0 + n / 10]}) for n in range(6)]
+    outer = GroupBlock(
+        "Outer", [GroupBlock("Views", charts, arrange="tabs"), TextBlock("Side", ["Third."])]
+    )
+    data = _render(Document("Many rows", blocks=[outer]))
+
+    assert _page_count(data) == 2  # the title slide and one slide: nothing spills to a third page
+    (_, last_y) = _text_positions(data, "Item 5")[0]
+    bottom_margin = 10 * 72 / 25.4  # the slide's bottom margin, in points
+    assert bottom_margin <= last_y <= SLIDE_POINTS[1] - bottom_margin

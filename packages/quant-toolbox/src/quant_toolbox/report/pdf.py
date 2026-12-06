@@ -223,6 +223,7 @@ def _deck_group(
     width: float,
     top: float,
     bottom: float,
+    nested: bool = False,
 ) -> float:
     """``group``'s blocks in the box from ``top`` to ``bottom``, and the bottom the last row
     reaches. Columns take ``group.columns`` to a row; tabs stack one to a row. Each block has its
@@ -233,7 +234,9 @@ def _deck_group(
     cols = group.columns if group.arrange == "columns" else 1
     rows = -(-len(group.blocks) // cols)  # a ceiling: the rows the blocks need
     span = (width - SLIDE_GAP * (cols - 1)) / cols
-    row_height = max((bottom - top - SLIDE_GAP * (rows - 1)) / rows, 30.0)
+    # A slide's rows are at least 30 mm; a nested group's rows share its cell, however small.
+    floor = 0.0 if nested else 30.0
+    row_height = max((bottom - top - SLIDE_GAP * (rows - 1)) / rows, floor)
     row_top = top
     row_bottom = top
     for row in range(rows):
@@ -261,6 +264,7 @@ def _deck_group(
                     width=span,
                     top=pdf.get_y(),
                     bottom=row_top + row_height,
+                    nested=True,
                 )
             else:
                 room = row_height - 7.0 - 6.0  # a note's line below a chart
