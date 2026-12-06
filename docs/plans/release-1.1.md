@@ -1,8 +1,8 @@
 # 1.1: make customer data usable with less glue
 
-Status: proposed on 2026-11-26, following the `v1.0.0` release. This is an additive 1.x release
-under [decision 0035](../decisions/0035-what-1.0-promises.md). It does not authorize a release;
-release and publication remain the owner's decision.
+Status: proposed on 2026-11-26; the next minor release after `v1.0.2` (2026-12-03). This is an
+additive 1.x release under [decision 0035](../decisions/0035-what-1.0-promises.md). It does not
+authorize a release; release and publication remain the owner's decision.
 
 ## Business fit and architecture review
 
@@ -43,14 +43,15 @@ and record what remains fund-specific.
 | # | Criterion | Acceptance evidence |
 | --- | --- | --- |
 | C1 | **Map data once.** A file or SQL mapping serves the six standard tables through `MappedDatasetStore`; existing custom `DatasetStore` implementations continue to work | Shared mapping/store contracts; both mock funds pass with their own tools |
-| C2 | **Catch mapping mistakes early.** Operators can validate a mapping and inspect a small, bounded preview before enabling it | Actionable errors identify table, column, and offending row/key; invalid or ignored configuration fails closed |
+| C2 | **Catch mapping mistakes early.** Operators can validate a mapping and inspect a small, bounded preview before enabling it | Actionable errors identify table, column, and offending row/key; unknown columns, inconsistent column lengths, and invalid or ignored configuration are refused rather than silently dropped |
 | C3 | **Preserve source meaning.** Currency, frequency, date, and vintage/as-of choices survive mapping into tool results and reports where applicable | Known-answer tests, including quarterly/monthly data, a second currency, and a restated observation |
 | C4 | **Make stale data visible.** Outputs identify the last observation and warn when it is older than the requested as-of date under the documented policy | Boundary tests for fresh, stale, missing, and carried-forward data; no silent stale result |
-| C5 | **Keep calculations trustworthy.** 1.0 known answers and both Quant Toolbox metrics backends remain equal; new conventions have independent references | Quant Toolbox API lock, known-answer tests, and backend parity |
+| C5 | **Keep calculations trustworthy.** 1.0 known answers and both Quant Toolbox metrics backends remain equal; invalid frequency inputs fail with an actionable domain error; new conventions have independent references | Quant Toolbox API lock, known-answer tests (including nonpositive frequency counts), and backend parity |
 | C6 | **Improve the first-use experience.** From a clean install, the documented path reaches a mapped dataset, a tool result, and a generated report within one hour | Rehearsal with a clean environment and captured elapsed time, commands, and operator corrections |
 | C7 | **Keep the public promise.** Every public change is additive under 1.0 semver; tools remain consistent over MCP, REST, and SDK | Surface locks and contract tests; changelog and migration notes |
 | C8 | **Measure adoption benefit.** The two mapping pilots compare custom adapter code and setup steps with their pre-1.1 baselines | Round notes record measured lines removed, elapsed time, remaining custom code, and blockers |
 | C9 | **Keep product claims accurate.** Website, demo, and docs distinguish the local demonstration from a customer-hosted installation and cite measured research claims | Clean demo rehearsal and docs checks; research claims match the committed evaluation baseline |
+| C10 | **Valid data references by construction.** Tool input schemas list the caller's served dataset ids and columns, so any client, including one routed to a smaller model, chooses from valid references instead of guessing them | Per-caller tests: a refused dataset is absent from every schema, the same as a missing one; the enum falls back to `list_datasets` above a documented size cap; agent-efficiency delta reported (calls, argument errors, definition bytes) |
 
 ## 2. Workstreams
 
@@ -58,7 +59,7 @@ and record what remains fund-specific.
 | --- | --- | --- | --- |
 | W1 | **Mapped dataset store** | Complete decision 0037's mapping file and `MappedDatasetStore`; use the existing Quant Toolbox table definitions and SQL/file adapters; keep custom stores usable | No database code in Quant Toolbox; parameters are bound; no dynamic code loading; refused data access still looks missing |
 | W2 | **Validate and preview** | Operator commands to validate mappings, test source connectivity, and preview bounded rows with a clear explanation of types, missing values, keys, and as-of selection | Read-only; previews are bounded and do not print secrets or full source data; malformed configuration is refused |
-| W3 | **Trustworthy result context** | Carry currency, frequency, source date, and vintage/as-of information into dataset descriptors, analytical results, and the performance view where relevant | Preserve tool meaning and keep `computed`, `retrieved`, and `interpretation` evidence distinct; additions are compatible with 0035 |
+| W3 | **Trustworthy result context** | Carry currency, frequency, source date, and vintage/as-of information into dataset descriptors, analytical results, and the performance view where relevant; list the caller's served dataset ids and columns as enums in tool input schemas (C10) | Preserve tool meaning and keep `computed`, `retrieved`, and `interpretation` evidence distinct; additions are compatible with 0035; schemas are built per caller and fail closed, never naming a refused dataset; above the size cap the schema omits the enum rather than truncating it |
 | W4 | **Onboarding and demo UX** | A data-to-first-result guide; update the local website demo's status, retry, and error states so live and recorded results are unmistakable and stale requests cannot replace a newer selection | The website remains a demonstration surface, not a hosted product or a second serving architecture |
 | W5 | **Cross-fund proof and evaluation** | Run the end-to-end mapping workflow at Corvane and Sablecroft; measure code and time saved; retain known-answer, real-paper retrieval, contract, and security checks | Add no default-network test or model dependency; opt-in network evaluations remain opt-in |
 | W6 | **Docs and release readiness** | Update configuration, deployment, getting started, generated-app guidance, changelog, and 1.1 compatibility notes | No breaking 1.x changes, permission widening, or release actions without owner approval |
@@ -67,12 +68,15 @@ and record what remains fund-specific.
 
 1. Confirm the standard table shapes and as-of semantics against decision 0037 and the existing
    Quant Toolbox API. Record any required additive API changes before implementing adapters.
-2. Implement W1 and its shared contracts. Prove that a custom `DatasetStore` still passes unchanged.
+2. Implement W1 and its shared contracts. Prove that a custom `DatasetStore` still passes unchanged;
+   validators must reject unknown fields and report inconsistent column lengths without crashing
+   or accepting a partial mapping.
 3. Implement W2 and rehearse the file-source path first; then exercise SQL against the two mock-fund
    sources. Keep diagnostics actionable without exposing credentials or source rows beyond the
    preview limit.
-4. Implement W3 with known-answer tests, then update the generated report and MCP performance view
-   to display applicable context.
+4. Implement W3 with known-answer tests, including invalid frequency-input boundaries; then update
+   the generated report and MCP performance view to display applicable context. Add the per-caller
+   dataset enums (C10) once mapped datasets serve, and report the agent-efficiency delta.
 5. Complete W4 from observed demo and onboarding failures, not from adding a general dashboard.
 6. Run W5 with the mock funds and record the measurements. Fix blockers shared by both funds; keep
    one-fund needs as follow-up items unless the owner chooses them.
@@ -81,7 +85,7 @@ and record what remains fund-specific.
 
 ## 4. Release exit criteria
 
-Ship 1.1 only when C1–C9 have evidence, the two mock-fund mapping rehearsals pass from clean
+Ship 1.1 only when C1–C10 have evidence, the two mock-fund mapping rehearsals pass from clean
 environments, no new security finding blocks adoption, and all promised 1.0 interfaces remain
 compatible. Document any criterion that is not met as a deferred item with its evidence and next
 step; do not describe unmeasured improvements as customer outcomes.
@@ -127,5 +131,10 @@ review.
 - **Feature scope can outrun evidence.** The two mock funds prove portability, not broad market fit;
   record findings as measured or inferred and seek real pilot feedback before adding source-specific
   integrations.
+- **Schema enums go stale or grow.** Clients cache `tools/list`, and tool definitions are sent to
+  the model every turn. Send `tools/list_changed` when served datasets change, cap the enum size,
+  and confirm with the surface locks that a narrower schema describes only what 0035 already
+  refuses. Routing hints, a LangChain example, and a live model-tier evaluation are deferred until
+  a fund asks for them or there is a measurement to cite.
 - **Historical strategy docs are stale.** Keep archived plans immutable; make current positioning
   and any future public claims agree with the license and current research measurements.
