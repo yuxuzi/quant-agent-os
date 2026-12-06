@@ -66,8 +66,9 @@ class ReportOptions:
     ``page``                     no        no           no       yes       no           no
     ============================ ========= ============ ======== ========= ============ ========
 
-    ``layout="slides"`` makes a deck: a title slide, then one slide per block, in HTML and PDF
-    only (`write_report` refuses it for ``.md``, ``.json``, and ``.xlsx``). Slides are 16:9, so
+    ``layout="slides"`` makes a deck: a title slide, then one slide per block, in HTML, PDF, and
+    ``.qmd`` (a reveal.js deck through Quarto); `write_report` refuses it for ``.md``, ``.json``,
+    and ``.xlsx``. Slides are 16:9, so
     ``page`` does not apply to them. The existing ``charts=`` argument of `render_html` and
     `write_report` chooses how HTML draws charts; it is not an option. ``markdown_charts="files"``
     writes each chart as an SVG file beside a ``.md`` and links it (it needs the ``charts`` extra).
@@ -84,7 +85,7 @@ class ReportOptions:
     appended last to the HTML page's stylesheet.
     """
 
-    layout: str = "report"  # "report", or "slides": a deck (HTML and PDF)
+    layout: str = "report"  # "report", or "slides": a deck (HTML, PDF, and .qmd)
     markdown_charts: str = "none"  # ".md" only: "none", or "files" (R3)
     toc: bool = False  # a contents list (HTML, PDF, Markdown)
     numbered: bool = False  # "Table 3", "Figure 2" in HTML, Markdown, and PDF
