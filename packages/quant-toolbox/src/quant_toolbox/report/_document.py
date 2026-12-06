@@ -213,8 +213,9 @@ def _walk(
 
 def flatten(document: Document) -> Document:
     """``document`` with every group replaced by its blocks, for a format that cannot draw a
-    group. Columns become a sequence. Tabs become sub-titled blocks, each title prefixed "Group
-    — Child". Nothing else changes, so a document with no groups comes back with the same blocks."""
+    group. Columns and tabs both become a sequence of blocks, each title prefixed "Group — Child"
+    so the group's title is kept; an untitled group adds no prefix. Nothing else changes, so a
+    document with no groups comes back with the same blocks."""
     return replace(document, blocks=_flatten_blocks(document.blocks))
 
 
@@ -223,12 +224,10 @@ def _flatten_blocks(blocks: list[Block]) -> list[Block]:
     for block in blocks:
         if not isinstance(block, GroupBlock):
             flat.append(block)
-        elif block.arrange == "columns":
-            flat += _flatten_blocks(block.blocks)
-        else:
-            for child in block.blocks:
-                for leaf in _flatten_blocks([child]):
-                    flat.append(replace(leaf, title=f"{block.title} \u2014 {leaf.title}"))
+            continue
+        for leaf in _flatten_blocks(block.blocks):
+            title = f"{block.title} \u2014 {leaf.title}" if block.title else leaf.title
+            flat.append(replace(leaf, title=title))
     return flat
 
 

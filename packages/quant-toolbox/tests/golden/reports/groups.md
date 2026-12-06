@@ -4,13 +4,13 @@
 
 > **Warning:** One day missing.
 
-## Monthly
+## Returns — Monthly
 
 | Period | Fund |
 | --- | --- |
 | 1Y | 10.00% |
 
-## Growth in a column
+## Returns — Growth in a column
 
 | Series | Start | End | Low | High |
 | --- | --- | --- | --- | --- |
@@ -34,13 +34,13 @@ _Dates 2024-01-31 to 2024-03-29._
 
 _The HTML report draws this chart._
 
-## Views — Sectors
+## Views — Breakdown — Sectors
 
 | Period | Fund |
 | --- | --- |
 | 1Y | 10.00% |
 
-## Views — Exposure
+## Views — Breakdown — Exposure
 
 | Label | x |
 | --- | --- |

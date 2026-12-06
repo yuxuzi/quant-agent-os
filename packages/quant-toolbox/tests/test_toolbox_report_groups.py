@@ -89,17 +89,17 @@ def test_a_group_arranges_columns_or_tabs_and_nests_once() -> None:
     GroupBlock("Ok", [GroupBlock("Once", [table()])])  # one level is allowed
 
 
-def test_flatten_turns_columns_into_a_sequence_and_tabs_into_sub_titled_blocks() -> None:
+def test_flatten_keeps_each_group_title_as_a_prefix() -> None:
     flat = flatten(groups_document())
 
     assert [block.title for block in flat.blocks] == [
         "Data",
-        "Monthly",
-        "Growth in a column",
+        "Returns — Monthly",
+        "Returns — Growth in a column",
         "Views — Notes",
         "Views — Growth in tab two",
-        "Views — Sectors",
-        "Views — Exposure",
+        "Views — Breakdown — Sectors",
+        "Views — Breakdown — Exposure",
     ]
     assert all(not isinstance(block, GroupBlock) for block in flat.blocks)
 
