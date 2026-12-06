@@ -691,12 +691,13 @@ def _draw(
 
 def _named(nodes: list[_Node], numbered: bool) -> dict[tuple[int, ...], str]:
     """Each node's heading by its place: a group's title, or a block's title with, when
-    ``numbered``, "Table 1." or "Figure 1." before it. Callouts and text are not numbered."""
+    ``numbered``, "Table 1." or "Figure 1." before it. Callouts, text, and tile tables (headline
+    numbers, not a table to cite) are not numbered."""
     names: dict[tuple[int, ...], str] = {}
     tables = figures = 0
     for node in nodes:
         block = node.block
-        if isinstance(block, TableBlock) and numbered:
+        if isinstance(block, TableBlock) and numbered and block.display != "tiles":
             tables += 1
             names[node.path] = f"Table {tables}. {block.title}"
         elif isinstance(block, ChartBlock) and numbered:

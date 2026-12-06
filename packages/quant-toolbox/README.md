@@ -52,12 +52,53 @@ html = render_html(tear_sheet(table.dates, fund, 252, name="Macro", benchmark=in
 | `quality` | data checks before a metric reads a dataset: duplicate, unordered, off-calendar, missing, late, percent-unit, and split-like values, source mismatches, and a firm's pandera schema |
 | `risk` | exposures and concentration, liquidity buckets, Euler and expected-shortfall contributions, EWMA covariance, factor exposures, a vendor factor model's risk, style regression, correlation, linear and historical-scenario stress, books netted by instrument, cash flows valued on a zero curve with PV01 |
 | `research` | information coefficients, decay, quantile returns, signal hygiene (z-score, winsorize, neutralize), weights (quantile, gross-scaled, capped, volatility-targeted), universe masks, rebalance dates, prices from returns, the backtest engine with per-asset costs, delisting returns, and cost drag, walk-forward and purged k-fold splits |
-| `report` | reports as data, rendered to HTML, Markdown, JSON, or Excel; the investor tear sheet; charts |
+| `report` | reports as data, rendered to HTML, Markdown, JSON, PDF, or Excel, with `ReportOptions` for the theme and contents, groups in columns or tabs, the investor tear sheet; charts |
 | `audit` | provenance, code versions, run folders that are never reused |
 | `testing` | one-line bias checks: no look-ahead, the future never changes the past, costs only cost, no edge on random walks |
 
 Each subpackage imports only the ones above it in this table, and only their public names. The public API is
 locked by `tests/api.lock.json`; a change to it is in [CHANGELOG.md](CHANGELOG.md).
+
+## Reports
+
+A report is one `Document`: its blocks (tables, charts, text, callouts) say what it contains, and
+the options say how it looks. The same document goes to every format, by file name:
+
+```python
+from pathlib import Path
+
+from quant_toolbox.data import demo_returns
+from quant_toolbox.report import ReportOptions, tear_sheet, write_report
+
+table = demo_returns()
+document = tear_sheet(
+    table.dates,
+    table.column("Macro"),
+    252,
+    name="Macro",
+    sections=("tiles", "headline", "equity", "drawdowns"),  # chosen, and in this order
+)
+options = ReportOptions.load(Path("report.toml"))  # the firm's brand, kept once
+write_report(document, "out/fund.html", options=options)  # charts need the charts extra
+write_report(document, "out/fund.md", options=options)
+write_report(document, "out/fund.json")  # the data; options do not change it
+write_report(document, "out/fund.pdf", options=options)  # needs the pdf extra
+```
+
+`report.toml` is flat, and every key is optional:
+
+```toml
+accent = "#0b3d91"
+colours = ["#0b3d91", "#c8102e", "#6b7280"]
+logo = "brand/logo.svg"  # relative to this file; embedded in HTML
+numbered = true  # "Table 1.", "Figure 2."
+toc = true  # a contents list
+```
+
+Code can change any option with `dataclasses.replace(options, layout="report")`. A `GroupBlock`
+puts blocks in `columns` or in `tabs`; `flatten(document)` turns groups into a sequence for a format
+that cannot draw them, which Markdown, PDF, and Excel do. An option a format does not use is listed in
+the `ReportOptions` docstring. The runnable example is `examples/report_options.py`.
 
 ## Test
 

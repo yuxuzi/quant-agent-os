@@ -297,3 +297,21 @@ def test_themed_markdown_is_unchanged() -> None:
 
 def test_the_golden_logo_is_a_small_svg() -> None:
     assert LOGO.stat().st_size < 1024
+
+
+def test_the_example_writes_the_report_and_its_options(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "report_options_example", Path(__file__).parents[1] / "examples" / "report_options.py"
+    )
+    assert spec is not None and spec.loader is not None
+    example = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(example)
+
+    html = example.main(tmp_path).read_text(encoding="utf-8")
+
+    assert '<nav class="toc"' in html and 'class="cols"' in html and 'class="tabs"' in html
+    assert "Table 1. Monthly returns</label>" in html  # numbered, as a tab's label
+    assert (tmp_path / "report.toml").read_text(encoding="utf-8").startswith("# Report options")

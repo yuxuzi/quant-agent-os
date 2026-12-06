@@ -72,8 +72,9 @@ class ReportOptions:
 
     ``toc=True`` always shows a contents list. Without it, an HTML page of more than six blocks
     gets one, as before. ``numbered`` labels tables "Table 1." and charts "Figure 1." in
-    HTML, Markdown, and PDF. ``accent`` colours the information callout's border in HTML, and the
-    title in PDF. ``css`` is appended last to the HTML page's stylesheet.
+    HTML, Markdown, and PDF; tile tables are headline numbers and are not numbered.
+    ``accent`` colours the information callout's border in HTML, and the title in PDF. ``css`` is
+    appended last to the HTML page's stylesheet.
     """
 
     layout: str = "report"  # "report" or "slides" (slides come in R2)
