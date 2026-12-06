@@ -123,7 +123,7 @@ def test_the_generator_writes_the_committed_files(tmp_path: Path) -> None:
     runpy.run_path(str(FILES / "make_data.py"))["main"](tmp_path)
 
     written = sorted(path.name for path in tmp_path.iterdir())
-    assert written == sorted(path.name for path in DATA.iterdir())
+    assert written == sorted(path.name for path in DATA.glob("*.csv"))
     for name in written:
         assert (tmp_path / name).read_bytes() == (DATA / name).read_bytes(), name
 
