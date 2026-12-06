@@ -111,19 +111,19 @@ another program.
 ```python
 @dataclass(frozen=True)
 class ReportOptions:
-    layout: str = "report"          # "report" or "slides"
-    markdown_charts: str = "none"   # .md/.qmd: "none" (today) or "files" (pygal SVG beside it)
-    toc: bool = False               # a contents list (HTML, PDF, qmd)
-    numbered: bool = False          # "Table 3", "Figure 2"
-    flavour: str = "markdown"       # .md output: "markdown" or "quarto"
-    page: str = "a4"                # PDF: a4 or letter (slides are always 16:9)
-    slide_rows: int = 12            # slides: a longer table continues on the next slide
+    layout: str = "report"  # "report" or "slides"
+    markdown_charts: str = "none"  # .md/.qmd: "none" (today) or "files" (pygal SVG beside it)
+    toc: bool = False  # a contents list (HTML, PDF, qmd)
+    numbered: bool = False  # "Table 3", "Figure 2"
+    flavour: str = "markdown"  # .md output: "markdown" or "quarto"
+    page: str = "a4"  # PDF: a4 or letter (slides are always 16:9)
+    slide_rows: int = 12  # slides: a longer table continues on the next slide
     # Theme (Quarto's _brand.yml, flattened)
     colours: tuple[str, ...] = COLOURS
     accent: str = "#2563eb"
     font: str = "system-ui, sans-serif"
-    logo: str = ""                  # a path; embedded as a data URI
-    css: str = ""                   # extra CSS appended last: the escape hatch for HTML and slides
+    logo: str = ""  # a path; embedded as a data URI
+    css: str = ""  # extra CSS appended last: the escape hatch for HTML and slides
 ```
 
 ```toml
@@ -139,7 +139,7 @@ options = ReportOptions.load(Path("report.toml"))
 doc = tear_sheet(dates, returns, 252, sections=("headline", "returns", "equity", "drawdowns"))
 write_report(doc, "out/fund.html", options=options)
 write_report(doc, "out/fund-deck.html", options=replace(options, layout="slides"))
-write_report(doc, "out/fund.qmd", options=options)      # then: quarto render out/fund.qmd
+write_report(doc, "out/fund.qmd", options=options)  # then: quarto render out/fund.qmd
 ```
 
 Keep chart rendering mode on the existing `charts=` arguments to `write_report` and `render_html`,
