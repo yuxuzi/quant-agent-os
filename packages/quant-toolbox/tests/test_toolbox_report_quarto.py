@@ -296,7 +296,12 @@ def test_markup_in_a_title_line_cell_or_source_is_escaped_in_markdown_and_quarto
         assert "<b>" not in text and "</b>" not in text
         assert not re.search(r"(?<!\\)[<&]", text)  # no raw tag or entity, only escaped ones
     assert r"\<b\>x\</b\> \& y" in render_markdown(document)
-    assert r'title="\<b\>x\</b\> \& y"' in _text(document)
+    # A callout title with markup is the body's first heading, not a title attribute: Quarto reads
+    # an attribute as raw HTML.
+    assert "## " + r"\<b\>x\</b\> \& y" + "\n" in _text(document)
+    assert "title=" not in _text(document)
+    plain = Document("Plain", blocks=[CalloutBlock("Plain title", ["One."])])
+    assert '{.callout-warning title="Plain title"}' in _text(plain)
 
 
 def test_a_missing_logo_refuses_the_report_and_leaves_the_folder_alone(tmp_path: Path) -> None:

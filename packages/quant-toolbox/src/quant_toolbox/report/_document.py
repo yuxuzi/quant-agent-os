@@ -542,9 +542,16 @@ def _quarto_leaf(
     has no heading of its own (``own_title``); otherwise Quarto's own label for its level shows."""
     if isinstance(block, CalloutBlock):
         style = _QUARTO_CALLOUTS[block.level]
-        title = (
-            f' title="{_escape_markup(_attr(block.title))}"' if own_title and block.title else ""
-        )
+        if own_title and _MARKUP.search(block.title):
+            # Quarto reads a title attribute as raw HTML, so a title with markup is the callout
+            # body's first heading instead, where its text is escaped like any other.
+            return [
+                f"::: {{.callout-{style}}}",
+                f"## {_heading(block.title)}",
+                *[f"- {_md(line)}" for line in block.lines],
+                ":::",
+            ]
+        title = f' title="{_attr(block.title)}"' if own_title and block.title else ""
         return [
             f"::: {{.callout-{style}{title}}}",
             *[f"- {_md(line)}" for line in block.lines],
