@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import tempfile
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote
@@ -86,24 +88,25 @@ def write_report(
 
         return write_workbook(document, target)
     if suffix == ".html":
-        text = render_html(document, charts=charts, options=options)
+        target.write_text(render_html(document, charts=charts, options=options), encoding="utf-8")
     elif quarto or (options is not None and options.markdown_charts == "files"):
-        text = _text_with_files(document, target, options or ReportOptions(), quarto=quarto)
+        text, assets = _text_with_files(document, target, options or ReportOptions(), quarto=quarto)
+        _publish(target, text, assets)
     elif suffix == ".md":
-        text = render_markdown(document, options=options)
+        target.write_text(render_markdown(document, options=options), encoding="utf-8")
     else:
-        text = json.dumps(to_dict(document), indent=2) + "\n"
-    target.write_text(text, encoding="utf-8")
+        target.write_text(json.dumps(to_dict(document), indent=2) + "\n", encoding="utf-8")
     return target
 
 
 def _text_with_files(
     document: Document, target: Path, options: ReportOptions, *, quarto: bool
-) -> str:
+) -> tuple[str, Callable[[Path], None] | None]:
     """The Markdown or Quarto text, with each chart written beside it as
-    ``<stem>_<suffix>_files/NN-<slug>.svg`` and linked by a relative path. Everything is checked and
-    drawn before a file is written, so a missing charts extra or logo refuses the report with no
-    folder. The folder is then replaced as one set (see `_publish_folder`)."""
+    ``<stem>_<suffix>_files/NN-<slug>.svg`` and linked by a relative path, and a function that
+    writes the folder's files (None when there is no chart and no brand, so no folder). Everything
+    is checked and drawn before any file is written, so a missing charts extra or logo refuses the
+    report with nothing written."""
     from quant_toolbox.report.svg import chart_svg
 
     brand = quarto and _differs_from_default(options)
@@ -129,8 +132,58 @@ def _text_with_files(
         if brand:
             _write_brand(staging, options)
 
-    _publish_folder(target.parent, folder, write, needed=bool(charts) or brand)
-    return text
+    return text, (write if charts or brand else None)
+
+
+def _publish(target: Path, text: str, write_assets: Callable[[Path], None] | None) -> None:
+    """Write a text file and its asset folder as one update. The text goes to a temporary file
+    beside the target, and the new folder is built in a fresh sibling folder. The old folder is
+    moved aside, the new one takes its name, and the text replaces the target last, so the old pair
+    survives any failure before that. A failure puts the old folder back. With no ``write_assets``
+    the folder is removed, so a stale chart does not stay behind."""
+    parent = target.parent
+    folder = _asset_folder(target)
+    final = parent / folder
+    text_file = _temp_text(parent, target.name, text)
+    staging: Path | None = None
+    backup: Path | None = None
+    try:
+        if write_assets is not None:
+            staging = Path(tempfile.mkdtemp(dir=parent, prefix=f".{folder}."))
+            write_assets(staging)
+            staging.chmod(0o755)  # mkdtemp makes the folder private; a report folder is readable
+        if final.exists():
+            backup = parent / f".{folder}.old-{uuid.uuid4().hex}"
+            final.rename(backup)
+        if staging is not None:
+            staging.rename(final)
+    except BaseException:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+        if backup is not None and not final.exists():
+            backup.rename(final)
+        text_file.unlink(missing_ok=True)
+        raise
+    try:
+        os.replace(text_file, target)
+    except BaseException:
+        if staging is not None:
+            shutil.rmtree(final, ignore_errors=True)
+        if backup is not None:
+            backup.rename(final)
+        text_file.unlink(missing_ok=True)
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
+def _temp_text(parent: Path, name: str, text: str) -> Path:
+    """``text`` in a new temporary file beside the target, readable as a text file is."""
+    descriptor, path = tempfile.mkstemp(dir=parent, prefix=f".{name}.")
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(path, 0o644)
+    return Path(path)
 
 
 def _asset_folder(target: Path) -> str:
@@ -143,30 +196,6 @@ def _file_slug(title: str) -> str:
     """A chart's title as part of its file name: at most `CHART_FILE_SLUG` characters, with no
     hyphen left hanging where the cut fell."""
     return _slug(title)[:CHART_FILE_SLUG].rstrip("-")
-
-
-def _publish_folder(
-    parent: Path, folder: str, write: Callable[[Path], None], *, needed: bool
-) -> None:
-    """Make ``parent/folder`` hold exactly what ``write`` puts in it, or nothing when not
-    ``needed``. ``write`` fills a fresh sibling folder; if it fails, that folder is removed and the
-    error re-raised, so the old set is kept. Otherwise the old folder is removed and the new one
-    takes its name: no obsolete chart stays, and no set is left half written."""
-    final = parent / folder
-    if not needed:
-        if final.exists():
-            shutil.rmtree(final)
-        return
-    staging = Path(tempfile.mkdtemp(dir=parent, prefix=f".{folder}."))
-    try:
-        write(staging)
-    except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
-    if final.exists():
-        shutil.rmtree(final)
-    staging.chmod(0o755)  # mkdtemp makes the folder private; a report folder is readable
-    staging.rename(final)
 
 
 def _differs_from_default(options: ReportOptions) -> bool:

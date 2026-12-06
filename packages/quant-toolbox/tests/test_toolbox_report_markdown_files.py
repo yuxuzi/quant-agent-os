@@ -137,3 +137,61 @@ def test_a_title_of_300_characters_writes_a_short_file_name(tmp_path: Path) -> N
     (name,) = [item.name for item in (tmp_path / "long_md_files").iterdir()]
     assert name == "01-" + "a" * 60 + ".svg"
     assert "(long_md_files/01-" + "a" * 60 + ".svg)" in (tmp_path / "long.md").read_text("utf-8")
+
+
+def _snapshot(folder: Path) -> dict[str, str]:
+    return {item.name: item.read_text(encoding="utf-8") for item in folder.iterdir()}
+
+
+def test_a_failed_folder_rename_keeps_the_old_text_and_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("pygal")
+    options = ReportOptions(markdown_charts="files")
+    path = write_report(fixture(), tmp_path / "fund.md", options=options)
+    old_text = path.read_text(encoding="utf-8")
+    old_folder = _snapshot(tmp_path / "fund_md_files")
+    real_rename = Path.rename
+
+    def fail_the_new_folder(self: Path, target: str | Path) -> Path:
+        if self.name.startswith(".fund_md_files.") and ".old-" not in self.name:
+            raise OSError("disk full")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", fail_the_new_folder)
+    changed = Document("Changed", blocks=[line_chart("New", DATES, {"Fund": [1.0, 1.1]})])
+    with pytest.raises(OSError, match="disk full"):
+        write_report(changed, tmp_path / "fund.md", options=options)
+    monkeypatch.undo()
+
+    assert path.read_text(encoding="utf-8") == old_text
+    assert _snapshot(tmp_path / "fund_md_files") == old_folder
+    assert [item.name for item in tmp_path.iterdir() if item.name.startswith(".")] == []
+
+
+def test_a_failed_text_replace_restores_the_old_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    pytest.importorskip("pygal")
+    options = ReportOptions(markdown_charts="files")
+    path = write_report(fixture(), tmp_path / "fund.md", options=options)
+    old_text = path.read_text(encoding="utf-8")
+    old_folder = _snapshot(tmp_path / "fund_md_files")
+    real_replace = os.replace
+
+    def fail_the_text(src: str | Path, dst: str | Path) -> None:
+        if Path(dst).name == "fund.md":
+            raise OSError("text write refused")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_the_text)
+    changed = Document("Changed", blocks=[line_chart("New", DATES, {"Fund": [1.0, 1.1]})])
+    with pytest.raises(OSError, match="text write refused"):
+        write_report(changed, tmp_path / "fund.md", options=options)
+    monkeypatch.undo()
+
+    assert path.read_text(encoding="utf-8") == old_text
+    assert _snapshot(tmp_path / "fund_md_files") == old_folder
+    assert [item.name for item in tmp_path.iterdir() if item.name.startswith(".")] == []
