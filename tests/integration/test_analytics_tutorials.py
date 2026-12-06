@@ -233,6 +233,7 @@ def test_the_board_pack_writes_five_files_with_the_tools_figures(tmp_path: Path)
         assert figure in risk and figure in doc
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="env.sh is for bash and zsh")
 @pytest.mark.parametrize("shell", ["bash", "zsh"])
 def test_env_sh_sets_the_folders_and_commands_from_any_folder(tmp_path: Path, shell: str) -> None:
     if shutil.which(shell) is None:
