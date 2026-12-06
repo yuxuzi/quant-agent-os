@@ -109,6 +109,32 @@ write_report(document, "out/fund-deck.html", options=deck)  # static charts need
 write_report(document, "out/fund-deck.pdf", options=deck)  # needs the pdf extra
 ```
 
+One document, three outputs (a report, a deck, and a `.qmd`), one `report.toml`, then `quarto render`.
+The `.qmd` is the same document as Quarto Markdown, with its charts as SVG files beside it:
+
+```python
+write_report(document, "out/fund.qmd", options=options)  # charts need the charts extra
+write_report(document, "out/fund-deck.qmd", options=deck)  # a reveal.js deck
+write_report(
+    document, "out/fund.md", options=replace(options, markdown_charts="files")
+)  # text and chart files
+```
+
+The firm runs Quarto itself, for the format it wants. The toolbox starts no program:
+
+```bash
+quarto render out/fund.qmd               # HTML, the format the file names
+quarto render out/fund.qmd --to typst    # PDF, by Typst
+quarto render out/fund-deck.qmd          # the deck, as reveal.js
+```
+
+The supported formats, tested with Quarto 1.11.9 (Pandoc 3.10): HTML, Typst PDF, and reveal.js, with
+no edits. A `_brand.yml` beside the `.qmd` carries a theme other than the default (the palette, the
+accent, the first font family, and the logo). Quarto's `--to pptx` and `--to docx` give the tables and
+text. In the check, their charts were embedded as SVG with no PNG fallback, because pandoc needs
+`rsvg-convert` to make one, and the pptx dropped the table captions. Neither was viewed in Office, so
+they are documented as tables and text only.
+
 Code can change any option with `dataclasses.replace(options, layout="report")`. A `GroupBlock`
 puts blocks in `columns` or in `tabs`; `flatten(document)` turns groups into a sequence for a format
 that cannot draw them, which Markdown, PDF, and Excel do. An option a format does not use is listed in

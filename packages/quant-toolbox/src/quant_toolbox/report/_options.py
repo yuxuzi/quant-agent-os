@@ -58,8 +58,8 @@ class ReportOptions:
     Option                       HTML      HTML         Slides   PDF       Markdown     Excel,
                                  (pygal)   (plotly)                       (.md)        JSON
     ============================ ========= ============ ======== ========= ============ ========
-    ``colours``, ``accent``      yes       yes          yes      yes       no           no
-    ``font``                     yes       yes          yes      no (core) no           no
+    ``colours``, ``accent``      yes       yes          yes      yes       chart files  no
+    ``font``                     yes       yes          yes      no (core) chart files  no
     ``logo``, ``css``            yes       yes          yes      logo only no           no
     ``toc``, ``numbered``        yes       yes          numbered PDF toc   yes          no
                                                         only     (no links)
@@ -69,9 +69,12 @@ class ReportOptions:
     ``layout="slides"`` makes a deck: a title slide, then one slide per block, in HTML and PDF
     only (`write_report` refuses it for ``.md``, ``.json``, and ``.xlsx``). Slides are 16:9, so
     ``page`` does not apply to them. The existing ``charts=`` argument of `render_html` and
-    `write_report` chooses how HTML draws charts; it is not an option. ``markdown_charts`` and
-    ``flavour`` are declared now so that the API is fixed once; the values that are not built yet
-    are refused.
+    `write_report` chooses how HTML draws charts; it is not an option. ``markdown_charts="files"``
+    writes each chart as an SVG file beside a ``.md`` and links it (it needs the ``charts`` extra).
+    ``flavour="quarto"`` writes Quarto Markdown, which is what a ``.qmd`` is: the same text with
+    YAML front matter, callouts, columns, tab sets, and numbered cross-references. Its charts are
+    always files beside it, and a theme that differs from the default is written as ``_brand.yml``
+    beside it. The firm runs ``quarto render`` itself.
 
     ``toc=True`` always shows a contents list. Without it, an HTML page of more than six blocks
     gets one, as before. ``numbered`` labels tables "Table 1." and charts "Figure 1." in
@@ -98,10 +101,6 @@ class ReportOptions:
         _one_of("markdown_charts", self.markdown_charts, MARKDOWN_CHARTS)
         _one_of("flavour", self.flavour, FLAVOURS)
         _one_of("page", self.page, PAGES)
-        if self.markdown_charts != "none":
-            raise ValueError("markdown_charts='files' is not built yet; use 'none'.")
-        if self.flavour != "markdown":
-            raise ValueError("flavour='quarto' is not built yet; use flavour='markdown'.")
         if isinstance(self.slide_rows, bool) or self.slide_rows < 1:
             raise ValueError(
                 f"slide_rows must be a whole number of at least 1, not {self.slide_rows!r}."

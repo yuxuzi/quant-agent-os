@@ -1,0 +1,12 @@
+color:
+  palette:
+    c1: "#0b3d91"
+    c2: "#c8102e"
+    c3: "#6b7280"
+  primary: "#0b3d91"
+typography:
+  base:
+    family: "Georgia"
+logo:
+  small: "fund_files/logo.svg"
+  medium: "fund_files/logo.svg"
