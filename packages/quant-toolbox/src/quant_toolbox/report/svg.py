@@ -16,6 +16,8 @@ from quant_toolbox.report._options import COLOURS, DEFAULT_FONT, ReportOptions
 
 WIDTH, HEIGHT = 720, 320
 COLUMN_WIDTH = 400  # a chart in a column of a page: narrower, so its labels keep their size
+SLIDE_WIDTH, SLIDE_HEIGHT = 1000, 440  # a chart across a slide: wider and taller than in a page
+SLIDE_COLUMN_WIDTH = 560  # a chart in one of two columns on a slide
 LABELS = 5  # date labels on a line chart's axis
 _XML_DECLARATION = re.compile(r"^<\?xml[^>]*\?>\s*")
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)

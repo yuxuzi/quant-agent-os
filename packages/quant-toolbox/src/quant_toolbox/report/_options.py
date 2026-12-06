@@ -56,7 +56,7 @@ class ReportOptions:
 
     ============================ ========= ============ ======== ========= ============ ========
     Option                       HTML      HTML         Slides   PDF       Markdown     Excel,
-                                 (pygal)   (plotly)     (R2)     (fpdf2)   (.md)        JSON
+                                 (pygal)   (plotly)                       (.md)        JSON
     ============================ ========= ============ ======== ========= ============ ========
     ``colours``, ``accent``      yes       yes          yes      yes       no           no
     ``font``                     yes       yes          yes      no (core) no           no
@@ -66,9 +66,12 @@ class ReportOptions:
     ``page``                     no        no           no       yes       no           no
     ============================ ========= ============ ======== ========= ============ ========
 
-    The existing ``charts=`` argument of `render_html` and `write_report` chooses how HTML draws
-    charts; it is not an option. ``layout``, ``markdown_charts``, ``flavour``, and ``slide_rows``
-    are declared now so that the API is fixed once; the values that are not built yet are refused.
+    ``layout="slides"`` makes a deck: a title slide, then one slide per block, in HTML and PDF
+    only (`write_report` refuses it for ``.md``, ``.json``, and ``.xlsx``). Slides are 16:9, so
+    ``page`` does not apply to them. The existing ``charts=`` argument of `render_html` and
+    `write_report` chooses how HTML draws charts; it is not an option. ``markdown_charts`` and
+    ``flavour`` are declared now so that the API is fixed once; the values that are not built yet
+    are refused.
 
     ``toc=True`` always shows a contents list. Without it, an HTML page of more than six blocks
     gets one, as before. ``numbered`` labels tables "Table 1." and charts "Figure 1." in
@@ -77,13 +80,13 @@ class ReportOptions:
     appended last to the HTML page's stylesheet.
     """
 
-    layout: str = "report"  # "report" or "slides" (slides come in R2)
+    layout: str = "report"  # "report", or "slides": a deck (HTML and PDF)
     markdown_charts: str = "none"  # ".md" only: "none", or "files" (R3)
     toc: bool = False  # a contents list (HTML, PDF, Markdown)
     numbered: bool = False  # "Table 3", "Figure 2" in HTML, Markdown, and PDF
     flavour: str = "markdown"  # ".md" output: "markdown", or "quarto" (R3)
-    page: str = "a4"  # PDF: "a4" or "letter"; slides are always 16:9 (R2)
-    slide_rows: int = 12  # slides: a longer table continues on the next slide (R2)
+    page: str = "a4"  # PDF: "a4" or "letter"; slides are always 16:9
+    slide_rows: int = 12  # slides: a longer table continues on the next slide
     colours: tuple[str, ...] = COLOURS  # series colours, in order
     accent: str = DEFAULT_ACCENT  # a hex colour, as above
     font: str = DEFAULT_FONT  # CSS and chart font family (not PDF's core font)
@@ -95,8 +98,6 @@ class ReportOptions:
         _one_of("markdown_charts", self.markdown_charts, MARKDOWN_CHARTS)
         _one_of("flavour", self.flavour, FLAVOURS)
         _one_of("page", self.page, PAGES)
-        if self.layout != "report":
-            raise ValueError("layout='slides' is not built yet; use layout='report'.")
         if self.markdown_charts != "none":
             raise ValueError("markdown_charts='files' is not built yet; use 'none'.")
         if self.flavour != "markdown":

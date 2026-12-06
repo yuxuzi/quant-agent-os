@@ -65,6 +65,8 @@ def render_pdf(
     accent (the title's colour), the logo, a contents list, and numbered titles.
     """
     fpdf = require("fpdf", extra="pdf", purpose="writing PDF reports")
+    if options is not None and options.layout == "slides":
+        raise ValueError("layout='slides' for PDF is not built yet; use layout='report'.")
     document = flatten(document)
     if font is not None and not font.is_file():
         raise FileNotFoundError(f"The PDF font {str(font)!r} is not a file; pass a Unicode TTF.")

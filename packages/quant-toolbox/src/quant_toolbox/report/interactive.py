@@ -13,10 +13,17 @@ from quant_toolbox._optional import require
 from quant_toolbox.report._document import ChartBlock
 from quant_toolbox.report._options import COLOURS, DEFAULT_FONT, ReportOptions
 
+SLIDE_HEIGHT = 440  # a chart across a slide, in pixels; its title is the slide's heading
+
 
 def figure(block: ChartBlock, *, theme: ReportOptions | None = None) -> Any:
     """``block`` as a plotly ``Figure``, for a notebook or further styling. ``theme`` (a
     `ReportOptions`) sets the trace colours and the font; None is the default look."""
+    return _figure(block, theme=theme, height=360, title=True)
+
+
+def _figure(block: ChartBlock, *, theme: ReportOptions | None, height: int, title: bool) -> Any:
+    """`figure`, with the height and the title chosen: a slide's chart has no title of its own."""
     graph = require("plotly.graph_objects", extra="interactive", purpose="interactive charts")
     colours = COLOURS if theme is None else tuple(theme.colours)
     traces = []
@@ -32,10 +39,10 @@ def figure(block: ChartBlock, *, theme: ReportOptions | None = None) -> Any:
             )
     chart = graph.Figure(traces)
     chart.update_layout(
-        title=block.title,
+        title=block.title if title else None,
         template="plotly_white",
-        height=360,
-        margin={"l": 48, "r": 16, "t": 48, "b": 40},
+        height=height,
+        margin={"l": 48, "r": 16, "t": 48 if title else 16, "b": 40},
         legend={"orientation": "h"},
         showlegend=len(block.series) > 1,
     )
@@ -56,6 +63,26 @@ def chart_html(
     """``block`` as an HTML fragment; plotly.js inline (``True``), from its CDN (``"cdn"``), or
     not at all (``False``, when the page already has it). ``theme`` is as in `figure`.
     ``responsive`` lets the chart fill its container, as a chart in a group needs."""
-    chart = figure(block, theme=theme)
+    return _chart_html(
+        block,
+        include_plotlyjs=include_plotlyjs,
+        theme=theme,
+        responsive=responsive,
+        height=360,
+        title=True,
+    )
+
+
+def _chart_html(
+    block: ChartBlock,
+    *,
+    include_plotlyjs: bool | str,
+    theme: ReportOptions | None,
+    responsive: bool,
+    height: int,
+    title: bool,
+) -> str:
+    """`chart_html` with the height and the title chosen, as a slide's chart needs them."""
+    chart = _figure(block, theme=theme, height=height, title=title)
     config = {"responsive": True} if responsive else None
     return str(chart.to_html(full_html=False, include_plotlyjs=include_plotlyjs, config=config))
