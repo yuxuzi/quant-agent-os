@@ -243,4 +243,6 @@ def test_evidence_states_the_largest_contributors_and_sums_the_rest() -> None:
     assert len(shares) == 30 and sorted(stated) == sorted(top)
     rest = sum(percent for name, percent in shares.items() if name not in top)
     (together,) = [e.statement for e in output.evidence if e.statement.startswith("The other")]
-    assert together == f"The other 20 assets contribute {rest:.1%} of the volatility of book together."
+    assert together == (
+        f"The other 20 assets contribute {rest:.1%} of the volatility of book together."
+    )

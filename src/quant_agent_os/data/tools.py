@@ -86,7 +86,9 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
     return [list_datasets]
 
 
-def _readable(store: DatasetStore, ids: list[str]) -> tuple[list[DatasetInfo], list[tuple[str, str]]]:
+def _readable(
+    store: DatasetStore, ids: list[str]
+) -> tuple[list[DatasetInfo], list[tuple[str, str]]]:
     """Each readable dataset's description, and each unreadable one's id and error.
 
     One malformed file must not hide every other dataset: a listing names it instead, and a

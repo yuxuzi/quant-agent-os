@@ -57,8 +57,10 @@ DEFAULT_SEED = 2026
 PERIODS_PER_YEAR = {"D": 252, "D365": 365, "W": 52, "M": 12, "Q": 4}
 SECTORS = ("Energy", "Materials", "Industrials", "Health Care", "Financials", "Technology")
 # Tokyo's fixed-date holidays (month, day); a business day on one of them is not a trading day.
-TOKYO_HOLIDAYS = ((1, 1), (1, 2), (1, 3), (2, 11), (2, 23), (4, 29), (5, 3), (5, 4), (5, 5))
-TOKYO_HOLIDAYS += ((8, 11), (11, 3), (11, 23), (12, 31))
+TOKYO_HOLIDAYS = frozenset(
+    {(1, 1), (1, 2), (1, 3), (2, 11), (2, 23), (4, 29), (5, 3), (5, 4), (5, 5), (8, 11), (11, 3)}
+    | {(11, 23), (12, 31)}
+)
 
 
 @dataclass(frozen=True)
@@ -158,7 +160,9 @@ def _weights(spec: FundSpec, rng: np.random.Generator) -> np.ndarray:
     return np.asarray(weights, dtype=float)
 
 
-def _known(spec: FundSpec, fund: np.ndarray, assets: np.ndarray, weights: np.ndarray) -> dict:
+def _known(
+    spec: FundSpec, fund: np.ndarray, assets: np.ndarray, weights: np.ndarray
+) -> dict[str, Any]:
     """Figures computed here, independently of any library, where they are well defined."""
     ppy = spec.periods_per_year
     wealth = np.concatenate([[1.0], np.cumprod(1.0 + fund)])  # from the starting capital
