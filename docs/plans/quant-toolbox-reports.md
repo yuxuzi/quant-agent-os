@@ -8,6 +8,8 @@ commitment. It keeps the toolbox's rules: numpy as the only required dependency 
 0035](../decisions/0035-what-1.0-promises.md)), stated conventions, and reports that compute
 nothing themselves.
 
+Status (2026-12-06): done. R1 (#137), R2 (#138), and R3 (#141) are on main and ship in [1.0.3](release-1.0.3.md).
+
 ## Starting point
 
 A report is data: a `Document` of `TableBlock`, `ChartBlock`, `TextBlock`, and `CalloutBlock`
@@ -194,7 +196,7 @@ the theme.
 
 Each phase is one PR, with a commit per step. Every new public name goes into the API lock, with an
 entry in `packages/quant-toolbox/CHANGELOG.md` and the root `CHANGELOG.md`. All of it is additive,
-so it fits a 1.x minor release.
+so it fits a 1.0.x patch (decision 0035 lets a patch add toolbox names).
 
 ### R1. Options, layout, and section choice
 
@@ -337,7 +339,8 @@ Settled at the final review on 2026-12-05, on the recommended answers:
 5. **Release: each phase merges to main and ships in the next platform release.** Under [decision
    0039](../decisions/0039-tool-versions-follow-the-release.md), which amends 0027's release of the
    toolbox, Quant Toolbox carries the platform's version in every release, so there is no separate
-   toolbox minor. All three phases are additive and fit 1.1. The changelog entries go under
+   toolbox minor. All three phases are additive, so each fits the next patch (a patch may add
+   toolbox names, decision 0035); the next is [1.0.3](release-1.0.3.md). The changelog entries go under
    "Unreleased".
 
 **Settled before R1:**

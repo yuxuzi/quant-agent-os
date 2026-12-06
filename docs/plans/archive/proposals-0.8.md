@@ -106,7 +106,7 @@ next step and owner.
 | P11 | Core, W2 | `qaos runs show` listed runs without their principal, so the operator could not see who called what without opening each run, though the deployment guide says runs show it | **Fixed** in `596e1a4`: the listing has a principal column |
 | P12 | Acceptance | `run_acceptance` runs with no caller, so a catalog with an access policy refuses every dataset (fail closed). The fund runs its cases on a second catalog without access: they check numbers, not entitlements, which only the drill and the test check | **Fixed** in #77: agreed cases run as a named `[caller]` with the catalog's access applied |
 | P13 | Settings | The risk tools need `network` granted and pre-approved, and pre-approval is server-wide, so any other tool needing `network`, such as a hosted embedder, would also run without approval | **Fixed** in #86 (decision 0030, approved by the owner): `QUANT_AGENT_OS_PREAPPROVED_TOOLS` names the tools; Kestrel pre-approves `network` for its six `risk_*` tools only, and the server-wide form warns at start-up |
-| P14 | Docs | Backup and upgrade in [operations](../operations.md) cover only Docker; a fund installing the wheel had no steps | **Fixed** in `908bd15`: the [pilot runbook](../pilot-runbook.md#8-operate) covers both for a wheel install. Neither is drilled for a wheel yet |
+| P14 | Docs | Backup and upgrade in [operations](../../operations.md) cover only Docker; a fund installing the wheel had no steps | **Fixed** in `908bd15`: the [pilot runbook](../../pilot-runbook.md#8-operate) covers both for a wheel install. Neither is drilled for a wheel yet |
 | P15 | Testing a firm's server | `serve_http` closes its run store when serving stops, and the site's `serve()` holds the corpus open while it serves, so the in-process test patches both to drive the HTTP app | **Fixed** in #77: `quant_platform.build_server_app` yields the app `serve_apps` would serve, for in-process tests |
 | P16 | Refusals | A refused desk reads `DeskRefusedError: No desk 'macro'; the desks are eq_ls.`, and a refused tool returns `denied` over REST with HTTP 200, so a client parses text and statuses to tell refusals apart | Recorded under D3 (one output schema for refusals) |
 | P17 | Legacy package | `kestrel_quant` reads `KPC_WAREHOUSE` into `CONFIG` at import, so the variable must be set before anything imports it; the in-process test sets `CONFIG` too | A legacy smell facades cannot fix; the runbook's settings set it where the server starts |
@@ -169,4 +169,4 @@ Measured on macOS with a warm uv cache, from the drill's own summary (`examples/
 | U6 | A role index on the docs home page | Backlog; the runbook names each drill user's role |
 
 Still waiting for a named design partner: market-data connectors, an LLM extractor, `.ipynb` or `.docx`
-loaders, and any model provider ([open backlog](../ENGINEERING_REVIEW_PLAN.md)).
+loaders, and any model provider ([open backlog](../../ENGINEERING_REVIEW_PLAN.md)).

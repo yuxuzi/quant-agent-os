@@ -5,7 +5,7 @@ carries Quant Toolbox reports R1 to R3 ([plan](quant-toolbox-reports.md)): optio
 
 ## What a patch release may carry
 
-As for [1.0.2](release-1.0.2.md), [decision 0035](../decisions/0035-what-1.0-promises.md) lets a patch
+As for [1.0.2](archive/release-1.0.2.md), [decision 0035](../decisions/0035-what-1.0-promises.md) lets a patch
 only fix the promised surfaces. No served tool, setting, command, or file format is added, and no tool schema
 or permission changes (the tool lock shows the version only). Quant Toolbox gains names (reports R1 and
 `data.percent_threshold`) in lockstep at 1.0.3, with its API lock and changelog. The template packs move by

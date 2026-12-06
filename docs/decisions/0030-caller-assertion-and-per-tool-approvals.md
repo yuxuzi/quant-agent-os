@@ -5,7 +5,7 @@
   [0021](0021-per-caller-access.md), [0024](0024-registering-a-firms-functions.md), and
   [0028](0028-oauth-sign-in-on-a-firms-server.md)
 - Date: 2026-11-18
-- Plan: [0.8.0](../plans/proposals-0.8.md), iteration two
+- Plan: [0.8.0](../plans/archive/proposals-0.8.md), iteration two
 
 ## Context
 

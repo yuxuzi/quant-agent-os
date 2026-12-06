@@ -6,7 +6,7 @@ and make it the one implementation that Quant Analytics, the template packs, and
 all import, so a formula, a table reader, or a report renderer exists once. Generated applications then hold
 only their own business logic. Static charts are the default; plotly and pandas are optional.
 
-This plan follows [decision 0009](../decisions/0009-quant-baseline-templates.md), which foresaw it: "if the
+This plan follows [decision 0009](../../decisions/0009-quant-baseline-templates.md), which foresaw it: "if the
 analytics package ships, `metrics` may become a dependency on it rather than generated code. That would be a
 later, deliberate change." This is that change. It amends decisions 0009, 0010, 0018, 0019, and 0022, as
 decision 0026 (step 1.8) will record.
@@ -29,7 +29,7 @@ the owner. Where the build differs from the design below:
   array, so a firm can expose a toolbox metric unchanged; the tutorial does.
 - **The analytics toolset needs numpy,** not empyrical, so it runs on the numpy backend too.
 
-Measured results: [Quant App Factory](../products/quant-app-factory.md#formulas-come-from-quant-toolbox) has
+Measured results: [Quant App Factory](../../products/quant-app-factory.md#formulas-come-from-quant-toolbox) has
 each application's size before and after; every package is 40 to 55% of its 0.4.0 size.
 
 ## 1. What is inconsistent today
@@ -69,10 +69,10 @@ What that costs:
   are copies of code no firm should edit (tables, metrics, risk measures, the document model, horizons, Excel,
   synthetic data). A strategy-backtest is 2,067 lines, about 1,250 of them library code.
 - **Fixes reach new projects only.** A metric fix lands in five template copies and in no generated project
-  ([decision 0025](../decisions/0025-templates-are-starting-points.md) made that explicit). A library that a
+  ([decision 0025](../../decisions/0025-templates-are-starting-points.md) made that explicit). A library that a
   project pins can be upgraded by changing one line.
 - **Two implementations of the same numbers.** The platform computes metrics through empyrical
-  ([decision 0010](../decisions/0010-analytics-on-empyrical.md)) and the packs through numpy, with
+  ([decision 0010](../../decisions/0010-analytics-on-empyrical.md)) and the packs through numpy, with
   `tests/factory/test_metric_parity.py` holding nine of them together. Risk decomposition, conventions text,
   data warnings, and number formatting each exist twice with nothing holding them together, so an agent
   calling `analyze_risk` and a risk officer reading a risk-monitor report can see different definitions.
@@ -86,7 +86,7 @@ What that costs:
 ### 2.1 Quant Toolbox is a sixth import name, under MIT
 
 - **`src/quant_toolbox/`**, product name "Quant Toolbox", in the one wheel
-  ([decision 0018](../decisions/0018-one-wheel.md)). It is a library, not a product: it registers no tools,
+  ([decision 0018](../../decisions/0018-one-wheel.md)). It is a library, not a product: it registers no tools,
   serves nothing, and has no command.
 - **MIT, like the packs.** Decision 0019's list of what stays MIT gains `src/quant_toolbox/`, and the wheel's
   `license-files` names its `LICENSE`. A generated project then runs MIT code only, from a wheel that also
@@ -409,7 +409,7 @@ packs switch in phase 4, so until then nothing a user generates changes.
 
 - [x] 5.1 Verify: tests, lint, format, types, the opt-in factory smoke test, the research evaluation, and a
       clean install of `quant-agent-os[toolbox]` from the tag on every CI Python.
-- [ ] 5.2 Release 0.5.0, on the owner's say, with the toolbox named in the notes as 0.x: its API may still
+- [x] 5.2 Release 0.5.0 (released 2026-11-17), on the owner's say, with the toolbox named in the notes as 0.x: its API may still
       change between minors until 1.0.
 
 ## 4. Acceptance criteria

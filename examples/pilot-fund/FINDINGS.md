@@ -1,7 +1,7 @@
 # Kestrel Point Capital: findings
 
 What the mock fund's rounds found, with the evidence for each row. The 0.8.0 pilot's findings are in
-[part 5 of the plan](../../docs/plans/proposals-0.8.md#5-what-the-pilot-found), and the round plan is part 3
+[part 5 of the plan](../../docs/plans/archive/proposals-0.8.md#5-what-the-pilot-found), and the round plan is part 3
 of the 1.0 plan. Each row says whether it was measured or inferred, and whether it is generic or Kestrel's own.
 
 ## Round 1 (1.0 candidate, 2026-11-24)

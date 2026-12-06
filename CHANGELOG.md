@@ -119,7 +119,7 @@ All notable changes to this project are documented here. The format follows
   `build` writes a self-contained `index.html`; `serve` rebuilds it when a file changes and serves it on
   127.0.0.1 only, keeping the last good page when a rebuild fails; `check` exits 1 when a book is
   flagged. A firm adds or replaces panels in `firm/panels.py`. No new dependency.
-- **`docs/plans/release-1.0.2.md`**: the 1.0.2 evolution plan: three more fund shapes, the dashboard,
+- **`docs/plans/archive/release-1.0.2.md`**: the 1.0.2 evolution plan: three more fund shapes, the dashboard,
   Quant Toolbox additions, and a measured answer to whether a cache or a queue is needed.
 - **Quant Toolbox 1.0.2**: `risk.present_value`, `risk.pv01`, `risk.discount_factors`, `risk.net_books`,
   `research.rolling_volatility`, and `research.volatility_scale`. From this release the toolbox's version
@@ -181,7 +181,7 @@ All notable changes to this project are documented here. The format follows
   Linked from `AGENTS.md`.
 - **`docs/agent-layout.md`**: internal layer map of `src/quant_agent_os/` and the test directory
   structure, extracted from `AGENTS.md` for easier navigation.
-- **`docs/plans/release-1.1.md`**: proposed plan for 1.1 — make customer data usable with less glue
+- **`docs/plans/release-1.0.4.md`** (proposed as `release-1.1.md`): proposed plan for 1.1 — make customer data usable with less glue
   (mapped dataset store, validate/preview, trustworthy result context, and cross-fund proof at Corvane and
   Sablecroft).
 
@@ -190,7 +190,7 @@ All notable changes to this project are documented here. The format follows
 - **`AGENTS.md`** is shorter: per-product detail moved to `docs/agent-products.md` and the layer map to
   `docs/agent-layout.md`; references updated.
 - **`docs/ENGINEERING_REVIEW_PLAN.md`** references the 1.1 plan and adds the data-mapping backlog item.
-- **`docs/plans/release-1.0.md`** marked released (`1.0.0` on 2026-11-24).
+- **`docs/plans/archive/release-1.0.md`** marked released (`1.0.0` on 2026-11-24).
 - The App Factory's template packs declare `categories` and `keywords`, so pytemplate-hub's site files
   them under its filters and search: quant-apps 2.4.0, quant-baseline 4.2.0, and agent-tool 1.1.0. No
   generated file changes. The `factory` extra now needs pytemplate-uv 3.4 or later, which reads those
@@ -198,7 +198,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [1.0.0] - 2026-11-24
 
-1.0 is the release a fund can rely on ([plan](docs/plans/release-1.0.md)). It speaks MCP 2026-07-28 as well as the
+1.0 is the release a fund can rely on ([plan](docs/plans/archive/release-1.0.md)). It speaks MCP 2026-07-28 as well as the
 earlier handshake, keeps a record of AI use for compliance staff, draws a performance result in clients that show
 MCP Apps, and runs in a fund's cloud with readiness, JSON logs, and file secrets. Five mock funds adopted it over two
 rounds, and what they found is fixed or written down. From this release the public surfaces follow semantic
@@ -350,7 +350,7 @@ holds.
 ## [0.8.0] - 2026-11-19
 
 0.8.0 was driven by a pilot at a fictional multi-asset fund, Kestrel Point Capital
-([plan](docs/plans/proposals-0.8.md)): install the platform from a built wheel, sign the fund's people in through
+([plan](docs/plans/archive/proposals-0.8.md)): install the platform from a built wheel, sign the fund's people in through
 its own gateway, read its warehouse in place, answer its research, backtest, and risk questions, and serve its
 existing code. `examples/pilot-fund/drill.sh` runs that day offline in about 30 seconds; what it found, and what
 was fixed, is in part 5 of the plan. Four more mock funds in `examples/mock-funds/` record where the platform
@@ -501,7 +501,7 @@ template packs' own versions do not change.
   risk-engine service, behind its gateway's sign-in and desk entitlements. `drill.sh` installs the built wheels
   into a clean folder and runs the fund's day offline, timed, from install to audit;
   `tests/integration/test_pilot_fund.py` tells it in process. What it found is in part 5 of the
-  [0.8.0 plan](docs/plans/proposals-0.8.md#5-what-the-pilot-found).
+  [0.8.0 plan](docs/plans/archive/proposals-0.8.md#5-what-the-pilot-found).
 
 - **The tutorial runs on 0.8.0.** It shows sign-in through a firm's identity provider beside API keys, standing
   approvals for named tools, and a new optional Lab 10 that drafts tools from the pilot fund's legacy code and
