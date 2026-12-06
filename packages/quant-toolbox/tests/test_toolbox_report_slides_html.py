@@ -99,6 +99,7 @@ def test_each_slide_is_a_section_and_the_footer_is_on_the_last_one_only() -> Non
 
 
 def test_the_title_slide_carries_the_title_subtitle_provenance_and_no_block() -> None:
+    pytest.importorskip("pygal")
     html = render_html(deck_fixture(), options=DECK)
     title = _slide_sections(html)[0]
 
@@ -109,6 +110,7 @@ def test_the_title_slide_carries_the_title_subtitle_provenance_and_no_block() ->
 
 
 def test_a_long_table_continues_with_its_header_repeated_and_its_note_last() -> None:
+    pytest.importorskip("pygal")
     html = render_html(deck_fixture(), options=DECK)
     sections = _slide_sections(html)
 
@@ -120,6 +122,7 @@ def test_a_long_table_continues_with_its_header_repeated_and_its_note_last() -> 
 
 
 def test_the_deck_is_sized_for_print_one_slide_to_a_page() -> None:
+    pytest.importorskip("pygal")
     html = render_html(deck_fixture(), options=DECK)
 
     assert "@page { size: 13.333in 7.5in; margin: 0 }" in html
@@ -128,6 +131,7 @@ def test_the_deck_is_sized_for_print_one_slide_to_a_page() -> None:
 
 
 def test_the_theme_reaches_a_deck_and_its_logo_is_on_the_title_slide() -> None:
+    pytest.importorskip("pygal")
     logo = Path(__file__).parent / "golden" / "reports" / "logo.svg"
     options = ReportOptions(
         layout="slides", accent="#0b3d91", font="Georgia, serif", logo=str(logo)
@@ -142,6 +146,7 @@ def test_the_theme_reaches_a_deck_and_its_logo_is_on_the_title_slide() -> None:
 
 
 def test_the_contents_list_does_not_apply_to_a_deck() -> None:
+    pytest.importorskip("pygal")
     contents = ReportOptions(layout="slides", toc=True)
 
     assert '<nav class="toc"' not in render_html(deck_fixture(), options=contents)

@@ -30,6 +30,7 @@ def test_markdown_refuses_a_deck_when_it_is_called_directly() -> None:
 
 
 def test_a_deck_is_not_refused_for_html_or_pdf(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
     pytest.importorskip("fpdf")
     html = write_report(deck_fixture(), tmp_path / "deck.html", options=DECK)
     pdf = write_report(deck_fixture(), tmp_path / "deck.pdf", options=DECK)
