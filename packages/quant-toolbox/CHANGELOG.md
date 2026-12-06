@@ -6,6 +6,13 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Versions.commit` recovers from an interrupted commit.** A commit that stopped after writing `vN.csv`
+  but before `versions.json` listed it left a folder whose next commit failed on the existing file.
+  A version now exists once the index lists it, and committing again replaces the files the interrupted
+  commit left. Files of listed versions are still never overwritten.
+
 ## [1.0.3] - 2026-12-06
 
 ### Added

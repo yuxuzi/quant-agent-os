@@ -20,9 +20,13 @@ import csv
 import hashlib
 import io
 import math
+import os
 import re
 import statistics
-from collections.abc import Callable
+import tempfile
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime
 from functools import cached_property
 from itertools import pairwise
@@ -284,15 +288,13 @@ class DirectoryDatasetStore:
             data = source.read_bytes()
         dataset = parse_dataset(dataset_id, data, index_column=index_column)
         self.root.mkdir(parents=True, exist_ok=True)
-        target = self.root / f"{dataset_id}.csv"
-        partial = target.with_suffix(".csv.partial")
-        partial.write_bytes(data)
-        partial.replace(target)
-        marker = self._index_marker(dataset_id)
-        if index_column is None:
-            marker.unlink(missing_ok=True)
-        else:
-            marker.write_text(index_column, encoding="utf-8")
+        with _dataset_lock(self.root, dataset_id):
+            _replace(self.root / f"{dataset_id}.csv", data)
+            marker = self._index_marker(dataset_id)
+            if index_column is None:
+                marker.unlink(missing_ok=True)
+            else:
+                _replace(marker, index_column.encode("utf-8"))
         return dataset.info()
 
     def get(self, dataset_id: str) -> Dataset:
@@ -407,6 +409,48 @@ class GuardedDatasetStore:
     def check(self) -> None:
         """Check the wrapped store. Readiness has no caller, so the access policy does not apply."""
         readiness_probe(self.store)()
+
+
+_LOCK_TIMEOUT_SECONDS = 10.0
+
+
+@contextmanager
+def _dataset_lock(
+    root: Path, dataset_id: str, timeout: float = _LOCK_TIMEOUT_SECONDS
+) -> Iterator[None]:
+    """Hold an exclusive lock on one dataset, so a file and its index marker change together."""
+    lock = root / f"{dataset_id}.lock"
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except (FileExistsError, PermissionError):  # Windows: a lock still being deleted
+            if time.monotonic() >= deadline:
+                raise DatasetError(
+                    f"Dataset {dataset_id!r} is being added by another command (lock {lock}); try "
+                    "again, or remove the lock file if no other command is running."
+                ) from None
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.close(handle)
+        lock.unlink(missing_ok=True)
+
+
+def _replace(target: Path, data: bytes) -> None:
+    """Write ``data`` to a file of this writer's own, then move it onto ``target``."""
+    handle, partial = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".partial"
+    )
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+        os.replace(partial, target)
+    except BaseException:
+        Path(partial).unlink(missing_ok=True)
+        raise
 
 
 def _unknown_dataset(dataset_id: str, known: list[str]) -> UnknownDatasetError:
