@@ -25,6 +25,7 @@ from quant_toolbox.report._document import (
     TableBlock,
     TextBlock,
     _cell_kind,
+    flatten,
     provenance,
 )
 
@@ -38,6 +39,7 @@ def write_workbook(document: Document, path: Path) -> Path:
     """Write each block to its own sheet (tables with their notes, charts with their data and a
     native chart), and return ``path``. The first sheet, About, holds the title and provenance."""
     openpyxl = require("openpyxl", purpose="writing Excel workbooks")
+    document = flatten(document)
     workbook = openpyxl.Workbook()
     first = workbook.active
     first.title = "About"

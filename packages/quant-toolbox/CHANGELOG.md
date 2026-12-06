@@ -6,6 +6,50 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`ReportOptions`** (`quant_toolbox.report`): how a report is shown, kept apart from what it says. A
+  frozen dataclass with the theme (`colours`, `accent`, `font`, `logo`, `css`), contents (`toc`), numbering
+  (`numbered`: "Table 1.", "Figure 2."), and the PDF page (`page`: `a4` or `letter`). The fields for slides
+  (`layout`, `slide_rows`), Markdown charts (`markdown_charts`), and Quarto (`flavour`) are declared now, and
+  a value they cannot take yet is refused by name. `ReportOptions.load(path)` reads a flat `report.toml`; a
+  relative `logo` resolves against its folder, and a missing logo is a `ValueError` that names it. The
+  options are the keyword `options=` of `render_html`, `render_markdown`, `write_report`, `render_pdf`, and
+  `write_pdf`. The docstring says which format uses each option. Default options give the output they gave
+  before.
+- **`TableBlock.display="tiles"`**: headline numbers as tiles in HTML, one tile per column, with an optional
+  second row of comparisons coloured by sign. Any other shape is refused when the block is built. PDF,
+  Markdown, Excel, and JSON show the table, and JSON writes `display` only for tiles. Tiles are not numbered.
+- **`GroupBlock(title, blocks, arrange="columns" | "tabs", columns=2)`**: blocks side by side or as tabs, in
+  the `Block` union, nested once. Tabs use CSS radio inputs, so a page with tabs runs no script; inactive
+  panels are hidden with `visibility`, `height`, and `overflow`, not `display: none`, so a chart in a hidden
+  tab keeps its width. Interactive HTML inlines plotly.js once, in the first chart in reading order, however
+  the charts nest.
+- **`flatten(document)`**: a document with each group replaced by its blocks, for a renderer that cannot
+  draw a group. Columns become a sequence; tabs become blocks titled "Group — Child". Markdown, PDF, and Excel
+  use it.
+- **`Document.author`**: shown first in the provenance line of every format, and in JSON only when set.
+- **`sections=`** on `tear_sheet`, `factsheet`, and `risk_report`, with `TEAR_SHEET_SECTIONS`,
+  `FACTSHEET_SECTIONS`, and `RISK_REPORT_SECTIONS` naming each report's sections in their default order. The
+  default is every section, as before; an unknown or repeated name is refused, and the message lists the
+  valid names. The `"tiles"` section (tear sheet and factsheet) is optional: the first four headline metrics,
+  or the fund's YTD, 1Y, 3Y, and ITD returns, computed by the section code and not again.
+- **Typed tuples in configuration**: `data.load_config` reads a `tuple[str, ...]`, `tuple[int, ...]`, or
+  `tuple[float, ...]` field by its element type, and refuses a wrong item by its key and position.
+- `chart_svg(theme=, width=)`, `figure(theme=)`, and `chart_html(theme=, responsive=)`: the theme's colours
+  and font, and a width for a column; the defaults are today's look. `svg.COLUMN_WIDTH` is the width of a
+  chart in a column.
+- `examples/report_options.py`: a runnable example, with numpy's synthetic data, that writes an HTML report
+  with tiles, a columns group, and a tabs group, and the `report.toml` for its options. It needs the
+  `charts` extra.
+
+### Changed
+
+- The API lock records the new keywords and fields (`options=`, `theme=`, `responsive=`, `sections=`,
+  `Document.author`, `TableBlock.display`) and the `Block` union, which now includes `GroupBlock`. Every
+  change is additive, and every default output is unchanged: the golden files of the fixture document in
+  every format, and 20 seeded report scenarios in JSON, Markdown, and HTML, are byte for byte the same.
+
 ## [1.0.2] - 2026-12-03
 
 ### Added

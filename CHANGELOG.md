@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Quant Toolbox reports: options, tiles, groups, and section choice** (`quant_toolbox.report`, R1 of
+  [the reports plan](docs/plans/quant-toolbox-reports.md)): a `ReportOptions` for the theme (accent, colours,
+  font, logo, CSS), a contents list, numbered tables and figures, and the PDF page size, loaded from a firm's
+  `report.toml`; `TableBlock(display="tiles")` for headline numbers; `GroupBlock` for columns and tabs, with
+  `flatten` for formats that cannot draw them; `Document.author`; and `sections=` on the tear sheet, the
+  factsheet, and the risk report. The default output is unchanged. Slides, Markdown charts, and Quarto are
+  not in this release.
 - **Website at quantagentos.com**: a workflow publishes `website/` to GitHub Pages on each push to `main`
   that changes it, with the domain, a canonical URL, social tags, `robots.txt`, and a sitemap. The header
   and footer link to the repository, getting started, releases, and the changelog. The published demo

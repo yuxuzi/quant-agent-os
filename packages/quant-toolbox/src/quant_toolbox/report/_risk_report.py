@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 import numpy as np
 
@@ -33,6 +33,7 @@ from quant_toolbox.report._document import (
     format_cell,
 )
 from quant_toolbox.report._format import frequency_name, period_name
+from quant_toolbox.report._sections import chosen_sections
 from quant_toolbox.risk import (
     NO_ADV,
     UNGROUPED,
@@ -52,6 +53,17 @@ from quant_toolbox.risk import (
 from quant_toolbox.risk import exposures as measure_exposures
 
 OTHER = "Other"  # the one name for assets with no group, in every report's output
+# The sections of a risk report, in the order a full one has them.
+RISK_REPORT_SECTIONS = (
+    "exposure",
+    "groups",
+    "tail_risk",
+    "contributions",
+    "stress",
+    "liquidity",
+    "factors",
+    "correlation",
+)
 
 
 def exposure_table(exposures: Exposures, *, title: str = "Exposure") -> TableBlock:
@@ -292,6 +304,7 @@ def risk_report(
     title: str = "Risk report",
     subtitle: str | None = None,
     disclaimer: str = "",
+    sections: Iterable[str] | None = None,
 ) -> Document:
     """A risk report on a book of ``weights`` (shares of NAV, shorts negative), as a `Document`.
 
@@ -300,8 +313,16 @@ def risk_report(
     their inputs are given: exposure by group (``groups``), liquidity (``adv`` and ``positions``,
     which go together; positions are money), and factor risk (the three factor inputs, which go
     together, as `factor_risk` takes them). Correlation covers the ``top`` held assets by absolute
-    weight, and is left out when fewer than two are held.
+    weight, and is left out when fewer than two are held. ``sections`` chooses and orders the
+    sections by name (`RISK_REPORT_SECTIONS`, in their order, is the default); a section whose
+    inputs were not given is left out.
     """
+    wanted = chosen_sections(
+        sections,
+        default=RISK_REPORT_SECTIONS,
+        valid=RISK_REPORT_SECTIONS,
+        report="risk report",
+    )
     if (adv is None) != (positions is None):
         raise ValueError("Liquidity needs both adv and positions, or neither.")
     factor_inputs = (factor_exposures, factor_covariance, specific_variance)
@@ -329,32 +350,33 @@ def risk_report(
     vector = np.array([held_weights[name] for name in held], dtype=np.float64)
     returns = np.column_stack([np.asarray(asset_returns[name], dtype=np.float64) for name in held])
     clean = np.nan_to_num(returns)
-    blocks: list[Block] = [exposure_table(measure_exposures(vector))]
+    named: dict[str, Block] = {"exposure": exposure_table(measure_exposures(vector))}
     if groups is not None:
-        blocks.append(group_exposure_table(held, vector, groups))
-    blocks.append(
-        tail_risk_table(simulated_returns(vector, returns), periods_per_year=periods_per_year)
+        named["groups"] = group_exposure_table(held, vector, groups)
+    named["tail_risk"] = tail_risk_table(
+        simulated_returns(vector, returns), periods_per_year=periods_per_year
     )
     breakdown = volatility_contributions(
         held_weights,
         {name: clean[:, index].tolist() for index, name in enumerate(held)},
         periods_per_year,
     )
-    blocks.append(contribution_table(breakdown, top=top))
-    blocks.append(stress_table(historical_stress(vector, dates, returns, scenarios)))
+    named["contributions"] = contribution_table(breakdown, top=top)
+    named["stress"] = stress_table(historical_stress(vector, dates, returns, scenarios))
     if adv is not None and positions is not None:
-        blocks.append(liquidity_table(liquidity(positions, adv)))
+        named["liquidity"] = liquidity_table(liquidity(positions, adv))
     if (
         factor_exposures is not None
         and factor_covariance is not None
         and specific_variance is not None
     ):
         result = factor_risk(held_weights, factor_exposures, factor_covariance, specific_variance)
-        blocks.append(factor_table(result))
+        named["factors"] = factor_table(result)
     chosen = sorted(held, key=lambda name: -abs(held_weights[name]))[:top]
     if len(chosen) >= 2:
         series = {name: asset_returns[name] for name in chosen}
-        blocks.append(correlation_table(correlation_summary(series)))
+        named["correlation"] = correlation_table(correlation_summary(series))
+    blocks: list[Block] = [named[section] for section in wanted if section in named]
     default = (
         f"{len(dates)} returns from {dates[0].isoformat()} to {dates[-1].isoformat()}, "
         f"{frequency_name(periods_per_year)} ({periods_per_year} per year); "

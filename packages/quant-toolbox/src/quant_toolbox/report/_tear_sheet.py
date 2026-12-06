@@ -16,7 +16,7 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -50,6 +50,7 @@ from quant_toolbox.report._format import (
 )
 from quant_toolbox.report._quality import quality_block
 from quant_toolbox.report._returns import RETURN_PERIODS, returns_table
+from quant_toolbox.report._sections import chosen_sections
 
 MONTHS = tuple(calendar.month_abbr[1:])
 QUARTERS = ("Q1", "Q2", "Q3", "Q4")
@@ -63,6 +64,22 @@ HEADLINE = (
     "value_at_risk",
     "hit_rate",
 )
+# The sections of a tear sheet, in the order a default tear sheet has them. "tiles" is the one
+# optional section: the headline numbers as tiles, not in the default.
+TEAR_SHEET_SECTIONS = (
+    "warnings",
+    "headline",
+    "returns",
+    "benchmark",
+    "monthly",
+    "drawdowns",
+    "distribution",
+    "equity",
+    "underwater",
+    "rolling",
+    "notes",
+)
+TEAR_SHEET_VALID = (*TEAR_SHEET_SECTIONS, "tiles")
 LARGE_MOVE = 1.0  # a return beyond this, in one period, is named in the data warnings
 LARGE_MOVES_SHOWN = 5
 _CONVENTIONS_ALWAYS = ("source", "returns", "calendar", "metrics")
@@ -202,8 +219,13 @@ def tear_sheet(
     metrics: MetricsFunction | None = None,
     compare: Mapping[str, Series] | None = None,
     periods: Sequence[str] = RETURN_PERIODS,
+    sections: Iterable[str] | None = None,
 ) -> Document:
     """The investor tear sheet of ``returns`` (one per date), against ``benchmark`` if given.
+
+    ``sections`` chooses and orders the sections by name (`TEAR_SHEET_SECTIONS` is all of them,
+    in their order, and the default). A section with no data (no benchmark, say) is left out.
+    ``"tiles"`` adds the first four headline numbers as tiles; it is not in the default.
 
     The returns table shows the fund, the benchmark, and each series in ``compare`` (more
     benchmarks or peers, one return per date each), with the fund's excess over each, for
@@ -213,6 +235,9 @@ def tear_sheet(
     then any others it adds. A series with no valid returns gives a document with one error
     callout; a series with gaps, or moves beyond 100% in one period, opens with a warning.
     """
+    wanted = chosen_sections(
+        sections, default=TEAR_SHEET_SECTIONS, valid=TEAR_SHEET_VALID, report="tear sheet"
+    )
     fund = np.asarray(returns, dtype=np.float64).ravel()
     days = list(dates)
     if fund.size != len(days):
@@ -247,47 +272,52 @@ def tear_sheet(
     if bench is not None:
         series[benchmark_name] = bench
     headline = _headline(analysis.metrics, metrics in (None, all_metrics))
-    blocks: list[Block] = [data_warnings] if data_warnings is not None else []
-    blocks += [
-        _metrics_table("Headline metrics", {name: headline}),
-        _returns_section(
-            days,
-            fund,
-            name,
-            benchmark,
-            benchmark_name,
-            compare,
-            periods,
-            periods_per_year,
-            calendar,
-        ),
-    ]
-    shown = set(headline)
+    named: dict[str, Block] = {}
+    if data_warnings is not None:
+        named["warnings"] = data_warnings
+    headline_table = _metrics_table("Headline metrics", {name: headline})
+    named["headline"] = headline_table
+    if "tiles" in wanted and headline_table.rows:
+        named["tiles"] = _tiles_from(headline_table, "Headline numbers", count=4)
+    named["returns"] = _returns_section(
+        days,
+        fund,
+        name,
+        benchmark,
+        benchmark_name,
+        compare,
+        periods,
+        periods_per_year,
+        calendar,
+    )
+    shown: set[str] = set(headline) if "headline" in wanted else set()
     if analysis.benchmark is not None:
-        blocks.append(
-            _metrics_table(f"Against {benchmark_name}", {benchmark_name: analysis.benchmark})
+        named["benchmark"] = _metrics_table(
+            f"Against {benchmark_name}", {benchmark_name: analysis.benchmark}
         )
-        shown |= set(analysis.benchmark)
-    blocks += [
-        _period_grid(days, fund, periods_per_year),
-        _drawdowns_table(analysis),
-        _distribution_table(analysis, name),
-        equity_curve(days, series),
-        underwater_chart(days, {name: fund}),
-    ]
-    shown |= {"max_drawdown"} | set(_DISTRIBUTION)
+        if "benchmark" in wanted:
+            shown |= set(analysis.benchmark)
+    named["monthly"] = _period_grid(days, fund, periods_per_year)
+    named["drawdowns"] = _drawdowns_table(analysis)
+    named["distribution"] = _distribution_table(analysis, name)
+    named["equity"] = equity_curve(days, series)
+    named["underwater"] = underwater_chart(days, {name: fund})
+    if "drawdowns" in wanted:
+        shown.add("max_drawdown")
+    if "distribution" in wanted:
+        shown |= set(_DISTRIBUTION)
     if periods_per_year >= 2 and len(days) > periods_per_year:
         rolled = rolling_sharpe(fund, periods_per_year, periods_per_year, risk_free)
-        blocks.append(
-            line_chart(
-                "Rolling one-year Sharpe",
-                days,
-                {name: rolled},
-                note=f"Over {periods_per_year} bars; blank until a full window, or over a gap.",
-            )
+        named["rolling"] = line_chart(
+            "Rolling one-year Sharpe",
+            days,
+            {name: rolled},
+            note=f"Over {periods_per_year} bars; blank until a full window, or over a gap.",
         )
-        shown.add("rolling")
-    blocks.append(_notes(analysis, shown, periods_per_year))
+        if "rolling" in wanted:
+            shown.add("rolling")
+    named["notes"] = _notes(analysis, shown, periods_per_year)
+    blocks: list[Block] = [named[section] for section in wanted if section in named]
     subtitle = f"{analysis.observations} returns, {frequency_name(periods_per_year)}"
     subtitle += f" ({periods_per_year} per year)"
     if bench is not None:
@@ -299,6 +329,15 @@ def tear_sheet(
         footer=f"Metrics computed by the {analysis.backend} backend.",
         as_of=analysis.as_of,
     )
+
+
+def _tiles_from(table: TableBlock, title: str, *, count: int) -> TableBlock:
+    """The first ``count`` rows of a metrics table (label, value) as tiles: each metric is a tile,
+    in its own kind. Nothing is computed; the values are the table's own."""
+    rows = table.rows[:count]
+    kinds = table.row_kinds or [table.columns[1].kind] * len(table.rows)
+    columns = [Column(str(row[0]), kinds[index]) for index, row in enumerate(rows)]
+    return TableBlock(title, columns, [[row[1] for row in rows]], display="tiles")
 
 
 def _data_warnings(

@@ -1,0 +1,124 @@
+{
+  "title": "Golden fund",
+  "subtitle": "A fixture for byte-identity tests",
+  "as_of": "2024-04-30",
+  "sources": [
+    "fund administrator",
+    "index provider"
+  ],
+  "blocks": [
+    {
+      "type": "table",
+      "title": "Returns by horizon",
+      "columns": [
+        "Period",
+        "Fund",
+        "Index"
+      ],
+      "rows": [
+        [
+          "1 month",
+          0.0123,
+          -0.0045
+        ],
+        [
+          "1 year",
+          0.1234,
+          null
+        ],
+        [
+          "Since start",
+          -0.02,
+          0.0567
+        ]
+      ],
+      "note": "Net of fees. Index is the benchmark.",
+      "shade": true
+    },
+    {
+      "type": "table",
+      "title": "Metrics",
+      "columns": [
+        "Metric",
+        "Fund"
+      ],
+      "rows": [
+        [
+          "Sharpe ratio",
+          1.2345
+        ],
+        [
+          "Observations",
+          250.0
+        ],
+        [
+          "Trades",
+          1234.0
+        ]
+      ],
+      "note": "",
+      "row_kinds": [
+        "ratio",
+        "number",
+        "number"
+      ]
+    },
+    {
+      "type": "chart",
+      "title": "Growth of 1",
+      "dates": [
+        "2024-01-31",
+        "2024-02-29",
+        "2024-03-29",
+        "2024-04-30"
+      ],
+      "series": {
+        "Fund": [
+          1.0,
+          1.02,
+          null,
+          1.05
+        ],
+        "Index": [
+          1.0,
+          1.01,
+          1.03,
+          1.04
+        ]
+      }
+    },
+    {
+      "type": "chart",
+      "title": "Calendar years",
+      "dates": [],
+      "series": {
+        "Fund": [
+          0.1,
+          -0.02
+        ]
+      },
+      "kind": "bar",
+      "labels": [
+        "2022",
+        "2023"
+      ]
+    },
+    {
+      "type": "text",
+      "title": "Observations",
+      "lines": [
+        "First statement.",
+        "Second | with a pipe."
+      ]
+    },
+    {
+      "type": "callout",
+      "title": "Data",
+      "level": "warning",
+      "lines": [
+        "Two days are missing from the index."
+      ]
+    }
+  ],
+  "footer": "Past performance is not a guide."
+}

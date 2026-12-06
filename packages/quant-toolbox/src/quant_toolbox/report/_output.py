@@ -6,15 +6,23 @@ import json
 from pathlib import Path
 
 from quant_toolbox.report._document import Document, render_html, render_markdown, to_dict
+from quant_toolbox.report._options import ReportOptions
 
 REPORT_FORMATS = (".html", ".md", ".json", ".pdf", ".xlsx")
 
 
-def write_report(document: Document, path: str | Path, *, charts: str = "static") -> Path:
+def write_report(
+    document: Document,
+    path: str | Path,
+    *,
+    charts: str = "static",
+    options: ReportOptions | None = None,
+) -> Path:
     """Write ``document`` to ``path`` by its suffix, creating folders, and return the path.
 
     ``.html`` (``charts`` as in `render_html`), ``.md``, ``.json``, ``.pdf`` (the ``pdf`` extra),
     or ``.xlsx`` (the ``excel`` extra). ``charts`` other than static applies to HTML only.
+    ``options`` (a `ReportOptions`) applies as its docstring's table says: JSON and Excel ignore it.
     """
     target = Path(path)
     suffix = target.suffix.lower()
@@ -26,15 +34,15 @@ def write_report(document: Document, path: str | Path, *, charts: str = "static"
     if suffix == ".pdf":
         from quant_toolbox.report.pdf import write_pdf
 
-        return write_pdf(document, target)
+        return write_pdf(document, target, options=options)
     if suffix == ".xlsx":
         from quant_toolbox.report.excel import write_workbook
 
         return write_workbook(document, target)
     if suffix == ".html":
-        text = render_html(document, charts=charts)
+        text = render_html(document, charts=charts, options=options)
     elif suffix == ".md":
-        text = render_markdown(document)
+        text = render_markdown(document, options=options)
     else:
         text = json.dumps(to_dict(document), indent=2) + "\n"
     target.write_text(text, encoding="utf-8")

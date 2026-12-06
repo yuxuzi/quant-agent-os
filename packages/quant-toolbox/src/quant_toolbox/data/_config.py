@@ -1,14 +1,17 @@
 """Configuration files: flat TOML keys read into a frozen dataclass, with every mistake named.
 
 Unknown keys and wrong types are refused with a message that names them, so a typo never goes
-unnoticed. A field typed ``tuple[int, ...]`` reads a TOML list. ``bool`` is never accepted for a
-number, and a float field accepts a whole number.
+unnoticed. A field typed ``tuple[str, ...]`` or ``tuple[int, ...]`` (or ``tuple[float, ...]``) reads
+a TOML list whose every item has that element type; the element type is read from the annotation,
+and a wrong item is refused by its key and position. ``bool`` is never accepted for a number, and a
+float field accepts a whole number.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
+import re
 import tomllib
 from pathlib import Path
 from typing import Any, TypeVar
@@ -38,7 +41,9 @@ def load_config(path: Path, cls: type[T], error: type[ValueError] = ConfigError)
     for key, value in data.items():
         annotation = fields[key].type
         if not _type_ok(annotation, value):
-            raise error(f"{path}: {key} must be {annotation}, not {value!r}.")
+            raise error(
+                f"{path}: {key} must be {annotation}, not {value!r}.{_bad_item(annotation, value)}"
+            )
         if str(annotation).startswith("tuple"):
             data[key] = tuple(value)
     return cls(**data)
@@ -53,10 +58,37 @@ def dump_config(config: object, header: str = "") -> str:
     return "\n".join(lines) + "\n"
 
 
+# A tuple annotation of one element type, as the dataclass writes it: tuple[int, ...], optionally
+# with "| None" after it.
+_TUPLE = re.compile(r"tuple\[\s*(\w+)\s*,\s*\.\.\.\s*\](?:\s*\|\s*None)?")
+
+
+def _element(annotation: object) -> str | None:
+    """The element type of a tuple annotation, such as ``int``, or None when it is not one."""
+    match = _TUPLE.fullmatch(str(annotation))
+    return match.group(1) if match else None
+
+
+def _bad_item(annotation: object, value: object) -> str:
+    """Where a tuple's value goes wrong, as text for the message; empty for anything else."""
+    element = _element(annotation)
+    if element is None or not isinstance(value, list):
+        return ""
+    for position, item in enumerate(value):
+        if not _type_ok(element, item):
+            return f" Item {position} is {item!r}, not {element}."
+    return ""
+
+
 def _type_ok(annotation: object, value: object) -> bool:
     text = str(annotation)
     if text.startswith("tuple"):
-        return isinstance(value, list) and all(_type_ok("int", item) for item in value)
+        element = _element(text)
+        return (
+            element is not None
+            and isinstance(value, list)
+            and all(_type_ok(element, item) for item in value)
+        )
     if isinstance(value, bool):
         return text.startswith("bool")
     if text.startswith("str"):

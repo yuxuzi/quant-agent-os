@@ -6,6 +6,10 @@ as static SVG with pygal by default, or interactively with plotly (``charts="int
 `quant_toolbox.report.interactive` (plotly), `quant_toolbox.report.excel` (openpyxl), and
 `quant_toolbox.report.pdf` (fpdf2, the ``pdf`` extra: `render_pdf` and `write_pdf`).
 
+A `ReportOptions` says how a document is shown (its theme, contents, numbering, and page), from
+code or a flat ``report.toml`` (`ReportOptions.load`). A `GroupBlock` puts blocks in columns or
+tabs, and `flatten` turns groups into a sequence for a format that cannot draw them.
+
 `tear_sheet` builds the investor one-pager of a return series from `performance.analyze`, and
 `returns_table` the section of a fund, its benchmarks, and its excess over each, by period.
 `factsheet` builds a fund's monthly factsheet and `risk_report` a book's risk report, each from
@@ -31,14 +35,17 @@ from quant_toolbox.report._document import (
     ChartBlock,
     Column,
     Document,
+    GroupBlock,
     TableBlock,
     TextBlock,
+    flatten,
     provenance,
     render_html,
     render_markdown,
     to_dict,
 )
 from quant_toolbox.report._factsheet import (
+    FACTSHEET_SECTIONS,
     breakdown_chart,
     breakdown_table,
     calendar_year_chart,
@@ -50,10 +57,12 @@ from quant_toolbox.report._factsheet import (
     rolling_chart,
 )
 from quant_toolbox.report._format import METRIC_KINDS, format_metric, label, metric_kind
+from quant_toolbox.report._options import ReportOptions
 from quant_toolbox.report._output import REPORT_FORMATS, write_report
 from quant_toolbox.report._quality import quality_block
 from quant_toolbox.report._returns import RETURN_PERIODS, returns_table
 from quant_toolbox.report._risk_report import (
+    RISK_REPORT_SECTIONS,
     contribution_table,
     correlation_table,
     exposure_table,
@@ -75,6 +84,7 @@ from quant_toolbox.report._runs import (
 )
 from quant_toolbox.report._tear_sheet import (
     HEADLINE,
+    TEAR_SHEET_SECTIONS,
     annual_table,
     monthly_table,
     quarterly_table,
@@ -84,17 +94,22 @@ from quant_toolbox.report._tear_sheet import (
 __all__ = [
     "CALLOUT_LEVELS",
     "CHART_MODES",
+    "FACTSHEET_SECTIONS",
     "HEADLINE",
     "INTERPRETATION",
     "METRIC_KINDS",
     "REPORT_FORMATS",
     "RETURN_PERIODS",
+    "RISK_REPORT_SECTIONS",
+    "TEAR_SHEET_SECTIONS",
     "Block",
     "CalloutBlock",
     "Cell",
     "ChartBlock",
     "Column",
     "Document",
+    "GroupBlock",
+    "ReportOptions",
     "TableBlock",
     "TextBlock",
     "annual_table",
@@ -113,6 +128,7 @@ __all__ = [
     "factor_table",
     "facts_table",
     "factsheet",
+    "flatten",
     "format_metric",
     "group_exposure_table",
     "holdings_table",
