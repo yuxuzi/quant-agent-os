@@ -83,7 +83,7 @@ def test_an_unreadable_file_is_named_and_the_rest_still_serve(
     results: dict[str, dict[str, Observation]], slug: str, dataset: str, error: str
 ) -> None:
     (named,) = [w for w in results[slug]["list_datasets"].warnings if dataset in w]
-    assert "cannot be read and is not listed" in named and error in named
+    assert named.startswith("Not listed, since it cannot be read:") and error in named
     assert results[slug]["analyze_risk"].status == "ok"
 
 

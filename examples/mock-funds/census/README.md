@@ -1,0 +1,32 @@
+# The census: 25 more mock funds
+
+The seven funds beside this folder are full estates, each with its own cloud, database, sign-in, and
+tools. The census is wider and shallower. It covers 25 more business shapes, from a trend follower and a
+catastrophe-bond fund to crypto marked every calendar day and a 400-name statistical arbitrage. Each
+fund has the data habits such a fund really has, and all 25 are adopted the same way, so one change to
+the platform is measured at 25 funds in about three seconds.
+
+Every name and number is fictional and generated.
+
+| Part | What it is |
+| --- | --- |
+| [`funds.toml`](funds.toml) | The 25 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
+| [`census_build.py`](census_build.py) | The funds' side. It imports nothing of the platform. It writes each fund's returns, NAV, weights, signal, and holdings files, its `report.toml`, and known answers computed with numpy alone |
+| [`census_run.py`](census_run.py) | The adoption. It serves each fund's folder through a `DirectoryDatasetStore` and calls `list_datasets`, `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` by reference, as a client would. Then it writes the fund's tear sheet with Quant Toolbox, branded from `report.toml` |
+| [`FINDINGS.md`](FINDINGS.md) | What the census measured, what changed because of it, and what is left |
+| [`tests/mock_funds/test_census.py`](../../../tests/mock_funds/test_census.py) | Keeps every finding true |
+
+```bash
+uv run python examples/mock-funds/census/census_run.py /tmp/census   # build, run, print the table
+uv run pytest tests/mock_funds/test_census.py
+```
+
+| Quirk | Funds |
+| --- | --- |
+| Fat tails, jumps, a crash | tidewater, jessamine, kittering, dunmore; brackenridge, glenhollow, thornbury; farrowgate |
+| Monthly, quarterly, weekly, calendar-day data | eskerfield, farrowgate, glenhollow, marlowe, oakhanger, rosscarbery; ivelmoor, northam; saltash; kittering |
+| Tokyo trading calendar, CHF/EUR/GBP/JPY/NOK books | pellingham; marlowe, ivelmoor, ulverston, saltash, pellingham, oakhanger |
+| Gaps, a late asset, a stale asset, assets that end early | calloway, farrowgate, rosscarbery; brackenridge, oakhanger; northam; rosscarbery |
+| Appraisal smoothing | eskerfield, ivelmoor, northam |
+| Long/short, leverage, 400 names, a cash sleeve | harrowby, lowther, quenby, thornbury; quenby, whitlock; lowther; dunmore, varley |
+| Returns in percent, a repeated date, a text column, weights as a column | ulverston; yarrowby; zennor; whitlock |

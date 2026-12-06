@@ -1,5 +1,7 @@
 # Four more mock funds
 
+For 25 more business shapes, adopted the same way in a few seconds, see [the census](census/README.md).
+
 Kestrel Point Capital ([pilot fund](../pilot-fund/README.md)) is a multi-asset fund on its own servers.
 These four funds are the other shapes a Wall Street firm commonly takes, each in a public cloud with the
 database such a firm would run. Every name, number, and document is fictional and generated. Each fund

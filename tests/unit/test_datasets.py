@@ -291,9 +291,10 @@ def test_one_unreadable_file_is_named_and_hides_no_other_dataset(tmp_path: Path)
     assert listed is not None
     assert [info["id"] for info in listed["datasets"]] == ["returns"]
     holdings, nav = listed["warnings"]
-    assert holdings.startswith("Dataset 'holdings' cannot be read and is not listed:")
+    assert holdings.startswith("Not listed, since it cannot be read: Dataset 'holdings'")
     assert "'Energy' is not a number" in holdings
-    assert nav.startswith("Dataset 'nav' cannot be read") and "repeats index values" in nav
+    assert nav.startswith("Not listed, since it cannot be read: Dataset 'nav'")
+    assert "repeats index values" in nav
     assert check_tool(spec, {"dataset_id": "nav"}, expect="error").error
 
 

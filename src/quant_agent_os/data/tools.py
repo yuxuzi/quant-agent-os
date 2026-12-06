@@ -63,8 +63,8 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
             warnings = [f"No dataset id starts with '{params.prefix}'."]
         if unreadable:
             warnings += [
-                f"Dataset '{dataset_id}' cannot be read and is not listed: {error}"
-                for dataset_id, error in unreadable[:UNREADABLE_NAMED]
+                f"Not listed, since it cannot be read: {error}"
+                for _, error in unreadable[:UNREADABLE_NAMED]
             ]
             if len(unreadable) > UNREADABLE_NAMED:
                 warnings.append(
