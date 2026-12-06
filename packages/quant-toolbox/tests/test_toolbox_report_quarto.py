@@ -247,3 +247,21 @@ def test_a_deck_is_written_as_a_qmd(tmp_path: Path) -> None:
     )
 
     assert "format: revealjs" in path.read_text(encoding="utf-8")
+
+
+def test_render_markdown_refuses_quarto_text_because_it_writes_no_chart_files() -> None:
+    from quant_toolbox.report import render_markdown
+
+    with pytest.raises(ValueError, match="use write_report"):
+        render_markdown(quarto_fixture(), options=ReportOptions(flavour="quarto"))
+
+
+def test_a_markdown_file_with_the_quarto_flavour_may_be_a_deck(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    path = write_report(
+        quarto_fixture(),
+        tmp_path / "deck.md",
+        options=ReportOptions(flavour="quarto", layout="slides"),
+    )
+
+    assert "format: revealjs" in path.read_text(encoding="utf-8")
