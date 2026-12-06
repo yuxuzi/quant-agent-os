@@ -257,7 +257,7 @@ def tear_sheet(
             ],
         )
     bench = None if benchmark is None else np.asarray(benchmark, dtype=np.float64).ravel()
-    data_warnings = _data_warnings(days, name, fund, benchmark_name, bench)
+    data_warnings = _data_warnings(days, name, fund, benchmark_name, bench, periods_per_year)
     analysis = analyze(
         days,
         fund,
@@ -346,6 +346,7 @@ def _data_warnings(
     fund: FloatArray,
     benchmark_name: str,
     benchmark: FloatArray | None,
+    periods_per_year: int,
 ) -> CalloutBlock | None:
     """Gaps, percentage units, and outliers from `quality`, and moves beyond 100% in one period."""
     columns = {name: fund} | ({} if benchmark is None else {benchmark_name: benchmark})
@@ -355,6 +356,7 @@ def _data_warnings(
         columns=list(columns),
         values=np.column_stack(list(columns.values())),
         kind="returns",
+        periods_per_year=periods_per_year,
     )
     report = quality.run_checks(subject, checks=["missing_values", "outliers", "percent_units"])
     found = quality_block(report, title="Data warnings")

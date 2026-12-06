@@ -50,6 +50,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   change is additive, and every default output is unchanged: the golden files of the fixture document in
   every format, and 20 seeded report scenarios in JSON, Markdown, and HTML, are byte for byte the same.
 
+### Fixed
+
+- The percent check scales with frequency: `percent_like(..., periods_per_year=)`, `analyze`, `quality.Subject(periods_per_year=)`, and the tear sheet's data warnings use a threshold of 0.2 times the square root of 12 over the periods per year (0.0436 daily at 252). Found by the census's daily fund filed in percent, whose 543% annualized return and -99% drawdown came with no note. Calls without a frequency keep 0.2.
+
 ## [1.0.2] - 2026-12-03
 
 ### Added

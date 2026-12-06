@@ -411,3 +411,42 @@ def test_damaged_provenance_warns_instead_of_looking_absent(tmp_path: Path) -> N
     meta_path(path).write_text("[1, 2]", "utf-8")
     with pytest.warns(UserWarning, match="not a JSON object"):
         assert read_meta(path) == {}
+
+
+def test_the_percent_threshold_scales_with_frequency_and_is_exact_at_monthly() -> None:
+    from quant_toolbox.data._checks import percent_threshold
+
+    assert percent_threshold(12) == data.PERCENT_LIKE == 0.2
+    assert percent_threshold(252) == pytest.approx(0.2 * (12 / 252) ** 0.5)
+    assert percent_threshold(252) == pytest.approx(0.0436, abs=1e-4)
+    assert percent_threshold(365) == pytest.approx(0.0363, abs=1e-4)
+    assert percent_threshold(None) == 0.2
+
+
+def test_daily_returns_in_percent_are_flagged_only_when_the_frequency_is_given() -> None:
+    values = [0.1, -0.1, 0.09, -0.11, 0.1, -0.1, 0.12, -0.08] * 40  # median |r| is 0.1
+
+    assert data.percent_like("fund", values) == []
+    flagged = data.percent_like("fund", values, periods_per_year=252)
+    assert len(flagged) == 1 and "look like percentages" in flagged[0]
+
+
+def test_daily_crypto_fractions_are_not_flagged_at_365() -> None:
+    rng = np.random.default_rng(20261205)
+    values = rng.normal(0.0, 0.034, 1000).tolist()
+
+    assert data.percent_like("coin", values, periods_per_year=365) == []
+
+
+def test_monthly_fractions_are_not_flagged_at_twelve() -> None:
+    rng = np.random.default_rng(12)
+    values = rng.normal(0.0, 0.05, 240).tolist()
+
+    assert data.percent_like("fund", values, periods_per_year=12) == []
+
+
+def test_a_frequency_below_one_is_refused_with_what_to_pass() -> None:
+    with pytest.raises(
+        ValueError, match=r"periods_per_year is the number .* \(12 monthly, 252 daily\), not 0"
+    ):
+        data.percent_like("fund", [0.1], periods_per_year=0)
