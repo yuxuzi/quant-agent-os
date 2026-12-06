@@ -326,4 +326,6 @@ The contract needs a fake transport in place of the real request, so that the te
 firm's tests replace `urllib.request.urlopen` (or the channel's send) with a stub that records the
 body and returns, and the broken case with one that raises.
 
-More: the [product page](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/products/quant-toolbox.md).
+More: the [product page](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/products/quant-toolbox.md),
+and [Quant Toolbox in seven chapters](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/tutorials/toolbox/README.md),
+a tutorial with a runnable script per chapter.
