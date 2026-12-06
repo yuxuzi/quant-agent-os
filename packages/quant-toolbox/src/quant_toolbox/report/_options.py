@@ -67,9 +67,9 @@ class ReportOptions:
     ============================ ========= ============ ======== ========= ============ ========
 
     ``layout="slides"`` makes a deck: a title slide, then one slide per block, in HTML, PDF, and
-    ``.qmd`` (a reveal.js deck through Quarto); `write_report` refuses it for ``.md``, ``.json``,
-    and ``.xlsx``. Slides are 16:9, so
-    ``page`` does not apply to them. The existing ``charts=`` argument of `render_html` and
+    ``.qmd`` (a reveal.js deck through Quarto), and in a ``.md`` only with ``flavour="quarto"``.
+    `write_report` refuses it for any other ``.md``, and for ``.json`` and ``.xlsx``. Slides are
+    16:9, so ``page`` does not apply to them. The existing ``charts=`` argument of `render_html` and
     `write_report` chooses how HTML draws charts; it is not an option. ``markdown_charts="files"``
     writes each chart as an SVG file beside a ``.md`` and links it (it needs the ``charts`` extra).
     ``flavour="quarto"`` writes Quarto Markdown, which is what a ``.qmd`` is: the same text with

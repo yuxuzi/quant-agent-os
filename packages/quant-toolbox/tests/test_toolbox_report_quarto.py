@@ -363,3 +363,17 @@ def test_links_images_and_backslashes_in_text_are_literal_in_markdown_and_quarto
     for text in (render_markdown(document), _text(document)):
         assert escaped in text
         assert "[x](javascript" not in text and "![a](http" not in text
+
+
+def test_a_deck_is_written_as_a_md_only_with_the_quarto_flavour(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    path = write_report(
+        quarto_fixture(),
+        tmp_path / "deck.md",
+        options=ReportOptions(layout="slides", flavour="quarto"),
+    )
+    assert "format: revealjs" in path.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match=r"\.md is not one"):  # a plain .md is no deck
+        write_report(
+            quarto_fixture(), tmp_path / "plain.md", options=ReportOptions(layout="slides")
+        )

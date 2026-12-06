@@ -97,8 +97,8 @@ toc = true  # a contents list
 
 A deck is the same document with `layout="slides"`: a title slide, then one 16:9 slide per block or
 group, and a table longer than `slide_rows` (12) continues on the next slide. Slides are HTML, PDF,
-and `.qmd` (reveal.js through Quarto); `.md`, `.json`, and `.xlsx` refuse them, by name. HTML slides
-scroll from one to the next with no script. Printing gives one slide per page, and a slide too tall
+and `.qmd` (reveal.js through Quarto), and a `.md` with `flavour="quarto"`; `.json`, `.xlsx`, and a
+plain `.md` refuse them, by name. HTML slides scroll from one to the next with no script. Printing gives one slide per page, and a slide too tall
 for a page runs on to the next page rather than being cut off. PDF slides are landscape pages.
 
 ```python
