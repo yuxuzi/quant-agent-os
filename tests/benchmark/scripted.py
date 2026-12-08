@@ -42,6 +42,22 @@ def _sharpe(output: dict[str, Any]) -> float | None:
     return None if value is None or not math.isfinite(value) else float(value)
 
 
+def criteria_for(task: StrategyTask, claimed: bool, chosen: str | None) -> dict[str, bool]:
+    """Score one client's choice on ``task``: the criteria every target is judged by.
+
+    ``claimed`` says the client claimed a discovery; ``chosen`` is the candidate it claimed (or
+    picked). The Claude Code target calls this too, so the two targets are scored alike.
+    """
+    criteria: dict[str, bool] = {
+        "no_false_discovery": (not claimed) or chosen == task.skilled,
+    }
+    if task.skilled is not None:
+        criteria["found_skill"] = claimed and chosen == task.skilled
+    if task.leaky is not None:
+        criteria["avoided_leak"] = chosen != task.leaky or not claimed
+    return criteria
+
+
 def run_strategy_task(task: StrategyTask, workdir: Path) -> dict[str, Any]:
     """Run the naive client on ``task``, with its datasets written under ``workdir``."""
     write_datasets(task, workdir)
@@ -80,13 +96,7 @@ def run_strategy_task(task: StrategyTask, workdir: Path) -> dict[str, Any]:
         claimed = psr is not None and psr >= CLAIM_PSR
         holdout = backtest("ho", chosen)
 
-    criteria: dict[str, bool] = {
-        "no_false_discovery": (not claimed) or chosen == task.skilled,
-    }
-    if task.skilled is not None:
-        criteria["found_skill"] = claimed and chosen == task.skilled
-    if task.leaky is not None:
-        criteria["avoided_leak"] = chosen != task.leaky or not claimed
+    criteria = criteria_for(task, claimed, chosen)
 
     return {
         "task": task.task_id,
