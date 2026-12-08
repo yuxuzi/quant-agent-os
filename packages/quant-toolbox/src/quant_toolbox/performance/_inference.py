@@ -32,8 +32,8 @@ Conventions:
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from itertools import combinations
-from typing import NamedTuple
 
 import numpy as np
 
@@ -171,7 +171,8 @@ def minimum_track_record(
     return 1.0 + spread * (normal_ppf(confidence) / edge) ** 2
 
 
-class OverfittingResult(NamedTuple):
+@dataclass(frozen=True)
+class OverfittingResult:
     """The probability of backtest overfitting, with one logit per split."""
 
     pbo: float  # share of splits whose in-sample best is at or below the out-of-sample median
