@@ -159,7 +159,7 @@ mapped store. `validate()` returns nothing for both real mappings, and names eac
 | Datasets served over SQL, of the custom store's | 22 of 28 | 30 of 32 |
 | Mapping and glue, non-blank lines (SQL + CSV mapping + glue) | 199 + 141 + 78 | 198 + 62 + 85 |
 | The custom store, non-blank lines | 302 | 145 |
-| Full `list_datasets` | 4.7 s cold, 2.6 s cached (limit 10 s) | not timed |
+| Full `list_datasets` | 4.7 s cold here, over 10 s cold on a CI runner; 2.6 s after `validate()` fills the cache (limit 10 s) | not timed |
 | Not served | the security master and 5 mandate-flag sets: no date | manager and fund terms: no date |
 
 **What it shows (C8).** The mapping does not save code at these two funds: the SQL mapping alone is 199 lines
@@ -181,6 +181,8 @@ missed; a read cache; and, in Quant Toolbox, holdings that need one of quantity,
   cash flow (Sablecroft); a dataset's data version differs from the custom store's for the same numbers
   (an empty cell against NaN).
 - The cache lock is held during a source read, so one slow table delays reads of others.
+- A cold `list_datasets` reads every table: on a CI runner Corvane's took over 10 s, the tool limit. Run
+  `validate()` before serving, which fills the cache; a listing that does not read every dataset is for 1.1.
 
 ## 4. Release exit criteria
 
