@@ -2,13 +2,13 @@
   "servers": {
     "platform": {
       "client_only_bytes": 35445,
-      "definition_bytes": 15431,
+      "definition_bytes": 16699,
       "instruction_bytes": 817,
       "tools": 10
     },
     "platform-with-factory": {
       "client_only_bytes": 39845,
-      "definition_bytes": 16462,
+      "definition_bytes": 17730,
       "instruction_bytes": 1145,
       "tools": 12
     }
@@ -133,7 +133,7 @@
   "totals": {
     "argument_bytes": 721,
     "calls": 13,
-    "definition_bytes": 15431,
+    "definition_bytes": 16699,
     "instruction_bytes": 817,
     "result_bytes": 49205,
     "skill_bytes": 18032,
