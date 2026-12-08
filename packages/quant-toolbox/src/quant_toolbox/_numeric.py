@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import numbers
+
 import numpy as np
 
 from quant_toolbox._types import FloatArray
@@ -26,7 +28,18 @@ def varies(values: FloatArray) -> bool:
 
 def check_periods(periods_per_year: int) -> None:
     """Refuse a ``periods_per_year`` that is not positive: annualising by it would mislead."""
+    if isinstance(periods_per_year, bool) or not isinstance(periods_per_year, numbers.Real):
+        raise TypeError(
+            f"periods_per_year must be a count of bars a year, such as 252 or 12; "
+            f"got {periods_per_year!r}."
+        )
     if not periods_per_year > 0:
         raise ValueError(
             f"periods_per_year must be a positive count of bars a year; got {periods_per_year}."
         )
+
+
+def check_cutoff(cutoff: float) -> None:
+    """Refuse a tail ``cutoff`` outside 0 to 1, such as 5 for 5%: it is a fraction of bars."""
+    if not 0.0 < cutoff < 1.0:
+        raise ValueError(f"cutoff must be between 0 and 1, such as 0.05; got {cutoff}.")

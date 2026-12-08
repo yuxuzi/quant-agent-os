@@ -102,7 +102,14 @@ def risk_shares(weights: FloatArray, asset_returns: FloatArray) -> FloatArray:
 
 def stress_return(weights: FloatArray, shocks: FloatArray) -> float:
     """The book's return when each asset moves by its shock: the weights times the shocks."""
-    return float(np.nan_to_num(np.asarray(weights, dtype=np.float64)) @ np.asarray(shocks))
+    held = np.nan_to_num(np.asarray(weights, dtype=np.float64))
+    moves = np.asarray(shocks, dtype=np.float64)
+    if held.shape != moves.shape:
+        raise ValueError(
+            f"A stress needs one shock per weight, in the same order; got {held.size} weights "
+            f"and {moves.size} shocks."
+        )
+    return float(held @ moves)
 
 
 @dataclass(frozen=True)

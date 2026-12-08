@@ -1,0 +1,254 @@
+# The 25 Quant Toolbox scenarios: a quant at a fictional firm uses the toolbox directly, with the data
+# habits such a desk has. Every name and number is generated. `uses` names the toolbox entry points the
+# scenario must exercise; `quirks` are what its data plants; `known` is what numpy alone must reproduce;
+# `refuse` is bad input the toolbox must refuse by name.
+
+[[scenario]]
+id = "s01"
+slug = "monthly_gbp_letter"
+who = "Analyst at Ashcombe Multi-Asset (GBP, monthly)"
+task = "Quarter-end letter figures from 8 years of monthly returns"
+uses = ["performance.analyze", "performance.summarize", "performance.calendar_years", "performance.monthly_returns", "performance.drawdowns", "performance.conventions"]
+quirks = ["monthly", "one -18% crash month", "starts mid-year"]
+known = ["annualized_return", "annualized_volatility", "max_drawdown", "sharpe_ratio", "each calendar-year return"]
+refuse = ["unsorted dates", "a NaN in the middle", "periods_per_year=0"]
+
+[[scenario]]
+id = "s02"
+slug = "benchmark_relative"
+who = "PM at Bramhall Equity (daily, against an index)"
+task = "Beta, alpha, capture ratios, tracking, rolling beta against the benchmark"
+uses = ["performance.beta", "performance.alpha", "performance.capture_ratios", "performance.benchmark_metrics", "performance.rolling_beta", "performance.rolling_correlation", "performance.active_metrics"]
+known = ["beta by OLS", "alpha", "up and down capture", "rolling 63-day beta at three dates"]
+quirks = ["benchmark one day shorter", "a zero-variance benchmark window"]
+refuse = ["series of unequal length", "a window longer than the series"]
+
+[[scenario]]
+id = "s03"
+slug = "tokyo_calendar_prices"
+who = "Ops quant at Chikura Japan Long/Short (prices on the Tokyo calendar)"
+task = "Turn closing prices with holiday gaps into returns on the exchange calendar"
+uses = ["data.SessionCalendar", "data.align_to_calendar", "data.session_gaps", "data.infer_frequency", "data.Table", "data.load_csv", "performance.simple_returns", "data.carried_forward"]
+quirks = ["Golden Week holidays", "a missing session", "a price repeated 6 days (stale)"]
+known = ["simple returns from prices", "number of gaps found", "the stale run"]
+refuse = ["a date not on the calendar", "a negative price"]
+
+[[scenario]]
+id = "s04"
+slug = "percent_and_short_weekly"
+who = "Junior at Dunsford Credit (weekly returns typed in percent)"
+task = "Check a hand-made weekly file before analysis"
+uses = ["data.percent_like", "data.percent_threshold", "data.short_sample", "data.return_notes", "data.check_frequency", "data.period_noun", "performance.analyze"]
+quirks = ["weekly", "returns in percent", "only 20 observations"]
+known = ["percent detected", "short sample flagged", "figures after dividing by 100"]
+refuse = ["an unknown frequency string"]
+
+[[scenario]]
+id = "s05"
+slug = "strategy_selection"
+who = "Research head at Eastleigh Systematic (picking 1 of 40 backtests)"
+task = "Is the best Sharpe real? Deflated and probabilistic Sharpe, minimum track record"
+uses = ["performance.probabilistic_sharpe_ratio", "performance.deflated_sharpe_ratio", "performance.expected_maximum_sharpe", "performance.minimum_track_record", "performance.sharpe_standard_error", "performance.skewness", "performance.excess_kurtosis"]
+known = ["PSR, DSR, E[max SR], MinTRL by the Bailey & Lopez de Prado formulas in numpy/math"]
+quirks = ["negatively skewed winner", "40 trials"]
+refuse = ["trials=0", "a Sharpe benchmark that is NaN"]
+
+[[scenario]]
+id = "s06"
+slug = "long_short_contributions"
+who = "Risk manager at Fenwick Market Neutral (50 names, long/short)"
+task = "Who drives portfolio volatility?"
+uses = ["risk.volatility_contributions", "risk.euler_contributions", "risk.risk_shares", "risk.exposures", "risk.correlation_summary"]
+known = ["portfolio vol = sqrt(w' S w)", "contributions sum to portfolio vol", "gross and net exposure"]
+quirks = ["shorts", "one name with 10 days missing", "a constant (cash) column"]
+refuse = ["weights not matching assets", "an empty book"]
+
+[[scenario]]
+id = "s07"
+slug = "var_es_ewma"
+who = "Risk at Garroway Macro (daily, fat tails)"
+task = "Historical and parametric VaR/ES, ES contributions, EWMA covariance"
+uses = ["risk.value_at_risk", "risk.expected_shortfall", "risk.expected_shortfall_contributions", "risk.ewma_covariance", "performance.value_at_risk", "performance.expected_shortfall", "performance.parametric_var", "performance.VAR_METHODS"]
+known = ["historical VaR/ES at 95% and 99% by the documented quantile rule", "EWMA covariance by recursion with EWMA_DECAY", "ES contributions sum to ES"]
+quirks = ["student-t returns", "a 6-sigma day"]
+refuse = ["confidence 1.5", "an unknown method"]
+
+[[scenario]]
+id = "s08"
+slug = "stress_book"
+who = "CRO at Harcourt Balanced (multi-asset)"
+task = "Board stress pack: named scenarios, historical windows, custom shocks"
+uses = ["risk.SCENARIOS", "risk.scenario_shocks", "risk.stress_return", "risk.historical_stress", "risk.simulated_returns"]
+known = ["stress return = sum(weight * shock)", "worst historical window by hand"]
+quirks = ["an asset no scenario names", "a short history"]
+refuse = ["an unknown scenario name", "a shock for an asset not in the book"]
+
+[[scenario]]
+id = "s09"
+slug = "rates_pv01"
+who = "Rates analyst at Ilford Fixed Income"
+task = "Present value and PV01 of three bonds' cash flows"
+uses = ["risk.present_value", "risk.pv01", "risk.discount_factors", "risk.COMPOUNDING", "risk.BASIS_POINT", "risk.FLAT"]
+known = ["PV by closed-form discounting for each compounding", "PV01 by bump-and-reprice"]
+quirks = ["a NaN cash flow", "a negative rate", "a cash flow at t=0"]
+refuse = ["times not increasing", "an unknown compounding"]
+
+[[scenario]]
+id = "s10"
+slug = "platform_factor_risk"
+who = "Allocator at Jessop Pod Platform (6 pods)"
+task = "Factor exposures, style regression, sector exposure, liquidity, netting the pods"
+uses = ["risk.factor_exposures", "risk.factor_risk", "risk.style_regression", "risk.group_exposures", "risk.liquidity", "risk.LIQUIDITY_BUCKETS", "risk.net_books"]
+known = ["OLS betas", "netted weights = sum of pods", "days to liquidate = position / (participation * ADV)"]
+quirks = ["a name with no ADV", "two pods holding opposite positions"]
+refuse = ["factor returns shorter than asset returns", "negative ADV"]
+
+[[scenario]]
+id = "s11"
+slug = "momentum_ic"
+who = "Quant researcher at Kelmscott Quant (300 stocks, monthly)"
+task = "Is 12-1 momentum predictive? IC, IC decay, HAC t-stat"
+uses = ["research.momentum", "research.zscore", "research.winsorize", "research.neutralize", "research.demean_by_group", "research.forward_returns", "research.information_coefficient", "research.ic_summary", "research.ic_decay", "research.hac_t_stat", "research.newey_west_lags"]
+known = ["Spearman IC per date with scipy-free ranks", "Newey-West t-stat by hand"]
+quirks = ["planted IC 0.05", "names that enter late"]
+refuse = ["a lag of -1", "fewer than MIN_PAIRS names"]
+
+[[scenario]]
+id = "s12"
+slug = "backtest_costs"
+who = "PM at Lytham Long/Short (daily rebalance weekly)"
+task = "Backtest a long/short signal with costs; prove no look-ahead"
+uses = ["research.run_backtest", "research.long_short_weights", "research.rebalance_dates", "research.cost_drag", "performance.turnover", "testing.assert_no_look_ahead", "testing.assert_costs_only_cost", "testing.assert_future_does_not_change_the_past", "research.TRADE_LAG"]
+known = ["net return = gross - cost_bps * turnover on a 3-asset hand example"]
+quirks = ["a planted look-ahead signal the test must catch"]
+refuse = ["negative costs"]
+
+[[scenario]]
+id = "s13"
+slug = "walk_forward"
+who = "ML researcher at Marsden AI Capital"
+task = "Walk-forward and purged k-fold splits for a model"
+uses = ["research.walk_forward_splits", "research.purged_kfold_splits", "research.look_ahead_bars"]
+known = ["no train index within embargo of a test index", "split counts and sizes"]
+quirks = ["embargo of 5 bars", "length not divisible by folds"]
+refuse = ["folds=1", "embargo longer than the data"]
+
+[[scenario]]
+id = "s14"
+slug = "universe_delisting"
+who = "Data engineer at Netherby Small Cap"
+task = "Build a tradable universe with delistings and history screens"
+uses = ["research.top_n_universe", "research.has_history", "research.screen", "research.cap_weights", "research.prices_from_returns", "research.DELISTING_RETURN", "research.market_returns"]
+known = ["cap weights sum to 1 per date", "prices rebuilt from returns"]
+quirks = ["a name delists mid-sample", "a name with 3 months of history"]
+refuse = ["n=0"]
+
+[[scenario]]
+id = "s15"
+slug = "random_walk_false_discovery"
+who = "Model validator at Ormskirk Capital"
+task = "Show a candidate signal has no edge on random walks and quantile spreads are noise"
+uses = ["data.random_walk_panel", "testing.assert_no_edge_on_random_walks", "testing.Signal", "research.quantile_returns", "research.quantile_spread", "research.signal_autocorrelation", "research.reversal"]
+known = ["quantile assignment by hand on a 10-name date"]
+quirks = ["a signal that peeks one bar ahead must fail the random-walk test"]
+refuse = ["quantiles=1"]
+
+[[scenario]]
+id = "s16"
+slug = "tear_sheet_branded"
+who = "IR lead at Pendle Global Macro"
+task = "Branded tear sheet as HTML, Markdown, and Quarto"
+uses = ["report.tear_sheet", "report.ReportOptions", "report.write_report", "report.TEAR_SHEET_SECTIONS", "report.REPORT_FORMATS"]
+known = ["headline figures in the page equal performance.analyze", "files written for .html .md .qmd", "chart folders per decision in CHANGELOG"]
+quirks = ["a logo file", "a fund name with < & >"]
+refuse = ["an unknown section", "charts='interactive' for .qmd"]
+
+[[scenario]]
+id = "s17"
+slug = "factsheet_risk_pdf"
+who = "Marketing at Quarrybank Income"
+task = "Monthly factsheet and risk report as PDF and slides"
+uses = ["report.factsheet", "report.risk_report", "report.pdf.write_pdf", "report.FACTSHEET_SECTIONS", "report.RISK_REPORT_SECTIONS"]
+known = ["PDF bytes start with %PDF", "risk report's volatility equals risk.volatility_contributions"]
+quirks = ["monthly data", "letter page"]
+refuse = ["page='a3'"]
+
+[[scenario]]
+id = "s18"
+slug = "custom_document"
+who = "Strategist at Rowsley Partners"
+task = "A custom research note: groups (columns, tabs), tables, callouts, charts as Markdown files"
+uses = ["report.Document", "report.GroupBlock", "report.TableBlock", "report.ChartBlock", "report.CalloutBlock", "report.TextBlock", "report.render_markdown", "report.render_html", "report.to_dict", "report.flatten"]
+known = ["every block appears once in the Markdown", "markdown_charts='files' writes one SVG per chart"]
+quirks = ["nested groups", "a table cell with a [link](x)"]
+refuse = ["an unknown callout level", "slide_rows=1.5"]
+
+[[scenario]]
+id = "s19"
+slug = "excel_pandas_roundtrip"
+who = "Operations at Stainmore Pension"
+task = "Read a workbook, analyse in pandas, write a workbook back"
+uses = ["data.excel.read_workbook", "report.excel.write_workbook", "data.frames.to_pandas", "data.frames.from_pandas", "data.save_table", "data.load_table", "data.meta_path"]
+known = ["values survive the round trip exactly", "dates survive"]
+quirks = ["a header row with a blank", "a text cell in a numeric column"]
+refuse = ["a sheet that does not exist"]
+
+[[scenario]]
+id = "s20"
+slug = "comparison_and_provenance"
+who = "Allocator at Thurlstone Family Office (3 managers)"
+task = "Compare three managers in one document with run provenance"
+uses = ["report.comparison_document", "report.comparison_markdown", "report.run_document", "audit.new_run_folder", "audit.write_json", "audit.provenance", "audit.code_version", "audit.latest_run"]
+known = ["each manager's Sharpe in the table equals performance.sharpe_ratio"]
+quirks = ["managers with different frequencies"]
+refuse = ["fewer than two managers if documented"]
+
+[[scenario]]
+id = "s21"
+slug = "messy_csv_cleaning"
+who = "Data steward at Ulceby Credit"
+task = "Clean a messy vendor CSV and keep every version"
+uses = ["cleaning.load", "cleaning.check", "cleaning.fix", "cleaning.Versions", "cleaning.enable", "cleaning.load_plan", "cleaning.to_frame", "cleaning.MISSING_TOKENS"]
+known = ["missing count per column by hand", "duplicates dropped keep last", "original file never overwritten"]
+quirks = ["N/A, -, blank as missing", "'1,234.5' thousands", "'3.2%' strings", "a duplicated date", "unsorted rows"]
+refuse = ["an unknown Fix op"]
+
+[[scenario]]
+id = "s22"
+slug = "quality_restatements"
+who = "Controller at Vexford Private Credit"
+task = "Quality checks and two vintages of NAV with restatements"
+uses = ["quality.run_checks", "quality.Subject", "quality.QualityConfig", "quality.check_restatements", "quality.check_model", "quality.CHECKS"]
+known = ["restated dates and sizes by hand", "each planted issue found once"]
+quirks = ["a restated quarter", "a stale price", "a 40% jump", "a weight sum of 1.07"]
+refuse = ["an unknown check name in config"]
+
+[[scenario]]
+id = "s23"
+slug = "standard_model_as_of"
+who = "Data architect at Wetherby Fund Services"
+task = "Validate the standard tables, take an as-of view, pivot wide; spot stale data"
+uses = ["data.model.validate", "data.model.as_of", "data.model.to_wide", "data.carried_forward", "data.periods_behind", "data.STALE_PERIODS"]
+known = ["as_of picks the latest vintage on or before the date", "to_wide equals a hand pivot", "periods behind by hand"]
+quirks = ["a restated value with a later vintage", "a series ending 3 months early"]
+refuse = ["a missing required column", "columns of unequal length"]
+
+[[scenario]]
+id = "s24"
+slug = "sql_and_config"
+who = "Engineer at Yatton Analytics (SQLite warehouse)"
+task = "Read long rows from SQL, shape them wide, round-trip the config"
+uses = ["data.sql.connect", "data.sql.fetch_rows", "data.sql.pivot_long", "data.sql.shape_rows", "data.sql.rows_to_csv", "data.SqlDataset", "data.load_config", "data.dump_config", "data.read_toml"]
+known = ["wide table equals a hand pivot", "config round-trips"]
+quirks = ["NULLs", "a duplicated (date, asset) row"]
+refuse = ["a bound parameter missing", "an unknown config key"]
+
+[[scenario]]
+id = "s25"
+slug = "notify_and_heartbeat"
+who = "Platform engineer at Zennor Ridge (nightly jobs)"
+task = "Notices on a failed check, redacted secrets, a heartbeat that goes overdue"
+uses = ["notify.Notifier", "notify.Notice", "notify.FileChannel", "notify.MemoryChannel", "notify.LogChannel", "notify.redact", "notify.render_text", "notify.render_markdown", "notify.heartbeat", "notify.last_beat", "notify.overdue", "testing.assert_channel_contract"]
+known = ["a secret never appears in any rendered notice", "overdue after the interval by hand"]
+quirks = ["a password in the message", "a clock 2 hours late"]
+refuse = ["an unknown severity"]

@@ -41,7 +41,10 @@ def _ordinal(values: FloatArray) -> FloatArray:
 
 
 def market_returns(prices: FloatArray, delisting_return: float = DELISTING_RETURN) -> FloatArray:
-    """Equal-weight market return per bar: the mean over assets priced at the previous close."""
+    """Equal-weight market return per bar: the mean over assets priced at the previous close.
+
+    Row 0 has no previous close and is 0, as in `quant_toolbox.performance.bar_returns`.
+    """
     returns, _ = bar_returns(prices, delisting_return)
     market: FloatArray = np.zeros(prices.shape[0])
     held = np.isfinite(prices[:-1])

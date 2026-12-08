@@ -1,6 +1,6 @@
 # Four more mock funds
 
-For 25 more business shapes, adopted the same way in a few seconds, see [the census](census/README.md).
+For 25 more business shapes, adopted the same way in a few seconds, see [the census](census/README.md). For 25 quants using Quant Toolbox directly, see [the toolbox scenarios](toolbox-scenarios/README.md).
 
 Kestrel Point Capital ([pilot fund](../pilot-fund/README.md)) is a multi-asset fund on its own servers.
 These four funds are the other shapes a Wall Street firm commonly takes, each in a public cloud with the

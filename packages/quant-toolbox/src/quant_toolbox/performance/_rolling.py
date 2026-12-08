@@ -98,7 +98,7 @@ def _series(values: Series) -> FloatArray:
 def _two(left: Series, right: Series) -> tuple[FloatArray, FloatArray]:
     y, x = _series(left), _series(right)
     if y.shape != x.shape:
-        raise ValueError("The two series need one value per bar each.")
+        raise ValueError(f"The two series need one value per bar each; got {y.size} and {x.size}.")
     return y, x
 
 

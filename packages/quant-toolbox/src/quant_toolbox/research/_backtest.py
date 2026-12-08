@@ -92,7 +92,8 @@ def run_backtest(
     """Return per-bar gross and net returns, turnover, the weights held, and forced exits.
 
     ``cost_bps`` is charged per unit of one-way turnover, on actual trades: one rate, or an
-    array with one rate per asset. ``delisting_return`` is likewise one return or one per asset
+    array with one rate per asset. A negative rate is a rebate, such as a maker rebate, and adds
+    to the net return. ``delisting_return`` is likewise one return or one per asset
     (see `quant_toolbox.performance.bar_returns`). ``rebalance_on``, one flag per bar, marks the
     closes that also rebalance; it replaces ``rebalance_every``, which must then stay 1. The first
     close with a position always trades.
@@ -278,6 +279,11 @@ def purged_kfold_splits(
     for first, end in itertools.pairwise(bounds):
         keep = (bars < first - purge) | (bars >= end + embargo)
         train: IntArray = bars[keep]
+        if not train.size:
+            raise ValueError(
+                f"The fold of bars {first} to {end - 1} has no training bars left after a purge of "
+                f"{purge} and an embargo of {embargo}; use more bars or a shorter purge or embargo."
+            )
         splits.append((train, range(int(first), int(end))))
     return splits
 

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from quant_toolbox._numeric import check_periods
+from quant_toolbox._numeric import check_cutoff, check_periods
 from quant_toolbox._types import FloatArray
 
 EWMA_DECAY = 0.94  # RiskMetrics' daily decay
@@ -83,6 +83,7 @@ def expected_shortfall_contributions(
 
     NaN for every asset when there are no bars.
     """
+    check_cutoff(cutoff)
     held = np.nan_to_num(np.asarray(weights, dtype=np.float64))
     returns = np.nan_to_num(_columns(asset_returns))
     if returns.shape[0] == 0:
@@ -99,9 +100,14 @@ def ewma_covariance(
     halflife: float | None = None,
     decay: float = EWMA_DECAY,
 ) -> FloatArray:
-    """Exponentially weighted covariance of asset returns (bars by assets), annualised."""
+    """Exponentially weighted covariance of asset returns (bars by assets), annualised.
+
+    ``halflife`` (in bars) sets the decay to ``0.5 ** (1 / halflife)``; pass it or ``decay``.
+    """
     check_periods(periods_per_year)
     if halflife is not None:
+        if decay != EWMA_DECAY:
+            raise ValueError("Pass halflife or decay, not both: halflife sets the decay.")
         if halflife <= 0.0:
             raise ValueError(f"halflife is a positive number of bars; got {halflife}.")
         decay = 0.5 ** (1.0 / halflife)

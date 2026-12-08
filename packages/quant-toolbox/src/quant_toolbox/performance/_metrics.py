@@ -33,7 +33,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from quant_toolbox._numeric import check_periods
+from quant_toolbox._numeric import check_cutoff, check_periods
 from quant_toolbox._types import BoolArray, FloatArray
 from quant_toolbox.performance import _numpy
 from quant_toolbox.performance._backend import implementation
@@ -186,11 +186,13 @@ def stability(returns: Series, *, backend: str | None = None) -> float:
 
 def value_at_risk(returns: Series, cutoff: float = 0.05, *, backend: str | None = None) -> float:
     """Historical value at risk per bar: the ``cutoff`` percentile of returns; NaN without data."""
+    check_cutoff(cutoff)
     return float(implementation(backend).value_at_risk(_numpy.finite(returns), cutoff))
 
 
 def expected_shortfall(returns: Series, cutoff: float = 0.05) -> float:
     """Mean return at or below `value_at_risk`; NaN without data."""
+    check_cutoff(cutoff)
     values = _numpy.finite(returns)
     if values.size == 0:
         return math.nan
@@ -341,6 +343,6 @@ def _pairs(left: Series, right: Series) -> tuple[FloatArray, FloatArray]:
     x = np.asarray(left, dtype=np.float64).ravel()
     y = np.asarray(right, dtype=np.float64).ravel()
     if x.shape != y.shape:
-        raise ValueError("The two series need one value per bar each.")
+        raise ValueError(f"The two series need one value per bar each; got {x.size} and {y.size}.")
     both = np.isfinite(x) & np.isfinite(y)
     return x[both], y[both]

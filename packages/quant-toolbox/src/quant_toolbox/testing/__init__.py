@@ -48,7 +48,11 @@ def assert_no_look_ahead(signal: Signal, prices: FloatArray | None = None) -> No
 def assert_future_does_not_change_the_past(
     strategy: Strategy, prices: FloatArray | None = None, cut: int | None = None
 ) -> None:
-    """Changing prices after bar ``cut`` leaves every return before it unchanged."""
+    """Changing prices after bar ``cut`` leaves every return before it unchanged.
+
+    It catches a strategy that reads two or more bars ahead. A one-bar look-ahead changes only
+    returns that the later prices move anyway, so check weights with `assert_no_look_ahead` too.
+    """
     data = random_walk_panel(200, 10, seed=5)[0] if prices is None else prices
     at = data.shape[0] * 3 // 4 if cut is None else cut
     changed = data.copy()
