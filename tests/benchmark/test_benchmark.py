@@ -7,7 +7,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from benchmark import BASELINE, main, run_benchmark
+from benchmark import BASELINE, GATED_BASELINE, main, run_benchmark
 from generate import FAMILIES, load_seeds, strategy_task, write_datasets
 
 from quant_agent_os.data import DirectoryDatasetStore
@@ -98,3 +98,18 @@ def test_sealed_output_is_aggregate_only(tmp_path: Path, capsys: Any) -> None:
     output = json.loads(capsys.readouterr().out)
     assert "results" not in output
     assert set(output["families"]) == set(FAMILIES)
+
+
+def test_gated_dev_seed_run_matches_its_baseline() -> None:
+    assert run_benchmark(load_seeds(None), gated=True) == json.loads(
+        GATED_BASELINE.read_text("utf-8")
+    )
+
+
+def test_the_gate_makes_fewer_false_discoveries_than_the_naive_client() -> None:
+    naive = json.loads(BASELINE.read_text("utf-8"))["families"]
+    gated = json.loads(GATED_BASELINE.read_text("utf-8"))["families"]
+
+    assert sum(row["false_discoveries"] for row in gated.values()) < sum(
+        row["false_discoveries"] for row in naive.values()
+    )

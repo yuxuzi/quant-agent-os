@@ -30,9 +30,10 @@ from typing import Any
 from claude_code import GATE_ENV, gate_open, run_claude_task
 from claude_code import TARGET as CLAUDE_TARGET
 from generate import FAMILIES, StrategyTask, load_seeds, strategy_task
-from scripted import TARGET, run_strategy_task
+from scripted import GATED_TARGET, TARGET, run_gated_task, run_strategy_task
 
 BASELINE = Path(__file__).parent / "baseline.json"
+GATED_BASELINE = Path(__file__).parent / "baseline_gated.json"
 
 
 def _families(results: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -53,15 +54,20 @@ def _families(results: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return families
 
 
-def run_benchmark(seeds: dict[str, list[int]]) -> dict[str, Any]:
-    """Run the scripted target on every family and seed; return results and per-family totals."""
+def run_benchmark(seeds: dict[str, list[int]], *, gated: bool = False) -> dict[str, Any]:
+    """Run a scripted target on every family and seed; return results and per-family totals.
+
+    ``gated`` runs the client with the study harness instead of the naive one.
+    """
+    run = run_gated_task if gated else run_strategy_task
     results: list[dict[str, Any]] = []
     for family in FAMILIES:
         for seed in seeds[family]:
             task = strategy_task(family, seed)
             with tempfile.TemporaryDirectory() as workdir:
-                results.append(run_strategy_task(task, Path(workdir)))
-    return {"target": TARGET, "results": results, "families": _families(results)}
+                results.append(run(task, Path(workdir)))
+    target = GATED_TARGET if gated else TARGET
+    return {"target": target, "results": results, "families": _families(results)}
 
 
 def run_claude_benchmark(seeds: dict[str, list[int]]) -> dict[str, Any]:
@@ -95,9 +101,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--update", action="store_true", help="rewrite baseline.json")
     parser.add_argument(
         "--target",
-        choices=["scripted", "claude-code"],
+        choices=["scripted", "scripted-gated", "claude-code"],
         default="scripted",
-        help="scripted (offline, default) or claude-code (opt-in, costs model usage)",
+        help="scripted (offline, default), scripted-gated (offline, with the study harness), or "
+        "claude-code (opt-in, costs model usage)",
     )
     args = parser.parse_args(argv)
     if args.update and args.seeds_file is not None:
@@ -125,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         output = run_claude_benchmark(load_seeds(args.seeds_file))
     else:
-        output = run_benchmark(load_seeds(args.seeds_file))
+        output = run_benchmark(load_seeds(args.seeds_file), gated=args.target == "scripted-gated")
     print(_summary(output), file=sys.stderr)
     if args.seeds_file is not None:
         # Sealed runs report aggregate scores per family only, never the tasks or their seeds.
@@ -133,8 +140,9 @@ def main(argv: list[str] | None = None) -> int:
     text = json.dumps(output, indent=2, sort_keys=True) + "\n"
     sys.stdout.write(text)
     if args.update:
-        BASELINE.write_text(text, "utf-8")
-        print(f"Baseline written to {BASELINE.name}", file=sys.stderr)
+        baseline = GATED_BASELINE if args.target == "scripted-gated" else BASELINE
+        baseline.write_text(text, "utf-8")
+        print(f"Baseline written to {baseline.name}", file=sys.stderr)
     return 0
 
 
