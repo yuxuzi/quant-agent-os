@@ -76,6 +76,9 @@ class CallRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     arguments: dict[str, Any] = Field(default_factory=dict)
+    trace_id: str | None = Field(
+        default=None, description="The client's own id for its task, kept on the call's record"
+    )
 
 
 class CallResponse(BaseModel):
@@ -228,14 +231,15 @@ def build_app(
         if body is None:
             return JSONResponse({"detail": "The request body is too large."}, status_code=413)
         try:
-            arguments = CallRequest.model_validate_json(body or b"{}").arguments
+            request_body = CallRequest.model_validate_json(body or b"{}")
         except ValidationError:
             raise HTTPException(
                 422, 'The body must be a JSON object: {"arguments": {...}}.'
             ) from None
+        arguments = request_body.arguments
         if name not in executor.registry or not executor.policy.allows_tool(name):
             raise missing
-        step = ToolCall(tool=name, arguments=arguments)
+        step = ToolCall(tool=name, arguments=arguments, trace_id=request_body.trace_id)
         with acting_as(key.caller()):
             served = executor.served()
             if surface.run_store is None:

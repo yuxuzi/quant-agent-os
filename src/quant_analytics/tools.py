@@ -32,6 +32,7 @@ from quant_agent_os import __version__
 from quant_agent_os.data import Dataset, DatasetStore, infer_periods_per_year, parse_date
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_agent_os.registration import FrameRef
+from quant_agent_os.runtime import note_read
 from quant_agent_os.tools import Permission, ToolRegistry, ToolSpec, tool
 from quant_analytics.computed import (
     MAX_ASSETS,
@@ -314,7 +315,9 @@ class _Resolver:
         if self.store is None:
             raise ValueError("This server has no datasets; pass the values instead.")
         if dataset_id not in self.loaded:
-            self.loaded[dataset_id] = self.store.get(dataset_id)
+            table = self.store.get(dataset_id)
+            note_read(table.id, table.fingerprint, table.dates, table.rows)
+            self.loaded[dataset_id] = table
         return self.loaded[dataset_id]
 
     def versions(self) -> dict[str, str]:

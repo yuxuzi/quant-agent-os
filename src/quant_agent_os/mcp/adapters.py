@@ -11,7 +11,7 @@ tools' metadata links to it, and reading it returns its page without a call (`re
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from quant_agent_os.runs.recorder import RunRecorder
@@ -155,15 +155,32 @@ def call_tool(
     arguments: dict[str, Any],
     *,
     recorder: RunRecorder | None = None,
+    trace_id: str | None = None,
 ) -> dict[str, Any]:
     """Return an MCP ``tools/call`` result for one invocation, recorded as a run if asked.
 
     A failure is an error result whose text leads with the status and whose structured content
     adds a hint on what to do next and whether retrying can help (`failure_details`).
+    ``trace_id`` is the client's task id from the request's ``_meta`` (`trace_of`).
     """
-    step = ToolCall(tool=name, arguments=arguments)
+    step = ToolCall(tool=name, arguments=arguments, trace_id=trace_id)
     record = recorder.call(executor, step) if recorder else executor.execute(step)
     return call_result(executor, record)
+
+
+TRACE_META = "qaos/trace"
+"""The ``_meta`` key of a ``tools/call`` request that carries the client's task id."""
+
+
+def trace_of(meta: Mapping[str, Any] | None) -> str | None:
+    """Return the client's task id from a request's ``_meta``; a value that is not text is refused.
+
+    Anything but a string becomes an empty id, which the executor refuses as invalid input.
+    """
+    value = (meta or {}).get(TRACE_META)
+    if value is None or isinstance(value, str):
+        return value
+    return ""
 
 
 def call_result(executor: ToolExecutor, record: ToolCallRecord) -> dict[str, Any]:

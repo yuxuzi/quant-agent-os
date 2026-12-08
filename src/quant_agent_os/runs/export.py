@@ -46,6 +46,9 @@ def audit_lines(store: RunStore, start: datetime, end: datetime) -> Iterator[dic
                 "duration_ms": call.duration_ms,
                 "approval": call.approval,
                 "refused": call.refused,
+                "study": call.study,
+                "trace_id": call.trace_id,
+                "reads": [read.model_dump(mode="json") for read in call.reads],
             }
         )
     for event in store.list_events(start, end):
