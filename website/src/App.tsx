@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArrowRight,
@@ -602,13 +602,29 @@ function Demo() {
   const [active, setActive] = useState<DemoScenario>(DEMO_SCENARIOS[0]);
   const [out, setOut] = useState<CallResult | null>(null);
   const [busy, setBusy] = useState(false);
+  // Why the last live call failed; the recorded response is then shown, labelled, with a retry.
+  const [failure, setFailure] = useState<string | null>(null);
+  // Each call's number: a response that arrives after another call or another scenario is dropped,
+  // so a slow answer never replaces a newer selection.
+  const latest = useRef(0);
+
+  function choose(scenario: DemoScenario) {
+    latest.current += 1;
+    setActive(scenario);
+    setOut(null);
+    setFailure(null);
+    setBusy(false);
+  }
 
   async function run(scenario: DemoScenario) {
+    const call = ++latest.current;
+    setFailure(null);
     if (!LIVE_DEMO) {
       setOut({ ...scenario.call.response, source: 'recorded' });
       return;
     }
     setBusy(true);
+    setOut(null);
     try {
       const res = await fetch('/demo-api/call', {
         method: 'POST',
@@ -619,13 +635,17 @@ function Demo() {
           arguments: scenario.call.arguments,
         }),
       });
-      if (!res.ok) throw new Error(`bridge returned ${res.status}`);
+      if (!res.ok) throw new Error(`the bridge returned HTTP ${res.status}`);
       const body = (await res.json()) as Omit<CallResult, 'source'>;
+      if (call !== latest.current) return;
       setOut({ ...body, source: 'live' });
-    } catch {
+    } catch (error) {
+      if (call !== latest.current) return;
+      const reason = error instanceof Error ? error.message : 'the bridge did not answer';
+      setFailure(`The live call failed (${reason}). Is website/start_local.sh running?`);
       setOut({ ...scenario.call.response, source: 'recorded' });
     } finally {
-      setBusy(false);
+      if (call === latest.current) setBusy(false);
     }
   }
 
@@ -635,10 +655,7 @@ function Demo() {
         {DEMO_SCENARIOS.map((s, i) => (
           <li key={s.id}>
             <button
-              onClick={() => {
-                setActive(s);
-                setOut(null);
-              }}
+              onClick={() => choose(s)}
               className={`group flex w-full gap-3 rounded-xl border px-4 py-3 text-left transition ${
                 s.id === active.id
                   ? 'border-emerald-500/50 bg-emerald-500/[0.08]'
@@ -677,8 +694,16 @@ function Demo() {
           disabled={busy}
           className="mt-5 inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
         >
-          <Play size={15} /> {busy ? 'Calling…' : 'Call tool'}
+          <Play size={15} /> {busy ? 'Calling…' : failure ? 'Retry live call' : 'Call tool'}
         </button>
+        <p className="sr-only" role="status" aria-live="polite">
+          {busy ? 'Calling the tool' : failure ? failure : out ? `Response shown: ${out.source}` : ''}
+        </p>
+        {failure && (
+          <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-200">
+            {failure} Below is the recorded response, not a live one.
+          </p>
+        )}
         {out && (
           <div className="mt-6 overflow-hidden rounded-xl border border-white/10 bg-black/40">
             <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-2 text-xs text-slate-400">

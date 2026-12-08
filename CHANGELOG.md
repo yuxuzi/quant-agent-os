@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **From your data to a first result** ([docs/first-result.md](docs/first-result.md)): an operator's own returns
+  file to a computed result and a kept report, from Python with no AI client, rehearsed from an empty home in
+  under a minute once packages are cached (the 1.0.4 plan, C6).
 - **Result context and stale data** (the 1.0.4 plan, C3 and C4). `list_datasets` gives each dataset's
   `frequency` (from its dates), `source_date` (its last date with a value), and, where the store knows them,
   `currency` and `vintage` (the date the values were known on). These four optional fields on
@@ -53,6 +56,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Website demo.** A slow live response no longer replaces a newer selection, and a failed live call says why,
+  offers a retry, and labels the recorded response shown instead; it used to show the recording silently.
 - **Concurrent `qaos data add` of one id.** Each add writes its own temporary file and holds a per-dataset
   lock while it replaces the file and its index marker, so the stored file, the fingerprint the command
   reports, and the index choice always come from the same add. A second add waits up to 10 seconds, then is

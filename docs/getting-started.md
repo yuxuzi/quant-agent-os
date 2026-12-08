@@ -78,6 +78,8 @@ qaos data add returns.csv         # the id is the file's name, or use --id
 
 ## 3. Ask
 
+No AI client yet? [From your data to a first result](first-result.md) computes one from Python, with a report.
+
 - "What does my research say about short-term reversal? Cite the passages."
 - "Report on trend following, with the metrics of the fund column in the returns dataset."
 - "What drives the risk of my portfolio in the holdings dataset?"
