@@ -29,6 +29,13 @@ All notable changes to this project are documented here. The format follows
   study and `selection_report`; on the dev seeds the gate cuts false discoveries from 4 to 0 and finds the planted
   signal in 1 of 3 tasks, against 3 of 3 for the naive client: the power the deflated Sharpe ratio costs at 8 trials
   over 3 years of daily data.
+- **Valid data references in tool schemas** (1.1 plan, C10): the analytics tools' input schemas list the dataset
+  ids served to the current caller as an `enum` on every `dataset` property, and their columns on `column` and
+  `columns`, so a client chooses from valid references instead of guessing them. A refused dataset is absent, as a
+  missing one is; a caller with no datasets, or a store that cannot be read, gets no enum; above 100 datasets or
+  300 columns the enum is left out, never truncated. The executor still checks every call. `ToolSpec` and `tool`
+  take an optional `references` function for a firm's own tools (`quant_agent_os.tools.references`). Agent
+  efficiency: the platform's definition bytes grow from 13702 to 14970 with the evaluation's datasets listed.
 - **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
   library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
   `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;

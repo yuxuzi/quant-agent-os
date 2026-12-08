@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 from datetime import date
+from functools import partial
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -35,6 +36,7 @@ from quant_agent_os.registration import FrameRef
 from quant_agent_os.runs import STUDY_ID, current_ledger
 from quant_agent_os.runtime import note_read
 from quant_agent_os.tools import Permission, ToolRegistry, ToolSpec, tool
+from quant_agent_os.tools.references import MAX_DATASETS
 from quant_analytics.computed import (
     MAX_ASSETS,
     MAX_FACTORS,
@@ -728,6 +730,24 @@ def _in_study(params: Windowed, signal: str, returns: str, lag: int) -> None:
         )
 
 
+def _served_references(store: DatasetStore) -> dict[str, list[str]]:
+    """Return the datasets served to the current caller, with their columns, for tool schemas.
+
+    A dataset that cannot be read is left out, as a refused one is. Above the schemas' cap the
+    columns are not read, since the schemas will list none.
+    """
+    ids = store.ids()
+    if len(ids) > MAX_DATASETS:
+        return {dataset_id: [] for dataset_id in ids}
+    served: dict[str, list[str]] = {}
+    for dataset_id in ids:
+        try:
+            served[dataset_id] = list(store.get(dataset_id).columns)
+        except Exception:  # unreadable or refused: listed as nothing, never named
+            continue
+    return served
+
+
 def _checked(table: Dataset, name: str) -> str:
     """Return ``name`` if ``table`` has that column, or raise naming its columns."""
     table.column(name)
@@ -807,12 +827,14 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
     metrics_backend()
     permissions = [] if store is None else [Permission.READ_LOCAL_DATA]
     by_reference = "" if store is None else BY_REFERENCE
+    references = None if store is None else partial(_served_references, store)
 
     @tool(
         name="analyze_performance",
         description=PERFORMANCE_DESCRIPTION + by_reference,
         permissions=permissions,
         version=__version__,
+        references=references,
     )
     def analyze_performance(params: PerformanceRequest) -> PerformanceOutput:
         resolver = _Resolver(store)
@@ -860,6 +882,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         permissions=permissions,
         max_output_bytes=500_000,
         version=__version__,
+        references=references,
     )
     def analyze_risk(params: RiskRequest) -> RiskOutput:
         resolver = _Resolver(store)
@@ -950,6 +973,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         permissions=permissions,
         timeout_seconds=30.0,
         version=__version__,
+        references=references,
     )
     def analyze_signal_tool(params: SignalRequest) -> SignalOutput:
         _in_study(params, params.signal.dataset, params.returns.dataset, params.lag)
@@ -984,6 +1008,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         permissions=permissions,
         timeout_seconds=30.0,
         version=__version__,
+        references=references,
     )
     def run_backtest(params: BacktestRequest) -> BacktestOutput:
         _in_study(params, params.signal.dataset, params.returns.dataset, params.lag)

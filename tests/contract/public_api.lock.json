@@ -59,13 +59,13 @@
     "ResourceSpec": "type(uri_template: 'str', name: 'str', description: 'str', tool: 'str', mime_type: 'str' = 'application/json') -> None",
     "ToolContractError": "type",
     "ToolRegistry": "type(tools: 'Iterable[ToolSpec[Any, Any]]' = ()) -> 'None'",
-    "ToolSpec": "type(name: 'str', description: 'str', version: 'str', input_model: 'type[InputT]', output_model: 'type[OutputT]', function: 'Callable[[InputT], OutputT]', permissions: 'frozenset[Permission]' = frozenset(), timeout_seconds: 'float' = 10.0, max_output_bytes: 'int' = 100000, deterministic: 'bool' = True, idempotent: 'bool' = True, deprecated: 'Deprecation | None' = None) -> None",
+    "ToolSpec": "type(name: 'str', description: 'str', version: 'str', input_model: 'type[InputT]', output_model: 'type[OutputT]', function: 'Callable[[InputT], OutputT]', permissions: 'frozenset[Permission]' = frozenset(), timeout_seconds: 'float' = 10.0, max_output_bytes: 'int' = 100000, deterministic: 'bool' = True, idempotent: 'bool' = True, deprecated: 'Deprecation | None' = None, references: 'References | None' = None) -> None",
     "UnknownResourceError": "type",
     "UnknownToolError": "type",
     "ViewSpec": "type(uri: 'str', name: 'str', description: 'str', html: 'str', tools: 'tuple[str, ...]') -> None",
     "current_caller": "function() -> 'Caller | None'",
     "parse_version": "function(version: 'str') -> 'tuple[int, int, int]'",
-    "tool": "function(*, name: 'str', description: 'str', version: 'str' = '1.0.0', permissions: 'Iterable[Permission]' = (), timeout_seconds: 'float' = 10.0, max_output_bytes: 'int' = 100000, deterministic: 'bool' = True, idempotent: 'bool' = True, deprecated: 'Deprecation | None' = None) -> 'Callable[[Callable[[InputT], OutputT]], ToolSpec[InputT, OutputT]]'"
+    "tool": "function(*, name: 'str', description: 'str', version: 'str' = '1.0.0', permissions: 'Iterable[Permission]' = (), timeout_seconds: 'float' = 10.0, max_output_bytes: 'int' = 100000, deterministic: 'bool' = True, idempotent: 'bool' = True, deprecated: 'Deprecation | None' = None, references: 'References | None' = None) -> 'Callable[[Callable[[InputT], OutputT]], ToolSpec[InputT, OutputT]]'"
   },
   "quant_platform": {
     "Catalog": "type(tools: 'list[ToolSpec[Any, Any]]' = <factory>, resources: 'list[ResourceSpec]' = <factory>, prompts: 'list[PromptSpec]' = <factory>, instructions: 'str' = 'Quant-Agent-OS: quantitative research tools with cited, computed evidence.', toolsets: 'dict[str, str]' = <factory>, policy: 'PermissionPolicy' = <factory>, access: 'AccessPolicy | None' = None, checks: 'dict[str, Callable[[], object]]' = <factory>, views: 'list[ViewSpec]' = <factory>) -> None",
