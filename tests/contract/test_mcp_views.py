@@ -368,7 +368,8 @@ def test_the_page_loads_nothing_and_renders_text_as_text() -> None:
     assert "<link" not in html and "@import" not in html and "url(" not in html
     assert "innerHTML" not in html and "insertAdjacentHTML" not in html and "eval(" not in html
     assert "textContent" in html
-    assert len(html.encode("utf-8")) <= 14 * 1024
+    # Small enough to send with every result; 16 KB since 1.0.4 added the data context (was 14).
+    assert len(html.encode("utf-8")) <= 16 * 1024
 
 
 def test_the_page_formats_each_metric_as_the_toolbox_does() -> None:
