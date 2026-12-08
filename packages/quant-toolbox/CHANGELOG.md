@@ -6,6 +6,15 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`quality.frame.explore`: profile a DataFrame in a notebook.** Import `from quant_toolbox.quality import
+  frame as qf`; `qf.explore(df)` returns a `Profile` of pandas objects: a summary with one row per column
+  (dtype, values, missing, distinct, first and last date, then `describe`), the missing cells by date, the
+  repeated dates, the dates' frequency, and `info`'s text. It displays as a table in a notebook, judges
+  nothing, and changes nothing. Needs the `pandas` extra. The first step of the
+  [pandas quality plan](../../docs/plans/quant-toolbox-quality-frame.md).
+
 ### Fixed
 
 - **`Versions.commit` recovers from an interrupted commit.** A commit that stopped after writing `vN.csv`

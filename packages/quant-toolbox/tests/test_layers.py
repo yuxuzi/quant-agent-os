@@ -120,6 +120,7 @@ import datetime as dt
 from quant_toolbox import MissingExtraError, features, performance, report
 from quant_toolbox.data import excel, frames, sql
 from quant_toolbox.quality import pandera as quality_pandera
+from quant_toolbox.quality import frame as quality_frame
 from quant_toolbox.report import svg, interactive
 from quant_toolbox.report import excel as report_excel
 
@@ -137,6 +138,7 @@ for call, extra in (
     (lambda: performance.sharpe_ratio([0.01, -0.02, 0.03], 252, backend="empyrical"), "empyrical"),
     (lambda: sql.connect("sqlite://"), "sql"),
     (lambda: quality_pandera.schema_check(None), "pandera"),
+    (lambda: quality_frame.explore(None), "pandas"),
 ):
     try:
         call()
