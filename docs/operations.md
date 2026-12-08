@@ -255,8 +255,9 @@ docker compose -f deploy/compose.yaml run --rm -T runs export --from 2026-11-01 
 ```
 
 Each line is one call or one audit event. A call has its time, run and call ids, tenant, actor, principal, platform
-version, tool and tool version, input hash, data versions, status, duration, approval, and anything an access policy
-refused. It leaves out arguments, outputs, and internal error text, so your log system learns no content. Export before
+version, tool and tool version, input hash, data versions, status, duration, approval, anything an access policy
+refused, its study and the client's trace id when it had them, and each dataset it read with its fingerprint, row count,
+and first and last date. It leaves out arguments, outputs, and internal error text, so your log system learns no content. Export before
 you prune: a pruned call is not exported, though its audit events are.
 
 ## Show how AI was used

@@ -31,6 +31,7 @@ from quant_agent_os.mcp.adapters import (
     served_resources,
     served_views,
     tool_definitions,
+    trace_of,
     view_resources,
 )
 from quant_agent_os.runs.recorder import RunRecorder
@@ -183,7 +184,8 @@ def build_server(
             )
         executor = served.surface.executor
         name, arguments = params.name, dict(params.arguments or {})
-        step = ToolCall(tool=name, arguments=arguments)
+        trace_id = trace_of(params.meta)
+        step = ToolCall(tool=name, arguments=arguments, trace_id=trace_id)
         if served.approvals is not None and served.recorder is not None:
             record, opened = await anyio.to_thread.run_sync(
                 served.approvals, executor, step, served.recorder
@@ -204,7 +206,14 @@ def build_server(
             result = call_result(executor, record)
         else:
             result = await anyio.to_thread.run_sync(
-                functools.partial(call_tool, executor, name, arguments, recorder=served.recorder)
+                functools.partial(
+                    call_tool,
+                    executor,
+                    name,
+                    arguments,
+                    recorder=served.recorder,
+                    trace_id=trace_id,
+                )
             )
         return types.CallToolResult(
             content=[
