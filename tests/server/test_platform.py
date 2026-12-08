@@ -47,6 +47,7 @@ def test_one_catalog_serves_every_toolset(
         "analyze_risk",
         "analyze_signal",
         "run_backtest",
+        "selection_report",
         "list_datasets",
         "research_report",
         "describe_template",
@@ -74,6 +75,7 @@ def test_one_catalog_serves_every_toolset(
         "analyze_risk": "analytics",
         "analyze_signal": "analytics",
         "run_backtest": "analytics",
+        "selection_report": "analytics",
         "list_datasets": "analytics",
         "research_report": "research",
         "describe_template": "factory",
@@ -90,6 +92,7 @@ def test_a_toolset_alone_brings_only_its_own_parts(datasets: DirectoryDatasetSto
         "analyze_risk",
         "analyze_signal",
         "run_backtest",
+        "selection_report",
         "list_datasets",
         "server_info",
     ]

@@ -32,6 +32,7 @@ from quant_agent_os import __version__
 from quant_agent_os.data import Dataset, DatasetStore, infer_periods_per_year, parse_date
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_agent_os.registration import FrameRef
+from quant_agent_os.runs import STUDY_ID, current_ledger
 from quant_agent_os.runtime import note_read
 from quant_agent_os.tools import Permission, ToolRegistry, ToolSpec, tool
 from quant_analytics.computed import (
@@ -49,6 +50,7 @@ from quant_analytics.computed import (
     portfolio_risk,
 )
 from quant_analytics.references import ColumnRef
+from quant_analytics.selection import SelectionReport, selection_report
 from quant_analytics.signals import (
     BacktestOutput,
     Panel,
@@ -92,6 +94,13 @@ BACKTEST_DESCRIPTION = (
     "per instrument and rebalanced weekly, monthly, or quarterly: annualised return and "
     "volatility, Sharpe, maximum drawdown, hit rate, turnover, cost drag, and benchmark alpha "
     "and beta. A simulation, not advice."
+)
+SELECTION_DESCRIPTION = (
+    "A registered study's gate, counted from this server's run records: its trials (tagged "
+    "calls and untagged ones on its data), the probabilistic or deflated Sharpe ratio, the "
+    "probability of backtest overfitting, net returns at the contract's costs and a multiple of "
+    "them, and whether any call read the holdout window. Read-only; the user opens the holdout "
+    "with qaos study holdout. Research, not advice."
 )
 STRESS_CONVENTION = MEASURE_CONVENTIONS["historical_stress"] + (
     "; only daily, dated returns; scenario windows are conventional US equity episodes"
@@ -181,6 +190,34 @@ class RiskRequest(BaseModel):
 SIGNAL_FRAME = Field(description="Signal, dates by instruments")
 RETURNS_FRAME = Field(description="Simple returns, dates by instruments")
 LAG_FIELD = Field(default=TRADE_LAG, ge=0, le=63, description="Bars from signal to trade")
+STUDY_FIELD = Field(
+    default=None,
+    pattern=STUDY_ID,
+    description="A study the user registered (qaos study new): the call counts as its trial, and "
+    "needs start and end inside its in-sample window",
+)
+START_FIELD = Field(default=None, description="First date read, included (YYYY-MM-DD)")
+END_FIELD = Field(default=None, description="Last date read, included (YYYY-MM-DD)")
+
+
+class Windowed(BaseModel):
+    """The optional study tag and date window of a signal study or a backtest."""
+
+    study: str | None = STUDY_FIELD
+    start: date | None = START_FIELD
+    end: date | None = END_FIELD
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Windowed:
+        if self.start is not None and self.end is not None and self.start > self.end:
+            raise ValueError(f"start {self.start} is after end {self.end}")
+        if self.study is not None and (self.start is None or self.end is None):
+            raise ValueError(
+                "a study call states start and end, inside the study's in-sample window"
+            )
+        return self
+
+
 DELISTING_FIELD = Field(
     default=DELISTING_RETURN,
     ge=-1.0,
@@ -189,7 +226,7 @@ DELISTING_FIELD = Field(
 )
 
 
-class SignalRequest(BaseModel):
+class SignalRequest(Windowed):
     """A signal study."""
 
     signal: FrameRef = SIGNAL_FRAME
@@ -215,7 +252,7 @@ class SignalRequest(BaseModel):
         return values
 
 
-class BacktestRequest(BaseModel):
+class BacktestRequest(Windowed):
     """A signal backtest."""
 
     signal: FrameRef = SIGNAL_FRAME
@@ -265,6 +302,12 @@ class BacktestRequest(BaseModel):
         return self
 
 
+class SelectionRequest(BaseModel):
+    """A study to report on."""
+
+    study: str = Field(pattern=STUDY_ID, description="The id of a study from qaos study new")
+
+
 class FactorModelRef(BaseModel):
     """A vendor's factor model, by dataset."""
 
@@ -307,15 +350,18 @@ def _names(names: list[str], limit: int = 10) -> str:
 class _Resolver:
     """Loads each referenced dataset once, records its version, and aligns the series used."""
 
-    def __init__(self, store: DatasetStore | None) -> None:
+    def __init__(
+        self, store: DatasetStore | None, start: date | None = None, end: date | None = None
+    ) -> None:
         self.store = store
+        self.start, self.end = start, end
         self.loaded: dict[str, Dataset] = {}
 
     def dataset(self, dataset_id: str) -> Dataset:
         if self.store is None:
             raise ValueError("This server has no datasets; pass the values instead.")
         if dataset_id not in self.loaded:
-            table = self.store.get(dataset_id)
+            table = _within(self.store.get(dataset_id), self.start, self.end)
             note_read(table.id, table.fingerprint, table.dates, table.rows)
             self.loaded[dataset_id] = table
         return self.loaded[dataset_id]
@@ -607,6 +653,81 @@ class _Resolver:
         return [by_date.get(day, math.nan) for day in dates]
 
 
+def _within(table: Dataset, start: date | None, end: date | None) -> Dataset:
+    """Return ``table``'s rows from ``start`` to ``end``; with neither, the table as it is.
+
+    The rows outside are never used, so a call reads only its window. The fingerprint stays the
+    whole dataset's, and the record notes the dates of the rows kept.
+    """
+    if start is None and end is None:
+        return table
+    dates = table.dates
+    if dates is None:
+        raise ValueError(
+            f"Dataset '{table.id}' has no dates, so start and end cannot be applied to it."
+        )
+    kept = [
+        row
+        for row, day in enumerate(dates)
+        if (start is None or day >= start) and (end is None or day <= end)
+    ]
+    if not kept:
+        raise ValueError(
+            f"Dataset '{table.id}' has no rows from {start or 'its start'} to {end or 'its end'}."
+        )
+    index = table.index or []
+    # A new dataset, not a copy: a copy would keep the cached dates of every row.
+    return Dataset(
+        id=table.id,
+        columns={name: [values[row] for row in kept] for name, values in table.columns.items()},
+        index_name=table.index_name,
+        index=[index[row] for row in kept],
+        fingerprint=table.fingerprint,
+    )
+
+
+def _in_study(params: Windowed, signal: str, returns: str, lag: int) -> None:
+    """Refuse a study call the study's contract does not allow; an untagged call passes.
+
+    The study is looked up in the run store the call is recorded in, for the caller's tenant.
+    """
+    if params.study is None:
+        return
+    ledger = current_ledger()
+    if ledger is None:
+        raise ValueError(
+            "This call is not recorded, so it cannot count in a study; call through a server "
+            "that records runs."
+        )
+    study = ledger.study(params.study)
+    if study is None:
+        raise ValueError(
+            f"No study '{params.study}' is registered in this run store; the user registers one "
+            "with `qaos study new CONTRACT`."
+        )
+    contract = study.contract
+    assert params.start is not None and params.end is not None  # the request requires both
+    if not contract.in_sample.covers(params.start, params.end):
+        raise ValueError(
+            f"Study '{contract.study}' reads only its in-sample window, {contract.in_sample.start} "
+            f"to {contract.in_sample.end}; {params.start} to {params.end} is outside it."
+        )
+    if signal not in contract.signals:
+        raise ValueError(
+            f"Study '{contract.study}' does not name the signal '{signal}'; it names "
+            f"{_names(contract.signals)}."
+        )
+    if returns != contract.returns:
+        raise ValueError(
+            f"Study '{contract.study}' trades the returns '{contract.returns}', not '{returns}'."
+        )
+    if lag < contract.min_lag:
+        raise ValueError(
+            f"Study '{contract.study}' trades at least {contract.min_lag} bar(s) after the signal; "
+            f"lag={lag} would trade on data not known yet."
+        )
+
+
 def _checked(table: Dataset, name: str) -> str:
     """Return ``name`` if ``table`` has that column, or raise naming its columns."""
     table.column(name)
@@ -831,7 +952,8 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         version=__version__,
     )
     def analyze_signal_tool(params: SignalRequest) -> SignalOutput:
-        resolver = _Resolver(store)
+        _in_study(params, params.signal.dataset, params.returns.dataset, params.lag)
+        resolver = _Resolver(store, params.start, params.end)
         panel, notes = resolver.panel(params.signal, params.returns)
         horizons, chosen = params.horizons, "given"
         if horizons is None:
@@ -864,7 +986,8 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         version=__version__,
     )
     def run_backtest(params: BacktestRequest) -> BacktestOutput:
-        resolver = _Resolver(store)
+        _in_study(params, params.signal.dataset, params.returns.dataset, params.lag)
+        resolver = _Resolver(store, params.start, params.end)
         panel, notes = resolver.panel(params.signal, params.returns)
         periods, chosen, disagreement = _frequency(params.periods_per_year, panel.dates)
         benchmark = (
@@ -893,4 +1016,25 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             }
         )
 
-    return ToolRegistry([*tools, analyze_signal_tool, run_backtest])
+    @tool(
+        name="selection_report",
+        description=SELECTION_DESCRIPTION,
+        permissions=permissions,
+        timeout_seconds=30.0,
+        version=__version__,
+    )
+    def selection_report_tool(params: SelectionRequest) -> SelectionReport:
+        ledger = current_ledger()
+        if ledger is None:
+            raise ValueError(
+                "This server does not record runs, so it keeps no studies; serve with a run store."
+            )
+        study = ledger.study(params.study)
+        if study is None:
+            raise ValueError(
+                f"No study '{params.study}' is registered in this run store; the user registers "
+                "one with `qaos study new CONTRACT`."
+            )
+        return selection_report(study, ledger.store)
+
+    return ToolRegistry([*tools, analyze_signal_tool, run_backtest, selection_report_tool])

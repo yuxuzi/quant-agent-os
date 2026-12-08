@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 
 from quant_agent_os.data import infer_periods_per_year
 from quant_agent_os.evidence import Evidence, SourceRef
+from quant_agent_os.runtime import CallSeries, note_series
 from quant_toolbox import data, research
 from quant_toolbox import performance as metrics
 
@@ -529,6 +530,17 @@ def backtest(
         costs=found.costs[1:][start:],
     )
     dates = panel.dates[start:]
+    if np.isfinite(window.gross).all() and np.isfinite(window.turnover).all():
+        # The ledger keeps the series, so a study rebuilds its statistics at any cost.
+        note_series(
+            CallSeries(
+                dates=list(dates),
+                gross=window.gross.tolist(),
+                turnover=window.turnover.tolist(),
+                cost_bps=cost_bps,
+                periods_per_year=periods_per_year,
+            )
+        )
     drag = research.cost_drag(window, periods_per_year)
     reference = None if benchmark is None else np.asarray(benchmark[start:], dtype=np.float64)
     analysis = metrics.analyze(

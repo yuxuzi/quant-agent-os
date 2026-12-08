@@ -7,7 +7,8 @@ docstring states its conventions, and `conventions` returns them as text.
 `analyze` gathers the rest into one typed result: metrics, a benchmark comparison with capture
 ratios, the distribution, Sharpe inference, horizons, and drawdowns. Also here: rolling metrics
 as values, parametric value at risk, the standard error, probabilistic and deflated Sharpe
-ratios and minimum track record, and single-period Brinson attribution.
+ratios and minimum track record, the probability of backtest overfitting, and single-period
+Brinson attribution.
 """
 
 from quant_toolbox._types import FloatArray
@@ -43,10 +44,12 @@ from quant_toolbox.performance._horizons import (
     wealth,
 )
 from quant_toolbox.performance._inference import (
+    OverfittingResult,
     deflated_sharpe_ratio,
     expected_maximum_sharpe,
     minimum_track_record,
     probabilistic_sharpe_ratio,
+    probability_of_backtest_overfitting,
     sharpe_standard_error,
 )
 from quant_toolbox.performance._metrics import (
@@ -95,6 +98,7 @@ __all__ = [
     "FloatArray",
     "GroupAttribution",
     "MetricsFunction",
+    "OverfittingResult",
     "Series",
     "active_metrics",
     "all_metrics",
@@ -128,6 +132,7 @@ __all__ = [
     "parametric_expected_shortfall",
     "parametric_var",
     "probabilistic_sharpe_ratio",
+    "probability_of_backtest_overfitting",
     "return_distribution",
     "rolling_beta",
     "rolling_correlation",

@@ -20,11 +20,20 @@ Conventions:
   ``confidence``, ``1 + (1 - g3 SR + (g4 - 1) / 4 SR^2) (Phi^-1(confidence) / (SR - SR*))^2``.
 - Undefined is NaN: fewer than three returns, returns that do not vary, or (for the track
   record) a Sharpe ratio not above the benchmark.
+- Probability of backtest overfitting (Bailey, Borwein, López de Prado and Zhu, 2017): the per-bar
+  rows are cut into ``blocks`` equal contiguous blocks (the first rows are dropped when the count
+  does not divide, so the latest rows are kept). For every split of the blocks into a half
+  in-sample and a half out-of-sample, the candidate with the best in-sample per-bar Sharpe ratio
+  gets the logit ``ln(w / (1 - w))``, where ``w`` is its rank out-of-sample divided by N + 1. PBO is
+  the share of logits at or below 0. It assumes the candidates are compared on the same bars, and
+  it measures selection among the trials tried, not look-ahead leakage.
 """
 
 from __future__ import annotations
 
 import math
+from itertools import combinations
+from typing import NamedTuple
 
 import numpy as np
 
@@ -160,6 +169,77 @@ def minimum_track_record(
     if edge <= 0.0 or spread <= 0.0:
         return math.nan
     return 1.0 + spread * (normal_ppf(confidence) / edge) ** 2
+
+
+class OverfittingResult(NamedTuple):
+    """The probability of backtest overfitting, with one logit per split."""
+
+    pbo: float  # share of splits whose in-sample best is at or below the out-of-sample median
+    logits: list[float]  # one per split: ln(w / (1 - w)), w the relative out-of-sample rank
+    splits: int  # C(blocks, blocks / 2)
+    blocks: int
+
+
+def probability_of_backtest_overfitting(
+    returns: FloatArray | list[list[float]], blocks: int = 16
+) -> OverfittingResult:
+    """Probability of backtest overfitting by combinatorially symmetric cross-validation.
+
+    ``returns`` holds per-bar returns: one row per bar, one column per candidate. The rows are
+    cut into ``blocks`` contiguous blocks of equal size. When the row count does not divide
+    evenly, the FIRST rows are dropped, so the most recent rows are kept. Each way of choosing
+    half the blocks as in-sample (the rest out-of-sample) is one split. In each split the
+    candidate with the best in-sample per-bar Sharpe ratio (ties go to the lowest column) is
+    ranked out-of-sample by Sharpe ratio: ``w = rank / (N + 1)``, ranks 1..N ascending, ties
+    averaged. Its logit is ``ln(w / (1 - w))``, and ``pbo`` is the share of logits at or below 0.
+
+    A Sharpe ratio is ``mean / std`` with ``ddof=1``; a candidate with no spread in a half has
+    Sharpe 0. ``blocks`` must be even and at least 2, each block needs at least 2 bars, and at
+    least 2 candidates and finite values are required. Otherwise ValueError is raised.
+    """
+    if blocks < 2 or blocks % 2:
+        raise ValueError(f"blocks must be an even number of at least 2, got {blocks}; pass 16.")
+    table = np.asarray(returns, dtype=float)
+    if table.ndim != 2:
+        raise ValueError("returns must be a two-dimensional table: bars by candidates.")
+    bars, candidates = table.shape
+    if candidates < 2:
+        raise ValueError(
+            f"returns needs at least 2 candidates (columns), got {candidates}; "
+            "pass one column per candidate."
+        )
+    if not bool(np.all(np.isfinite(table))):
+        raise ValueError("returns must be finite; drop or fill the NaN and infinite values first.")
+    if bars < 2 * blocks:
+        raise ValueError(
+            f"returns has {bars} bars, but blocks={blocks} needs at least {2 * blocks} (2 per "
+            "block); pass more bars or a smaller even blocks."
+        )
+    size = bars // blocks
+    grouped = table[bars - size * blocks :].reshape(blocks, size, candidates)
+    half = blocks // 2
+    logits: list[float] = []
+    for chosen in combinations(range(blocks), half):
+        inside = np.zeros(blocks, dtype=bool)
+        inside[list(chosen)] = True
+        in_sharpe = _sharpe_per_column(grouped[inside].reshape(-1, candidates))
+        out_sharpe = _sharpe_per_column(grouped[~inside].reshape(-1, candidates))
+        target = out_sharpe[int(np.argmax(in_sharpe))]
+        below = float(np.sum(out_sharpe < target))
+        equal = float(np.sum(out_sharpe == target))
+        rank = below + (equal + 1.0) / 2.0
+        w = rank / (candidates + 1)
+        logits.append(math.log(w / (1.0 - w)))
+    pbo = sum(1 for logit in logits if logit <= 0.0) / len(logits)
+    return OverfittingResult(pbo=pbo, logits=logits, splits=len(logits), blocks=blocks)
+
+
+def _sharpe_per_column(rows: FloatArray) -> FloatArray:
+    """Per-bar Sharpe ratio of each column; 0 where a column has no spread."""
+    mean = rows.mean(axis=0)
+    spread = rows.std(axis=0, ddof=1)
+    flat = spread <= 1e-12 * np.maximum(1.0, np.abs(mean))
+    return np.where(flat, 0.0, mean / np.where(flat, 1.0, spread))
 
 
 def _moments(returns: FloatArray | list[float]) -> tuple[float, int, float] | None:

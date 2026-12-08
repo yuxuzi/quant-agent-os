@@ -355,7 +355,7 @@ runs as the local user with the operator's granted permissions, and HTTP needs a
 | `find_related_signals` | research | `read_local_data`, plus `network` with a hosted embedder |
 | `get_source_passage` | research | `read_local_data` |
 | `research_report` | research and analytics | `read_local_data` |
-| `analyze_performance`, `analyze_risk`, `analyze_signal`, `run_backtest`, `list_datasets` | analytics | `read_local_data` |
+| `analyze_performance`, `analyze_risk`, `analyze_signal`, `run_backtest`, `selection_report`, `list_datasets` | analytics | `read_local_data` |
 | `describe_template`, `check_spec` | factory, off by default | none |
 | `server_info` | always | none |
 
