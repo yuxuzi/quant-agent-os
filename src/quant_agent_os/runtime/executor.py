@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 import uuid
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field, ValidationError
 from quant_agent_os.runtime.approvals import ApprovalLedger
 from quant_agent_os.runtime.call import ToolCall
 from quant_agent_os.runtime.quotas import UsageGate
+from quant_agent_os.runtime.reads import DataRead, collecting_reads
 from quant_agent_os.runtime.telemetry import call_span
 from quant_agent_os.tenancy import DEFAULT_TENANT
 from quant_agent_os.tools.access import AccessPolicy, collecting_refusals, note_refusal, permits
@@ -35,6 +37,8 @@ CallStatus = Literal[
     "timeout",
     "error",
 ]
+
+TRACE_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 # Refused before the tool started or an approval was used, so an approval stays for a retry.
 NOT_STARTED: frozenset[CallStatus] = frozenset({"quota_exceeded", "busy"})
@@ -93,6 +97,11 @@ class ToolCallRecord(BaseModel):
     (security review F-5). ``refused`` lists
     what an access policy refused during the call (decision 0021), for the audit trail only: it
     is never returned to a caller, because a refused dataset must look like a missing one.
+
+    The ledger (decision 0041): ``study`` is the study the call was tagged with, from the tool's
+    own ``study`` input; ``trace_id`` is the client's id for its task; ``reads`` lists each dataset
+    the call read, with its fingerprint and the dates of the rows used. Records written before
+    these fields read back with them empty.
     """
 
     tool: str
@@ -111,6 +120,9 @@ class ToolCallRecord(BaseModel):
     retry_after_seconds: int | None = None
     error_detail: str | None = None
     refused: list[str] = Field(default_factory=list)
+    study: str | None = None
+    trace_id: str | None = None
+    reads: list[DataRead] = Field(default_factory=list)
 
     def result(self) -> dict[str, Any]:
         """Return the tool's output, or raise `ToolCallError` when the call did not succeed."""
@@ -208,10 +220,19 @@ class ToolExecutor:
         """Run ``step`` and return its record; failures are recorded, never raised."""
         # An unregistered name comes from the caller, so it never becomes a span or metric label.
         traced = step.tool if step.tool in self.registry else "unknown"
-        with call_span(traced, self.tenant) as finish, collecting_refusals() as refused:
+        with (
+            call_span(traced, self.tenant) as finish,
+            collecting_refusals() as refused,
+            collecting_reads() as reads,
+        ):
             record = self._execute(step, run_id)
             finish(record.status, record.tool_version, record.duration_ms)
-        return record.model_copy(update={"refused": list(refused)}) if refused else record
+        noted: dict[str, Any] = {}
+        if refused:
+            noted["refused"] = list(refused)
+        if reads:
+            noted["reads"] = list(reads)
+        return record.model_copy(update=noted) if noted else record
 
     def _execute(self, step: ToolCall, run_id: str | None) -> ToolCallRecord:
         started_at = datetime.now(UTC)
@@ -219,6 +240,9 @@ class ToolExecutor:
         input_sha256 = canonical_sha256(step.arguments)
 
         approval: str | None = None
+        study: str | None = None
+        # An invalid trace id is refused and never stored.
+        trace_id = step.trace_id if step.trace_id and TRACE_ID.fullmatch(step.trace_id) else None
 
         def record(status: CallStatus, **fields: Any) -> ToolCallRecord:
             return ToolCallRecord(
@@ -231,9 +255,16 @@ class ToolExecutor:
                 started_at=started_at,
                 input_sha256=input_sha256,
                 approval=approval,
+                study=study,
+                trace_id=trace_id,
                 **fields,
             )
 
+        if step.trace_id is not None and trace_id is None:
+            return record(
+                "invalid_input",
+                error="A trace id is 1 to 128 letters, digits, or '.', '_', ':', '-'.",
+            )
         try:
             spec = self.registry.get(step.tool)
         except UnknownToolError:
@@ -250,6 +281,8 @@ class ToolExecutor:
         except ValidationError as error:
             return record("invalid_input", tool_version=spec.version, error=_brief(error))
         input_sha256 = canonical_sha256(params.model_dump(mode="json"))
+        tagged = getattr(params, "study", None)
+        study = tagged if isinstance(tagged, str) else None
         # Taken before the quota and the approval, so that a busy refusal spends neither.
         if not self._slots.acquire(blocking=False):
             return record(

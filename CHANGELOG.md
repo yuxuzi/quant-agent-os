@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The run ledger** (1.1 plan, H1; [decision 0041](docs/decisions/0041-a-harness-without-a-server-loop.md)): each
+  call's record keeps the study it was tagged with, the client's trace id, and each dataset it read with its
+  fingerprint, row count, and first and last date, so a study's trials can be counted from the records. A client
+  passes its trace id as `_meta["qaos/trace"]` over MCP, `trace_id` in a REST call's body, or `ToolCall.trace_id`
+  in the SDK; an id that is not 1 to 128 letters, digits, or `._:-` is refused as invalid input. `qaos runs
+  export` adds the three fields. Records written before read back with them empty.
 - **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
   library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
   `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;

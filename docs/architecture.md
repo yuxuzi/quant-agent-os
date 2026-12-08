@@ -362,7 +362,11 @@ runs as the local user with the operator's granted permissions, and HTTP needs a
 ## Audit and provenance
 
 - `ToolCallRecord` stores the tool, version, arguments, status, output or error, duration, `call_id`, `run_id`,
-  `started_at`, `input_sha256`, and `data_versions`.
+  `started_at`, `input_sha256`, and `data_versions`. For the ledger
+  ([decision 0041](decisions/0041-a-harness-without-a-server-loop.md)) it also keeps the call's `study` (from a
+  tool's own `study` input), the client's `trace_id` (MCP `_meta["qaos/trace"]`, the REST body's `trace_id`, or
+  `ToolCall.trace_id`), and `reads`: each dataset the call read, with its fingerprint, row count, and first and
+  last date. Records written before these fields read back with them empty.
 - `RunMetadata` stores the platform version, times, `run_id`, a `registry_digest` of tool names, versions, and
   schemas, and the merged data versions.
 - Every MCP, REST, or SDK call is a run. Arguments and outputs are redacted before storage, and a store failure
