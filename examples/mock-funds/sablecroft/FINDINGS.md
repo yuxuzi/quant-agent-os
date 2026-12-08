@@ -225,3 +225,91 @@ The toolbox answered the generic rows on the same branch: `Subject.lifetimes` (a
 EV04 is not checked past its end, R4-S4), `Subject.late_periods` per series (the 45-day managers, R4-S5 and
 R4-S6), and calendar checks listed as skipped without a calendar (R4-S3). The fund's job does not use them
 yet; its tests pass unchanged.
+
+## Round 6: Sablecroft through MappedDatasetStore
+
+Run 2026-12-08, about 7 minutes. Tests: `tests/mock_funds/test_sablecroft_round6.py`.
+
+| Dataset ids | SQL | CSV |
+|---|---|---|
+| ret_final, ret_est, ret_best, ret_final_q, fx_eurusd, idx_public, pm_nav | yes | yes |
+| ret_usd, fof_weights(_m), ops_recon_diff_usd | yes | xfail R6-D1 |
+| pm_calls, pm_distributions | yes | xfail R6-F1 |
+| ret_final_<s>, ret_est_<s> (16) | xfail R6-S1 | xfail R6-S1 |
+| fof_fund | xfail R6-V1 | xfail R6-V1 |
+| mgr_terms, pm_terms | xfail R6-A1 | xfail R6-A1 |
+
+Served values match the custom store to 1e-12 relative (R6-N1). Tools return the custom output except `data_versions` (R6-F2).
+
+Lines, effective (raw): SQL mapping 118 (144), CSV mapping 53 (68), glue 85 (103). Custom store: 145 (184), for 32 datasets against the mapping's 13 (SQL).
+
+| ID | Finding | Evidence | Scope | Fix |
+|---|---|---|---|---|
+| R6-S1 | No column names a strategy | `returns has no column 'strategy'` | shared | dimension column |
+| R6-V1 | One value column per dataset | fof_fund xfail | shared | several values |
+| R6-A1 | Attribute tables have no date | `required column 'date' is not mapped` | shared | optional date |
+| R6-D1 | Derived series absent from raw CSV | CSV xfails | fund-only | keep in query |
+| R6-H1 | holdings needs quantity | `required column 'quantity'` | shared | optional with weights |
+| R6-F1 | One row per flow repeats the key | `Row 393 repeats the key` | shared | row filter |
+| R6-W1 | `where` cannot exclude a derived series | ret_best served USD values | shared | negated where |
+| R6-K1 | check() passes a wrong column | refused only on get() | shared | check columns |
+| R6-E1 | Messages: SQL error names no column; unmapped id reads "No dataset"; unset wide_by reads "not None" | probes, tests | shared | name column; say "not mapped" |
+| R6-T1 | as_of needs a publication date the views drop | ret_usd uses data cut | fund-only | keep published_date |
+| R6-B1 | ret_best rule holds only because estimates precede finals | untested; EST_DAYS 5 vs lag 15/45 | shared | state the rule |
+| R6-C1 | CSV paths resolve beside the mapping file | glue passes export folder | shared | load_mapping(base=) |
+| R6-F2 | Same numbers, two data versions (NaN vs empty cell) | strict xfail | shared | one convention |
+| R6-N1 | DuckDB window SUM rounds differently across instances | 409 cells, max 5.6e-17 | shared | tolerance |
+
+Results: pytest 33 passed, 45 xfailed; ruff check and format clean; mypy clean.
+
+## Round 6b: the preview's fixes adopted (1.0.4 plan step 3, after aec950a)
+
+Run 2026-12-08. Tests: `tests/mock_funds/test_sablecroft_round6.py`. Files changed:
+`site/sablecroft_mapping.toml`, `site/sablecroft_mapping_files.toml`, the test. The glue and the custom
+store are unchanged. Evidence is **measured**.
+
+Adopted: a fund's column is kept and usable in `where` (R6-S1: `strategy` joins from `ref.managers` in
+the SQL returns parts); `values` serves two columns of one dataset (R6-V1: `fof_fund`, a `reference`
+part with the fund as its name); `holdings` takes a weight alone (R6-H1, a preview fix only: the CSV
+positions file has no weight, see below); `validate()` returns `[]` on both mappings and names the
+planted mistakes (a source column `return_loc`, and a `where` value `EQ_LS` that matches nothing).
+
+Datasets served: **SQL 13 -> 30 of 32; CSV 7 -> 8 of 32**.
+
+| Dataset ids | SQL, round 6 -> 6b | CSV, round 6 -> 6b |
+| --- | --- | --- |
+| `ret_final_<8>`, `ret_est_<8>` (R6-S1) | xfail -> yes | xfail -> xfail: the CSV source `mgr_returns.csv` has no strategy; the join is in `ref.managers` and the export does not make it |
+| `fof_fund` (R6-V1) | xfail -> yes | xfail -> yes |
+| `fof_weights`, `fof_weights_m` (R6-H1) | yes (reference) | xfail: the weight is each manager's share of the period's total, and the positions file has only `value_usd` (R6-D1) |
+| `mgr_terms`, `pm_terms` (R6-A1) | xfail -> xfail | xfail -> xfail: see below |
+| `ret_usd`, `ops_recon_diff_usd`, `pm_calls`, `pm_distributions` | unchanged | unchanged (R6-D1, R6-F1) |
+
+Lines, non-blank and non-comment (raw in brackets):
+
+| File | Round 6 | Round 6b |
+| --- | --- | --- |
+| `sablecroft_mapping.toml` (SQL) | 118 (144) | 198 (249) |
+| `sablecroft_mapping_files.toml` (CSV) | 53 (68) | 62 (79) |
+| `sablecroft_mapped.py` (glue) | 85 (103) | 85 (103), unchanged |
+| Mapping, CSV, and glue together | 256 | 345 |
+| `sablecroft_store.py` (custom store, for comparison) | 145 (184) | 145 (184) |
+
+The mapping is now longer than the custom store (198 against 145 effective). The growth is the 16 strategy
+datasets, one hand-written block each (R6-C13 in Corvane's findings, the same pattern).
+
+Still not expressible (shared unless marked):
+
+- **R6-A1, an attribute table has no date (shared).** `mgr_terms` and `pm_terms` are one row per manager
+  or fund. A standard table requires a `date`, and `ref.pm_funds` has none. `ref.terms` has an
+  `investment_date`, but using it would say each term was valid from the day invested, which the source does
+  not say; `nav_usd` in `mgr_terms` is the latest figure, not that day's. A 1.1 question: an optional date
+  for attribute tables. Fund-only: the warehouse could give the terms an effective date.
+- **Strategy in the CSV (fund-only).** The export writes `mgr_returns` as it is. A joined export would
+  serve the 16 strategy datasets from CSV; that is the fund's glue to write, not the preview's.
+- **R6-D1, derived series in CSV (fund-only).** `fof_weights` and `ret_usd` are SQL views over raw
+  tables; `ops_recon_diff_usd` subtracts two columns. The export writes raw tables only.
+- **R6-F1 (shared).** `pm_calls` and `pm_distributions` are daily sums of flows; the CSV rows repeat the key.
+- **R6-F2 (shared).** The data version of the same numbers differs (NaN against an empty cell); still a
+  strict xfail.
+
+Results: the same run as Corvane's (both round-6 files: 110 passed, 40 xfailed); `ruff check` and `ruff format` clean; `mypy` clean.

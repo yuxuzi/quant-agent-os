@@ -52,6 +52,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - The public API lock now pins each tuple, string, int, and float constant's value, so a change to one (such as `REPORT_FORMATS` gaining `.qmd`) is caught. No public name changed.
 - Report options: `slide_rows` must be a whole number; a fraction such as 1.5 is refused.
 
+- `data.model.TABLES["holdings"]` takes `quantity` as optional, so a benchmark that has weights and no
+  shares can be a holding. `validate("holdings", ...)` refuses a table with none of `quantity`,
+  `market_value`, and `weight`, naming all three.
+
 ## [1.0.3] - 2026-12-06
 
 ### Added
