@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The harness benchmark, skeleton** (1.1 plan, H4): `tests/benchmark/` generates seeded synthetic strategy tasks (noise, a planted signal, a same-bar leak that pays only at lag 0, and a best-of-40 overfit trap) and runs a scripted naive client on them, offline and with no model. Its dev-seed results are committed as a baseline; its false discoveries are the baseline the selection gate must lower.
 - **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
   library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
   `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;
