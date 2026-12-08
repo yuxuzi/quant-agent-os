@@ -3,7 +3,7 @@
     "CheckableDatasetStore": "_ProtocolMeta(*args, **kwargs)",
     "Dataset": "ModelMetaclass(*, id: str, columns: dict[str, list[float]], index_name: str | None = None, index: list[str] | None = None, fingerprint: str) -> None",
     "DatasetError": "type",
-    "DatasetInfo": "ModelMetaclass(*, id: str, rows: int, columns: list[str], column_count: int = 0, index_name: str | None = None, first_index: str | None = None, last_index: str | None = None, fingerprint: str, periods_per_year: int | None = None, missing_cells: int = 0) -> None",
+    "DatasetInfo": "ModelMetaclass(*, id: str, rows: int, columns: list[str], column_count: int = 0, index_name: str | None = None, first_index: str | None = None, last_index: str | None = None, fingerprint: str, periods_per_year: int | None = None, missing_cells: int = 0, frequency: str | None = None, source_date: str | None = None, currency: str | None = None, vintage: str | None = None) -> None",
     "DatasetStore": "_ProtocolMeta(*args, **kwargs)",
     "DirectoryDatasetStore": "type(root: 'Path') -> 'None'",
     "GuardedDatasetStore": "type(store: 'DatasetStore', access: 'AccessPolicy') -> 'None'",

@@ -184,6 +184,22 @@ missed; a read cache; and, in Quant Toolbox, holdings that need one of quantity,
 - A cold `list_datasets` reads every table: on a CI runner Corvane's took over 10 s, the tool limit. Run
   `validate()` before serving, which fills the cache; a listing that does not read every dataset is for 1.1.
 
+### C6 rehearsal (2026-12-08)
+
+From an empty home (`HOME`, `uv` tool and data folders all new), on the release branch with the step-4
+changes, following [From your data to a first result](../first-result.md):
+
+| Step | Command | Elapsed |
+| --- | --- | --- |
+| Install | `uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ <checkout>"` | 3 s (packages already in uv's cache; a first download adds about a minute) |
+| A dataset | `qaos init`, `qaos data add returns.csv`, `qaos data list` | under 1 s; the frequency (12 a year) stated |
+| A tool result and a report | `uv run --no-project --with "quant-agent-os[analytics] @ <checkout>" python first_result.py` | 19 s, most of it building the environment |
+
+Corrections an operator needed: none. One message to expect, now in the guide: with no knowledge store,
+`open_platform` warns that the research tools are not available. What the rehearsal found missing, and
+fixed: no documented path went from the operator's own file to a result without an AI client (the guide),
+and the report did not say how old the data was (C4, step 4).
+
 ## 4. Release exit criteria
 
 Ship 1.0.4 when the criteria marked 1.0.4 have evidence, the two mock-fund mapping rehearsals pass from

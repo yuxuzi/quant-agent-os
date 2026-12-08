@@ -130,8 +130,17 @@ def _same(expected: Dataset, actual: Dataset) -> None:
 
 
 def _without_versions(output: Any) -> Any:
-    """A tool's output without ``data_versions``, which hash the CSV text (see the xfail below)."""
-    return {k: v for k, v in output.items() if k != "data_versions"}
+    """A tool's output without ``data_versions``, which hash the CSV text (see the xfail below).
+
+    Each dataset's ``vintage`` is dropped too: the mapping reads it from the table's ``as_of``
+    column, which the custom store does not have.
+    """
+    kept = {k: v for k, v in output.items() if k != "data_versions"}
+    if "data_context" in kept:
+        kept["data_context"] = [
+            {k: v for k, v in item.items() if k != "vintage"} for item in kept["data_context"]
+        ]
+    return kept
 
 
 # ---- every dataset id the custom store serves ---------------------------------------------------

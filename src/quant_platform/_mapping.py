@@ -445,7 +445,9 @@ class MappedDatasetStore:
             text = _wide_csv(item.index, wide)
         else:
             text = _long_csv(dataset_id, item, rows, dated)
-        return parse_dataset(dataset_id, text.encode("utf-8"), index_column=item.index)
+        dataset = parse_dataset(dataset_id, text.encode("utf-8"), index_column=item.index)
+        dataset._context = _context(rows, item.known_on)
+        return dataset
 
     def table(self, name: str) -> Columns:
         """Read every part of standard table ``name`` and return its checked columns.
@@ -554,6 +556,24 @@ class MappedDatasetStore:
         for standard, constant in part.constants.items():
             out[standard] = [constant] * len(rows)
         return out
+
+
+def _context(rows: list[dict[str, Any]], known_on: dt.date | None) -> dict[str, str]:
+    """What the served rows say of their source: their currency, and the vintage served.
+
+    Several currencies are listed, sorted, so a mixed dataset never reads as one currency. The
+    vintage is ``known_on`` when the dataset names one, else the latest ``as_of`` among the rows.
+    """
+    context: dict[str, str] = {}
+    currencies = sorted({str(row["currency"]) for row in rows if row.get("currency")})
+    if currencies:
+        context["currency"] = ", ".join(currencies)
+    vintages = [parse_date(row["as_of"]) for row in rows if row.get("as_of")]
+    if known_on is not None and vintages:
+        context["vintage"] = known_on.isoformat()
+    elif vintages:
+        context["vintage"] = max(vintages).isoformat()
+    return context
 
 
 def _value(cell: object, kind: str) -> object:

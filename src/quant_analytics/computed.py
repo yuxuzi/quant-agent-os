@@ -197,6 +197,25 @@ class ModelRisk(BaseModel):
     contributions: dict[str, float] | None
 
 
+class DataContext(BaseModel):
+    """What a dataset the call read says of its source, and whether it is stale on ``as_of``.
+
+    ``source_date`` is the last date with a value. With an ``as_of`` date, ``periods_behind`` counts
+    its periods after ``source_date`` (weekdays for daily data), and ``stale`` is True beyond
+    `quant_toolbox.data.STALE_PERIODS` (decision 0038). ``vintage`` is the date the values were
+    known on, when the store keeps vintages. None means the dates or the store do not say.
+    """
+
+    dataset: str
+    frequency: str | None = None
+    source_date: str | None = None
+    currency: str | None = None
+    vintage: str | None = None
+    as_of: str | None = None
+    periods_behind: float | None = None
+    stale: bool | None = None
+
+
 class RiskOutput(BaseModel):
     """Portfolio volatility, its decomposition by asset, and optional factor exposures."""
 
@@ -224,6 +243,9 @@ class RiskOutput(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     data_versions: dict[str, str] = Field(default_factory=dict)
+    data_context: list[DataContext] = Field(
+        default_factory=list, description="Each dataset read: its frequency, dates, and currency"
+    )
 
 
 class PerformanceOutput(BaseModel):
@@ -237,6 +259,9 @@ class PerformanceOutput(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     data_versions: dict[str, str] = Field(default_factory=dict)
+    data_context: list[DataContext] = Field(
+        default_factory=list, description="Each dataset read: its frequency, dates, and currency"
+    )
 
 
 def _sample_warnings(params: ReturnsInput) -> list[str]:

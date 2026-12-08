@@ -33,7 +33,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from quant_agent_os.tools.access import AccessPolicy, note_refusal, permits
 
@@ -47,6 +47,16 @@ INDEX_NAMES = frozenset({"date", "datetime", "time", "period"})
 MISSING_CELLS = frozenset({"", "na", "n/a", "nan", "null", "none"})
 # Median days between dates, and the periods per year they mean. Daily is decided separately.
 FREQUENCIES = (((6, 8), 52), ((25, 35), 12), ((85, 95), 4), ((175, 190), 2), ((350, 380), 1))
+# The name of each count `infer_periods_per_year` gives, as `DatasetInfo.frequency` states it.
+FREQUENCY_NAMES = {
+    365: "daily, calendar days",
+    252: "daily",
+    52: "weekly",
+    12: "monthly",
+    4: "quarterly",
+    2: "semiannual",
+    1: "annual",
+}
 
 
 class DatasetError(ValueError):
@@ -76,6 +86,15 @@ class DatasetInfo(BaseModel):
         default=None, description="Inferred from the dates; None when they do not show it"
     )
     missing_cells: int = 0
+    # Context (1.0.4, decision 0039's exception): None when the dates or the store do not say.
+    frequency: str | None = Field(default=None, description="The name of periods_per_year")
+    source_date: str | None = Field(
+        default=None, description="The last date with a value: the latest observation"
+    )
+    currency: str | None = Field(default=None, description="The currency the values are in")
+    vintage: str | None = Field(
+        default=None, description="The vintage served: the date the values were known on"
+    )
 
 
 class Dataset(BaseModel):
@@ -86,6 +105,9 @@ class Dataset(BaseModel):
     index_name: str | None = None
     index: list[str] | None = None
     fingerprint: str
+    # What the store knows of the source and not the values: ``currency`` and ``vintage``. Private,
+    # so the class's signature is unchanged; `info` reports it.
+    _context: dict[str, str] = PrivateAttr(default_factory=dict)
 
     @property
     def rows(self) -> int:
@@ -129,7 +151,21 @@ class Dataset(BaseModel):
             missing_cells=sum(
                 math.isnan(value) for values in self.columns.values() for value in values
             ),
+            frequency=FREQUENCY_NAMES.get(self.periods_per_year or 0),
+            source_date=self.source_date,
+            currency=self._context.get("currency"),
+            vintage=self._context.get("vintage"),
         )
+
+    @property
+    def source_date(self) -> str | None:
+        """The index of the last row holding any value, or None when no row does."""
+        if not self.index:
+            return None
+        for row in range(self.rows - 1, -1, -1):
+            if any(not math.isnan(values[row]) for values in self.columns.values()):
+                return self.index[row]
+        return None
 
 
 def check_dataset_id(dataset_id: str) -> str:
