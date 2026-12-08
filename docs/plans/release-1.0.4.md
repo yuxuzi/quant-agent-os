@@ -147,6 +147,41 @@ security's return is a `prices` field (`field = "total_return_usd"`), with no ch
 for step 3, where the funds show whether they need them: a fill value for missing cells (Corvane's
 weights), Excel and Parquet files, and caching, since the preview reads its sources on every call.
 
+### Steps 3 and 6: the mapping at two funds (2026-12-08)
+
+Rounds 6 and 6b (Corvane and Sablecroft `FINDINGS.md`; `tests/mock_funds/test_*_round6.py`). Each fund maps its
+DuckDB stand-in to the standard tables, first from CSV exports, then over SQL, and serves its datasets under its
+own ids. Every dataset served equals the custom store's, to 1e-12 relative. The funds' own tools run on the
+mapped store. `validate()` returns nothing for both real mappings, and names each planted mistake.
+
+| | Corvane | Sablecroft |
+| --- | --- | --- |
+| Datasets served over SQL, of the custom store's | 22 of 28 | 30 of 32 |
+| Mapping and glue, non-blank lines (SQL + CSV mapping + glue) | 199 + 141 + 78 | 198 + 62 + 85 |
+| The custom store, non-blank lines | 302 | 145 |
+| Full `list_datasets` | 4.7 s cold, 2.6 s cached (limit 10 s) | not timed |
+| Not served | the security master and 5 mandate-flag sets: no date | manager and fund terms: no date |
+
+**What it shows (C8).** The mapping does not save code at these two funds: the SQL mapping alone is 199 lines
+against Corvane's 302 non-blank lines of store, and 198 against Sablecroft's 145, plus glue at each. What it
+buys is the standard tables' checks on every read (types, keys, required columns), refusals that name the
+table, column, and value before anything is served, and the as-of rule. Section 1's premise, 240 to 500 lines of store
+plumbing per fund (R3-G2), did not turn into lines saved here: the funds' SQL views already do the reshaping
+that the mapping would replace.
+
+**Fixed in the preview because both funds hit it** (round 6): a fund's own columns in `where`, `wide_by`,
+`index`, and `values`; datasets indexed by any column; `validate()`; messages that name the value a filter
+missed; a read cache; and, in Quant Toolbox, holdings that need one of quantity, market value, or weight.
+
+**Left, with evidence, for the owner's 1.1 decision:**
+- Attribute tables with no date (both funds): `securities` requires `valid_from`, and neither fund has one to give.
+- Per-account repetition: in round 6, 103 of Corvane's 206 mapping lines repeated one dataset per account; a
+  template would remove them.
+- One fund only: a fill value for missing weights (Corvane fills in SQL); a negated filter and one row per
+  cash flow (Sablecroft); a dataset's data version differs from the custom store's for the same numbers
+  (an empty cell against NaN).
+- The cache lock is held during a source read, so one slow table delays reads of others.
+
 ## 4. Release exit criteria
 
 Ship 1.0.4 when the criteria marked 1.0.4 have evidence, the two mock-fund mapping rehearsals pass from
