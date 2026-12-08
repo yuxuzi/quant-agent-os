@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import getpass
+import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 from pydantic import ValidationError
@@ -43,6 +46,9 @@ from quant_platform.serve import known_secrets, serve_http, serve_stdio
 from quant_platform.studies import open_holdout, register_study
 from quant_research.cli import EmbedderOption, ModelOption
 from quant_research.cli import app as research_app
+
+if TYPE_CHECKING:
+    from quant_platform.mapping import MappedDatasetStore
 
 adapter_app = typer.Typer(
     help="Stub adapters: a typed file that maps a fund's source to a standard table.",
@@ -194,6 +200,134 @@ def study_holdout(
         raise typer.Exit(1)
 
 
+mapping_app = typer.Typer(
+    help="Check and preview a mapping file (decision 0037) before it serves; nothing is written.",
+    no_args_is_help=True,
+)
+SourceOption = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--source",
+        help="NAME=ENV_VAR: a SQL source the mapping names, and the environment variable holding "
+        "its URL. Repeat for each source.",
+    ),
+]
+PREVIEW_COLUMNS = 10
+"""The most columns `qaos mapping preview` prints."""
+
+
+@contextmanager
+def _mapped_store(path: Path, sources: list[str] | None) -> Iterator[MappedDatasetStore]:
+    """Open ``path``'s mapping over read-only engines for ``sources``, or exit naming the problem.
+
+    A URL comes from the environment, never the command line, and is never printed. The engines
+    are disposed when the block ends.
+    """
+    from quant_platform.mapping import MappedDatasetStore, MappingError, load_mapping
+
+    engines: dict[str, Any] = {}
+    for item in sources or []:
+        name, sep, variable = item.partition("=")
+        if not (sep and name and variable):
+            errors.print(f"[red]error:[/red] --source takes NAME=ENV_VAR, not {escape(item)!r}.")
+            raise typer.Exit(2)
+        url = os.environ.get(variable)
+        if not url:
+            errors.print(
+                f"[red]error:[/red] {escape(variable)} is not set; it holds source "
+                f"{escape(name)}'s URL."
+            )
+            raise typer.Exit(2)
+        try:
+            from quant_toolbox.data.sql import connect
+
+            engines[name] = connect(url)
+        except ImportError as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+        except Exception as error:  # the driver's text can quote the URL, so it is not shown
+            errors.print(
+                f"[red]error:[/red] source {escape(name)}'s URL in {escape(variable)} "
+                "cannot be used."
+            )
+            raise typer.Exit(1) from error
+    try:
+        try:
+            store = MappedDatasetStore(load_mapping(path, engines), engines)
+        except MappingError as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+        yield store
+    finally:
+        for engine in engines.values():
+            engine.dispose()
+
+
+@mapping_app.command("check")
+def mapping_check(
+    mapping: Annotated[Path, typer.Argument(help="The mapping file, TOML.")],
+    source: SourceOption = None,
+) -> None:
+    """Check MAPPING's settings, each source's connection, and every dataset it serves."""
+    from quant_agent_os.data import DatasetError, UnknownDatasetError
+    from quant_platform.mapping import MappingError
+    from quant_platform.sql_store import DatasetReadError
+
+    with _mapped_store(mapping, source) as store:
+        try:
+            store.check()
+        except (ConnectionError, FileNotFoundError) as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+        failed = 0
+        for dataset_id in store.ids():
+            try:
+                dataset = store.get(dataset_id)
+            except (MappingError, DatasetReadError, DatasetError, UnknownDatasetError) as error:
+                failed += 1
+                errors.print(f"[red]refused[/red] {escape(dataset_id)}: {escape(str(error))}")
+                continue
+            info = dataset.info()
+            console.print(
+                f"[green]ok[/green] {escape(dataset_id)}: {info.rows} rows, {info.column_count} "
+                f"columns, {info.first_index} to {info.last_index}"
+            )
+        total = len(store.ids())
+    if failed:
+        errors.print(f"{failed} of {total} datasets are refused; none is served partly.")
+        raise typer.Exit(1)
+
+
+@mapping_app.command("preview")
+def mapping_preview(
+    mapping: Annotated[Path, typer.Argument(help="The mapping file, TOML.")],
+    dataset: Annotated[str, typer.Argument(help="A dataset id the mapping serves.")],
+    rows: Annotated[int, typer.Option("--rows", min=1, max=20, help="Rows to show, 1 to 20.")] = 5,
+    source: SourceOption = None,
+) -> None:
+    """Print DATASET's first ROWS rows as served, at most 10 columns."""
+    from quant_agent_os.data import DatasetError, UnknownDatasetError
+    from quant_platform.mapping import MappingError
+    from quant_platform.sql_store import DatasetReadError
+
+    with _mapped_store(mapping, source) as store:
+        try:
+            served = store.get(dataset)
+        except (MappingError, DatasetReadError, DatasetError, UnknownDatasetError) as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+    names = list(served.columns)[:PREVIEW_COLUMNS]
+    table = Table(served.index_name or "row", *names)
+    index = served.index or [str(row) for row in range(served.rows)]
+    for row in range(min(rows, served.rows)):
+        table.add_row(index[row], *(f"{served.columns[name][row]:.6g}" for name in names))
+    console.print(table)
+    console.print(
+        f"{min(rows, served.rows)} of {served.rows} rows and {len(names)} of "
+        f"{len(served.columns)} columns, as tools would read dataset {escape(dataset)}."
+    )
+
+
 app = typer.Typer(
     help="Quant-Agent-OS: cited research and computed metrics for AI clients, over MCP.",
     no_args_is_help=True,
@@ -207,6 +341,9 @@ app.add_typer(
 )
 app.add_typer(runs_app, name="runs")
 app.add_typer(study_app, name="study")
+
+
+app.add_typer(mapping_app, name="mapping")
 app.command()(connect)
 app.command()(doctor)
 app.command()(init)

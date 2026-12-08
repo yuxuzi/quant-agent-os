@@ -1,9 +1,8 @@
-"""A preview of decision 0037's mapping: standard tables filled from SQL or CSV, served as datasets.
+"""Decision 0037's mapping: standard tables filled from SQL or CSV, served as datasets (1.1).
 
-Not promised. The file format and every name here may change before 1.1, which decides whether to
-promote `MappedDatasetStore` into `quant_platform` (the 1.0.4 plan, W1). A fund writes one TOML
-file. Each ``[[tables.<name>]]`` part fills a standard table from a SQL source or a CSV file, naming
-which source column holds each standard column, and ``constants`` fill a column with one value.
+A fund writes one TOML file. Each ``[[tables.<name>]]`` part fills a standard table from a SQL
+source or a CSV file, naming which source column holds each standard column, and ``constants`` fill
+a column with one value.
 Each ``[datasets.<id>]`` serves one wide dataset from a table, under the id the fund already uses:
 
 ```toml
@@ -25,7 +24,8 @@ unknown table, setting, or column; a required column left unmapped), and a read 
 source lacks and every problem `quant_toolbox.data.model.validate` finds. Extra columns in a
 source are ignored, so a fund keeps its own terms beside the standard ones. A table with an
 ``as_of`` column serves, per key, the latest vintage known on ``known_on`` (default: all of them).
-Connections and their secrets stay in the fund's code, as for `SqlDatasetStore`.
+Connections and their secrets stay in the fund's code, as for `SqlDatasetStore`; `qaos mapping
+check` and `qaos mapping preview` take each source's URL from an environment variable instead.
 """
 
 from __future__ import annotations

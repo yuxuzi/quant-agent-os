@@ -36,6 +36,13 @@ All notable changes to this project are documented here. The format follows
   300 columns the enum is left out, never truncated. The executor still checks every call. `ToolSpec` and `tool`
   take an optional `references` function for a firm's own tools (`quant_agent_os.tools.references`). Agent
   efficiency: the platform's definition bytes grow from 13702 to 14970 with the evaluation's datasets listed.
+- **The mapping as a promise** (1.1 plan, C1 and C2; [decision 0037](docs/decisions/0037-a-standard-data-model-by-mapping.md)):
+  the 1.0.4 preview is now `quant_platform.mapping`, and `MappedDatasetStore`, `MappingError`, and `load_mapping`
+  are in `quant_platform`'s public names (loaded on first use). The mapping file is in the
+  [configuration reference](docs/configuration.md#mapping-files). `qaos mapping check MAPPING` checks a mapping's
+  settings, each source's connection, and every dataset it serves; `qaos mapping preview MAPPING DATASET` prints
+  at most 20 rows and 10 columns as tools would read them. Each SQL source's URL comes from an environment
+  variable named by `--source NAME=ENV_VAR`, and is never printed.
 - **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
   library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
   `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;

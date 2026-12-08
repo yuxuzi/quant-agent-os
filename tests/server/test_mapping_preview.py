@@ -14,7 +14,7 @@ import pytest
 pytest.importorskip("sqlalchemy")
 
 from quant_agent_os.data import UnknownDatasetError
-from quant_platform._mapping import (
+from quant_platform.mapping import (
     MappedDatasetStore,
     MappingError,
     load_mapping,
@@ -254,3 +254,90 @@ def test_an_unknown_id_names_the_others_and_a_missing_file_fails_readiness(
 def test_a_source_the_code_does_not_pass_is_refused(mapping: Path) -> None:
     with pytest.raises(MappingError, match="No engine for source warehouse"):
         MappedDatasetStore(load_mapping(mapping, ["warehouse"]), {})
+
+
+# `qaos mapping check` and `qaos mapping preview` (1.1 plan, C2).
+
+SECRET_URL_VARIABLE = "QAOS_TEST_WAREHOUSE_URL"
+
+
+def _qaos(*args: str, env: dict[str, str] | None = None) -> Any:
+    from typer.testing import CliRunner
+
+    from quant_platform.cli import app
+
+    return CliRunner().invoke(app, list(args), env=env)
+
+
+def test_check_names_every_served_dataset_and_reads_the_url_from_the_environment(
+    mapping: Path, warehouse: Path
+) -> None:
+    env = {SECRET_URL_VARIABLE: f"sqlite:///{warehouse}"}
+
+    result = _qaos(
+        "mapping", "check", str(mapping), "--source", f"warehouse={SECRET_URL_VARIABLE}", env=env
+    )
+
+    assert result.exit_code == 0, result.output
+    for dataset_id in ("px_ret_usd", "px_close", "perf_gq", "perf_gq_first"):
+        assert f"ok {dataset_id}" in result.output
+    assert str(warehouse) not in result.output
+
+
+def test_check_refuses_a_bad_mapping_and_an_unset_source(mapping: Path, tmp_path: Path) -> None:
+    bad = tmp_path / "bad.toml"
+    bad.write_text('[datasets.x]\ntable = "nope"\nwide_by = "instrument"\n', encoding="utf-8")
+
+    refused = _qaos("mapping", "check", str(bad))
+    unset = _qaos("mapping", "check", str(mapping), "--source", "warehouse=QAOS_NOT_SET_ANYWHERE")
+    malformed = _qaos("mapping", "check", str(mapping), "--source", "warehouse")
+
+    assert refused.exit_code == 1 and "The mapping is refused" in refused.output
+    assert unset.exit_code == 2 and "QAOS_NOT_SET_ANYWHERE is not set" in unset.output
+    assert malformed.exit_code == 2 and "NAME=ENV_VAR" in malformed.output
+
+
+def test_check_refuses_a_dataset_whose_source_lacks_a_column(
+    mapping: Path, warehouse: Path
+) -> None:
+    with closing(sqlite3.connect(warehouse)) as db:
+        db.execute("ALTER TABLE perf RENAME COLUMN NET TO NET_RETURN")
+        db.commit()
+    env = {SECRET_URL_VARIABLE: f"sqlite:///{warehouse}"}
+
+    result = _qaos(
+        "mapping", "check", str(mapping), "--source", f"warehouse={SECRET_URL_VARIABLE}", env=env
+    )
+
+    assert result.exit_code == 1
+    assert "refused perf_gq" in result.output and "ok px_close" in result.output
+    assert "none is served partly" in result.output
+
+
+def test_preview_prints_bounded_rows_as_tools_would_read_them(
+    mapping: Path, warehouse: Path
+) -> None:
+    env = {SECRET_URL_VARIABLE: f"sqlite:///{warehouse}"}
+    source = f"warehouse={SECRET_URL_VARIABLE}"
+
+    shown = _qaos(
+        "mapping", "preview", str(mapping), "px_ret_usd", "--rows", "1", "--source", source, env=env
+    )
+    missing = _qaos("mapping", "preview", str(mapping), "nope", "--source", source, env=env)
+    too_many = _qaos(
+        "mapping",
+        "preview",
+        str(mapping),
+        "px_ret_usd",
+        "--rows",
+        "21",
+        "--source",
+        source,
+        env=env,
+    )
+
+    assert shown.exit_code == 0, shown.output
+    assert "AAA" in shown.output and "1 of 2 rows" in shown.output
+    assert "2024-02-29" not in shown.output  # the second row is not shown
+    assert missing.exit_code == 1 and "No dataset 'nope'" in missing.output
+    assert too_many.exit_code == 2
