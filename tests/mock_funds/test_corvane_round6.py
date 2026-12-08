@@ -186,7 +186,7 @@ def test_the_funds_tools_run_on_the_mapped_store(
 
 def test_list_datasets_lists_every_mapped_dataset_within_the_tool_timeout(engine: Any) -> None:
     """After `validate()`, which an operator runs before serving and which fills the cache, the
-    full list stays within 10 s. Cold, it took 4.7 s here and over 10 s on a CI runner (round 6b)."""
+    full list stays within 10 s. Cold, it took 4.7 s here, over 10 s on a CI runner (round 6b)."""
     store = corvane_mapped.sql_store(engine)
     assert store.validate() == []
     catalog = corvane_server.build_catalog(store, PermissionPolicy())
