@@ -437,11 +437,11 @@ does not yet.
   columns, and `test_NAME_adapter.py`, which calls it and validates the result. The test fails until `read` is
   filled in. Use a stub for a source that is too awkward to finish now, such as a vendor API or a trustee's
   workbook. Existing files are not overwritten unless you pass `--force`.
-- **Later: the mapping file and `MappedDatasetStore`.** Decision 0037 plans a mapping file that names, per
-  standard table, where the data comes from and what its columns are called there, and a `MappedDatasetStore`
-  that serves ids such as `returns:book=GQ` from it. Neither exists yet, and no release has shipped them.
-  Until then, a stub adapter's output is not served to the tools by itself. Keep your own `DatasetStore`
-  for the datasets the platform should read, and the standard tables as the shape you map them into.
+- **The mapping file and `MappedDatasetStore`** ([configuration](configuration.md#mapping-files)). A mapping
+  file names, per standard table, where the data comes from and what its columns are called there, and serves
+  each dataset under the id your tools already use. Check it with `qaos mapping check`, look at what a dataset
+  will serve with `qaos mapping preview`, then serve it from your server's code with
+  `MappedDatasetStore(load_mapping(path, engines), engines)` where you would pass any `DatasetStore`.
 
 ### Drivers in your image
 

@@ -111,6 +111,41 @@ sign-in secret are also read from the home's `.env`; the others are read from th
 export QAOS_INTROSPECTION_SECRET_FILE=/run/secrets/qaos-introspection   # in place of QAOS_INTROSPECTION_SECRET
 ```
 
+## Mapping files
+
+A mapping file ([decision 0037](decisions/0037-a-standard-data-model-by-mapping.md)) fills Quant Toolbox's
+standard tables from your SQL sources or CSV files, and serves each dataset under the id your tools and access
+file already use. `quant_platform.load_mapping` reads it, and `quant_platform.MappedDatasetStore` serves it
+wherever a `DatasetStore` goes; both need the `sql` extra for SQL sources.
+
+```toml
+[[tables.prices]]                        # one part of the standard table "prices"
+adapter = "sql"                          # or "csv", with path = "close.csv" (relative to this file)
+source = "warehouse"                     # a SQL source your code, or --source, provides
+query = "SELECT DT, SECURITY_ID, RET_USD FROM SERVING.V_RET_USD"
+columns = { date = "DT", instrument = "SECURITY_ID", value = "RET_USD" }   # standard = source column
+constants = { field = "total_return_usd", source = "vendor" }             # one value for a column
+
+[datasets.px_ret_usd]                    # the id tools use
+table = "prices"
+where = { field = "total_return_usd" }   # rows to keep
+wide_by = "instrument"                   # one column per instrument
+# known_on = "2024-02-10"                # with an as_of column: the vintage known on that date
+```
+
+A mistake is refused before anything is served, and the message names the table, the column, and the row or
+key: an unknown table or setting, a required column left unmapped, a column the source lacks, or a row that fails
+the table's checks. Extra source columns are ignored. Before serving, check a mapping and look at what it serves:
+
+```bash
+export WAREHOUSE_URL="postgresql+psycopg://reader@db/warehouse"   # read from the environment, never printed
+qaos mapping check mapping.toml --source warehouse=WAREHOUSE_URL
+qaos mapping preview mapping.toml px_ret_usd --rows 5 --source warehouse=WAREHOUSE_URL
+```
+
+Both are read-only: engines open read-only where the driver allows it, `check` connects to each source and reads
+every dataset, and `preview` prints at most 20 rows and 10 columns.
+
 ## Bring your own
 
 - **Models:** the platform calls no model. Your client plans, or your own code does, with its
