@@ -103,6 +103,8 @@ def build_command(prompt: str, mcp_config: Path, model: str | None) -> list[str]
         "--verbose",
         "--mcp-config",
         str(mcp_config),
+        # Only this server: the user's own MCP servers would make runs differ between machines.
+        "--strict-mcp-config",
     ]
     if model is not None:
         command += ["--model", model]
