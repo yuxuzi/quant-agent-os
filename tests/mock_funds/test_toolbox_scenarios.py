@@ -1,4 +1,4 @@
-"""The 25 Quant Toolbox scenarios: every check passes, and each one writes only to its own folder."""
+"""The 25 Quant Toolbox scenarios: every check passes, each writing only to its own folder."""
 
 from __future__ import annotations
 
