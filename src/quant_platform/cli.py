@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import getpass
 import sys
 from pathlib import Path
 from typing import Annotated
@@ -16,10 +17,13 @@ from quant_agent_os.api import ApiKeyError, ApiUnavailableError
 from quant_agent_os.api.server import DEFAULT_HOST, DEFAULT_PORT
 from quant_agent_os.cli import data_app, keys_app, runs_app
 from quant_agent_os.config import ConfigFileError, get_settings
+from quant_agent_os.data import DirectoryDatasetStore
 from quant_agent_os.mcp import MCPUnavailableError
 from quant_agent_os.observability import configure_logging
-from quant_agent_os.runs import RunStoreError
+from quant_agent_os.runs import RunStoreError, SqliteRunStore, StudyError, load_contract
+from quant_agent_os.tenancy import DEFAULT_TENANT, TenantError, check_tenant
 from quant_agent_os.tools import AccessFileError, FileAccessPolicy
+from quant_analytics.selection import selection_report
 from quant_app_factory.cli import app as factory_app
 from quant_app_factory.legacy_cli import app as legacy_app
 from quant_platform.acceptance import GoldFileError, load_gold, run_acceptance
@@ -36,6 +40,7 @@ from quant_platform.cli_common import (
 from quant_platform.composition import DEFAULT_TOOLSETS
 from quant_platform.onboarding import connect, doctor, init
 from quant_platform.serve import known_secrets, serve_http, serve_stdio
+from quant_platform.studies import open_holdout, register_study
 from quant_research.cli import EmbedderOption, ModelOption
 from quant_research.cli import app as research_app
 
@@ -73,6 +78,121 @@ def adapter_new(
 # Mounted under the core `data` group: `qaos data adapter new`. Core cannot import this module.
 data_app.add_typer(adapter_app, name="adapter")
 
+study_app = typer.Typer(
+    help="Studies: register a contract before a search, see its gate, and open its holdout once.",
+    no_args_is_help=True,
+)
+StudyRunsOption = Annotated[
+    Path | None, typer.Option("--runs", help="SQLite run store (default: runs.db in the home).")
+]
+StudyTenantOption = Annotated[
+    str, typer.Option("--tenant", help="The study's tenant on a multi-tenant server.")
+]
+
+
+def _study_store(runs: Path | None, *, create: bool = False) -> SqliteRunStore:
+    path = runs or get_settings().runs_file
+    if not create and not path.is_file():
+        errors.print(f"[red]error:[/red] no run store at {path}.")
+        raise typer.Exit(1)
+    try:
+        return SqliteRunStore(path)
+    except RunStoreError as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+
+
+@study_app.command("new")
+def study_new(
+    contract: Annotated[Path, typer.Argument(help="The study's contract, a TOML file.")],
+    principal: Annotated[
+        str | None,
+        typer.Option(
+            "--principal",
+            help="On a team server, whose untagged calls count (default: every caller's).",
+        ),
+    ] = None,
+    tenant: StudyTenantOption = DEFAULT_TENANT,
+    runs: StudyRunsOption = None,
+) -> None:
+    """Register CONTRACT: every matching call in this run store counts as its trial, there only."""
+    try:
+        loaded = load_contract(contract)
+        with _study_store(runs, create=True) as store:
+            study = register_study(store, loaded, tenant=check_tenant(tenant), principal=principal)
+    except (StudyError, TenantError) as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+    console.print(
+        f"Registered study [bold]{study.study_id}[/bold], contract sha256 {study.sha256[:16]}. "
+        f'Tag its calls with study="{study.study_id}", start, and end inside '
+        f"{loaded.in_sample.start} to {loaded.in_sample.end}."
+    )
+
+
+@study_app.command("show")
+def study_show(
+    study_id: Annotated[str, typer.Argument(help="The study's id.")],
+    tenant: StudyTenantOption = DEFAULT_TENANT,
+    runs: StudyRunsOption = None,
+) -> None:
+    """Print the study's contract, its gate from the run records, and its holdout's state."""
+    with _study_store(runs) as store:
+        study = store.get_study(study_id, tenant=tenant)
+        if study is None:
+            errors.print(f"[red]error:[/red] no study '{escape(study_id)}' in this run store.")
+            raise typer.Exit(1)
+        report = selection_report(study, store)
+    console.print_json(
+        data={
+            "study": study.model_dump(mode="json"),
+            "gate": report.gate,
+            "selected": report.selected,
+            "trials": report.trials.model_dump(mode="json"),
+            "failed_checks": report.failed_checks,
+            "holdout": report.holdout.model_dump(mode="json"),
+        }
+    )
+
+
+@study_app.command("holdout")
+def study_holdout(
+    study_id: Annotated[str, typer.Argument(help="The study's id.")],
+    candidate: Annotated[
+        str, typer.Option("--candidate", help="The candidate's spec hash, from selection_report.")
+    ],
+    opened_by: Annotated[
+        str | None, typer.Option("--by", help="Who opens it (default: this user's name).")
+    ] = None,
+    directory: Annotated[
+        Path | None, typer.Option("--dir", help="Datasets directory (default: the home's).")
+    ] = None,
+    tenant: StudyTenantOption = DEFAULT_TENANT,
+    runs: StudyRunsOption = None,
+) -> None:
+    """Spend the study's holdout: write the receipt, then run the candidate once on it."""
+    root = directory or get_settings().datasets_dir
+    if tenant != DEFAULT_TENANT:
+        root = root / check_tenant(tenant)
+    try:
+        with _study_store(runs) as store:
+            result = open_holdout(
+                store,
+                DirectoryDatasetStore(root),
+                study_id,
+                candidate,
+                opened_by=opened_by or getpass.getuser(),
+                tenant=tenant,
+                policy=get_settings().policy(),
+            )
+    except StudyError as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+    console.print(result.statement)
+    console.print_json(data=result.model_dump(mode="json"))
+    if result.status != "ok":
+        raise typer.Exit(1)
+
 
 app = typer.Typer(
     help="Quant-Agent-OS: cited research and computed metrics for AI clients, over MCP.",
@@ -86,6 +206,7 @@ app.add_typer(
     legacy_app, name="legacy", help="Draft tools from existing Python: scan, edit, then wrap."
 )
 app.add_typer(runs_app, name="runs")
+app.add_typer(study_app, name="study")
 app.command()(connect)
 app.command()(doctor)
 app.command()(init)

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ValidationError
 from quant_agent_os.runtime.approvals import ApprovalLedger
 from quant_agent_os.runtime.call import ToolCall
 from quant_agent_os.runtime.quotas import UsageGate
-from quant_agent_os.runtime.reads import DataRead, collecting_reads
+from quant_agent_os.runtime.reads import CallSeries, DataRead, collecting_reads
 from quant_agent_os.runtime.telemetry import call_span
 from quant_agent_os.tenancy import DEFAULT_TENANT
 from quant_agent_os.tools.access import AccessPolicy, collecting_refusals, note_refusal, permits
@@ -100,8 +100,9 @@ class ToolCallRecord(BaseModel):
 
     The ledger (decision 0041): ``study`` is the study the call was tagged with, from the tool's
     own ``study`` input; ``trace_id`` is the client's id for its task; ``reads`` lists each dataset
-    the call read, with its fingerprint and the dates of the rows used. Records written before
-    these fields read back with them empty.
+    the call read, with its fingerprint and the dates of the rows used; ``series`` is a study
+    backtest's per-bar gross returns and turnover. Records written before these fields read back
+    with them empty.
     """
 
     tool: str
@@ -123,6 +124,7 @@ class ToolCallRecord(BaseModel):
     study: str | None = None
     trace_id: str | None = None
     reads: list[DataRead] = Field(default_factory=list)
+    series: CallSeries | None = None
 
     def result(self) -> dict[str, Any]:
         """Return the tool's output, or raise `ToolCallError` when the call did not succeed."""
@@ -223,15 +225,17 @@ class ToolExecutor:
         with (
             call_span(traced, self.tenant) as finish,
             collecting_refusals() as refused,
-            collecting_reads() as reads,
+            collecting_reads() as noted_data,
         ):
             record = self._execute(step, run_id)
             finish(record.status, record.tool_version, record.duration_ms)
         noted: dict[str, Any] = {}
         if refused:
             noted["refused"] = list(refused)
-        if reads:
-            noted["reads"] = list(reads)
+        if noted_data.reads:
+            noted["reads"] = list(noted_data.reads)
+        if noted_data.series is not None and record.status == "ok":
+            noted["series"] = noted_data.series
         return record.model_copy(update=noted) if noted else record
 
     def _execute(self, step: ToolCall, run_id: str | None) -> ToolCallRecord:

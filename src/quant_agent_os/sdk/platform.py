@@ -12,6 +12,7 @@ from quant_agent_os.reporting.models import Report
 from quant_agent_os.runs.models import RunRecord, StoredRun
 from quant_agent_os.runs.recorder import RunRecorder, outcome
 from quant_agent_os.runs.store import MemoryRunStore, RunStore
+from quant_agent_os.runs.studies import recording_to
 from quant_agent_os.runtime.approvals import Approval
 from quant_agent_os.runtime.call import ToolCall
 from quant_agent_os.runtime.executor import ToolCallRecord, ToolExecutor
@@ -68,7 +69,8 @@ class Platform:
         run = self.recorder.start("plan", goal, registry_digest=digest)
         records = []
         for call in calls:
-            record = self.executor.execute(call, run_id=run.run_id)
+            with recording_to(self.recorder.ledger()):
+                record = self.executor.execute(call, run_id=run.run_id)
             self.recorder.record_call(record)
             records.append(record)
         report = build_report(

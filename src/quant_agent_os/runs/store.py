@@ -25,11 +25,14 @@ from quant_agent_os.runs.models import (
     StoredRun,
     UsageEvent,
 )
+from quant_agent_os.runs.studies import HoldoutReceipt, Study, StudyError
 from quant_agent_os.runtime.approvals import Approval, MemoryApprovalLedger
 from quant_agent_os.runtime.executor import ToolCallRecord
+from quant_agent_os.tenancy import DEFAULT_TENANT
 
-# 2 added approvals, 3 the audit events' principal, 4 approval requests, 5 usage events
-SCHEMA_VERSION = 5
+# 2 added approvals, 3 the audit events' principal, 4 approval requests, 5 usage events,
+# 6 studies and their holdout receipts
+SCHEMA_VERSION = 6
 
 
 # Only runs that have ended can be pruned: anything else may still be used.
@@ -139,6 +142,30 @@ class RunStore(Protocol):
         """Return the audit events from ``start`` up to ``end``, oldest first."""
         ...
 
+    def save_study(self, study: Study) -> Study:
+        """Register ``study`` and return it, or the same contract registered before.
+
+        Raises `StudyError` when the id is taken by a different contract: a changed contract is a
+        new study.
+        """
+        ...
+
+    def get_study(self, study_id: str, *, tenant: str = DEFAULT_TENANT) -> Study | None:
+        """Return the study ``study_id`` of ``tenant``, or None."""
+        ...
+
+    def list_studies(self, *, tenant: str = DEFAULT_TENANT) -> list[Study]:
+        """Return ``tenant``'s studies, oldest first."""
+        ...
+
+    def spend_holdout(self, receipt: HoldoutReceipt) -> HoldoutReceipt | None:
+        """Write ``receipt`` and return None, or return the receipt that already spent it."""
+        ...
+
+    def get_receipt(self, study_id: str, *, tenant: str = DEFAULT_TENANT) -> HoldoutReceipt | None:
+        """Return the receipt that spent the holdout of study ``study_id``, or None."""
+        ...
+
     def close(self) -> None:
         """Release the store's resources."""
         ...
@@ -155,6 +182,8 @@ class MemoryRunStore:
         self._lock = threading.Lock()
         self._approvals = MemoryApprovalLedger()
         self._requests: dict[str, ApprovalRequest] = {}
+        self._studies: dict[tuple[str, str], Study] = {}
+        self._receipts: dict[tuple[str, str], HoldoutReceipt] = {}
 
     def grant(self, approval: Approval) -> None:
         """Store a new, unused approval."""
@@ -300,6 +329,42 @@ class MemoryRunStore:
             events = list(self._events)
         return sorted((e for e in events if start <= e.at < end), key=lambda e: e.at)
 
+    def save_study(self, study: Study) -> Study:
+        """Register ``study`` and return it, or the same contract registered before."""
+        with self._lock:
+            key = (study.tenant, study.study_id)
+            existing = self._studies.get(key)
+            if existing is None:
+                self._studies[key] = study.model_copy(deep=True)
+                return study
+        return _same_study(existing, study)
+
+    def get_study(self, study_id: str, *, tenant: str = DEFAULT_TENANT) -> Study | None:
+        """Return the study ``study_id`` of ``tenant``, or None."""
+        with self._lock:
+            study = self._studies.get((tenant, study_id))
+        return study.model_copy(deep=True) if study else None
+
+    def list_studies(self, *, tenant: str = DEFAULT_TENANT) -> list[Study]:
+        """Return ``tenant``'s studies, oldest first."""
+        with self._lock:
+            studies = [s for (owner, _), s in self._studies.items() if owner == tenant]
+        return sorted(studies, key=lambda study: study.registered_at)
+
+    def spend_holdout(self, receipt: HoldoutReceipt) -> HoldoutReceipt | None:
+        """Write ``receipt`` and return None, or return the receipt that already spent it."""
+        with self._lock:
+            key = (receipt.tenant, receipt.study)
+            if key in self._receipts:
+                return self._receipts[key]
+            self._receipts[key] = receipt.model_copy(deep=True)
+        return None
+
+    def get_receipt(self, study_id: str, *, tenant: str = DEFAULT_TENANT) -> HoldoutReceipt | None:
+        """Return the receipt that spent the holdout of study ``study_id``, or None."""
+        with self._lock:
+            return self._receipts.get((tenant, study_id))
+
     def close(self) -> None:
         """Nothing to release."""
 
@@ -372,6 +437,25 @@ CREATE TABLE IF NOT EXISTS usage_events (
     record TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS usage_events_tenant_at ON usage_events (tenant, at);
+CREATE TABLE IF NOT EXISTS studies (
+    tenant TEXT NOT NULL,
+    study_id TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    registered_at TEXT NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (tenant, study_id)
+);
+CREATE TABLE IF NOT EXISTS holdout_receipts (
+    tenant TEXT NOT NULL,
+    study_id TEXT NOT NULL,
+    opened_at TEXT NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (tenant, study_id)
+);
+CREATE TRIGGER IF NOT EXISTS holdout_receipts_no_update BEFORE UPDATE ON holdout_receipts
+BEGIN SELECT RAISE(ABORT, 'a holdout receipt is never changed'); END;
+CREATE TRIGGER IF NOT EXISTS holdout_receipts_no_delete BEFORE DELETE ON holdout_receipts
+BEGIN SELECT RAISE(ABORT, 'a holdout receipt is never removed'); END;
 """
 
 
@@ -760,6 +844,78 @@ class SqliteRunStore:
         ]
         return sorted((e for e in events if start <= e.at < end), key=lambda e: e.at)
 
+    def save_study(self, study: Study) -> Study:
+        """Register ``study`` and return it, or the same contract registered before."""
+        with self._lock:
+            try:
+                with self._db:
+                    inserted = self._db.execute(
+                        "INSERT OR IGNORE INTO studies (tenant, study_id, sha256, registered_at, "
+                        "record) VALUES (?, ?, ?, ?, ?)",
+                        (
+                            study.tenant,
+                            study.study_id,
+                            study.sha256,
+                            _instant(study.registered_at),
+                            study.model_dump_json(),
+                        ),
+                    ).rowcount
+            except sqlite3.Error as error:
+                raise RunStoreError(
+                    f"Cannot write to the run store at {self.path}: {error}"
+                ) from error
+        if inserted:
+            return study
+        existing = self.get_study(study.study_id, tenant=study.tenant)
+        assert existing is not None
+        return _same_study(existing, study)
+
+    def get_study(self, study_id: str, *, tenant: str = DEFAULT_TENANT) -> Study | None:
+        """Return the study ``study_id`` of ``tenant``, or None."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT record FROM studies WHERE tenant = ? AND study_id = ?", (tenant, study_id)
+            ).fetchone()
+        return Study.model_validate_json(row["record"]) if row else None
+
+    def list_studies(self, *, tenant: str = DEFAULT_TENANT) -> list[Study]:
+        """Return ``tenant``'s studies, oldest first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT record FROM studies WHERE tenant = ? ORDER BY registered_at", (tenant,)
+            ).fetchall()
+        return [Study.model_validate_json(row["record"]) for row in rows]
+
+    def spend_holdout(self, receipt: HoldoutReceipt) -> HoldoutReceipt | None:
+        """Write ``receipt`` and return None, or return the receipt that already spent it."""
+        with self._lock:
+            try:
+                with self._db:
+                    inserted = self._db.execute(
+                        "INSERT OR IGNORE INTO holdout_receipts (tenant, study_id, opened_at, "
+                        "record) VALUES (?, ?, ?, ?)",
+                        (
+                            receipt.tenant,
+                            receipt.study,
+                            _instant(receipt.opened_at),
+                            receipt.model_dump_json(),
+                        ),
+                    ).rowcount
+            except sqlite3.Error as error:
+                raise RunStoreError(
+                    f"Cannot write to the run store at {self.path}: {error}"
+                ) from error
+        return None if inserted else self.get_receipt(receipt.study, tenant=receipt.tenant)
+
+    def get_receipt(self, study_id: str, *, tenant: str = DEFAULT_TENANT) -> HoldoutReceipt | None:
+        """Return the receipt that spent the holdout of study ``study_id``, or None."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT record FROM holdout_receipts WHERE tenant = ? AND study_id = ?",
+                (tenant, study_id),
+            ).fetchone()
+        return HoldoutReceipt.model_validate_json(row["record"]) if row else None
+
     def close(self) -> None:
         """Close the database connection."""
         with self._lock:
@@ -775,6 +931,16 @@ class SqliteRunStore:
         traceback: TracebackType | None,
     ) -> None:
         self.close()
+
+
+def _same_study(existing: Study, study: Study) -> Study:
+    """Return ``existing`` when it has ``study``'s contract; a different one is refused."""
+    if existing.sha256 != study.sha256:
+        raise StudyError(
+            f"Study '{study.study_id}' is registered with a different contract (sha256 "
+            f"{existing.sha256[:12]}). A changed contract is a new study: give it a new id."
+        )
+    return existing
 
 
 def _instant(at: datetime) -> str:

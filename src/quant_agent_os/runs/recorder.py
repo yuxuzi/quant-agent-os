@@ -12,6 +12,7 @@ from quant_agent_os import __version__
 from quant_agent_os.runs.models import AuditEvent, RunKind, RunRecord, RunStatus, UsageEvent
 from quant_agent_os.runs.redaction import redact, redact_error
 from quant_agent_os.runs.store import RunStore, RunStoreError
+from quant_agent_os.runs.studies import Ledger, recording_to
 from quant_agent_os.runtime.approvals import Approval
 from quant_agent_os.runtime.call import ToolCall
 from quant_agent_os.runtime.executor import NOT_STARTED, ToolCallRecord, ToolExecutor
@@ -83,10 +84,15 @@ class RunRecorder:
         self.tenant = tenant
         self.toolsets = toolsets or {}
 
+    def ledger(self) -> Ledger:
+        """Return this recorder's store, tenant, and principal, for the calls it records."""
+        return Ledger(self.store, self.tenant, self.principal)
+
     def call(self, executor: ToolExecutor, step: ToolCall) -> ToolCallRecord:
         """Execute ``step`` as a one-call run and record it."""
         run = self.start("call", step.tool, registry_digest=executor.registry.digest())
-        record = executor.execute(step, run_id=run.run_id)
+        with recording_to(self.ledger()):
+            record = executor.execute(step, run_id=run.run_id)
         self.record_call(record)
         self.finish(
             run,
@@ -151,7 +157,8 @@ class RunRecorder:
         waiting = steps or [
             ToolCall(tool=call.tool, arguments=call.arguments) for call in _waiting(stored.calls)
         ]
-        records = [executor.execute(step, run_id=run_id) for step in waiting]
+        with recording_to(self.ledger()):
+            records = [executor.execute(step, run_id=run_id) for step in waiting]
         for record in records:
             self.record_call(record)
         history = [*stored.calls, *records]

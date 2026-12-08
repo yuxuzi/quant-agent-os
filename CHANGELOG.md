@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Studies and the selection gate** (1.1 plan, H3 and H5; [decision 0041](docs/decisions/0041-a-harness-without-a-server-loop.md)):
+  `qaos study new`, `show`, and `holdout` register a study's contract in the run store, show its gate, and open its
+  holdout once (the receipt is written first, so a failure still spends it). `run_backtest` and `analyze_signal`
+  take optional `study`, `start`, and `end`: a tagged call must stay inside the in-sample window with a lag of at
+  least the contract's, and any call with `start` or `end` reads only those rows. Every backtest keeps its per-bar
+  gross returns and turnover on its record. The new read-only tool `selection_report` counts the trials from the
+  records (tagged calls, and untagged ones on the study's data), and applies the gate: PSR at one trial or DSR at
+  more, PBO by CSCV, positive net returns at the contract's costs and at a multiple of them, every call
+  attributed, and no read of the holdout window before its receipt. The `quant-strategy` skill teaches the loop.
+  The run store's schema is 6 (two new tables); an older qaos refuses a store this version upgraded.
 - **The run ledger** (1.1 plan, H1; [decision 0041](docs/decisions/0041-a-harness-without-a-server-loop.md)): each
   call's record keeps the study it was tagged with, the client's trace id, and each dataset it read with its
   fingerprint, row count, and first and last date, so a study's trials can be counted from the records. A client

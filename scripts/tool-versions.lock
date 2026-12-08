@@ -1013,6 +1013,20 @@
             "title": "Delisting Return",
             "type": "number"
           },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Last date read, included (YYYY-MM-DD)",
+            "title": "End"
+          },
           "horizons": {
             "anyOf": [
               {
@@ -1053,6 +1067,34 @@
           "signal": {
             "$ref": "#/$defs/FrameRef",
             "description": "Signal, dates by instruments"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "First date read, included (YYYY-MM-DD)",
+            "title": "Start"
+          },
+          "study": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A study the user registered (qaos study new): the call counts as its trial, and needs start and end inside its in-sample window",
+            "title": "Study"
           }
         },
         "required": [
@@ -3442,6 +3484,20 @@
             "title": "Delisting Return",
             "type": "number"
           },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Last date read, included (YYYY-MM-DD)",
+            "title": "End"
+          },
           "lag": {
             "default": 1,
             "description": "Bars from signal to trade",
@@ -3528,6 +3584,34 @@
           "signal": {
             "$ref": "#/$defs/FrameRef",
             "description": "Signal, dates by instruments"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "First date read, included (YYYY-MM-DD)",
+            "title": "Start"
+          },
+          "study": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A study the user registered (qaos study new): the call counts as its trial, and needs start and end inside its in-sample window",
+            "title": "Study"
           },
           "weighting": {
             "default": "dollar_neutral",
@@ -4065,6 +4149,522 @@
           "conventions"
         ],
         "title": "BacktestOutput",
+        "type": "object"
+      },
+      "permissions": [
+        "read_local_data"
+      ],
+      "version": "1.0.3"
+    },
+    "selection_report": {
+      "input_schema": {
+        "description": "A study to report on.",
+        "properties": {
+          "study": {
+            "description": "The id of a study from qaos study new",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "title": "Study",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study"
+        ],
+        "title": "SelectionRequest",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "Candidate": {
+            "description": "One candidate's statistics at the contract's costs, and its gate checks.",
+            "properties": {
+              "arguments": {
+                "additionalProperties": true,
+                "description": "Its last call's arguments",
+                "title": "Arguments",
+                "type": "object"
+              },
+              "bars": {
+                "title": "Bars",
+                "type": "integer"
+              },
+              "candidate": {
+                "description": "Canonical spec hash",
+                "title": "Candidate",
+                "type": "string"
+              },
+              "checks": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "title": "Checks",
+                "type": "object"
+              },
+              "confidence": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "PSR at N = 1, DSR at N >= 2",
+                "title": "Confidence"
+              },
+              "first_date": {
+                "format": "date",
+                "title": "First Date",
+                "type": "string"
+              },
+              "last_date": {
+                "format": "date",
+                "title": "Last Date",
+                "type": "string"
+              },
+              "mean_net": {
+                "title": "Mean Net",
+                "type": "number"
+              },
+              "mean_net_at_multiple": {
+                "title": "Mean Net At Multiple",
+                "type": "number"
+              },
+              "passed": {
+                "title": "Passed",
+                "type": "boolean"
+              },
+              "sharpe_ratio": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Annual, net at the contract's costs",
+                "title": "Sharpe Ratio"
+              },
+              "signal": {
+                "title": "Signal",
+                "type": "string"
+              },
+              "statistic": {
+                "enum": [
+                  "psr",
+                  "dsr"
+                ],
+                "title": "Statistic",
+                "type": "string"
+              }
+            },
+            "required": [
+              "candidate",
+              "signal",
+              "arguments",
+              "bars",
+              "first_date",
+              "last_date",
+              "sharpe_ratio",
+              "statistic",
+              "confidence",
+              "mean_net",
+              "mean_net_at_multiple",
+              "checks",
+              "passed"
+            ],
+            "title": "Candidate",
+            "type": "object"
+          },
+          "Evidence": {
+            "description": "One statement in a report and the sources that support it.\n\n``retrieved`` statements quote or paraphrase a source, ``computed`` statements come from a\ndeterministic tool, and ``interpretation`` statements are model-generated and must be\nlabelled as such.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "retrieved",
+                  "computed",
+                  "interpretation"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "sources": {
+                "items": {
+                  "$ref": "#/$defs/SourceRef"
+                },
+                "title": "Sources",
+                "type": "array"
+              },
+              "statement": {
+                "minLength": 1,
+                "title": "Statement",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "statement"
+            ],
+            "title": "Evidence",
+            "type": "object"
+          },
+          "Holdout": {
+            "description": "The holdout's state, and what this run store shows about reads of its window.",
+            "properties": {
+              "reads_before_receipt": {
+                "description": "Calls that read the holdout window first",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Reads Before Receipt",
+                "type": "array"
+              },
+              "receipt": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/HoldoutReceipt"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "records_checked": {
+                "title": "Records Checked",
+                "type": "integer"
+              },
+              "spent": {
+                "title": "Spent",
+                "type": "boolean"
+              },
+              "statement": {
+                "title": "Statement",
+                "type": "string"
+              },
+              "window": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "format": "date",
+                    "type": "string"
+                  }
+                ],
+                "title": "Window",
+                "type": "array"
+              }
+            },
+            "required": [
+              "window",
+              "spent",
+              "records_checked",
+              "statement"
+            ],
+            "title": "Holdout",
+            "type": "object"
+          },
+          "HoldoutReceipt": {
+            "description": "The one use of a study's holdout, written before any holdout data is read.",
+            "properties": {
+              "candidate": {
+                "description": "The canonical spec hash of the candidate run once",
+                "title": "Candidate",
+                "type": "string"
+              },
+              "contract_sha256": {
+                "title": "Contract Sha256",
+                "type": "string"
+              },
+              "opened_at": {
+                "format": "date-time",
+                "title": "Opened At",
+                "type": "string"
+              },
+              "opened_by": {
+                "title": "Opened By",
+                "type": "string"
+              },
+              "study": {
+                "title": "Study",
+                "type": "string"
+              },
+              "tenant": {
+                "default": "local",
+                "title": "Tenant",
+                "type": "string"
+              }
+            },
+            "required": [
+              "study",
+              "contract_sha256",
+              "candidate",
+              "opened_by"
+            ],
+            "title": "HoldoutReceipt",
+            "type": "object"
+          },
+          "SourceRef": {
+            "description": "Where a fact came from: a stable identifier plus an optional location inside it.",
+            "properties": {
+              "location": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Location"
+              },
+              "source_id": {
+                "minLength": 1,
+                "title": "Source Id",
+                "type": "string"
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Title"
+              }
+            },
+            "required": [
+              "source_id"
+            ],
+            "title": "SourceRef",
+            "type": "object"
+          },
+          "Trials": {
+            "description": "How the trials were counted. ``n`` is what the statistics use.",
+            "properties": {
+              "failed_calls": {
+                "description": "Counted calls that failed; outside n",
+                "title": "Failed Calls",
+                "type": "integer"
+              },
+              "lower_bound": {
+                "description": "True when n may undercount the trials",
+                "title": "Lower Bound",
+                "type": "boolean"
+              },
+              "n": {
+                "description": "Distinct candidates, by spec hash, that returned a result",
+                "title": "N",
+                "type": "integer"
+              },
+              "raw_calls": {
+                "description": "Every call counted, repeats included",
+                "title": "Raw Calls",
+                "type": "integer"
+              },
+              "reasons": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Reasons",
+                "type": "array"
+              },
+              "signal_studies": {
+                "description": "Candidates tried only as a signal study",
+                "title": "Signal Studies",
+                "type": "integer"
+              },
+              "tagged_calls": {
+                "title": "Tagged Calls",
+                "type": "integer"
+              },
+              "unattributed": {
+                "description": "Calls whose data or window cannot be recovered",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Unattributed",
+                "type": "array"
+              },
+              "with_series": {
+                "description": "Candidates with a backtest series in the ledger",
+                "title": "With Series",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "n",
+              "with_series",
+              "signal_studies",
+              "raw_calls",
+              "tagged_calls",
+              "failed_calls",
+              "lower_bound"
+            ],
+            "title": "Trials",
+            "type": "object"
+          }
+        },
+        "description": "A study's trials, statistics, gate, and holdout, counted from the run store.",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/$defs/Candidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "contract_sha256": {
+            "title": "Contract Sha256",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/$defs/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "failed_checks": {
+            "description": "Study-wide checks that failed",
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed Checks",
+            "type": "array"
+          },
+          "gate": {
+            "enum": [
+              "pass",
+              "fail"
+            ],
+            "title": "Gate",
+            "type": "string"
+          },
+          "gate_bars": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Gate Bars",
+            "type": "object"
+          },
+          "holdout": {
+            "$ref": "#/$defs/Holdout"
+          },
+          "hypothesis": {
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "operator_statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Statement"
+          },
+          "pbo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pbo"
+          },
+          "pbo_note": {
+            "title": "Pbo Note",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The best passing candidate by Sharpe ratio",
+            "title": "Selected"
+          },
+          "sharpe_variance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "V: variance of annual Sharpe ratios",
+            "title": "Sharpe Variance"
+          },
+          "statements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "study": {
+            "title": "Study",
+            "type": "string"
+          },
+          "trials": {
+            "$ref": "#/$defs/Trials"
+          },
+          "years_needed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Years of data the best candidate's Sharpe ratio needs to pass at this bar",
+            "title": "Years Needed"
+          }
+        },
+        "required": [
+          "study",
+          "contract_sha256",
+          "hypothesis",
+          "gate",
+          "selected",
+          "failed_checks",
+          "trials",
+          "sharpe_variance",
+          "pbo",
+          "pbo_note",
+          "candidates",
+          "holdout",
+          "years_needed",
+          "gate_bars",
+          "scope",
+          "operator_statement",
+          "statements"
+        ],
+        "title": "SelectionReport",
         "type": "object"
       },
       "permissions": [
