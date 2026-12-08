@@ -71,8 +71,24 @@ def test_planted_signal_pays_at_lag_one_and_leak_only_at_lag_zero(tmp_path: Path
     assert abs(_sharpe(tmp_path, leaky.leaky, lag=1)) < 0.5
 
 
+def assert_matches(run: dict[str, Any], baseline: dict[str, Any]) -> None:
+    """Every choice, claim, score, and statistic exactly; result bytes within 1%.
+
+    A tool's output holds floats whose printed digits differ between platforms' math libraries,
+    so its size in bytes moves by a few bytes on Linux; nothing the client decides does.
+    """
+
+    def stable(output: dict[str, Any]) -> dict[str, Any]:
+        rows = [{k: v for k, v in row.items() if k != "result_bytes"} for row in output["results"]]
+        return {**output, "results": rows}
+
+    assert stable(run) == stable(baseline)
+    for got, want in zip(run["results"], baseline["results"], strict=True):
+        assert abs(got["result_bytes"] - want["result_bytes"]) <= 0.01 * want["result_bytes"]
+
+
 def test_dev_seed_run_matches_the_baseline() -> None:
-    assert _dev_run() == json.loads(BASELINE.read_text("utf-8"))
+    assert_matches(_dev_run(), json.loads(BASELINE.read_text("utf-8")))
 
 
 def test_every_family_is_scored_on_dev_seeds() -> None:
