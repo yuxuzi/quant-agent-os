@@ -212,6 +212,10 @@
     "check_restatements": "def(rows: 'Sequence[Mapping[str, Any]]', *, key: 'Sequence[str]' = ('entity', 'date'), value: 'str' = 'value', config: 'QualityConfig | None' = None, name: 'str' = '') -> 'QualityReport'",
     "run_checks": "def(subject: 'Subject', *, checks: 'Sequence[str | Check] | None' = None, config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None) -> 'QualityReport'"
   },
+  "quant_toolbox.quality.frame": {
+    "Profile": "dataclass(name: str, rows: int, columns: int, summary: Any, missing_by_date: Any, duplicates: Any, frequency: str, dates_sorted: bool, info: str)",
+    "explore": "def(data: 'Any', *, name: 'str' = 'data') -> 'Profile'"
+  },
   "quant_toolbox.report": {
     "Block": "union: CalloutBlock | ChartBlock | GroupBlock | TableBlock | TextBlock",
     "CALLOUT_LEVELS": "constant: tuple = ('info', 'warning', 'error')",

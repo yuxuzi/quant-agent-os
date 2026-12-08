@@ -86,6 +86,8 @@ fund-specific, so the owner can decide whether 1.1 ships it.
 
 Quant Toolbox additions from the reports plan ([R2 and R3](quant-toolbox-reports.md)) and the
 [evolution plan](quant-toolbox-evolution.md) ship in 1.0.4 as they merge, since a patch may add names.
+So does the [pandas data-quality API](quant-toolbox-quality-frame.md) (`quality.frame`), for exploring,
+checking, and fixing data in a notebook.
 
 ## 3. Delivery order
 

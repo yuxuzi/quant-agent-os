@@ -76,7 +76,7 @@ def _surface() -> dict[str, dict[str, str]]:
             for name in ("MissingExtraError", "features")
         }
     }
-    for name in quant_toolbox.SUBPACKAGES:
+    for name in (*quant_toolbox.SUBPACKAGES, "quality.frame"):
         module = importlib.import_module(f"quant_toolbox.{name}")
         surface[module.__name__] = {
             item: _describe(getattr(module, item)) for item in sorted(module.__all__)
