@@ -154,6 +154,8 @@ next step; do not describe unmeasured improvements as customer outcomes.
 
 ## 5. What 1.1 then needs
 
+The [1.1 plan](release-1.1.md) carries these items and adds the harness (decided 2026-12-07).
+
 A written owner decision, from 1.0.4's measurements, that the mapping holds; then W1, W2, and W3's 1.1
 columns, C10, C6 again with a mapping, the move of the maturity classifier (section 6), and the
 promotion of the preview's names, with their entries in the public API lock and the configuration

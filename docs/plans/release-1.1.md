@@ -1,0 +1,232 @@
+# 1.1: a harness for the loops clients run, and the mapping as a promise
+
+Status: proposed on 2026-12-07; revised the same day after a review. The owner decided that 1.1 introduces a
+harness. 1.1 also carries what [1.0.4](release-1.0.4.md) leaves for it, and it still ships only after the
+owner's written decision, from 1.0.4's measurements, that the mapping holds. This plan does not authorize a
+release.
+
+## What a harness means here
+
+A harness is the code around a model that decides what it sees, what it can do, and when its work counts as
+done. In qaos the client runs the loop and the platform calls no model
+([decision 0016](../decisions/0016-clients-orchestrate.md)), so 1.1 does not add a loop. It adds the parts a
+loop cannot be trusted to supply for itself:
+
+- **gates**: deterministic checks that decide whether a step's result counts;
+- **a ledger**: what was tried, counted from the run records, never from the model;
+- **contracts**: what "done" means, written by the user before the work starts;
+- **a one-use holdout**: data a study cannot read through qaos until the user spends it once;
+- **a benchmark**: whether clients, with our skills and tools, actually pass the gates.
+
+The rule, from [Hard to Fool](agent-harness-research.md#2-agents-that-search-for-strategies): *the model
+proposes, code decides, the user approves.* [Decision 0041](../decisions/0041-a-harness-without-a-server-loop.md)
+records it; the [research notes](agent-harness-research.md) say where each idea comes from.
+
+**What qaos can see.** qaos sees the calls made to it, and nothing else. A client such as Claude Code also
+has a shell, other MCP servers, and the user's files; on a local stdio setup the client and the data are on
+the same machine. Every claim below is about calls through qaos, and the reports say so.
+
+## Loop 1: onboarding a dataset
+
+A fund engineer asks their client to get `px_ret_usd` ready to serve.
+
+```text
+1. Scan      check_dataset(px_ret_usd)                 -> findings, a draft rules file
+2. Propose   the client explains the draft             -> each fix: class, evidence
+3. Verify    check_dataset(px_ret_usd, rules=draft)    -> findings after, cells changed, gate: pass/fail
+4. Approve   the user edits and saves quality/px_ret_usd.toml, and names it in the mapping file
+5. Serve     the mapped store applies the saved rules on every read; the source never changes
+6. Watch     the scheduled job runs the same rules and sends a notice on new findings (decision 0038)
+```
+
+- **Fix classes are decided by code, and only one class is on in the draft.**
+  - *Structural* fixes follow from the table's definition alone: sort dates, drop a row that repeats a key
+    with identical values. On in the draft.
+  - *Semantic* fixes change what a number means: percent to decimal, sign, scale, units. The distribution
+    ("98% of |values| > 1; median 0.4") is evidence for proposing one, not proof. Off until the mapping
+    declares the source's unit or the user turns the fix on.
+  - *Lossy* fixes (fill, clip, drop disagreeing rows) are off until the user turns them on, as `qf.fix`
+    already decides.
+  - Anything else is a finding with no fix. Each proposed fix carries its evidence.
+- **The gate is a conjunction:** the targeted findings are gone, no new finding appears, every changed cell
+  is in the change list, every other cell is identical, and row and key counts reconcile.
+- **Nothing is applied by the client.** `check_dataset` is read-only, and a draft passed as `rules` is a dry
+  run. Only a rules file the user saved, named in the mapping file the user wrote, changes what is served.
+- **The client sees at most 20 flagged or changed cells per check,** never whole columns.
+
+## Loop 2: selecting a strategy
+
+A researcher asks their client whether 12-1 momentum works on the fund's universe.
+
+```text
+1. Hypothesis  find_related_signals, the quant-strategy skill  -> a cited spec
+2. Contract    the client drafts studies/mom-12-1.toml; the user runs
+               qaos study new studies/mom-12-1.toml           -> contract hashed into the run store
+3. Search      run_backtest(..., study="mom-12-1")             -> confined to the in-sample window
+4. Gate        selection_report(study="mom-12-1")              -> trials, PSR or DSR, PBO, costs, pass/fail
+5. Holdout     the user runs qaos study holdout mom-12-1 --candidate <hash>
+               -> receipt written first, frozen spec run once on the holdout, result recorded
+6. Report      computed, retrieved, and interpretation evidence kept apart
+```
+
+**The contract** names the universe, the in-sample and holdout windows, the parameter space, the costs, the
+benchmark Sharpe ratio (default 0), and the bars the gate uses. It is recorded in one run store, and the
+study counts in that store only. Changing the contract starts a new study; trials of related studies are
+reported together.
+
+**Which calls count.** Every backtest or signal call tagged with the study counts. So does an untagged call
+on the same signal and returns, when its arguments and data versions establish the match:
+
+- on a team server, when it comes from the study's principal and tenant;
+- on stdio, which has one tenant and no bound caller ([decision 0013](../decisions/0013-identity-and-tenancy.md)),
+  from anyone: every matching call in the store counts. Counting errs toward more trials, never fewer, so a
+  local study can still be certified, for that store.
+
+A call whose dataset or date window cannot be recovered is listed as unattributed. With any unattributed
+call, the trial count is a lower bound, the report says so, and the gate does not pass. Raw and distinct
+counts are both reported.
+
+**The statistics, defined.**
+
+- The trials *N* are the distinct candidates (by canonical spec hash) that returned a series. Failed calls are
+  reported beside them, outside *N*.
+- *V* is the sample variance of those candidates' annual in-sample Sharpe ratios.
+- *N* = 1 (a pre-registered hypothesis, run once): the probabilistic Sharpe ratio (PSR) against the
+  contract's benchmark Sharpe ratio. DSR does not apply, and Quant Toolbox refuses it.
+- *N* ≥ 2: the deflated Sharpe ratio (DSR) at *N* and *V*, and the probability of backtest overfitting (PBO)
+  by CSCV on the candidates' return matrix. PBO needs enough bars for the contract's blocks (16 by default);
+  with fewer, it is "not computed" and the gate does not pass.
+- Trials in a parameter sweep are correlated, so *N* overstates the independent trials and DSR errs strict.
+  An effective-*N* estimate may be reported beside it later, never instead of it.
+
+DSR and PBO measure selection among trials ([Bailey and López de Prado](agent-harness-research.md#2-agents-that-search-for-strategies)).
+They do not detect leakage.
+
+**The ledger stores the inputs to the statistics, not summaries.** For each distinct candidate: its spec
+hash, dataset fingerprints, in-sample bar dates, per-bar gross returns, and per-bar cost at the contract's
+rates. The backtest charges cost linearly per unit of turnover, so net returns at any multiple *k* of the
+costs are gross − *k* × cost. The doubled-cost check and the CSCV matrix are rebuilt from the records, never
+by rerunning against data that may have changed. The study store stays in the firm's installation; `qaos runs
+export` writes identifiers and hashes, and the series only when the operator exports run data explicitly.
+
+**Leakage is stopped by structure, for calls through qaos.** A leaky oracle passes DSR and PBO
+([Gençay](agent-harness-research.md#2-agents-that-search-for-strategies)). A study call must state a bounded
+`start` and `end` inside the in-sample window; the resolver enforces the window against the dated rows
+actually read, and the ledger records those dates and the data fingerprints. A call whose read window cannot
+be established is refused. In a study the trade lag is at least one bar (today `lag=0` is allowed), and the
+as-of fields of 1.0.4 say which vintage was used. Untagged calls keep their current behavior.
+
+**The gate is a conjunction:** PSR (*N* = 1) or DSR (*N* ≥ 2) at or above the contract's bar (default 0.95);
+a positive mean net return at the contract's costs and at doubled costs; PBO below the contract's bar when
+*N* ≥ 2; and no unattributed call. A ranking only chooses among the candidates that pass.
+
+**The holdout opens once.** Its receipt is written before any data is read, and a failure still spends it.
+The report states what was checked and nothing more: "no call through this server read the holdout window
+before the receipt (checked from 214 records in this run store)". It does not claim the search never saw the
+holdout: a shell command, another MCP server, or a local file would not appear in qaos's records. A firm that
+wants isolation runs studies against its team server, with holdout data the researcher's machine cannot
+read; the contract may record the operator's statement that this is so, and the report shows it as a
+statement, not a measurement. The report also says that a holdout before the client model's training cutoff
+cannot rule out the model's memory.
+
+## The benchmark
+
+**Targets, named in every result.**
+
+| Target | Runs | What it measures |
+| --- | --- | --- |
+| Scripted client | In CI, offline | Tools, gates, and the ledger, with no model |
+| Claude Code, headless, with the plugin | Opt-in; needs the `claude` program on `PATH`, as the Quarto smoke test needs `quarto` | The product as users run it: the plugin, the skills, and the client's own tools |
+| Direct API client | Only if a model comparison is asked for | A model on the bare tools. Its results are API-client results, never Claude Code's |
+
+Each live result records the model and its version, the client and its version, the plugin and a hash of the
+skills, the qaos version, and the full trace: the client's own tool calls (Claude Code's `stream-json`
+output) and qaos's run records, joined through the task's study id.
+
+**Tasks are generated, and the sealed split is sealed by construction.** Onboarding tasks come from seeded
+datasets with planted problems, like `quality.scenarios`. Strategy tasks come from seeded synthetic markets:
+noise signals, one planted signal, a leaky trap, and an overfitting trap. Synthetic markets also keep the
+model's memory of real markets out of the score.
+
+- The generator and the dev seeds are in the repository, for tuning skills.
+- The sealed seeds are held by the owner, outside the repository and outside every development workspace, so
+  no development session, human or agent, can read a sealed task.
+- The owner runs the sealed evaluation. Developers see aggregate scores per task family, not tasks or traces.
+- Each release draws fresh sealed seeds, so no report reuses a set an earlier report exposed. The previous
+  release's sealed seeds then join the dev seeds.
+
+**Scores:** criteria passed and all-pass per task; pass^k over repeated runs; false discoveries in the
+strategy tasks; calls and bytes.
+
+## Criteria
+
+| # | Criterion | Acceptance evidence |
+| --- | --- | --- |
+| H1 | **Ledger.** Calls take an optional `study` and an optional client trace id; records keep both, with each call's date window and data fingerprints; `qaos runs export` adds them | Record and export tests; the upgrade drill; old records read unchanged |
+| H2 | **Onboarding.** `check_dataset` (findings, draft, dry-run gate) and a `quality` key per dataset in the mapping file | Every `quality.scenarios` case: planted problems found, clean data untouched, no semantic or lossy fix on in a draft; Corvane's and Sablecroft's real problems fixed only through saved rules |
+| H3 | **Studies.** `qaos study new`, `show`, and `holdout`; optional `study`, `start`, and `end` on the backtest and signal tools; `selection_report`; PBO by CSCV in Quant Toolbox | Known answers for PSR at *N* = 1 and DSR and PBO at *N* ≥ 2; the doubled-cost result rebuilt from stored series; stdio and team-server attribution; a planted look-ahead caught by structure; the holdout refused a second time and spent by a crash |
+| H4 | **Benchmark.** The generator, the scripted target in CI, the Claude Code target opt-in, and the sealed-seed procedure | Baselines committed for the dev seeds, like the agent-efficiency evaluation; the owner's sealed report for the release |
+| H5 | **Skills.** A data-onboarding skill, and the study loop in `quant-strategy` | `tests/server/test_skills.py`; agent-efficiency delta reported |
+| C1, C2 | **The mapping as a promise** (carried from 1.0.4): the mapping file in the configuration reference, `MappedDatasetStore` in `quant_platform`'s `__all__`, and `qaos` commands to validate and preview a mapping | As 1.0.4 lists them, plus the `quality` key |
+| C6 | **First use again,** with a mapping and loop 1 | A clean-environment rehearsal with its time and corrections recorded |
+| C10 | **Valid data references** in tool schemas, per caller (carried from 1.0.4) | As 1.0.4 lists it |
+
+Every public-surface change is additive, as a minor release allows
+([decision 0035](../decisions/0035-what-1.0-promises.md)): two tools, optional inputs, record fields, three
+commands, a mapping key, and Quant Toolbox names. Study-window refusals apply only to calls that opt into a
+registered study. The 1.1 release pull request also moves the maturity classifier to `4 - Beta` (owner's
+decision of 2026-12-03).
+
+## Order
+
+1. **Before 1.1:** 1.0.4 ships, and steps 2–4 (check, fix, rules) of the pandas data-quality work in pull
+   request #148 merge. Loop 1 is built on those merged APIs and scenarios; if they have not merged, H2 does
+   not start. The acceptance evidence for H2 names the exact scenario suite and supported rules version.
+2. **Ledger (H1).** Small, and everything else counts from it.
+3. **Benchmark skeleton (H4):** the generator and the scripted target, so each later phase reports its own
+   numbers.
+4. **Loop 1 (H2, H5)** with the mapping's promotion (C1, C2), since its rules are named in the mapping file.
+5. **Loop 2 (H3, H5).**
+6. **The Claude Code target and the first sealed report, first use again (C6), C10,** then the release
+   candidate.
+
+One pull request per phase, CI on Python 3.12 only, and the last one labelled `full-ci`.
+
+## Decisions for the owner
+
+These are recommendations for the owner to accept or change before implementation; they are not release
+authorization.
+
+1. **The live benchmark's target.** Recommend Claude Code, headless, with the plugin: it measures what users
+   run, and it needs the `claude` program, not a new Python dependency. A direct API client would need a
+   development-only dependency; leave it until a model comparison is asked for.
+2. **Who holds the sealed seeds.** Recommend the owner, outside the repository, with a fresh draw per release.
+3. **Confining study calls to the in-sample window.** Recommend enforcing the window on tagged study calls.
+   Untagged calls keep their behavior but are reconciled against the ledger; an unattributed call makes the
+   study result unverified, not a clean pass.
+4. **Findings left after the saved fixes.** Recommend serving with a notice by default, and refusing only
+   when a user-saved rule marks a finding `severity = "error"`.
+5. **Studies and the holdout as commands, not tools.** Recommend commands: the user initiates the one-use
+   action, and no new consequential tool permission or approval flow is introduced.
+
+## Out of scope
+
+- A loop, planner, or model call in the server; multi-agent features (decision 0016).
+- A client applying fixes or opening a holdout; approvals created from tool or model output.
+- Observing or restricting what a client does outside qaos (its shell, files, or other servers).
+- An automatic optimiser for the skills (Meta-Harness). The benchmark and ledger come first.
+- Gates graded by a model. A model-graded rubric may appear in the benchmark as a labelled measurement.
+- Anything that places orders or reads live positions.
+
+## Risks
+
+- **Overstating what the records prove.** Every integrity statement names the route it checked (calls
+  through this server, in this run store). Tests hold the report's wording to that.
+- **Goodhart on the benchmark.** Tuning skills against it is itself a search. Sealed seeds stay outside every
+  development workspace and are drawn fresh each release.
+- **Gates that encode an assumption models outgrow.** Each gate's docstring names its assumption, and the
+  benchmark runs with it removed to show what it still buys.
+- **Statistics with little power.** Most honest studies will end "not distinguishable from luck"; the
+  report says so plainly, with the years of data a given Sharpe ratio would need.
+- **Mistaking the report for advice.** Results carry the evidence kinds they have always carried, and a
+  study's report says it is research, not a recommendation to trade.

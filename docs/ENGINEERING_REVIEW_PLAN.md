@@ -11,7 +11,7 @@ fund](plans/archive/proposals-0.8.md) (which also carries the earlier proposals 
 and [the 1.0.2 patch](plans/archive/release-1.0.2.md).
 
 [1.0.3](plans/release-1.0.3.md) is released (2026-12-06). The proposed next release is
-[1.0.4: prove the data mapping](plans/release-1.0.4.md); 1.1 waits until its measurements show the mapping holds. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
+[1.0.4: prove the data mapping](plans/release-1.0.4.md); 1.1 waits until its measurements show the mapping holds; [the 1.1 plan](plans/release-1.1.md) adds a harness for the loops clients run. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
 and [evolution](plans/quant-toolbox-evolution.md). [The real-paper evaluation](plans/real-corpus-eval.md)
 is a standing measurement record.
 
