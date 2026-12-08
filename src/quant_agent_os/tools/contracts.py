@@ -11,6 +11,7 @@ from typing import Any, Generic, TypeVar, get_type_hints
 from pydantic import BaseModel
 
 from quant_agent_os.tools.permissions import Permission
+from quant_agent_os.tools.references import References
 
 InputT = TypeVar("InputT", bound=BaseModel)
 OutputT = TypeVar("OutputT", bound=BaseModel)
@@ -62,6 +63,10 @@ class ToolSpec(Generic[InputT, OutputT]):
     is ``MAJOR.MINOR.PATCH``. A firm's own tool keeps its own semver: major for a breaking
     schema or meaning change, minor for additions, patch for fixes (decision 0015). A tool the
     platform serves takes the platform's version instead (decision 0039).
+
+    ``references``, for a tool whose inputs name datasets, returns the dataset ids and columns
+    served to the current caller, which its listed input schema offers as enums
+    (`quant_agent_os.tools.references`).
     """
 
     name: str
@@ -76,6 +81,7 @@ class ToolSpec(Generic[InputT, OutputT]):
     deterministic: bool = True
     idempotent: bool = True
     deprecated: Deprecation | None = None
+    references: References | None = None
 
     def __post_init__(self) -> None:
         if not _TOOL_NAME.fullmatch(self.name):
@@ -140,6 +146,7 @@ def tool(
     deterministic: bool = True,
     idempotent: bool = True,
     deprecated: Deprecation | None = None,
+    references: References | None = None,
 ) -> Callable[[Callable[[InputT], OutputT]], ToolSpec[InputT, OutputT]]:
     """Turn ``def fn(params: InputModel) -> OutputModel`` into a `ToolSpec`.
 
@@ -172,6 +179,7 @@ def tool(
             deterministic=deterministic,
             idempotent=idempotent,
             deprecated=deprecated,
+            references=references,
         )
 
     return decorate
