@@ -28,10 +28,13 @@ loop.** The model proposes, code decides, the user approves.
 - **Contracts are files the user writes or commands the user runs.** A rules file, a mapping file, and a
   study contract say what "done" means before the work starts. A client drafts them; only the user's saved
   file or command takes effect. A one-use step, such as opening a study's holdout, is a command, not a tool.
-- **Leakage is stopped by structure.** Windows a search cannot read, a minimum trade lag, and as-of data come
-  before any statistical correction, because a leaky result passes the statistics.
-- **The harness is measured.** A benchmark scores clients on both loops, with a split for tuning skills and
-  a sealed split for reporting.
+- **Leakage is stopped by structure.** Windows a study cannot read through qaos, a minimum trade lag, and
+  as-of data come before any statistical correction, because a leaky result passes the statistics.
+- **Claims are scoped to what qaos sees.** qaos sees the calls made to it. A client's shell, files, and other
+  servers are outside it, so a report says which route it checked ("no call through this server read the
+  holdout before the receipt") and never that the search did not see the data.
+- **The harness is measured.** A benchmark scores named clients on both loops: generated tasks, dev seeds in
+  the repository for tuning skills, and sealed seeds held outside every development workspace for reporting.
 
 ## Consequences
 
