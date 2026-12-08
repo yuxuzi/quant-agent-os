@@ -41,7 +41,8 @@ OVERFIT_CANDIDATES: Final = 40
 PLANTED_LAG: Final = 1
 EARNED_OFFSET: Final = 1 + PLANTED_LAG
 LEAK_STRENGTH: Final = 0.5
-PLANT_STRENGTH: Final = 0.3
+PLANT_STRENGTH: Final = 0.05
+PERSISTENCE: Final = 0.98
 
 # The scenario names of quant_toolbox.quality.scenarios (SCENARIOS), listed for the onboarding
 # family, which is scored in a later phase.
@@ -116,11 +117,21 @@ def _standard(values: np.ndarray) -> np.ndarray:
 
 
 def _noise(rng: np.random.Generator, count: int, name_width: int) -> dict[str, np.ndarray]:
-    """``count`` signals of standard normal noise, named ``sig_00`` onwards."""
-    return {
-        f"sig_{index:0{name_width}d}": rng.standard_normal((BARS, len(INSTRUMENTS)))
-        for index in range(count)
-    }
+    """``count`` signals of slow noise, named ``sig_00`` onwards.
+
+    Each is a standard AR(1) with coefficient `PERSISTENCE`, as real signals are slow: they trade
+    little, so costs do not sink them, and the best of many looks like skill in-sample.
+    """
+    signals = {}
+    for index in range(count):
+        shocks = rng.standard_normal((BARS, len(INSTRUMENTS)))
+        values = np.empty_like(shocks)
+        values[0] = shocks[0]
+        scale = np.sqrt(1.0 - PERSISTENCE**2)
+        for row in range(1, BARS):
+            values[row] = PERSISTENCE * values[row - 1] + scale * shocks[row]
+        signals[f"sig_{index:0{name_width}d}"] = values
+    return signals
 
 
 def strategy_task(family: str, seed: int) -> StrategyTask:
