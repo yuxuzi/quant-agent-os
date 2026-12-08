@@ -1,4 +1,4 @@
-"""Known answers for the Sharpe ratio's standard error, PSR, DSR, and minimum track record."""
+"""Known answers for the Sharpe ratio's standard error, PSR, DSR, track record, and PBO."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from quant_toolbox.performance import (
     expected_maximum_sharpe,
     minimum_track_record,
     probabilistic_sharpe_ratio,
+    probability_of_backtest_overfitting,
     sharpe_ratio,
     sharpe_standard_error,
 )
@@ -122,3 +123,63 @@ def test_undefined_inference_is_nan_and_bad_arguments_are_refused() -> None:
         deflated_sharpe_ratio(_returns(), 252, trials=5, trial_sharpe_variance=-1.0)
     with pytest.raises(ValueError, match="confidence"):
         minimum_track_record(_returns(), 252, confidence=1.0)
+
+
+def test_pbo_known_answer_with_two_blocks_and_three_candidates() -> None:
+    # Blocks A = rows 0-1 and B = rows 2-3. Each 2-bar column (x, y) with spread 2 has Sharpe
+    # proportional to its mean: in A, col1 (mean 2) > col2 (1) > col0 (0), so A's in-sample best
+    # is col1. In B, col0 and col1 are identical with mean 2 (tied at the top) and col2 has mean
+    # 0, so B's in-sample best is col0 (lowest index). A in, B out: col1 ranks 2.5 of 3 (tied with
+    # col0), w = 2.5 / 4 = 5/8, logit = ln(5/3) > 0. B in, A out: col0 ranks 1 (lowest in A),
+    # w = 1/4, logit = ln(1/3) < 0. One logit on each side, so PBO = 0.5.
+    matrix = [[-1.0, 1.0, 0.0], [1.0, 3.0, 2.0], [1.0, 1.0, -1.0], [3.0, 3.0, 1.0]]
+
+    result = probability_of_backtest_overfitting(matrix, blocks=2)
+
+    assert result.logits == pytest.approx([math.log(5 / 3), math.log(1 / 3)])
+    assert result.pbo == 0.5
+    assert result.splits == 2 and result.blocks == 2
+
+
+def test_pbo_of_pure_noise_is_near_a_coin_flip() -> None:
+    returns = np.random.default_rng(7).normal(0.0, 1.0, (1600, 50))
+
+    result = probability_of_backtest_overfitting(returns, blocks=16)
+
+    assert 0.3 < result.pbo < 0.7
+    assert result.splits == 12870
+
+
+def test_pbo_of_a_true_signal_is_low() -> None:
+    rng = np.random.default_rng(7)
+    returns = rng.normal(0.0, 1.0, (1600, 50))
+    returns[:, 0] += 0.2  # column 0 has mean +0.2 standard deviations per bar
+
+    result = probability_of_backtest_overfitting(returns, blocks=16)
+
+    assert result.pbo < 0.1
+
+
+def test_pbo_refuses_bad_blocks_candidates_values_and_length() -> None:
+    good = np.random.default_rng(3).normal(0.0, 1.0, (40, 4))
+    with pytest.raises(ValueError, match="even number"):
+        probability_of_backtest_overfitting(good, blocks=3)
+    with pytest.raises(ValueError, match="even number"):
+        probability_of_backtest_overfitting(good, blocks=0)
+    with pytest.raises(ValueError, match="candidates"):
+        probability_of_backtest_overfitting(good[:, :1], blocks=4)
+    with pytest.raises(ValueError, match="finite"):
+        bad = good.copy()
+        bad[5, 2] = math.nan
+        probability_of_backtest_overfitting(bad, blocks=4)
+    with pytest.raises(ValueError, match="bars"):
+        probability_of_backtest_overfitting(good[:7], blocks=4)
+
+
+def test_pbo_has_c_blocks_over_half_splits() -> None:
+    good = np.random.default_rng(5).normal(0.0, 1.0, (40, 4))
+
+    result = probability_of_backtest_overfitting(good, blocks=4)
+
+    assert result.splits == 6
+    assert len(result.logits) == 6

@@ -6,6 +6,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`performance.probability_of_backtest_overfitting`** (PBO by CSCV, Bailey, Borwein, López de Prado and Zhu, 2017) gives the share of splits in which a trial's in-sample best falls at or below the out-of-sample median, with one logit per split; `OverfittingResult` holds the result. Candidates must be compared on the same bars, and it measures selection among the trials tried, not leakage.
+
 ### Fixed
 
 - **`Versions.commit` recovers from an interrupted commit.** A commit that stopped after writing `vN.csv`
