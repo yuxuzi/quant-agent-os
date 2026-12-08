@@ -34,6 +34,11 @@ All notable changes to this project are documented here. The format follows
   source lacks a mapped column or whose rows fail `quant_toolbox.data.model.validate`; nothing is served
   partly. Restated figures serve their latest vintage, or the one known on a given day. A preview: its
   names are private and its file format may change before 1.1.
+- **Twenty-five Quant Toolbox scenarios** ([examples/mock-funds/toolbox-scenarios](examples/mock-funds/toolbox-scenarios/README.md)):
+  quants at fictional firms use the toolbox directly, from a monthly letter to PV01, purged
+  cross-validation, Quarto tear sheets, and restated NAV vintages; 554 checks against numpy-only answers
+  and named refusals run in about 3 seconds. Their findings fixed eleven unhelpful errors or silent
+  results in Quant Toolbox ([its changelog](packages/quant-toolbox/CHANGELOG.md)).
 
 ### Fixed
 

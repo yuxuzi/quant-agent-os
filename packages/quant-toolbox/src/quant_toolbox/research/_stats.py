@@ -36,8 +36,8 @@ def information_coefficient(
     """Per-bar correlation between a signal and forward returns (both bars by assets).
 
     ``rank=True`` gives the rank (Spearman) coefficient, ranking each bar's valid pairs with
-    tied values at their average rank; otherwise Pearson. A bar whose signal or returns are all
-    equal has no coefficient (NaN).
+    tied values at their average rank; otherwise Pearson. A bar with fewer than `MIN_PAIRS` valid
+    pairs, or whose signal or returns are all equal, has no coefficient (NaN).
     """
     left = np.asarray(signal, dtype=np.float64)
     right = np.asarray(forward_returns, dtype=np.float64)

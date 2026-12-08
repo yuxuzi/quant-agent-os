@@ -169,6 +169,11 @@ def factor_exposures(
     w = np.array([weights[name] for name in names], dtype=np.float64)
     returns = _matrix([asset_returns[name] for name in names])
     f = _matrix([factor_returns[factor] for factor in factors])
+    if len(f) != len(returns):
+        raise ValueError(
+            f"The factor returns have {len(f)} periods and the asset returns {len(returns)}; "
+            "align them to the same dates first."
+        )
     if len(f) <= len(factors) + 1:
         raise ValueError(
             f"A regression on {len(factors)} factors needs more than {len(factors) + 1} periods; "

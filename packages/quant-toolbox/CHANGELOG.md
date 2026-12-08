@@ -17,6 +17,22 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **Bad input refused by name**, as the 25 toolbox scenarios found
+  (`examples/mock-funds/toolbox-scenarios/FINDINGS.md`): a tail `cutoff` outside 0 to 1 in
+  `value_at_risk`, `expected_shortfall`, and `risk.expected_shortfall_contributions` (was numpy's percentile
+  message); `risk.ewma_covariance` given both `halflife` and `decay` (`decay` was ignored);
+  `risk.stress_return` with a shock count unlike the weight count (was a matmul error);
+  `risk.discount_factors` with an annual rate at or below -100% (gave -1 or NaN); `risk.factor_exposures`
+  with factor and asset returns of different lengths (was `LinAlgError`); `research.purged_kfold_splits`
+  leaving a fold no training bars (gave an empty set); `cleaning.fix` with an unknown step (now the documented
+  `CleaningError`); `notify.Notice` with a severity that is not a `Severity` (failed later, at send); and a
+  `periods_per_year` that is not a number (now a `TypeError` naming it).
+- `data.model.to_wide` raises the documented `TableError`, not `SqlError`, for two rows of one date and name,
+  and points at `as_of` for restated vintages.
+- `probabilistic_sharpe_ratio` and `deflated_sharpe_ratio` give NaN, not 0, for a NaN benchmark.
+- Unequal series name both lengths; `data.excel.read_workbook`'s header message names its `header_row`
+  argument; docstrings state `MIN_PAIRS` for `information_coefficient`, negative costs as rebates in
+  `run_backtest`, row 0 of `market_returns`, and what `assert_future_does_not_change_the_past` can catch.
 - **`Versions.commit` recovers from an interrupted commit.** A commit that stopped after writing `vN.csv`
   but before `versions.json` listed it left a folder whose next commit failed on the existing file.
   A version now exists once the index lists it, and committing again replaces the files the interrupted

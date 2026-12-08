@@ -52,6 +52,11 @@ class Notice:
     def __post_init__(self) -> None:
         if not self.subject.strip() or "\n" in self.subject:
             raise NoticeError("A notice needs a subject of one non-empty line.")
+        if not isinstance(self.severity, Severity):
+            raise NoticeError(
+                f"A notice's severity must be a Severity, such as Severity.WARNING; "
+                f"got {self.severity!r}."
+            )
         if self.created.tzinfo is None:
             raise NoticeError("A notice's created time needs a time zone, such as datetime.UTC.")
 

@@ -244,6 +244,14 @@ def to_wide(
         )
         for row in kept
     )
+    seen: set[tuple[dt.date, str]] = set()
+    for day, name, _ in long_rows:
+        if (day, name) in seen:
+            raise TableError(
+                f"Two rows for {day.isoformat()} and {name!r}; a pivot would overwrite one. If the "
+                "table keeps restated vintages, take as_of() first; otherwise filter with where=."
+            )
+        seen.add((day, name))
     result = pivot_long(
         Rows(columns=("date", "name", "value"), rows=long_rows),
         "date",

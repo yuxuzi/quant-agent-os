@@ -46,7 +46,8 @@ def read_workbook(path: Path, *, sheet: str = "", header_row: int = 1) -> Table:
     if len(header) < 2 or any(name is None for name in header[1:]):
         raise TableError(
             f"{path.name}, row {header_row}: expected a header with a date column and named "
-            "columns. Set header_row under [excel] in config.toml if the table starts lower."
+            "columns. If the table starts lower, pass header_row (in a generated app, set it under "
+            "[excel] in config.toml)."
         )
     columns = [str(name).strip() for name in header[1:]]
     dates: list[dt.date] = []
@@ -99,7 +100,8 @@ def _no_rows_message(path: Path, header_row: int, rows: list[tuple[Any, ...]]) -
     where = f"The first date is in row {dated}." if dated else "No row below it starts with a date."
     return (
         f"{path.name}, row {header_row}: read as the column names ({shown}), but {seen}. {where} "
-        "Set header_row under [excel] in config.toml to the row that names the columns."
+        "Pass header_row as the row that names the columns (in a generated app, set it under "
+        "[excel] in config.toml)."
     )
 
 

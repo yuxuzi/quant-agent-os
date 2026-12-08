@@ -43,9 +43,10 @@ def fix(raw: RawTable, plan: Sequence[Fix]) -> tuple[RawTable, list[Change]]:
     Returns the new table and each change: every cell rewritten and every row dropped, with its
     source line. Sorting moves rows without changing a cell, so it is recorded once.
     """
-    steps = sorted((step for step in plan if step.enabled), key=lambda step: OPS.index(step.op))
-    for step in steps:
+    enabled = [step for step in plan if step.enabled]
+    for step in enabled:
         _check_step(step, raw)
+    steps = sorted(enabled, key=lambda step: OPS.index(step.op))
     columns = list(raw.columns)
     rows = [list(row) for row in raw.rows]
     lines = list(raw.lines)

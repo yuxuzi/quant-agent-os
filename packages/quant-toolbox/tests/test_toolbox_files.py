@@ -150,7 +150,7 @@ def test_a_workbook_with_title_rows_and_totals_reads_correctly(tmp_path: Path) -
     assert np.isnan(table.values[0, 1])
     with pytest.raises(TableError, match="no sheet 'Nope'"):
         read_workbook(path, sheet="Nope")
-    with pytest.raises(TableError, match="Set header_row"):
+    with pytest.raises(TableError, match="pass header_row"):
         read_workbook(path)
 
 

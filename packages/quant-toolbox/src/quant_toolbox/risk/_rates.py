@@ -56,6 +56,11 @@ def discount_factors(
     if compounding == "continuous":
         result: FloatArray = np.exp(-rate * when)
     else:
+        if np.any(rate <= -1.0):
+            raise ValueError(
+                "An annual rate of -100% or below has no discount factor; the curve's lowest "
+                f"rate is {float(np.min(rate)):.4g}. Are the rates in percent?"
+            )
         result = (1.0 + rate) ** -when
     return result
 

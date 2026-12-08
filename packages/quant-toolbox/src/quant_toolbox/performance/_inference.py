@@ -185,4 +185,6 @@ def _probabilistic(sharpe: float, n: int, spread: float, benchmark: float) -> fl
     if spread <= 0.0 or n < 2:
         return math.nan
     z = (sharpe - benchmark) * math.sqrt(n - 1) / math.sqrt(spread)
+    if math.isnan(z):
+        return math.nan  # a NaN benchmark: max(0.0, nan) would answer 0
     return min(1.0, max(0.0, normal_cdf(z)))
