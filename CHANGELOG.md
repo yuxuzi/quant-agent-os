@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Result context and stale data** (the 1.0.4 plan, C3 and C4). `list_datasets` gives each dataset's
+  `frequency` (from its dates), `source_date` (its last date with a value), and, where the store knows them,
+  `currency` and `vintage` (the date the values were known on). These four optional fields on
+  `quant_agent_os.data.DatasetInfo` default to None: an owner-approved exception to decision 0035, recorded in
+  decision 0039 (2026-12-06). The mapping preview fills `currency` from the rows' currency column (several are
+  listed, never read as one) and `vintage` from `known_on` or the latest `as_of`. `analyze_performance`,
+  `analyze_risk`, `analyze_signal`, and `run_backtest` take an optional `as_of` date and return
+  `data_context`, one entry per dataset read: with `as_of`, a dataset whose last value is more than two of its
+  periods earlier (weekdays for daily data) is `stale`, with a warning (decision 0038); so is one with values
+  after `as_of`, or whose frequency cannot be told. The performance view and the run report show the context.
+  Agent efficiency: definition bytes 13,702 to 14,734 and result bytes 49,179 to 50,853; calls unchanged.
 - **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
   library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
   `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;

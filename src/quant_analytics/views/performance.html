@@ -146,6 +146,31 @@ dd { margin: 2px 0 0; color: var(--qaos-muted); overflow-wrap: anywhere; }
     return box;
   }
 
+  // Each dataset the call read: its frequency, last value, currency, and vintage, and whether it
+  // is stale on the call's as_of date (decision 0038). Only what the output states is shown.
+  function contextBlock(contexts) {
+    if (!Array.isArray(contexts) || contexts.length === 0) return null;
+    var box = el("section");
+    box.appendChild(el("h2", "Data"));
+    var table = el("table");
+    var head = el("tr");
+    ["Dataset", "Frequency", "Last value", "Currency", "Vintage", "As of"].forEach(function (name) {
+      head.appendChild(el("th", name));
+    });
+    table.appendChild(head);
+    contexts.forEach(function (item) {
+      var row = el("tr");
+      var asOf = item.as_of || "";
+      if (item.stale === true) asOf += " (stale: " + item.periods_behind + " periods behind)";
+      [item.dataset, item.frequency, item.source_date, item.currency, item.vintage, asOf].forEach(
+        function (value) { row.appendChild(el("td", value === null || value === undefined || value === "" ? "-" : value)); }
+      );
+      table.appendChild(row);
+    });
+    box.appendChild(table);
+    return box;
+  }
+
   function headlineRow(metrics) {
     var row = el("div", null, "headline");
     HEADLINE.forEach(function (name) {
@@ -250,6 +275,7 @@ dd { margin: 2px 0 0; color: var(--qaos-muted); overflow-wrap: anywhere; }
     nodes.push(warningsBlock(data.warnings));
     nodes = nodes.concat(groupNodes(conventions, metrics));
     nodes.push(basisBlock(conventions));
+    nodes.push(contextBlock(data.data_context));
     nodes.push(evidenceBlock(data.evidence));
     nodes.push(detailsBlock("Conventions", conventions));
     nodes.push(detailsBlock("Data versions", data.data_versions));

@@ -58,7 +58,7 @@ def test_performance_by_reference_equals_performance_by_value(store: DirectoryDa
     )
 
     assert by_reference.status == "ok", by_reference.error
-    assert {**by_reference.output, "data_versions": {}} == by_value.output
+    assert {**by_reference.output, "data_versions": {}, "data_context": []} == by_value.output
     assert by_reference.data_versions == {"dataset:returns": store.get("returns").fingerprint}
 
 
@@ -87,7 +87,7 @@ def test_risk_takes_assets_and_factors_by_reference(store: DirectoryDatasetStore
     )
 
     assert by_reference.status == "ok", by_reference.error
-    assert {**by_reference.output, "data_versions": {}} == by_value.output
+    assert {**by_reference.output, "data_versions": {}, "data_context": []} == by_value.output
     assert set(by_reference.data_versions) == {"dataset:returns", "dataset:factors"}
 
 
