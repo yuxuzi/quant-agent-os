@@ -225,3 +225,39 @@ The toolbox answered the generic rows on the same branch: `Subject.lifetimes` (a
 EV04 is not checked past its end, R4-S4), `Subject.late_periods` per series (the 45-day managers, R4-S5 and
 R4-S6), and calendar checks listed as skipped without a calendar (R4-S3). The fund's job does not use them
 yet; its tests pass unchanged.
+
+## Round 6: Sablecroft through MappedDatasetStore
+
+Run 2026-12-08, about 7 minutes. Tests: `tests/mock_funds/test_sablecroft_round6.py`.
+
+| Dataset ids | SQL | CSV |
+|---|---|---|
+| ret_final, ret_est, ret_best, ret_final_q, fx_eurusd, idx_public, pm_nav | yes | yes |
+| ret_usd, fof_weights(_m), ops_recon_diff_usd | yes | xfail R6-D1 |
+| pm_calls, pm_distributions | yes | xfail R6-F1 |
+| ret_final_<s>, ret_est_<s> (16) | xfail R6-S1 | xfail R6-S1 |
+| fof_fund | xfail R6-V1 | xfail R6-V1 |
+| mgr_terms, pm_terms | xfail R6-A1 | xfail R6-A1 |
+
+Served values match the custom store to 1e-12 relative (R6-N1). Tools return the custom output except `data_versions` (R6-F2).
+
+Lines, effective (raw): SQL mapping 118 (144), CSV mapping 53 (68), glue 85 (103). Custom store: 145 (184), for 32 datasets against the mapping's 13 (SQL).
+
+| ID | Finding | Evidence | Scope | Fix |
+|---|---|---|---|---|
+| R6-S1 | No column names a strategy | `returns has no column 'strategy'` | shared | dimension column |
+| R6-V1 | One value column per dataset | fof_fund xfail | shared | several values |
+| R6-A1 | Attribute tables have no date | `required column 'date' is not mapped` | shared | optional date |
+| R6-D1 | Derived series absent from raw CSV | CSV xfails | fund-only | keep in query |
+| R6-H1 | holdings needs quantity | `required column 'quantity'` | shared | optional with weights |
+| R6-F1 | One row per flow repeats the key | `Row 393 repeats the key` | shared | row filter |
+| R6-W1 | `where` cannot exclude a derived series | ret_best served USD values | shared | negated where |
+| R6-K1 | check() passes a wrong column | refused only on get() | shared | check columns |
+| R6-E1 | Messages: SQL error names no column; unmapped id reads "No dataset"; unset wide_by reads "not None" | probes, tests | shared | name column; say "not mapped" |
+| R6-T1 | as_of needs a publication date the views drop | ret_usd uses data cut | fund-only | keep published_date |
+| R6-B1 | ret_best rule holds only because estimates precede finals | untested; EST_DAYS 5 vs lag 15/45 | shared | state the rule |
+| R6-C1 | CSV paths resolve beside the mapping file | glue passes export folder | shared | load_mapping(base=) |
+| R6-F2 | Same numbers, two data versions (NaN vs empty cell) | strict xfail | shared | one convention |
+| R6-N1 | DuckDB window SUM rounds differently across instances | 409 cells, max 5.6e-17 | shared | tolerance |
+
+Results: pytest 33 passed, 45 xfailed; ruff check and format clean; mypy clean.

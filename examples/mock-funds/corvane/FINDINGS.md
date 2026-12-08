@@ -266,3 +266,53 @@ defect as R5-M3.
 | R5-C7 | The "Left out" warning names `CASH_USD` as an instrument left out of the join. Cash is not an instrument. | Measured | `test_the_tool_warns_about_the_cash_column_it_leaves_out` | Platform: exclude cash from the join check. Fund: send returns without `CASH_USD` |
 | R5-C8 | `rebalance_on` marks a close, and its trade lands on the next bar (`held[t]` is the book over bar t); the flagged rows carry zero turnover. The docstring says "one flag per bar". | Measured | `test_trades_land_on_the_bar_after_the_flagged_close` | Platform: say "close" in `run_backtest`'s docstring. Fund: none |
 | R5-C10 | Checked, no defect: the tool's monthly capped book matches a hand replica (cost drag to 1e-12, mean positions to 1e-12). Its output is 5,953 bytes. | Measured | `test_the_tool_and_a_hand_replica_agree_to_1e_12`; `test_the_tool_payload_is_small_for_a_full_book` | None |
+
+## Round 6 (mapping preview, 1.0.4 plan step 3)
+
+Corvane's datasets served by `MappedDatasetStore` instead of `corvane_store.py`. The fund's tools,
+ids, and access files are unchanged. Files: `site/corvane_mapping.toml` (SQL), `site/corvane_mapping_files.toml`
+(CSV, derived from the SQL file by replacing each query with its CSV path), `site/corvane_mapped.py` (glue),
+`tests/mock_funds/test_corvane_round6.py`. Evidence is **measured** unless marked **inferred**.
+
+Dataset ids: 20 of 28 are served, by both the SQL and the CSV mapping, with the same index, columns, and
+values (NaN where NaN). Weights agree to 4.2e-17 (float summation order; see R6-C11), so the test compares at
+rel 1e-12. The 8 gaps are strict xfails:
+
+| Dataset id | SQL and CSV mapping |
+| --- | --- |
+| `adv_usd`, `fx_ret`, `px_close_local`, `px_ret_local`, `px_ret_usd`, `bench_ret` | yes (`adv_usd` and `fx_ret` are on `prices`, see R6-C10) |
+| `perf_<5 accounts>` (gross, net) | yes, from `measures` (R6-C8) |
+| `scores_<4 factors>` | yes, from `measures` |
+| `weights_<5 accounts>` | yes, from `holdings`, zero-filled in SQL (R6-C1) |
+| `bench_w_bm_us300`, `bench_w_bm_global200` | xfail: `holdings` requires `quantity` (R6-C2) |
+| `mandate_flags_<5 accounts>` | xfail: indexed by security, not date (R6-C3) |
+| `ref_security` | xfail: indexed by security, with codes (R6-C3, R6-C4) |
+
+The fund's tools: `list_datasets` with one id, `analyze_performance` (perf_lcc, bench_ret), and
+`analyze_risk` (weights_lcc, px_ret_usd) succeed on the mapped store with the same metrics as the custom
+store (rel 1e-9). A full `list_datasets` does not (R6-C5, xfail).
+
+Lines (C8): `corvane_mapping.toml` 206 (175 non-blank, non-comment); `corvane_mapping_files.toml` 157 (127);
+`corvane_mapped.py` 97 (78). Against the custom store's 355 (302). The mapping plus glue is 303 lines
+(253 effective), with the CSV file on top. Minutes: about 30 (estimate, no timestamp at the start).
+
+Test runs: 48 passed, 18 xfailed in about 50 s (the mapped store re-reads its sources on every call, R6-C5).
+
+| # | finding | evidence | shared or fund-only | fix suggested |
+| --- | --- | --- | --- | --- |
+| R6-C1 | The preview has no fill value. A security not held must be 0 for weights, and NaN otherwise. The fund's SQL does the zero fill (a cross join of dates and securities, with `COALESCE`). (inferred: `parse_mapping` has no fill key; `_value` keeps missing as NaN) | `corvane_mapping.toml` `weights` query (the cross join and `COALESCE`); `_DATASET_KEYS` in `_mapping.py` has no fill key | Shared | Add `fill` to the dataset entry (1.1 question) |
+| R6-C2 | `holdings` requires `quantity`, but a benchmark has weights and no shares. The mapping cannot leave it empty, and a constant 0 would be invented. | `test_a_benchmark_has_no_quantity_so_holdings_refuses_it`: "required column 'quantity' is not mapped" | Shared | Make quantity optional when the weight is given, or add a weights table |
+| R6-C3 | A dataset is always indexed by date (`to_wide`). Mandate flags (security by flag) and `ref_security` (security by attribute) cannot be served. | 7 strict xfails; `get` raises `UnknownDatasetError` | Shared | A security index option, or the fund keeps these in its own store |
+| R6-C4 | Standard tables hold securities' attributes as text (`securities.sector`), and `ref_security` uses integer codes (the legend is the fund's). `mcap_usd` has no security-indexed table. | `securities` columns in `model.TABLES` | Shared (Sablecroft's coded strategies too) | The fund keeps codes (fund-only), or the text becomes codes in a table |
+| R6-C5 | `list_datasets` (no id) reads every dataset, and each mapped read re-runs its queries: 0.77 s `px_ret_usd`, 0.81 s `perf_lcc`, 0.99 s `scores_quality`, 0.32 s `weights_lcc`. The 20 reads pass the 10 s tool timeout (`tools/contracts.py:74`). The custom store caches for 300 s. | xfail `test_list_datasets_lists_every_mapped_dataset_within_the_tool_timeout`; timings from a script | Shared | Cache reads with a TTL, as `CorvaneDatasetStore` does, or list from metadata |
+| R6-C6 | `check()` only pings SQL sources and finds CSV files, so a missing source column is found by the first read, not before serving. | xfail `test_check_refuses_a_missing_source_column...` | Shared | `check()` reads each part's columns (with `LIMIT 0`) |
+| R6-C7 | A `where` value that matches no row says "Dataset 'scores_quality' has no rows in table measures." I wrote `measure = "QUALITY"` and the factor is `quality`. The message does not name the value or the values present. | Observed while building the mapping (the first run) | Shared | Name the `where` value and list the distinct values of that column |
+| R6-C8 | `returns` is keyed by (entity, date, as_of), with no basis or field. A fund's gross and net on one account collide, so perf went to `measures`, which has `measure` in its key. The table choice is not in the docs. | `model.TABLES['returns'].key`; the perf mapping | Shared (doc) | A line in the mapping docs on which table holds which series |
+| R6-C9 | `as_of` is required in `returns` and `measures`. The stand-in's benchmark returns have no vintages, so `as_of` is set to the date (a claim that each return was known on its day). | `bench_ret` and `perf_*` parts | Fund-only (the fund's data) | The fund's data should carry a known-on date, or the mapping allows none |
+| R6-C10 | FX returns and ADV are served on `prices`, with `field` as free text (`fx_return`, `adv_usd`). The standard tables have no FX or volume table; the values match, but the shape is a stretch. | `prices` parts 4 and 5; `fx_ret`, `adv_usd` match | Shared | A `volume` or `fx` table is 1.1's question |
+| R6-C11 | Weights from the mapping differ from the custom store by up to 4.2e-17. The window sum in `V_WEIGHTS_DAILY` is read through a join, so its float summation order differs (inferred from the join). | Script: max diff 4.16e-17 (lcc), 2.8e-17 (gq), 5.6e-17 (fnd_b); NaN agree | Fund-only (the SQL) | None; compare at 1e-12 |
+| R6-C12 | The stand-in's `EstateConnection` keeps an in-memory DuckDB, which no SQLAlchemy engine can open. Its setup is repeated in `build_database` (15 lines), with a file named `corvane.duckdb` for the catalog name. | `corvane_mapped.build_database` | Fund-only (the stand-in) | The stand-in writes a DuckDB file, so the setup is run once |
+| R6-C13 | A dataset per account is written by hand: 5 weights, 5 perf, 4 scores, 5 mandate flags (xfail), 2 benchmark weights (xfail). The mapping has no "one per value" entry, so a new account is a new block. | 20 `[datasets.*]` blocks, 103 of the 206 lines, with blanks | Shared | A `for_each` option (1.1 question), or the fund generates the file |
+
+The preview's messages were mostly clear: "Table prices, part 1: the source has no column 'usd'; its columns are ..."
+and "required column 'quantity' is not mapped" name the table and column. R6-C7 is the confusing one.
