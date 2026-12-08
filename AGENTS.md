@@ -44,7 +44,7 @@ virtualenv activation, or make.
 | Type-check (strict, `src`, `examples`, and `packages/quant-toolbox/src`) | `uv run mypy` |
 | Offline demos | `uv run python examples/portfolio-intelligence/demo.py`, `uv run python examples/portfolio-research/portfolio_research.py`, `uv run python examples/quant-research/research_demo.py`, `uv run python examples/quant-research/sdk_demo.py` |
 | Agent-efficiency evaluation | `uv run python tests/evaluation/agent_efficiency.py` (add `--update` to rebaseline) |
-| Harness benchmark, scripted target (dev seeds) | `uv run python tests/benchmark/benchmark.py` (add `--update` to rebaseline) |
+| Harness benchmark, scripted target (dev seeds) | `uv run python tests/benchmark/benchmark.py [--target scripted-gated]` (add `--update` to rebaseline) |
 | Harness benchmark, Claude Code target (opt-in; needs the `claude` program and model usage) | `QAOS_BENCHMARK_CLAUDE=1 uv run python tests/benchmark/benchmark.py --target claude-code` |
 | Regenerate client bundles (after changing a skill) | `uv run python scripts/client_bundles.py` |
 | Update the tool lock (after a schema change or a version bump) | `uv run python scripts/tool_lock.py --update` |

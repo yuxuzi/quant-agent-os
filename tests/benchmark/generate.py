@@ -207,12 +207,17 @@ def write_datasets(task: StrategyTask, root: Path) -> None:
     """Write the in-sample and holdout datasets of ``task`` into ``root``, one CSV each.
 
     Files are ``is_returns.csv``, ``ho_returns.csv``, and ``is_<candidate>.csv`` and
-    ``ho_<candidate>.csv`` per candidate. Each has a ``date`` column first, which
-    `DirectoryDatasetStore` reads as the index (it is the first column and holds dates).
+    ``ho_<candidate>.csv`` per candidate, and every row as ``all_returns.csv`` and
+    ``all_<candidate>.csv``, which a study confines to its windows. Each has a ``date`` column
+    first, which `DirectoryDatasetStore` reads as the index (it is the first column and holds
+    dates).
     """
     root.mkdir(parents=True, exist_ok=True)
     in_sample = range(IN_SAMPLE)
     holdout = range(IN_SAMPLE, BARS)
+    _csv(root / "all_returns.csv", task.dates, task.returns, range(BARS))
+    for name, values in task.candidates.items():
+        _csv(root / f"all_{name}.csv", task.dates, values, range(BARS))
     _csv(root / "is_returns.csv", task.dates, task.returns, in_sample)
     _csv(root / "ho_returns.csv", task.dates, task.returns, holdout)
     for name, values in task.candidates.items():
