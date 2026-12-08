@@ -34,6 +34,7 @@ All notable changes to this project are documented here. The format follows
   source lacks a mapped column or whose rows fail `quant_toolbox.data.model.validate`; nothing is served
   partly. Restated figures serve their latest vintage, or the one known on a given day. A preview: its
   names are private and its file format may change before 1.1.
+- **The data mapping preview, round 6** (a preview that promises nothing; its names are private and may change before 1.1): a name a standard table lacks is a fund's own column, kept on the rows and usable in `where`, `wide_by`, and `index`; a dataset is indexed by a column other than `date` (`index`), or serves columns as they are (`values`); holdings need only a quantity, market value, or weight; `validate()` names every problem before serving; a `where` that matches nothing names the values its column holds; and each table's read is cached for `ttl_seconds` (300 by default), with a CSV file re-read when it changes.
 - **Twenty-five Quant Toolbox scenarios** ([examples/mock-funds/toolbox-scenarios](examples/mock-funds/toolbox-scenarios/README.md)):
   quants at fictional firms use the toolbox directly, from a monthly letter to PV01, purged
   cross-validation, Quarto tear sheets, and restated NAV vintages; 554 checks against numpy-only answers

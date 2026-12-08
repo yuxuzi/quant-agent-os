@@ -93,10 +93,22 @@ def test_numbers_as_dates_and_booleans_as_numbers_are_refused() -> None:
 
 def test_empty_required_cell_is_named_and_optional_empty_is_allowed() -> None:
     columns = _good("holdings")
+    columns["book"] = [None, "GQ"]
     columns["quantity"] = [None, 5.0]
     columns["weight"] = [None, None]
     problems = validate("holdings", columns)
-    assert problems == ["Row 1, column 'quantity': is empty."]
+    assert problems == ["Row 1, column 'book': is empty."]
+
+
+def test_holdings_needs_quantity_market_value_or_weight_and_not_quantity_alone() -> None:
+    weights_only = {key: value for key, value in _good("holdings").items() if key != "quantity"}
+    assert validate("holdings", weights_only) == []
+    market_only = {"book": ["GQ"], "instrument": ["AAA"], "date": [D1], "market_value": [1.0]}
+    assert validate("holdings", market_only) == []
+    bare = {"book": ["GQ"], "instrument": ["AAA"], "date": [D1]}
+    assert validate("holdings", bare) == [
+        "holdings needs at least one of quantity, market_value, weight."
+    ]
 
 
 def test_duplicate_key_names_both_rows() -> None:

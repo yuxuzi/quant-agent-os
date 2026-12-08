@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -14,6 +15,7 @@ import pytest
 pytest.importorskip("sqlalchemy")
 
 from quant_agent_os.data import UnknownDatasetError
+from quant_platform import _mapping
 from quant_platform._mapping import (
     MappedDatasetStore,
     MappingError,
@@ -113,8 +115,10 @@ def engine(warehouse: Path) -> Iterator[Any]:
     engine.dispose()
 
 
-def _store(mapping: Path, engine: Any) -> MappedDatasetStore:
-    return MappedDatasetStore(load_mapping(mapping, ["warehouse"]), {"warehouse": engine})
+def _store(mapping: Path, engine: Any, **options: Any) -> MappedDatasetStore:
+    return MappedDatasetStore(
+        load_mapping(mapping, ["warehouse"]), {"warehouse": engine}, **options
+    )
 
 
 def test_sql_and_csv_parts_fill_one_table_served_wide_under_the_funds_ids(
@@ -151,7 +155,7 @@ def test_the_file_is_refused_with_every_problem_named(tmp_path: Path) -> None:
                     "source": "oms",
                     "query": "SELECT 1",
                     "colums": {},
-                    "columns": {"book": "B", "instrument": "I", "date": "D", "qty": "Q"},
+                    "columns": {"book": "B", "instrument": "I", "qty": "Q"},
                 }
             ],
             "positions": [{"adapter": "csv", "path": "p.csv", "columns": {}}],
@@ -170,8 +174,7 @@ def test_the_file_is_refused_with_every_problem_named(tmp_path: Path) -> None:
         "Unknown setting 'table'",
         "unknown setting 'colums'",
         "reads source 'oms'; the sources are warehouse",
-        "holdings has no column 'qty'",
-        "required column 'quantity' is not mapped",
+        "required column 'date' is not mapped",
         "No standard table 'positions'",
         "Dataset x reads table 'prices', which the mapping does not fill",
     ):
@@ -191,7 +194,7 @@ def test_dataset_settings_are_checked_against_the_table(mapping: Path, tmp_path:
 
     message = str(caught.value)
     assert "wide_by must name a text column of prices, not 'value'" in message
-    assert "where names 'feild', which prices does not have" in message
+    assert "where 'feild' is not mapped in prices" in message
     assert "known_on needs a table with vintages; prices has none" in message
 
 
@@ -254,3 +257,236 @@ def test_an_unknown_id_names_the_others_and_a_missing_file_fails_readiness(
 def test_a_source_the_code_does_not_pass_is_refused(mapping: Path) -> None:
     with pytest.raises(MappingError, match="No engine for source warehouse"):
         MappedDatasetStore(load_mapping(mapping, ["warehouse"]), {})
+
+
+def _write(folder: Path, name: str, text: str) -> Path:
+    path = folder / name
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_name_the_table_lacks_is_the_funds_own_column_and_filters_datasets(
+    tmp_path: Path, engine: Any
+) -> None:
+    path = _write(
+        tmp_path,
+        "desk.toml",
+        """
+[[tables.prices]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT DT, SECURITY_ID, RET_USD, DESK FROM ret_usd"
+columns = { date = "DT", instrument = "SECURITY_ID", value = "RET_USD", desk = "DESK" }
+constants = { field = "total_return_usd", source = "vendor" }
+
+[datasets.px_eq]
+table = "prices"
+where = { desk = "eq" }
+wide_by = "instrument"
+""",
+    )
+    eq = _store(path, engine).get("px_eq")
+
+    assert eq.index == ["2024-01-31", "2024-02-29"]
+    assert eq.columns["AAA"] == pytest.approx([0.01, -0.02])
+
+
+def test_a_dataset_indexed_by_text_pivots_or_serves_fund_columns(tmp_path: Path) -> None:
+    (tmp_path / "secs.csv").write_text(
+        "instrument,valid_from,ccy,mcap\nAAA,2024-01-01,USD,10\nBBB,2024-01-01,EUR,20\n",
+        encoding="utf-8",
+    )
+    path = _write(
+        tmp_path,
+        "secs.toml",
+        """
+[[tables.securities]]
+adapter = "csv"
+path = "secs.csv"
+columns = { instrument = "instrument", valid_from = "valid_from", currency = "ccy", mcap = "mcap" }
+
+[datasets.mcap_by_name]
+table = "securities"
+index = "instrument"
+values = ["mcap"]
+
+[datasets.mcap_by_ccy]
+table = "securities"
+index = "instrument"
+wide_by = "currency"
+value = "mcap"
+""",
+    )
+    store = MappedDatasetStore(load_mapping(path))
+
+    by_name = store.get("mcap_by_name")
+    assert by_name.index == ["AAA", "BBB"]
+    assert by_name.columns["mcap"] == pytest.approx([10.0, 20.0])
+    by_ccy = store.get("mcap_by_ccy")
+    assert by_ccy.index == ["AAA", "BBB"]
+    assert list(by_ccy.columns) == ["EUR", "USD"]
+    assert by_ccy.columns["USD"][0] == pytest.approx(10.0)
+    assert math.isnan(by_ccy.columns["USD"][1])
+
+
+def test_a_repeated_index_value_or_a_cell_that_is_not_a_number_is_named(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        "secs.toml",
+        """
+[[tables.securities]]
+adapter = "csv"
+path = "secs.csv"
+columns = { instrument = "instrument", valid_from = "valid_from", currency = "ccy", mcap = "mcap" }
+
+[datasets.mcap_by_name]
+table = "securities"
+index = "instrument"
+values = ["mcap"]
+
+[datasets.mcap_by_ccy]
+table = "securities"
+index = "instrument"
+wide_by = "currency"
+value = "mcap"
+""",
+    )
+    (tmp_path / "secs.csv").write_text(
+        "instrument,valid_from,ccy,mcap\nAAA,2024-01-01,USD,10\nAAA,2024-06-01,USD,11\n",
+        encoding="utf-8",
+    )
+    store = MappedDatasetStore(load_mapping(path))
+    with pytest.raises(
+        MappingError, match="repeats instrument 'AAA'; it needs one row per index value"
+    ):
+        store.get("mcap_by_name")
+    with pytest.raises(MappingError, match="repeats instrument 'AAA' and currency 'USD'"):
+        store.get("mcap_by_ccy")
+
+    (tmp_path / "secs.csv").write_text(
+        "instrument,valid_from,ccy,mcap\nAAA,2024-01-01,USD,n/a\nBBB,2024-01-01,EUR,20\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(MappingError) as caught:
+        MappedDatasetStore(load_mapping(path)).get("mcap_by_name")
+    assert (
+        "Dataset 'mcap_by_name': column 'mcap' at instrument 'AAA' is 'n/a', not a number."
+        in str(caught.value)
+    )
+
+
+def test_a_date_index_serves_values_one_row_per_date(mapping: Path, engine: Any) -> None:
+    mapping.write_text(
+        mapping.read_text(encoding="utf-8")
+        + """
+[datasets.close_only]
+table = "prices"
+where = { field = "close", instrument = "AAA" }
+values = ["value"]
+""",
+        encoding="utf-8",
+    )
+    close = _store(mapping, engine).get("close_only")
+
+    assert close.index == ["2024-01-31", "2024-02-29"]
+    assert close.columns["value"] == pytest.approx([10.5, 11.0])
+
+
+def test_a_where_that_matches_nothing_names_the_values_its_column_holds(
+    mapping: Path, engine: Any
+) -> None:
+    mapping.write_text(
+        mapping.read_text(encoding="utf-8")
+        + """
+[datasets.px_none]
+table = "prices"
+where = { field = "nope" }
+wide_by = "instrument"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(MappingError) as caught:
+        _store(mapping, engine).get("px_none")
+
+    assert (
+        "Dataset 'px_none': no rows of table prices where field = 'nope'; "
+        "field has 'close', 'total_return_usd'." in str(caught.value)
+    )
+
+
+def test_a_wide_by_no_part_maps_is_named_as_not_mapped(mapping: Path) -> None:
+    mapping.write_text(
+        mapping.read_text(encoding="utf-8")
+        + """
+[datasets.px_bad]
+table = "prices"
+wide_by = "sector"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(MappingError) as caught:
+        load_mapping(mapping, ["warehouse"])
+
+    assert "Dataset px_bad: wide_by 'sector' is not mapped in prices" in str(caught.value)
+
+
+def test_validate_is_empty_when_all_is_well_and_names_a_broken_table_once(
+    mapping: Path, engine: Any
+) -> None:
+    assert _store(mapping, engine).validate() == []
+
+    (mapping.parent / "close.csv").write_text("day,symbol,px\n2024-01-31,AAA,10.5\n")
+    problems = _store(mapping, engine).validate()
+
+    assert len(problems) == 1  # prices is broken once, not once per dataset it serves
+    assert "part 2: the source has no column 'ticker'" in problems[0]
+
+
+def test_validate_collects_every_table_problem_as_one_message(mapping: Path, engine: Any) -> None:
+    (mapping.parent / "close.csv").write_text(
+        "day,ticker,px\n2024-01-31,AAA,n/a\n2024-01-31,AAA,10\n", encoding="utf-8"
+    )
+    problems = _store(mapping, engine).validate()
+
+    assert any("column 'value': expected a number, got 'n/a'" in problem for problem in problems)
+    assert any("repeats the key" in problem for problem in problems)
+
+
+def test_a_zero_ttl_reads_every_time_and_a_positive_ttl_reuses_until_it_passes(
+    mapping: Path, engine: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    original = _mapping.fetch_rows
+
+    def counting(source: Any, query: str) -> Any:
+        calls.append(query)
+        return original(source, query)
+
+    monkeypatch.setattr(_mapping, "fetch_rows", counting)
+    fresh = _store(mapping, engine, ttl_seconds=0)
+    fresh.get("px_ret_usd")
+    fresh.get("px_ret_usd")
+    assert len(calls) == 2
+
+    now = [0.0]
+    monkeypatch.setattr(_mapping, "_clock", lambda: now[0])
+    cached = _store(mapping, engine, ttl_seconds=300)
+    calls.clear()
+    cached.get("px_ret_usd")
+    cached.get("px_ret_usd")
+    assert len(calls) == 1
+    now[0] = 301.0
+    cached.get("px_ret_usd")
+    assert len(calls) == 2
+
+
+def test_a_csv_rewritten_is_read_again_even_within_the_ttl(mapping: Path, engine: Any) -> None:
+    store = _store(mapping, engine, ttl_seconds=300)
+    assert store.get("px_close").columns["AAA"] == pytest.approx([10.5, 11.0])
+
+    path = mapping.parent / "close.csv"
+    path.write_text("day,ticker,px,vendor_note\n2024-01-31,AAA,99,ok\n", encoding="utf-8")
+    stamp = path.stat().st_mtime_ns + 10**9
+    os.utime(path, ns=(stamp, stamp))
+
+    assert store.get("px_close").columns["AAA"] == pytest.approx([99.0])

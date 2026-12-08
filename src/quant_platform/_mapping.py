@@ -23,9 +23,14 @@ wide_by = "instrument"
 Mistakes are refused, never served partly: `load_mapping` names every problem in the file (an
 unknown table, setting, or column; a required column left unmapped), and a read names a column a
 source lacks and every problem `quant_toolbox.data.model.validate` finds. Extra columns in a
-source are ignored, so a fund keeps its own terms beside the standard ones. A table with an
-``as_of`` column serves, per key, the latest vintage known on ``known_on`` (default: all of them).
-Connections and their secrets stay in the fund's code, as for `SqlDatasetStore`.
+source are ignored, so a fund keeps its own terms beside the standard ones. A name a standard
+table lacks is a fund column: it is kept on the rows, and a dataset may filter or pivot on it. A
+dataset is labelled by ``date`` unless ``index`` names another column; ``values`` serves columns
+as they are, one row per index value. A table with an ``as_of`` column serves, per key, the latest
+vintage known on ``known_on`` (default: all of them). `MappedDatasetStore.validate` reads everything
+and returns every problem; each table's read is reused for ``ttl_seconds``, and a CSV file is
+re-read when it changes. Connections and their secrets stay in the fund's code, as for
+`SqlDatasetStore`.
 """
 
 from __future__ import annotations
@@ -34,13 +39,15 @@ import csv
 import datetime as dt
 import io
 import math
+import threading
+import time
 import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from quant_agent_os.data import Dataset, UnknownDatasetError, parse_dataset
+from quant_agent_os.data import Dataset, DatasetError, UnknownDatasetError, parse_dataset
 from quant_platform.sql_store import DatasetReadError, _database_errors
 from quant_toolbox.data import TableError, fetch_rows, model, parse_date
 
@@ -49,9 +56,13 @@ if TYPE_CHECKING:
 
 _TOP_KEYS = {"tables", "datasets"}
 _PART_KEYS = {"adapter", "source", "query", "path", "columns", "constants"}
-_DATASET_KEYS = {"table", "where", "wide_by", "value", "date", "known_on"}
+_DATASET_KEYS = {"table", "where", "wide_by", "values", "value", "index", "date", "known_on"}
 # How many of a table's problems a refusal lists before it says how many more there are.
 _SHOWN_PROBLEMS = 10
+# How many distinct values a `where` that matches nothing lists.
+_SHOWN_VALUES = 10
+# The cache's clock; a test replaces it to move time without waiting.
+_clock = time.monotonic
 
 Columns = dict[str, list[Any]]
 
@@ -75,14 +86,20 @@ class Part:
 
 @dataclass(frozen=True)
 class MappedDataset:
-    """One served dataset: a standard table's rows, filtered, pivoted wide by one column."""
+    """One served dataset: a standard table's rows, filtered, then pivoted or served as they are.
+
+    ``wide_by`` pivots ``index`` by that column's values; ``values`` serves those columns one
+    per dataset column, one row per index value. ``index`` labels the rows: a date column is
+    parsed as a date, any other column is labelled by its text.
+    """
 
     id: str
     table: str
-    wide_by: str
+    wide_by: str | None = None
+    values: tuple[str, ...] = ()
     where: dict[str, object] = field(default_factory=dict)
     value: str = "value"
-    date: str = "date"
+    index: str = "date"
     known_on: dt.date | None = None
 
 
@@ -139,7 +156,9 @@ def parse_mapping(data: Mapping[str, Any], base: Path, sources: Iterable[str] = 
     if not isinstance(raw, dict):
         problems.append("'datasets' must be a table of [datasets.<id>] entries.")
         raw = {}
-    mapped = {part.table for part in parts}
+    mapped: dict[str, set[str]] = {}
+    for part in parts:
+        mapped.setdefault(part.table, set()).update({*part.columns, *part.constants})
     for dataset_id, entry in raw.items():
         dataset = _dataset(str(dataset_id), entry, mapped, problems)
         if dataset is not None:
@@ -192,15 +211,12 @@ def _part(
     if not isinstance(columns, dict) or not isinstance(constants, dict):
         problems.append(f"{where}: columns and constants must be tables.")
         return None
+    # A name the standard table lacks is a fund column: read and kept, never type-checked.
     for name, source_column in columns.items():
-        if spec.column(name) is None:
-            problems.append(f"{where}: {spec.name} has no column '{name}'.")
-        elif not isinstance(source_column, str):
+        if not isinstance(source_column, str):
             problems.append(f"{where}: column '{name}' must name a source column.")
     for name in constants:
-        if spec.column(name) is None:
-            problems.append(f"{where}: {spec.name} has no column '{name}' to fill.")
-        elif name in columns:
+        if name in columns:
             problems.append(f"{where}: column '{name}' is both mapped and a constant.")
     for column in spec.columns:
         if column.required and column.name not in columns and column.name not in constants:
@@ -219,7 +235,7 @@ def _part(
 
 
 def _dataset(
-    dataset_id: str, entry: object, mapped: set[str], problems: list[str]
+    dataset_id: str, entry: object, mapped: Mapping[str, set[str]], problems: list[str]
 ) -> MappedDataset | None:
     where = f"Dataset {dataset_id}"
     if not isinstance(entry, dict):
@@ -231,29 +247,37 @@ def _dataset(
     )
     table = entry.get("table")
     spec = model.TABLES.get(table) if isinstance(table, str) else None
-    if spec is None or table not in mapped:
+    if not isinstance(table, str) or spec is None or table not in mapped:
         problems.append(f"{where} reads table {table!r}, which the mapping does not fill.")
         return None
-    kinds = {
-        "wide_by": ("text", entry.get("wide_by")),
-        "value": ("number", entry.get("value", "value")),
-        "date": ("date", entry.get("date", "date")),
-    }
-    for setting, (kind, name) in kinds.items():
-        column = spec.column(name) if isinstance(name, str) else None
-        if column is None or column.type != kind:
-            problems.append(
-                f"{where}: {setting} must name a {kind} column of {table}, not {name!r}."
-            )
+    columns = mapped[table]
+    if "date" in entry and "index" in entry:
+        problems.append(f"{where}: give index or date, not both (date is the older name).")
+    index = entry.get("index", entry.get("date", "date"))
+    _name(problems, where, "index", index, None, table, columns)
     filters = entry.get("where", {})
     if not isinstance(filters, dict):
         problems.append(f"{where}: where must be a table of column = value.")
         filters = {}
-    problems.extend(
-        f"{where}: where names '{name}', which {table} does not have."
-        for name in filters
-        if spec.column(name) is None
-    )
+    for name in filters:
+        _name(problems, where, "where", name, None, table, columns)
+    values = entry.get("values")
+    wide_by = entry.get("wide_by")
+    if values is not None and wide_by is not None:
+        problems.append(f"{where}: wide_by and values are exclusive; give one of them.")
+    elif values is None and wide_by is None:
+        problems.append(f"{where} needs wide_by or values, naming its series.")
+    if values is not None:
+        if "value" in entry:
+            problems.append(f"{where}: value applies to wide_by; with values, name the columns.")
+        if not isinstance(values, list) or not values:
+            problems.append(f"{where}: values must be a list of column names.")
+        else:
+            for name in values:
+                _name(problems, where, "values", name, "number", table, columns)
+    elif wide_by is not None:
+        _name(problems, where, "wide_by", wide_by, "text", table, columns)
+        _name(problems, where, "value", entry.get("value", "value"), "number", table, columns)
     known_on = entry.get("known_on")
     if known_on is not None:
         if spec.column("as_of") is None:
@@ -268,24 +292,70 @@ def _dataset(
     return MappedDataset(
         id=dataset_id,
         table=table,
-        wide_by=entry["wide_by"],
+        wide_by=wide_by,
+        values=tuple(values) if values is not None else (),
         where=dict(filters),
         value=entry.get("value", "value"),
-        date=entry.get("date", "date"),
+        index=str(index),
         known_on=known_on,
     )
 
 
-class MappedDatasetStore:
-    """Datasets served from standard tables a mapping fills; read on every call, never cached."""
+def _name(
+    problems: list[str],
+    where: str,
+    setting: str,
+    name: object,
+    kind: str | None,
+    table: str,
+    columns: set[str],
+) -> None:
+    """Refuse ``name`` unless the table's parts map it; a standard column must be of ``kind``."""
+    if not isinstance(name, str):
+        problems.append(f"{where}: {setting} must name a column of {table}, not {name!r}.")
+        return
+    if name not in columns:
+        mapped = ", ".join(sorted(columns)) or "none"
+        problems.append(
+            f"{where}: {setting} '{name}' is not mapped in {table}; "
+            f"its mapped columns are {mapped}."
+        )
+        return
+    column = model.TABLES[table].column(name)
+    if kind is not None and column is not None and column.type != kind:
+        problems.append(f"{where}: {setting} must name a {kind} column of {table}, not {name!r}.")
 
-    def __init__(self, mapping: MappingFile, sources: Mapping[str, Engine] | None = None) -> None:
+
+class _Read:
+    """One table's checked columns, with when and from what files it was read."""
+
+    def __init__(self, at: float, stamps: tuple[int | None, ...], columns: Columns) -> None:
+        self.at = at
+        self.stamps = stamps
+        self.columns = columns
+
+
+class MappedDatasetStore:
+    """Datasets served from a mapping's standard tables, each table's read reused for a while."""
+
+    def __init__(
+        self,
+        mapping: MappingFile,
+        sources: Mapping[str, Engine] | None = None,
+        *,
+        ttl_seconds: float = 300.0,
+    ) -> None:
         """Serve ``mapping`` over ``sources``, the SQL engines its parts name.
 
+        ``ttl_seconds`` is how long a standard table's read is reused; 0 reads every time. A CSV
+        part's table is re-read at once when its file's modification time changes.
         Raises `MappingError` when a part names a source not given.
         """
         self.mapping = mapping
         self.sources = dict(sources or {})
+        self.ttl_seconds = ttl_seconds
+        self._lock = threading.Lock()
+        self._cache: dict[str, _Read] = {}
         if missing := sorted(
             {part.source for part in mapping.parts if part.source} - set(self.sources)
         ):
@@ -306,10 +376,34 @@ class MappedDatasetStore:
             if part.path is not None and not part.path.is_file():
                 raise FileNotFoundError(f"table {part.table} has no CSV file at {part.path.name}")
 
+    def validate(self) -> list[str]:
+        """Read every table and every dataset; return one message per problem, [] when all is well.
+
+        Reads skip the cache and refresh it. A table that fails is named once, not once per
+        dataset it serves. Never raises for data problems.
+        """
+        problems: list[str] = []
+        broken: set[str] = set()
+        for name in sorted({part.table for part in self.mapping.parts}):
+            columns, failures, table_problems = self._load(name, fresh=True)
+            if columns is None:
+                broken.add(name)
+            problems.extend(str(failure) for failure in failures)
+            problems.extend(table_problems)
+        for dataset_id in self.ids():
+            if self.mapping.datasets[dataset_id].table in broken:
+                continue
+            try:
+                self.get(dataset_id)
+            except (MappingError, DatasetReadError, DatasetError) as error:
+                problems.append(str(error))
+        return problems
+
     def get(self, dataset_id: str) -> Dataset:
         """Return dataset ``dataset_id``, or raise `UnknownDatasetError` naming the others.
 
-        Raises `MappingError` when a source lacks a mapped column or the table fails validation,
+        Raises `MappingError` when a source lacks a mapped column, the table fails validation, or
+        the rows cannot make the dataset (no row matches its ``where``, or a value is not a number),
         and `DatasetReadError` when a database cannot run a part's query.
         """
         item = self.mapping.datasets.get(dataset_id)
@@ -318,44 +412,98 @@ class MappedDatasetStore:
                 f"No dataset '{dataset_id}'; the datasets are {', '.join(self.ids())}."
             )
         columns = self.table(item.table)
-        rows = [
-            row
-            for row in _as_rows(columns)
-            if all(row.get(name) == value for name, value in item.where.items())
-        ]
+        rows = _as_rows(columns)
+        matching = [row for row in rows if _matches(row, item.where)]
+        if not matching:
+            raise MappingError(_no_match(dataset_id, item.table, rows, item.where))
+        rows = matching
         if "as_of" in columns:
             key = [name for name in model.TABLES[item.table].key if name != "as_of"]
             rows = model.as_of(rows, item.known_on or dt.date.max, key=key)
         if not rows:
             raise MappingError(f"Dataset '{dataset_id}' has no rows in table {item.table}.")
-        try:
-            wide = model.to_wide(
-                _as_columns(rows), names=item.wide_by, value=item.value, date=item.date
-            )
-        except TableError as error:
-            raise MappingError(f"Dataset '{dataset_id}': {error}") from error
-        return parse_dataset(dataset_id, _wide_csv(item.date, wide).encode("utf-8"))
+        dated = _is_date(item.table, item.index)
+        if item.wide_by is not None and dated:
+            try:
+                wide = model.to_wide(
+                    _as_columns(rows), names=item.wide_by, value=item.value, date=item.index
+                )
+            except TableError as error:
+                raise MappingError(f"Dataset '{dataset_id}': {error}") from error
+            text = _wide_csv(item.index, wide)
+        else:
+            text = _long_csv(dataset_id, item, rows, dated)
+        return parse_dataset(dataset_id, text.encode("utf-8"), index_column=item.index)
 
     def table(self, name: str) -> Columns:
-        """Read every part of standard table ``name`` and return its checked columns."""
+        """Read every part of standard table ``name`` and return its checked columns.
+
+        Raises the first read error (`MappingError` or `DatasetReadError`), or `MappingError`
+        naming every problem `quant_toolbox.data.model.validate` finds.
+        """
+        columns, failures, problems = self._load(name, fresh=False)
+        if failures:
+            raise failures[0]
+        if columns is None:
+            shown = problems[:_SHOWN_PROBLEMS]
+            more = len(problems) - len(shown)
+            tail = f"\n- and {more} more" if more else ""
+            raise MappingError(f"Table {name} is refused:\n- " + "\n- ".join(shown) + tail)
+        return columns
+
+    def _load(self, name: str, *, fresh: bool) -> tuple[Columns | None, list[Exception], list[str]]:
+        """Return a table's columns when every part reads and validates, else the problems.
+
+        A clean read is cached until ``ttl_seconds`` pass or a CSV part's file changes.
+        """
+        with self._lock:
+            stamps = self._stamps(name)
+            hit = self._cache.get(name)
+            if (
+                not fresh
+                and hit is not None
+                and hit.stamps == stamps
+                and _clock() - hit.at < self.ttl_seconds
+            ):
+                return hit.columns, [], []
+            columns, failures, problems = self._read_table(name)
+            if failures or problems:
+                self._cache.pop(name, None)
+                return None, failures, problems
+            self._cache[name] = _Read(_clock(), stamps, columns)
+            return columns, [], []
+
+    def _read_table(self, name: str) -> tuple[Columns, list[Exception], list[str]]:
+        """Read each part of ``name`` in turn; a part that fails is skipped and reported."""
         columns: Columns = {}
-        spec = model.TABLES[name]
+        failures: list[Exception] = []
         parts = [part for part in self.mapping.parts if part.table == name]
         for number, part in enumerate(parts, 1):
-            read = self._read(part, number)
+            try:
+                read = self._read_part(part, number)
+            except (MappingError, DatasetReadError) as error:
+                failures.append(error)
+                continue
             before, added = _length(columns), _length(read)
             for column in {*columns, *read}:  # a column one part lacks is empty in its rows
                 columns.setdefault(column, [None] * before)
                 columns[column].extend(read.get(column, [None] * added))
-        problems = model.validate(name, columns)
-        if problems:
-            shown = problems[:_SHOWN_PROBLEMS]
-            more = len(problems) - len(shown)
-            tail = f"\n- and {more} more" if more else ""
-            raise MappingError(f"Table {spec.name} is refused:\n- " + "\n- ".join(shown) + tail)
-        return columns
+        if failures:
+            return columns, failures, []
+        return columns, [], model.validate(name, columns)
 
-    def _read(self, part: Part, number: int) -> Columns:
+    def _stamps(self, name: str) -> tuple[int | None, ...]:
+        """The modification time of each CSV file of table ``name``; None when it is missing."""
+        stamps: list[int | None] = []
+        for part in self.mapping.parts:
+            if part.table == name and part.path is not None:
+                try:
+                    stamps.append(part.path.stat().st_mtime_ns)
+                except OSError:
+                    stamps.append(None)
+        return tuple(stamps)
+
+    def _read_part(self, part: Part, number: int) -> Columns:
         where = f"Table {part.table}, part {number}"
         if part.adapter == "sql":
             assert part.source is not None and part.query is not None
@@ -388,7 +536,8 @@ class MappedDatasetStore:
         spec = model.TABLES[part.table]
         out: Columns = {}
         for standard, source in wanted.items():
-            kind = spec.column(standard).type  # type: ignore[union-attr]
+            column = spec.column(standard)
+            kind = column.type if column is not None else "text"  # a fund column is kept as read
             out[standard] = [_value(row[lookup[source]], kind) for row in rows]
         for standard, constant in part.constants.items():
             out[standard] = [constant] * len(rows)
@@ -422,6 +571,106 @@ def _as_rows(columns: Columns) -> list[dict[str, Any]]:
 
 def _as_columns(rows: list[dict[str, Any]]) -> Columns:
     return {name: [row[name] for row in rows] for name in rows[0]}
+
+
+def _matches(row: Mapping[str, Any], where: Mapping[str, object]) -> bool:
+    return all(row.get(name) == value for name, value in where.items())
+
+
+def _is_date(table: str, index: str) -> bool:
+    column = model.TABLES[table].column(index)
+    return column is not None and column.type == "date"
+
+
+def _no_match(
+    dataset_id: str, table: str, rows: list[dict[str, Any]], where: Mapping[str, object]
+) -> str:
+    """Name the first condition no row meets, with the values its column does hold."""
+    if not rows:
+        return f"Dataset '{dataset_id}' has no rows in table {table}."
+    for name, value in where.items():
+        if any(row.get(name) == value for row in rows):
+            continue
+        held = sorted({row[name] for row in rows if row.get(name) is not None}, key=str)
+        shown = ", ".join(repr(item) for item in held[:_SHOWN_VALUES])
+        more = len(held) - _SHOWN_VALUES
+        tail = f", and {more} more" if more > 0 else ""
+        return (
+            f"Dataset '{dataset_id}': no rows of table {table} where {name} = {value!r}; "
+            f"{name} has {shown or 'no values'}{tail}."
+        )
+    conditions = " and ".join(f"{name} = {value!r}" for name, value in where.items())
+    return f"Dataset '{dataset_id}': no rows of table {table} where {conditions}."
+
+
+def _index_label(dataset_id: str, item: MappedDataset, value: object, dated: bool) -> str:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise MappingError(f"Dataset '{dataset_id}' has a row with no {item.index} value.")
+    if not dated:
+        return str(value)
+    try:
+        return parse_date(value).isoformat()
+    except TableError as error:
+        raise MappingError(f"Dataset '{dataset_id}': {item.index} {error}") from error
+
+
+def _number(dataset_id: str, column: str, label: str, cell: object) -> float:
+    """A cell as a number; blank is missing (NaN). Anything else is named, never served."""
+    if cell is None:
+        return math.nan
+    if isinstance(cell, bool):
+        pass  # refused below: a flag is not a number
+    elif isinstance(cell, int | float):
+        return float(cell)
+    elif isinstance(cell, str):
+        if not cell.strip():
+            return math.nan
+        try:
+            return float(cell)
+        except ValueError:
+            pass
+    raise MappingError(
+        f"Dataset '{dataset_id}': column '{column}' at {label} is {cell!r}, not a number."
+    )
+
+
+def _long_csv(dataset_id: str, item: MappedDataset, rows: list[dict[str, Any]], dated: bool) -> str:
+    """Rows labelled by ``item.index``, one column per ``values`` name or per ``wide_by`` name."""
+    if item.wide_by is None:
+        names = list(item.values)
+        grid: dict[str, dict[str, float]] = {}
+        for row in rows:
+            label = _index_label(dataset_id, item, row.get(item.index), dated)
+            if label in grid:
+                raise MappingError(
+                    f"Dataset '{dataset_id}' repeats {item.index} {label!r}; "
+                    "it needs one row per index value."
+                )
+            grid[label] = {
+                name: _number(dataset_id, name, f"{item.index} {label!r}", row.get(name))
+                for name in names
+            }
+    else:
+        grid = {}
+        for row in rows:
+            label = _index_label(dataset_id, item, row.get(item.index), dated)
+            name = str(row.get(item.wide_by))
+            cell = _number(dataset_id, item.value, f"{item.index} {label!r}", row.get(item.value))
+            cells = grid.setdefault(label, {})
+            if name in cells:
+                raise MappingError(
+                    f"Dataset '{dataset_id}' repeats {item.index} {label!r} and "
+                    f"{item.wide_by} {name!r}; a pivot would overwrite one of them."
+                )
+            cells[name] = cell
+        names = sorted({name for cells in grid.values() for name in cells})
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow([item.index, *names])
+    for label in sorted(grid):
+        values = [grid[label].get(name, math.nan) for name in names]
+        writer.writerow([label, *("" if math.isnan(v) else repr(v) for v in values)])
+    return buffer.getvalue()
 
 
 def _wide_csv(index: str, table: Any) -> str:
