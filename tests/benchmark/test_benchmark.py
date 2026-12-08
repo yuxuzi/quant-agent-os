@@ -117,8 +117,8 @@ def test_sealed_output_is_aggregate_only(tmp_path: Path, capsys: Any) -> None:
 
 
 def test_gated_dev_seed_run_matches_its_baseline() -> None:
-    assert run_benchmark(load_seeds(None), gated=True) == json.loads(
-        GATED_BASELINE.read_text("utf-8")
+    assert_matches(
+        run_benchmark(load_seeds(None), gated=True), json.loads(GATED_BASELINE.read_text("utf-8"))
     )
 
 
