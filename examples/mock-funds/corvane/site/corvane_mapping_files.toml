@@ -52,6 +52,11 @@ adapter = "csv"
 path = "corvane_csv/holdings_1.csv"
 columns = { book = "book", instrument = "instrument", date = "date", quantity = "quantity", weight = "weight" }
 
+[[tables.holdings]]
+adapter = "csv"
+path = "corvane_csv/holdings_2.csv"
+columns = { book = "book", instrument = "instrument", date = "date", weight = "weight" }
+
 [datasets.px_ret_usd]
 table = "prices"
 where = { field = "total_return_usd" }
@@ -153,5 +158,17 @@ value = "weight"
 [datasets.weights_sma_swf_c]
 table = "holdings"
 where = { book = "SMA_SWF_C" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.bench_w_bm_us300]
+table = "holdings"
+where = { book = "BM_US300" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.bench_w_bm_global200]
+table = "holdings"
+where = { book = "BM_GLOBAL200" }
 wide_by = "instrument"
 value = "weight"

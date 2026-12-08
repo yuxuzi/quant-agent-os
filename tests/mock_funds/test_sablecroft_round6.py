@@ -24,7 +24,7 @@ for _folder in ("site", "facility/warehouse"):
 import build_sablecroft as build_module  # noqa: E402
 import sablecroft_mapped as mapped  # noqa: E402
 import sablecroft_server as server  # noqa: E402
-from sablecroft_store import ENTRIES, SablecroftStore  # noqa: E402
+from sablecroft_store import ENTRIES, STRATEGIES, SablecroftStore  # noqa: E402
 from sablecroft_warehouse import LocalDeltaWarehouse  # noqa: E402
 
 from quant_agent_os.data import Dataset, UnknownDatasetError  # noqa: E402
@@ -37,46 +37,30 @@ from quant_platform._mapping import (  # noqa: E402
     load_mapping,
     parse_mapping,
 )
+from quant_toolbox.data import model  # noqa: E402
 
-STRATEGY_GAP = (
-    "no standard column holds a strategy: returns, measures, reference, and prices have none, "
-    "and a where names only standard columns (R6-S1)"
+STRATEGY_CSV_GAP = (
+    "the CSV source mgr_returns has no strategy column; the strategy is in ref.managers, which "
+    "the export does not join (R6-S1)"
 )
 SQL_GAPS: dict[str, str] = {
-    **{
-        f"{base}_{s}": STRATEGY_GAP
-        for base in ("ret_final", "ret_est")
-        for s in (
-            "eq_ls",
-            "macro",
-            "event",
-            "relval",
-            "cta",
-            "multistrat",
-            "illiquid_credit",
-            "real_assets",
-        )
-    },
-    "fof_fund": (
-        "two value columns (nav_usd, monthly_return) in one dataset; a mapped dataset is wide by "
-        "one "
-        "value column (R6-V1)"
-    ),
     "mgr_terms": (
-        "an attribute table: one row per manager and no date; reference needs a date and returns "
-        "has no attribute columns (R6-A1)"
+        "a term row has no date, and every standard table keeps one; the investment date would "
+        "make a term valid from the day invested, which the source does not say, and nav_usd is "
+        "the latest figure, not that day's (R6-A1)"
     ),
-    "pm_terms": "an attribute table: one row per fund and no date (R6-A1)",
+    "pm_terms": "a fund's terms have no date at all, and every standard table keeps one (R6-A1)",
 }
 FILES_GAPS: dict[str, str] = {
+    **{f"{base}_{s}": STRATEGY_CSV_GAP for base in ("ret_final", "ret_est") for s in STRATEGIES},
     **SQL_GAPS,
     "ret_usd": "derived in SQL: an EUR figure times the FX ratio; a CSV file holds no conversion "
     "(R6-D1)",
     "fof_weights": (
         "derived in SQL: each manager's value over the period's total; the raw positions file has "
-        "no weight and holdings needs a quantity (R6-D1, R6-H1)"
+        "no weight, and a mapping cannot divide (R6-D1)"
     ),
-    "fof_weights_m": "derived in SQL, as fof_weights (R6-D1, R6-H1)",
+    "fof_weights_m": "derived in SQL, as fof_weights (R6-D1)",
     "ops_recon_diff_usd": "a difference of two columns; a mapping cannot subtract (R6-D1)",
     "pm_calls": "daily sums of flows; one row per flow repeats the key (R6-F1)",
     "pm_distributions": "daily sums of flows; one row per flow repeats the key (R6-F1)",
@@ -250,8 +234,8 @@ def test_a_column_the_source_lacks_is_refused_on_read_naming_table_and_column(
     path = tmp_path / "mapping.toml"
     path.write_text(
         _mapping_text(
-            'value = "return_local" }\nconstants = { frequency',
-            'value = "return_loc" }\nconstants = { frequency',
+            'value = "return_local", strategy = "strategy" }\nconstants = { frequency',
+            'value = "return_loc", strategy = "strategy" }\nconstants = { frequency',
         ),
         encoding="utf-8",
     )
@@ -274,19 +258,22 @@ def test_an_unknown_setting_is_refused_at_load_naming_the_table(tmp_path: Path) 
         load_mapping(path, ["warehouse"])
 
 
-def test_an_unknown_column_of_the_standard_table_is_refused_at_load(tmp_path: Path) -> None:
+def test_a_fund_column_of_a_standard_table_loads_and_is_kept(tmp_path: Path) -> None:
+    """R6-S1, closed: a name a standard table lacks is a fund column, read and kept."""
     path = tmp_path / "mapping.toml"
     path.write_text(
         _mapping_text(
             'columns = { entity = "manager_id", date = "period_end", as_of = "published_date",'
             " basis",
-            'columns = { entity = "manager_id", strategy = "x", date = "period_end",'
+            'columns = { entity = "manager_id", flavour = "strategy", date = "period_end",'
             ' as_of = "published_date", basis',
         ),
         encoding="utf-8",
     )
-    with pytest.raises(MappingError, match="returns has no column 'strategy'"):
-        load_mapping(path, ["warehouse"])
+    mapping = load_mapping(path, ["warehouse"])
+    assert any(
+        p.columns.get("flavour") == "strategy" for p in mapping.parts if p.table == "returns"
+    )
 
 
 def test_a_csv_column_the_file_lacks_is_refused_on_read(tmp_path: Path, exported: Path) -> None:
@@ -307,7 +294,9 @@ def test_a_dataset_without_wide_by_is_refused_at_load(tmp_path: Path) -> None:
     path.write_text(
         sql.replace(old, 'where = { basis = "estimate", frequency = "M" }'), encoding="utf-8"
     )
-    with pytest.raises(MappingError, match="Dataset ret_est: wide_by must name a text column"):
+    with pytest.raises(
+        MappingError, match=r"Dataset ret_est needs wide_by or values, naming its series\."
+    ):
         load_mapping(path, ["warehouse"])
 
 
@@ -335,14 +324,18 @@ def test_an_unmapped_id_reads_as_unknown_not_as_unmapped(sql_store: MappedDatase
 # ---- the gaps, as the preview reports them -------------------------------------------------------
 
 
-def test_a_strategy_is_not_a_column_a_mapping_can_name(exported: Path) -> None:
-    data = _toml(mapped.FILES_MAPPING.read_text(encoding="utf-8"))
-    data["tables"]["returns"][0]["columns"]["strategy"] = "manager_id"
-    with pytest.raises(MappingError, match="returns has no column 'strategy'"):
-        parse_mapping(data, exported)
+def test_a_strategy_is_a_fund_column_that_a_dataset_filters_on() -> None:
+    """R6-S1, closed: the SQL mapping names strategy and each strategy dataset filters on it."""
+    mapping = load_mapping(mapped.SQL_MAPPING, ["warehouse"])
+    assert mapping.datasets["ret_final_eq_ls"].where == {
+        "basis": "final",
+        "frequency": "M",
+        "strategy": "eq_ls",
+    }
 
 
-def test_holdings_need_a_quantity_the_weights_do_not_have(exported: Path) -> None:
+def test_holdings_take_a_weight_alone_and_name_a_book_with_no_measure(exported: Path) -> None:
+    """R6-H1, closed: holdings needs one of quantity, market_value, or weight, not quantity."""
     data = {
         "tables": {
             "holdings": [
@@ -362,8 +355,12 @@ def test_holdings_need_a_quantity_the_weights_do_not_have(exported: Path) -> Non
             "fof_weights": {"table": "holdings", "wide_by": "instrument", "value": "weight"}
         },
     }
-    with pytest.raises(MappingError, match="required column 'quantity' is not mapped"):
-        parse_mapping(data, exported)
+    assert "fof_weights" in parse_mapping(data, exported).datasets
+    keys = {"book": ["M"], "instrument": ["M"], "date": ["2026-01-31"]}
+    assert model.validate("holdings", {**keys, "weight": [1.0]}) == []
+    assert model.validate("holdings", keys) == [
+        "holdings needs at least one of quantity, market_value, weight."
+    ]
 
 
 def test_flows_repeat_the_key_when_one_row_is_one_flow(exported: Path) -> None:
@@ -391,3 +388,45 @@ def _toml(text: str) -> dict[str, Any]:
 
     loaded: dict[str, Any] = tomllib.loads(text)
     return loaded
+
+
+# ---- validate(): the real mappings are clean, and a planted mistake is named -------------------
+
+
+def test_the_real_mappings_validate_with_no_problem(
+    sql_store: MappedDatasetStore, files_store: MappedDatasetStore
+) -> None:
+    assert sql_store.validate() == []
+    assert files_store.validate() == []
+
+
+def test_validate_names_a_planted_source_column_mistake(tmp_path: Path, engine: Any) -> None:
+    path = tmp_path / "mapping.toml"
+    path.write_text(
+        _mapping_text(
+            'value = "return_local", strategy = "strategy" }\nconstants = { frequency',
+            'value = "return_loc", strategy = "strategy" }\nconstants = { frequency',
+        ),
+        encoding="utf-8",
+    )
+    problems = MappedDatasetStore(
+        load_mapping(path, ["warehouse"]), {"warehouse": engine}
+    ).validate()
+    assert any("Table returns, part 1" in p and "'return_loc'" in p for p in problems), problems
+
+
+def test_validate_names_a_planted_where_that_matches_nothing(tmp_path: Path, engine: Any) -> None:
+    path = tmp_path / "mapping.toml"
+    path.write_text(
+        _mapping_text(
+            'where = { basis = "final", frequency = "M", strategy = "eq_ls" }',
+            'where = { basis = "final", frequency = "M", strategy = "EQ_LS" }',
+        ),
+        encoding="utf-8",
+    )
+    problems = MappedDatasetStore(
+        load_mapping(path, ["warehouse"]), {"warehouse": engine}
+    ).validate()
+    assert any(
+        "Dataset 'ret_final_eq_ls'" in p and "where strategy = 'EQ_LS'" in p for p in problems
+    ), problems

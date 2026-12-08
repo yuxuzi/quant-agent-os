@@ -261,3 +261,55 @@ Lines, effective (raw): SQL mapping 118 (144), CSV mapping 53 (68), glue 85 (103
 | R6-N1 | DuckDB window SUM rounds differently across instances | 409 cells, max 5.6e-17 | shared | tolerance |
 
 Results: pytest 33 passed, 45 xfailed; ruff check and format clean; mypy clean.
+
+## Round 6b: the preview's fixes adopted (1.0.4 plan step 3, after aec950a)
+
+Run 2026-12-08. Tests: `tests/mock_funds/test_sablecroft_round6.py`. Files changed:
+`site/sablecroft_mapping.toml`, `site/sablecroft_mapping_files.toml`, the test. The glue and the custom
+store are unchanged. Evidence is **measured**.
+
+Adopted: a fund's column is kept and usable in `where` (R6-S1: `strategy` joins from `ref.managers` in
+the SQL returns parts); `values` serves two columns of one dataset (R6-V1: `fof_fund`, a `reference`
+part with the fund as its name); `holdings` takes a weight alone (R6-H1, a preview fix only: the CSV
+positions file has no weight, see below); `validate()` returns `[]` on both mappings and names the
+planted mistakes (a source column `return_loc`, and a `where` value `EQ_LS` that matches nothing).
+
+Datasets served: **SQL 13 -> 30 of 32; CSV 7 -> 8 of 32**.
+
+| Dataset ids | SQL, round 6 -> 6b | CSV, round 6 -> 6b |
+| --- | --- | --- |
+| `ret_final_<8>`, `ret_est_<8>` (R6-S1) | xfail -> yes | xfail -> xfail: the CSV source `mgr_returns.csv` has no strategy; the join is in `ref.managers` and the export does not make it |
+| `fof_fund` (R6-V1) | xfail -> yes | xfail -> yes |
+| `fof_weights`, `fof_weights_m` (R6-H1) | yes (reference) | xfail: the weight is each manager's share of the period's total, and the positions file has only `value_usd` (R6-D1) |
+| `mgr_terms`, `pm_terms` (R6-A1) | xfail -> xfail | xfail -> xfail: see below |
+| `ret_usd`, `ops_recon_diff_usd`, `pm_calls`, `pm_distributions` | unchanged | unchanged (R6-D1, R6-F1) |
+
+Lines, non-blank and non-comment (raw in brackets):
+
+| File | Round 6 | Round 6b |
+| --- | --- | --- |
+| `sablecroft_mapping.toml` (SQL) | 118 (144) | 198 (249) |
+| `sablecroft_mapping_files.toml` (CSV) | 53 (68) | 62 (79) |
+| `sablecroft_mapped.py` (glue) | 85 (103) | 85 (103), unchanged |
+| Mapping, CSV, and glue together | 256 | 345 |
+| `sablecroft_store.py` (custom store, for comparison) | 145 (184) | 145 (184) |
+
+The mapping is now longer than the custom store (198 against 145 effective). The growth is the 16 strategy
+datasets, one hand-written block each (R6-C13 in Corvane's findings, the same pattern).
+
+Still not expressible (shared unless marked):
+
+- **R6-A1, an attribute table has no date (shared).** `mgr_terms` and `pm_terms` are one row per manager
+  or fund. A standard table requires a `date`, and `ref.pm_funds` has none. `ref.terms` has an
+  `investment_date`, but using it would say each term was valid from the day invested, which the source does
+  not say; `nav_usd` in `mgr_terms` is the latest figure, not that day's. A 1.1 question: an optional date
+  for attribute tables. Fund-only: the warehouse could give the terms an effective date.
+- **Strategy in the CSV (fund-only).** The export writes `mgr_returns` as it is. A joined export would
+  serve the 16 strategy datasets from CSV; that is the fund's glue to write, not the preview's.
+- **R6-D1, derived series in CSV (fund-only).** `fof_weights` and `ret_usd` are SQL views over raw
+  tables; `ops_recon_diff_usd` subtracts two columns. The export writes raw tables only.
+- **R6-F1 (shared).** `pm_calls` and `pm_distributions` are daily sums of flows; the CSV rows repeat the key.
+- **R6-F2 (shared).** The data version of the same numbers differs (NaN against an empty cell); still a
+  strict xfail.
+
+Results: the same run as Corvane's (both round-6 files: 110 passed, 40 xfailed); `ruff check` and `ruff format` clean; `mypy` clean.

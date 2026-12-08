@@ -101,6 +101,23 @@ LEFT JOIN CORVANE.CURATED.HOLDINGS_DAILY h
 """
 columns = { book = "book", instrument = "instrument", date = "date", quantity = "quantity", weight = "weight" }
 
+# A benchmark has weights and no shares, so its part maps weight alone (round 6b, R6-C2): holdings
+# needs one of quantity, market_value, or weight. Zero fill as in the custom store.
+[[tables.holdings]]
+adapter = "sql"
+source = "corvane"
+query = """
+WITH dates AS (SELECT DISTINCT BENCHMARK_ID, DT FROM CORVANE.SERVING.V_BENCH_W_DAILY),
+names AS (SELECT DISTINCT BENCHMARK_ID, SECURITY_ID FROM CORVANE.SERVING.V_BENCH_W_DAILY)
+SELECT d.BENCHMARK_ID AS book, n.SECURITY_ID AS instrument, d.DT AS date,
+       COALESCE(w.WEIGHT, 0.0) AS weight
+FROM dates d
+JOIN names n ON n.BENCHMARK_ID = d.BENCHMARK_ID
+LEFT JOIN CORVANE.SERVING.V_BENCH_W_DAILY w
+  ON w.BENCHMARK_ID = d.BENCHMARK_ID AND w.DT = d.DT AND w.SECURITY_ID = n.SECURITY_ID
+"""
+columns = { book = "book", instrument = "instrument", date = "date", weight = "weight" }
+
 [datasets.px_ret_usd]
 table = "prices"
 where = { field = "total_return_usd" }
@@ -129,6 +146,18 @@ wide_by = "instrument"
 [datasets.bench_ret]
 table = "returns"
 wide_by = "entity"
+
+[datasets.bench_w_bm_us300]
+table = "holdings"
+where = { book = "BM_US300" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.bench_w_bm_global200]
+table = "holdings"
+where = { book = "BM_GLOBAL200" }
+wide_by = "instrument"
+value = "weight"
 
 [datasets.perf_lcc]
 table = "measures"

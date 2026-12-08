@@ -26,6 +26,12 @@ path = "pm_nav.csv"
 columns = { name = "fund_id", date = "nav_date", value = "nav_local" }
 constants = { kind = "pm_nav" }
 
+[[tables.reference]]
+adapter = "csv"
+path = "fof_fund.csv"
+columns = { date = "period_end", nav_usd = "nav_usd", monthly_return = "return" }
+constants = { kind = "fof_fund", name = "fund" }
+
 [[tables.prices]]
 adapter = "csv"
 path = "idx_public.csv"
@@ -66,3 +72,8 @@ wide_by = "name"
 table = "prices"
 where = { field = "level" }
 wide_by = "instrument"
+
+[datasets.fof_fund]
+table = "reference"
+where = { kind = "fof_fund" }
+values = ["nav_usd", "monthly_return"]

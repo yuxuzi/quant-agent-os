@@ -8,6 +8,7 @@ mapped store, and a deliberate mistake in each mapping is refused before anythin
 import math
 import shutil
 import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -34,24 +35,22 @@ from quant_agent_os.data import Dataset  # noqa: E402
 from quant_agent_os.runtime import ToolCall, ToolExecutor  # noqa: E402
 from quant_agent_os.tools import PermissionPolicy, ToolRegistry  # noqa: E402
 from quant_platform._mapping import MappedDatasetStore, MappingError, load_mapping, parse_mapping  # noqa: E402
+from quant_toolbox.data import model  # noqa: E402
 
 SOURCE = "corvane"
-GAP_BENCH_W = (
-    "holdings requires a quantity column, and a benchmark has weights but no shares; the mapping "
-    "cannot leave a required column empty, and a constant 0 would be invented (see the "
-    "round-6 finding R6-C2)"
-)
+# The tool timeout (tools/contracts.py, timeout_seconds) that a full list_datasets must meet.
+TOOL_TIMEOUT_SECONDS = 10.0
 GAP_MANDATE = (
-    "a mapped dataset is always indexed by date (to_wide), but mandate flags are indexed by "
-    "security_id (finding R6-C3)"
+    "a mandate flag is indexed by security_id, and every standard table keys on a date (securities "
+    "on valid_from); the security master and the mandate rules hold no date, so a mapping would "
+    "invent one (finding R6-C3)"
 )
 GAP_REF = (
-    "ref_security is indexed by security and holds integer codes; the standard tables index by "
-    "date and hold securities' attributes as text (finding R6-C4)"
+    "ref_security is indexed by security_id, and every standard table keys on a date (securities "
+    "on valid_from), which the security master does not hold; its codes are the fund's own "
+    "(findings R6-C3 and R6-C4)"
 )
 GAPS: dict[str, str] = {
-    "bench_w_bm_us300": GAP_BENCH_W,
-    "bench_w_bm_global200": GAP_BENCH_W,
     "mandate_flags_gq": GAP_MANDATE,
     "mandate_flags_lcc": GAP_MANDATE,
     "mandate_flags_sma_fnd_b": GAP_MANDATE,
@@ -185,17 +184,21 @@ def test_the_funds_tools_run_on_the_mapped_store(
         assert value == pytest.approx(expected[name], rel=1e-9, abs=1e-12), name
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="list_datasets reads every dataset on each call, and each mapped read re-runs its "
-    "queries (0.3 to 1.0 s, measured), so 20 reads pass the tool's 10 s timeout (finding R6-C5)",
-)
-def test_list_datasets_lists_every_mapped_dataset_within_the_tool_timeout(
-    stores: dict[str, MappedDatasetStore],
-) -> None:
-    listing = _run(corvane_server.build_catalog(stores["sql"], PermissionPolicy()), "list_datasets")
+def test_list_datasets_lists_every_mapped_dataset_within_the_tool_timeout(engine: Any) -> None:
+    """A cold list, on a new store, reads each table once (the cache) and stays within 10 s."""
+    store = corvane_mapped.sql_store(engine)
+    catalog = corvane_server.build_catalog(store, PermissionPolicy())
+    started = time.perf_counter()
+    listing = _run(catalog, "list_datasets")
+    elapsed = time.perf_counter() - started
     assert listing.status == "ok"
-    assert {d["id"] for d in listing.output["datasets"]} == set(stores["sql"].ids())
+    assert {d["id"] for d in listing.output["datasets"]} == set(store.ids())
+    assert elapsed < TOOL_TIMEOUT_SECONDS, f"list_datasets took {elapsed:.1f} s"
+
+
+def test_a_mapped_store_validates_with_no_problem(stores: dict[str, MappedDatasetStore]) -> None:
+    assert stores["sql"].validate() == []
+    assert stores["csv"].validate() == []
 
 
 def _mutate(text: str, old: str, new: str) -> str:
@@ -262,8 +265,8 @@ def test_a_misspelt_setting_is_refused_in_the_csv_mapping(
     assert "needs the path of its CSV file" in message
 
 
-def test_a_benchmark_has_no_quantity_so_holdings_refuses_it() -> None:
-    """The evidence for the bench_w gap: a required column with no source is refused by name."""
+def test_a_benchmark_has_no_quantity_and_holdings_takes_its_weight_alone() -> None:
+    """R6-C2, closed: holdings needs one of quantity, market_value, or weight, not quantity."""
     data: dict[str, Any] = {
         "tables": {
             "holdings": [
@@ -283,6 +286,30 @@ def test_a_benchmark_has_no_quantity_so_holdings_refuses_it() -> None:
             }
         },
     }
-    with pytest.raises(MappingError) as caught:
-        parse_mapping(data, Path("."))
-    assert "required column 'quantity' is not mapped" in str(caught.value)
+    assert set(parse_mapping(data, Path(".")).datasets) == {"bench_w_bm"}
+    weights = {"book": ["BM"], "instrument": ["AAA"], "date": ["2026-01-02"], "weight": [0.5]}
+    assert model.validate("holdings", weights) == []
+    no_measure = {k: v for k, v in weights.items() if k != "weight"}
+    assert model.validate("holdings", no_measure) == [
+        "holdings needs at least one of quantity, market_value, weight."
+    ]
+
+
+def _planted(engine: Any, tmp_path: Path, old: str, new: str) -> list[str]:
+    path = tmp_path / "mapping.toml"
+    path.write_text(_mutate(MAPPING_SQL.read_text(encoding="utf-8"), old, new), encoding="utf-8")
+    return corvane_mapped.sql_store(engine, path).validate()
+
+
+def test_validate_names_a_planted_source_mistake(tmp_path: Path, engine: Any) -> None:
+    problems = _planted(engine, tmp_path, 'value = "value" }', 'value = "usd" }')
+    assert any("Table prices, part 1" in p and "'usd'" in p for p in problems), problems
+
+
+def test_validate_names_a_planted_where_that_matches_nothing(tmp_path: Path, engine: Any) -> None:
+    problems = _planted(
+        engine, tmp_path, 'where = { measure = "quality" }', 'where = { measure = "QUALITY" }'
+    )
+    assert any(
+        "Dataset 'scores_quality'" in p and "where measure = 'QUALITY'" in p for p in problems
+    ), problems

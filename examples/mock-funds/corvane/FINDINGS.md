@@ -316,3 +316,57 @@ Test runs: 48 passed, 18 xfailed in about 50 s (the mapped store re-reads its so
 
 The preview's messages were mostly clear: "Table prices, part 1: the source has no column 'usd'; its columns are ..."
 and "required column 'quantity' is not mapped" name the table and column. R6-C7 is the confusing one.
+
+## Round 6b: the preview's fixes adopted (1.0.4 plan step 3, after aec950a)
+
+Run 2026-12-08. Tests: `tests/mock_funds/test_corvane_round6.py`, 56 passed and 13 xfailed. Files
+changed: `site/corvane_mapping.toml`, `site/corvane_mapping_files.toml`, the test. The glue and the
+custom store are unchanged. Evidence is **measured**.
+
+Adopted: `holdings` takes a weight alone (R6-C2 closed; the benchmark part maps `weight`, zero-filled
+in SQL as the custom store fills it). `list_datasets` is within the tool timeout with the table cache
+(R6-C5 closed). `validate()` returns `[]` on the SQL and CSV mappings, and names the planted mistakes
+(a source column `usd`, and a `where` value `QUALITY` that matches nothing) in tests.
+
+Datasets served (SQL and CSV alike, same index, columns, and values as the custom store): **20 -> 22 of
+28**.
+
+| Dataset ids | Round 6 | Round 6b |
+| --- | --- | --- |
+| `bench_w_bm_us300`, `bench_w_bm_global200` | xfail R6-C2 | yes (`holdings` part 2, `weight` only) |
+| `mandate_flags_<5 accounts>` | xfail R6-C3 | xfail: no date (below) |
+| `ref_security` | xfail R6-C3, R6-C4 | xfail: no date (below); its codes are the fund's |
+| all other 20 | yes | yes |
+
+Lines, non-blank and non-comment (raw in brackets):
+
+| File | Round 6 | Round 6b |
+| --- | --- | --- |
+| `corvane_mapping.toml` (SQL) | 175 (206) | 199 (235) |
+| `corvane_mapping_files.toml` (CSV) | 127 (157) | 141 (174) |
+| `corvane_mapped.py` (glue) | 78 (97) | 78 (97), unchanged |
+| Mapping, CSV, and glue together | 380 | 418 |
+| `corvane_store.py` (custom store, for comparison) | 302 (355) | 302 (355) |
+
+`list_datasets` with no id, all 22 datasets, on a fresh store with the default `ttl_seconds` (300),
+measured by script on this machine: **cold 4.66 s**, warm 2.61 s (the warm call skips the SQL reads, so
+the difference is those reads). The tool timeout is 10 s (`tools/contracts.py`). Round 6 measured 20
+reads at 0.3 to 1.0 s each, which passed it.
+
+Still not expressible (shared unless marked):
+
+- **R6-C3, a date for a security-keyed dataset (shared).** `index` now names the security, but every
+  standard table requires a `date` (`securities` requires `valid_from`), and `SECURITY_MASTER` and
+  `MANDATE_RESTRICTIONS` hold no date. A constant would invent one. The same gap as Sablecroft's R6-A1: a
+  1.1 question, an optional date for tables whose rows have none. Fund-only: the security master could
+  carry an effective date.
+- **R6-C4 (fund-only).** `ref_security` values are the fund's own `DENSE_RANK` codes and `mcap_usd`; the
+  legend for the codes stays in the fund's code.
+- **R6-C1 (shared), still open.** The zero fill of weights is SQL (`COALESCE` in a cross join); the
+  mapping has no fill key. Round 6b repeats it for the benchmark part.
+- **R6-C6 (shared), still open.** `check()` finds a missing source column only on the first read.
+- **R6-C13 (shared), worse.** Each dataset is still one hand-written block (22 served, 2 more added).
+  The mapping and the CSV file grew by 29 and 14 effective lines.
+
+Results: `pytest` on both round-6 test files, 110 passed and 40 xfailed (about 48 s, both files); `ruff
+check` and `ruff format` clean; `mypy` clean on both glue files.
