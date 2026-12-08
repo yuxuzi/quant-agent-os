@@ -490,3 +490,22 @@ def test_a_csv_rewritten_is_read_again_even_within_the_ttl(mapping: Path, engine
     os.utime(path, ns=(stamp, stamp))
 
     assert store.get("px_close").columns["AAA"] == pytest.approx([99.0])
+
+
+def test_a_dataset_is_built_once_per_table_read(tmp_path: Path) -> None:
+    (tmp_path / "close.csv").write_text("day,ticker,px\n2024-01-31,AAA,10.5\n", encoding="utf-8")
+    path = tmp_path / "mapping.toml"
+    path.write_text(
+        '[[tables.prices]]\nadapter = "csv"\npath = "close.csv"\n'
+        'columns = { date = "day", instrument = "ticker", value = "px" }\n'
+        'constants = { field = "close", source = "vendor" }\n\n'
+        '[datasets.px_close]\ntable = "prices"\nwide_by = "instrument"\n',
+        encoding="utf-8",
+    )
+    store = MappedDatasetStore(load_mapping(path))
+    first = store.get("px_close")
+    assert store.get("px_close") is first  # the same read: not built again
+    (tmp_path / "close.csv").write_text("day,ticker,px\n2024-01-31,AAA,11\n", encoding="utf-8")
+    os.utime(tmp_path / "close.csv", (1, 1))  # a changed file is read again
+    rebuilt = store.get("px_close")
+    assert rebuilt is not first and rebuilt.columns["AAA"] == [11.0]

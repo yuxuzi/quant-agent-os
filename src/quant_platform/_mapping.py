@@ -333,6 +333,8 @@ class _Read:
         self.at = at
         self.stamps = stamps
         self.columns = columns
+        # The datasets built from this read, so a second `get` of one does not pivot again.
+        self.datasets: dict[str, Dataset] = {}
 
 
 class MappedDatasetStore:
@@ -412,6 +414,16 @@ class MappedDatasetStore:
                 f"No dataset '{dataset_id}'; the datasets are {', '.join(self.ids())}."
             )
         columns = self.table(item.table)
+        read = self._cache.get(item.table)
+        if read is not None and read.columns is columns and dataset_id in read.datasets:
+            return read.datasets[dataset_id]
+        dataset = self._build(dataset_id, item, columns)
+        if read is not None and read.columns is columns:
+            read.datasets[dataset_id] = dataset
+        return dataset
+
+    def _build(self, dataset_id: str, item: MappedDataset, columns: Columns) -> Dataset:
+        """Build dataset ``dataset_id`` from its table's checked columns."""
         rows = _as_rows(columns)
         matching = [row for row in rows if _matches(row, item.where)]
         if not matching:
