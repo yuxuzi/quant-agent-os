@@ -146,28 +146,17 @@ dd { margin: 2px 0 0; color: var(--qaos-muted); overflow-wrap: anywhere; }
     return box;
   }
 
-  // Each dataset the call read: its frequency, last value, currency, and vintage, and whether it
-  // is stale on the call's as_of date (decision 0038). Only what the output states is shown.
-  function contextBlock(contexts) {
-    if (!Array.isArray(contexts) || contexts.length === 0) return null;
-    var box = el("section");
+  // Each dataset read, as the run report says it; stale on as_of per decision 0038.
+  function contextBlock(items) {
+    if (!Array.isArray(items) || items.length === 0) return null;
+    var box = el("section"), list = el("ul");
     box.appendChild(el("h2", "Data"));
-    var table = el("table");
-    var head = el("tr");
-    ["Dataset", "Frequency", "Last value", "Currency", "Vintage", "As of"].forEach(function (name) {
-      head.appendChild(el("th", name));
+    items.forEach(function (x) {
+      var parts = [x.frequency, x.source_date && "last value " + x.source_date, x.currency,
+        x.vintage && "vintage " + x.vintage, x.stale && "stale on " + x.as_of];
+      list.appendChild(el("li", x.dataset + ": " + parts.filter(Boolean).join(", ")));
     });
-    table.appendChild(head);
-    contexts.forEach(function (item) {
-      var row = el("tr");
-      var asOf = item.as_of || "";
-      if (item.stale === true) asOf += " (stale: " + item.periods_behind + " periods behind)";
-      [item.dataset, item.frequency, item.source_date, item.currency, item.vintage, asOf].forEach(
-        function (value) { row.appendChild(el("td", value === null || value === undefined || value === "" ? "-" : value)); }
-      );
-      table.appendChild(row);
-    });
-    box.appendChild(table);
+    box.appendChild(list);
     return box;
   }
 
