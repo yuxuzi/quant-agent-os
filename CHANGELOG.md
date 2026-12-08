@@ -8,12 +8,41 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Studies and the selection gate** (1.1 plan, H3 and H5; [decision 0041](docs/decisions/0041-a-harness-without-a-server-loop.md)):
+  `qaos study new`, `show`, and `holdout` register a study's contract in the run store, show its gate, and open its
+  holdout once (the receipt is written first, so a failure still spends it). `run_backtest` and `analyze_signal`
+  take optional `study`, `start`, and `end`: a tagged call must stay inside the in-sample window with a lag of at
+  least the contract's, and any call with `start` or `end` reads only those rows. Every backtest keeps its per-bar
+  gross returns and turnover on its record. The new read-only tool `selection_report` counts the trials from the
+  records (tagged calls, and untagged ones on the study's data), and applies the gate: PSR at one trial or DSR at
+  more, PBO by CSCV, positive net returns at the contract's costs and at a multiple of them, every call
+  attributed, and no read of the holdout window before its receipt. The `quant-strategy` skill teaches the loop.
+  The run store's schema is 6 (two new tables); an older qaos refuses a store this version upgraded.
 - **The run ledger** (1.1 plan, H1; [decision 0041](docs/decisions/0041-a-harness-without-a-server-loop.md)): each
   call's record keeps the study it was tagged with, the client's trace id, and each dataset it read with its
   fingerprint, row count, and first and last date, so a study's trials can be counted from the records. A client
   passes its trace id as `_meta["qaos/trace"]` over MCP, `trace_id` in a REST call's body, or `ToolCall.trace_id`
   in the SDK; an id that is not 1 to 128 letters, digits, or `._:-` is refused as invalid input. `qaos runs
   export` adds the three fields. Records written before read back with them empty.
+- **The harness benchmark, skeleton** (1.1 plan, H4): `tests/benchmark/` generates seeded synthetic strategy tasks (noise, a planted signal, a same-bar leak that pays only at lag 0, and a best-of-40 overfit trap) and runs a scripted naive client on them, offline and with no model. Its dev-seed results are committed as a baseline; its false discoveries are the baseline the selection gate must lower. An opt-in Claude Code target (`--target claude-code`, needs `QAOS_BENCHMARK_CLAUDE=1` and the `claude` program) runs a headless session per task with qaos as its MCP server, records its model, client version, and tool-call trace, and is never written to the baseline.
+- **The harness benchmark, skeleton** (1.1 plan, H4): `tests/benchmark/` generates seeded synthetic strategy tasks (noise, a planted signal, a same-bar leak that pays only at lag 0, and a best-of-40 overfit trap) and runs a scripted naive client on them, offline and with no model. Its dev-seed results are committed as a baseline; its false discoveries are the baseline the selection gate must lower. An opt-in Claude Code target (`--target claude-code`, needs `QAOS_BENCHMARK_CLAUDE=1` and the `claude` program) runs a headless session per task with qaos as its MCP server, records its model, client version, and tool-call trace, and is never written to the baseline. `--target scripted-gated` runs the same client through a
+  study and `selection_report`; on the dev seeds the gate cuts false discoveries from 4 to 0 and finds the planted
+  signal in 1 of 3 tasks, against 3 of 3 for the naive client: the power the deflated Sharpe ratio costs at 8 trials
+  over 3 years of daily data.
+- **Valid data references in tool schemas** (1.1 plan, C10): the analytics tools' input schemas list the dataset
+  ids served to the current caller as an `enum` on every `dataset` property, and their columns on `column` and
+  `columns`, so a client chooses from valid references instead of guessing them. A refused dataset is absent, as a
+  missing one is; a caller with no datasets, or a store that cannot be read, gets no enum; above 100 datasets or
+  300 columns the enum is left out, never truncated. The executor still checks every call. `ToolSpec` and `tool`
+  take an optional `references` function for a firm's own tools (`quant_agent_os.tools.references`). Agent
+  efficiency: the platform's definition bytes grow from 13702 to 14970 with the evaluation's datasets listed.
+- **The mapping as a promise** (1.1 plan, C1 and C2; [decision 0037](docs/decisions/0037-a-standard-data-model-by-mapping.md)):
+  the 1.0.4 preview is now `quant_platform.mapping`, and `MappedDatasetStore`, `MappingError`, and `load_mapping`
+  are in `quant_platform`'s public names (loaded on first use). The mapping file is in the
+  [configuration reference](docs/configuration.md#mapping-files). `qaos mapping check MAPPING` checks a mapping's
+  settings, each source's connection, and every dataset it serves; `qaos mapping preview MAPPING DATASET` prints
+  at most 20 rows and 10 columns as tools would read them. Each SQL source's URL comes from an environment
+  variable named by `--source NAME=ENV_VAR`, and is never printed.
 - **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
   library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
   `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;

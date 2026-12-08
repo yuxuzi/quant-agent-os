@@ -312,7 +312,7 @@ def test_a_version_1_run_store_is_upgraded_in_place(tmp_path: Path) -> None:
         version = db.execute("PRAGMA user_version").fetchone()[0]
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
     db.close()
-    assert version == SCHEMA_VERSION == 5
+    assert version == SCHEMA_VERSION == 6
     assert "approvals" in tables
 
 

@@ -19,7 +19,7 @@ is a standing measurement record.
 
 | Item | State | Next step |
 | --- | --- | --- |
-| Data mapping and first-use path (1.0.4 preview, then 1.1; [decision 0037](decisions/0037-a-standard-data-model-by-mapping.md)) | The standard table model is in Quant Toolbox, but the mapping layer and `MappedDatasetStore` still need cross-fund proof. Mock funds report 240–500 lines of repeated dataset-store plumbing | Follow [the 1.0.4 plan](plans/release-1.0.4.md): a mapping preview with its checks, measured for code and setup time at Corvane and Sablecroft; the promised file, commands, and names wait for 1.1 |
+| Data mapping and first-use path (1.0.4 preview, then 1.1; [decision 0037](decisions/0037-a-standard-data-model-by-mapping.md)) | The standard table model is in Quant Toolbox, but the mapping layer and `MappedDatasetStore` still need cross-fund proof. Mock funds report 240–500 lines of repeated dataset-store plumbing | Follow [the 1.0.4 plan](plans/release-1.0.4.md): a mapping preview with its checks, measured for code and setup time at Corvane and Sablecroft; the promised file, commands, and names are built for 1.1 (C1, C2); 1.1 still ships only on the owner's decision from 1.0.4's measurements |
 | Name availability (B-22) | All names are provisional | Check names before any public launch |
 | Dataset limits | 20 MB, 200,000 rows, and 500 columns may be small for a firm's data | Decide with a real use |
 | Hosted embedders | No measured score floor (still 0.2), so off-topic questions can return passages | Measure one if a user chooses hosted embeddings |

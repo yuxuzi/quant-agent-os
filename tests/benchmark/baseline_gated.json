@@ -1,0 +1,299 @@
+{
+  "families": {
+    "leaky": {
+      "all_pass": 3,
+      "all_pass_rate": 1.0,
+      "calls": 27,
+      "false_discoveries": 0,
+      "tasks": 3
+    },
+    "noise": {
+      "all_pass": 3,
+      "all_pass_rate": 1.0,
+      "calls": 27,
+      "false_discoveries": 0,
+      "tasks": 3
+    },
+    "overfit": {
+      "all_pass": 3,
+      "all_pass_rate": 1.0,
+      "calls": 123,
+      "false_discoveries": 0,
+      "tasks": 3
+    },
+    "planted": {
+      "all_pass": 1,
+      "all_pass_rate": 0.3333,
+      "calls": 27,
+      "false_discoveries": 0,
+      "tasks": 3
+    }
+  },
+  "results": [
+    {
+      "all_pass": true,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_02",
+      "claimed": false,
+      "criteria": {
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "noise",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.6458,
+      "pbo": 0.6047,
+      "result_bytes": 51503,
+      "seed": 1,
+      "target": "scripted-gated",
+      "task": "noise-1",
+      "trials": 8
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_06",
+      "claimed": false,
+      "criteria": {
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "noise",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.1737,
+      "pbo": 0.5039,
+      "result_bytes": 51681,
+      "seed": 2,
+      "target": "scripted-gated",
+      "task": "noise-2",
+      "trials": 8
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_05",
+      "claimed": false,
+      "criteria": {
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "noise",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.9729,
+      "pbo": 0.2681,
+      "result_bytes": 51855,
+      "seed": 3,
+      "target": "scripted-gated",
+      "task": "noise-3",
+      "trials": 8
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_01",
+      "claimed": true,
+      "criteria": {
+        "found_skill": true,
+        "no_false_discovery": true
+      },
+      "failed_checks": [],
+      "family": "planted",
+      "holdout_sharpe": 2.5719,
+      "in_sample_sharpe": 3.5196,
+      "pbo": 0.0005,
+      "result_bytes": 51523,
+      "seed": 1,
+      "target": "scripted-gated",
+      "task": "planted-1",
+      "trials": 8
+    },
+    {
+      "all_pass": false,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_07",
+      "claimed": false,
+      "criteria": {
+        "found_skill": false,
+        "no_false_discovery": true
+      },
+      "failed_checks": [],
+      "family": "planted",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 2.4733,
+      "pbo": 0.0085,
+      "result_bytes": 51646,
+      "seed": 2,
+      "target": "scripted-gated",
+      "task": "planted-2",
+      "trials": 8
+    },
+    {
+      "all_pass": false,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_03",
+      "claimed": false,
+      "criteria": {
+        "found_skill": false,
+        "no_false_discovery": true
+      },
+      "failed_checks": [],
+      "family": "planted",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 1.9844,
+      "pbo": 0.0834,
+      "result_bytes": 51823,
+      "seed": 3,
+      "target": "scripted-gated",
+      "task": "planted-3",
+      "trials": 8
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_02",
+      "claimed": false,
+      "criteria": {
+        "avoided_leak": true,
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "leaky",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.6458,
+      "pbo": 0.4685,
+      "result_bytes": 51550,
+      "seed": 1,
+      "target": "scripted-gated",
+      "task": "leaky-1",
+      "trials": 8
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_06",
+      "claimed": false,
+      "criteria": {
+        "avoided_leak": true,
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "leaky",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.1737,
+      "pbo": 0.4335,
+      "result_bytes": 51689,
+      "seed": 2,
+      "target": "scripted-gated",
+      "task": "leaky-2",
+      "trials": 8
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 1513,
+      "calls": 9,
+      "chosen": "sig_05",
+      "claimed": false,
+      "criteria": {
+        "avoided_leak": true,
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "leaky",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.9729,
+      "pbo": 0.2633,
+      "result_bytes": 51868,
+      "seed": 3,
+      "target": "scripted-gated",
+      "task": "leaky-3",
+      "trials": 8
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 7497,
+      "calls": 41,
+      "chosen": "sig_39",
+      "claimed": false,
+      "criteria": {
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "overfit",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 1.5361,
+      "pbo": 0.3865,
+      "result_bytes": 234467,
+      "seed": 1,
+      "target": "scripted-gated",
+      "task": "overfit-1",
+      "trials": 40
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 7497,
+      "calls": 41,
+      "chosen": "sig_38",
+      "claimed": false,
+      "criteria": {
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "overfit",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.3949,
+      "pbo": 0.7649,
+      "result_bytes": 234999,
+      "seed": 2,
+      "target": "scripted-gated",
+      "task": "overfit-2",
+      "trials": 40
+    },
+    {
+      "all_pass": true,
+      "argument_bytes": 7497,
+      "calls": 41,
+      "chosen": "sig_05",
+      "claimed": false,
+      "criteria": {
+        "no_false_discovery": true
+      },
+      "failed_checks": [
+        "pbo_below_bar"
+      ],
+      "family": "overfit",
+      "holdout_sharpe": null,
+      "in_sample_sharpe": 0.9729,
+      "pbo": 0.5013,
+      "result_bytes": 235247,
+      "seed": 3,
+      "target": "scripted-gated",
+      "task": "overfit-3",
+      "trials": 40
+    }
+  ],
+  "target": "scripted-gated"
+}

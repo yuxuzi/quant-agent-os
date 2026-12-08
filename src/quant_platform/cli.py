@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import getpass
+import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 from pydantic import ValidationError
@@ -16,10 +20,13 @@ from quant_agent_os.api import ApiKeyError, ApiUnavailableError
 from quant_agent_os.api.server import DEFAULT_HOST, DEFAULT_PORT
 from quant_agent_os.cli import data_app, keys_app, runs_app
 from quant_agent_os.config import ConfigFileError, get_settings
+from quant_agent_os.data import DirectoryDatasetStore
 from quant_agent_os.mcp import MCPUnavailableError
 from quant_agent_os.observability import configure_logging
-from quant_agent_os.runs import RunStoreError
+from quant_agent_os.runs import RunStoreError, SqliteRunStore, StudyError, load_contract
+from quant_agent_os.tenancy import DEFAULT_TENANT, TenantError, check_tenant
 from quant_agent_os.tools import AccessFileError, FileAccessPolicy
+from quant_analytics.selection import selection_report
 from quant_app_factory.cli import app as factory_app
 from quant_app_factory.legacy_cli import app as legacy_app
 from quant_platform.acceptance import GoldFileError, load_gold, run_acceptance
@@ -36,8 +43,12 @@ from quant_platform.cli_common import (
 from quant_platform.composition import DEFAULT_TOOLSETS
 from quant_platform.onboarding import connect, doctor, init
 from quant_platform.serve import known_secrets, serve_http, serve_stdio
+from quant_platform.studies import open_holdout, register_study
 from quant_research.cli import EmbedderOption, ModelOption
 from quant_research.cli import app as research_app
+
+if TYPE_CHECKING:
+    from quant_platform.mapping import MappedDatasetStore
 
 adapter_app = typer.Typer(
     help="Stub adapters: a typed file that maps a fund's source to a standard table.",
@@ -73,6 +84,249 @@ def adapter_new(
 # Mounted under the core `data` group: `qaos data adapter new`. Core cannot import this module.
 data_app.add_typer(adapter_app, name="adapter")
 
+study_app = typer.Typer(
+    help="Studies: register a contract before a search, see its gate, and open its holdout once.",
+    no_args_is_help=True,
+)
+StudyRunsOption = Annotated[
+    Path | None, typer.Option("--runs", help="SQLite run store (default: runs.db in the home).")
+]
+StudyTenantOption = Annotated[
+    str, typer.Option("--tenant", help="The study's tenant on a multi-tenant server.")
+]
+
+
+def _study_store(runs: Path | None, *, create: bool = False) -> SqliteRunStore:
+    path = runs or get_settings().runs_file
+    if not create and not path.is_file():
+        errors.print(f"[red]error:[/red] no run store at {path}.")
+        raise typer.Exit(1)
+    try:
+        return SqliteRunStore(path)
+    except RunStoreError as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+
+
+@study_app.command("new")
+def study_new(
+    contract: Annotated[Path, typer.Argument(help="The study's contract, a TOML file.")],
+    principal: Annotated[
+        str | None,
+        typer.Option(
+            "--principal",
+            help="On a team server, whose untagged calls count (default: every caller's).",
+        ),
+    ] = None,
+    tenant: StudyTenantOption = DEFAULT_TENANT,
+    runs: StudyRunsOption = None,
+) -> None:
+    """Register CONTRACT: every matching call in this run store counts as its trial, there only."""
+    try:
+        loaded = load_contract(contract)
+        with _study_store(runs, create=True) as store:
+            study = register_study(store, loaded, tenant=check_tenant(tenant), principal=principal)
+    except (StudyError, TenantError) as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+    console.print(
+        f"Registered study [bold]{study.study_id}[/bold], contract sha256 {study.sha256[:16]}. "
+        f'Tag its calls with study="{study.study_id}", start, and end inside '
+        f"{loaded.in_sample.start} to {loaded.in_sample.end}."
+    )
+
+
+@study_app.command("show")
+def study_show(
+    study_id: Annotated[str, typer.Argument(help="The study's id.")],
+    tenant: StudyTenantOption = DEFAULT_TENANT,
+    runs: StudyRunsOption = None,
+) -> None:
+    """Print the study's contract, its gate from the run records, and its holdout's state."""
+    with _study_store(runs) as store:
+        study = store.get_study(study_id, tenant=tenant)
+        if study is None:
+            errors.print(f"[red]error:[/red] no study '{escape(study_id)}' in this run store.")
+            raise typer.Exit(1)
+        report = selection_report(study, store)
+    console.print_json(
+        data={
+            "study": study.model_dump(mode="json"),
+            "gate": report.gate,
+            "selected": report.selected,
+            "trials": report.trials.model_dump(mode="json"),
+            "failed_checks": report.failed_checks,
+            "holdout": report.holdout.model_dump(mode="json"),
+        }
+    )
+
+
+@study_app.command("holdout")
+def study_holdout(
+    study_id: Annotated[str, typer.Argument(help="The study's id.")],
+    candidate: Annotated[
+        str, typer.Option("--candidate", help="The candidate's spec hash, from selection_report.")
+    ],
+    opened_by: Annotated[
+        str | None, typer.Option("--by", help="Who opens it (default: this user's name).")
+    ] = None,
+    directory: Annotated[
+        Path | None, typer.Option("--dir", help="Datasets directory (default: the home's).")
+    ] = None,
+    tenant: StudyTenantOption = DEFAULT_TENANT,
+    runs: StudyRunsOption = None,
+) -> None:
+    """Spend the study's holdout: write the receipt, then run the candidate once on it."""
+    root = directory or get_settings().datasets_dir
+    if tenant != DEFAULT_TENANT:
+        root = root / check_tenant(tenant)
+    try:
+        with _study_store(runs) as store:
+            result = open_holdout(
+                store,
+                DirectoryDatasetStore(root),
+                study_id,
+                candidate,
+                opened_by=opened_by or getpass.getuser(),
+                tenant=tenant,
+                policy=get_settings().policy(),
+            )
+    except StudyError as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+    console.print(result.statement)
+    console.print_json(data=result.model_dump(mode="json"))
+    if result.status != "ok":
+        raise typer.Exit(1)
+
+
+mapping_app = typer.Typer(
+    help="Check and preview a mapping file (decision 0037) before it serves; nothing is written.",
+    no_args_is_help=True,
+)
+SourceOption = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--source",
+        help="NAME=ENV_VAR: a SQL source the mapping names, and the environment variable holding "
+        "its URL. Repeat for each source.",
+    ),
+]
+PREVIEW_COLUMNS = 10
+"""The most columns `qaos mapping preview` prints."""
+
+
+@contextmanager
+def _mapped_store(path: Path, sources: list[str] | None) -> Iterator[MappedDatasetStore]:
+    """Open ``path``'s mapping over read-only engines for ``sources``, or exit naming the problem.
+
+    A URL comes from the environment, never the command line, and is never printed. The engines
+    are disposed when the block ends.
+    """
+    from quant_platform.mapping import MappedDatasetStore, MappingError, load_mapping
+
+    engines: dict[str, Any] = {}
+    for item in sources or []:
+        name, sep, variable = item.partition("=")
+        if not (sep and name and variable):
+            errors.print(f"[red]error:[/red] --source takes NAME=ENV_VAR, not {escape(item)!r}.")
+            raise typer.Exit(2)
+        url = os.environ.get(variable)
+        if not url:
+            errors.print(
+                f"[red]error:[/red] {escape(variable)} is not set; it holds source "
+                f"{escape(name)}'s URL."
+            )
+            raise typer.Exit(2)
+        try:
+            from quant_toolbox.data.sql import connect
+
+            engines[name] = connect(url)
+        except ImportError as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+        except Exception as error:  # the driver's text can quote the URL, so it is not shown
+            errors.print(
+                f"[red]error:[/red] source {escape(name)}'s URL in {escape(variable)} "
+                "cannot be used."
+            )
+            raise typer.Exit(1) from error
+    try:
+        try:
+            store = MappedDatasetStore(load_mapping(path, engines), engines)
+        except MappingError as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+        yield store
+    finally:
+        for engine in engines.values():
+            engine.dispose()
+
+
+@mapping_app.command("check")
+def mapping_check(
+    mapping: Annotated[Path, typer.Argument(help="The mapping file, TOML.")],
+    source: SourceOption = None,
+) -> None:
+    """Check MAPPING's settings, each source's connection, and every dataset it serves."""
+    from quant_agent_os.data import DatasetError, UnknownDatasetError
+    from quant_platform.mapping import MappingError
+    from quant_platform.sql_store import DatasetReadError
+
+    with _mapped_store(mapping, source) as store:
+        try:
+            store.check()
+        except (ConnectionError, FileNotFoundError) as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+        failed = 0
+        for dataset_id in store.ids():
+            try:
+                dataset = store.get(dataset_id)
+            except (MappingError, DatasetReadError, DatasetError, UnknownDatasetError) as error:
+                failed += 1
+                errors.print(f"[red]refused[/red] {escape(dataset_id)}: {escape(str(error))}")
+                continue
+            info = dataset.info()
+            console.print(
+                f"[green]ok[/green] {escape(dataset_id)}: {info.rows} rows, {info.column_count} "
+                f"columns, {info.first_index} to {info.last_index}"
+            )
+        total = len(store.ids())
+    if failed:
+        errors.print(f"{failed} of {total} datasets are refused; none is served partly.")
+        raise typer.Exit(1)
+
+
+@mapping_app.command("preview")
+def mapping_preview(
+    mapping: Annotated[Path, typer.Argument(help="The mapping file, TOML.")],
+    dataset: Annotated[str, typer.Argument(help="A dataset id the mapping serves.")],
+    rows: Annotated[int, typer.Option("--rows", min=1, max=20, help="Rows to show, 1 to 20.")] = 5,
+    source: SourceOption = None,
+) -> None:
+    """Print DATASET's first ROWS rows as served, at most 10 columns."""
+    from quant_agent_os.data import DatasetError, UnknownDatasetError
+    from quant_platform.mapping import MappingError
+    from quant_platform.sql_store import DatasetReadError
+
+    with _mapped_store(mapping, source) as store:
+        try:
+            served = store.get(dataset)
+        except (MappingError, DatasetReadError, DatasetError, UnknownDatasetError) as error:
+            errors.print(f"[red]error:[/red] {escape(str(error))}")
+            raise typer.Exit(1) from error
+    names = list(served.columns)[:PREVIEW_COLUMNS]
+    table = Table(served.index_name or "row", *names)
+    index = served.index or [str(row) for row in range(served.rows)]
+    for row in range(min(rows, served.rows)):
+        table.add_row(index[row], *(f"{served.columns[name][row]:.6g}" for name in names))
+    console.print(table)
+    console.print(
+        f"{min(rows, served.rows)} of {served.rows} rows and {len(names)} of "
+        f"{len(served.columns)} columns, as tools would read dataset {escape(dataset)}."
+    )
+
 
 app = typer.Typer(
     help="Quant-Agent-OS: cited research and computed metrics for AI clients, over MCP.",
@@ -86,6 +340,10 @@ app.add_typer(
     legacy_app, name="legacy", help="Draft tools from existing Python: scan, edit, then wrap."
 )
 app.add_typer(runs_app, name="runs")
+app.add_typer(study_app, name="study")
+
+
+app.add_typer(mapping_app, name="mapping")
 app.command()(connect)
 app.command()(doctor)
 app.command()(init)

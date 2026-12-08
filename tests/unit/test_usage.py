@@ -168,7 +168,7 @@ def test_a_version_4_run_store_gains_usage_events(tmp_path: Path) -> None:
     with sqlite3.connect(path) as db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
     db.close()
-    assert version == SCHEMA_VERSION == 5
+    assert version == SCHEMA_VERSION == 6
 
 
 def test_a_usage_event_round_trips_as_json() -> None:

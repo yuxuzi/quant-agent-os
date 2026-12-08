@@ -24,8 +24,9 @@ from quant_agent_os.tools.catalog import (
     ViewSpec,
     find_resource,
 )
-from quant_agent_os.tools.contracts import ToolContractError
+from quant_agent_os.tools.contracts import ToolContractError, ToolSpec
 from quant_agent_os.tools.permissions import Permission
+from quant_agent_os.tools.references import served_references, with_references
 
 _WRITES = frozenset(
     {Permission.WRITE_LOCAL_DATA, Permission.EXECUTE_CODE, Permission.EXTERNAL_ACTION}
@@ -64,7 +65,7 @@ def tool_definitions(
             "name": spec.name,
             "title": spec.title,
             "description": spec.full_description,
-            "inputSchema": compact_schema(spec.input_model.model_json_schema()),
+            "inputSchema": compact_schema(input_schema(spec)),
             "outputSchema": compact_schema(spec.descriptor()["output_schema"]),
             "annotations": {
                 "readOnlyHint": not (spec.permissions & _WRITES),
@@ -78,6 +79,16 @@ def tool_definitions(
         for spec in executor.registry.specs()
         if executor.serves(spec.name)
     ]
+
+
+def input_schema(spec: ToolSpec[Any, Any]) -> dict[str, Any]:
+    """Return ``spec``'s input schema, with the current caller's data references as enums."""
+    schema: dict[str, Any] = spec.input_model.model_json_schema()
+    if spec.references is None:
+        return schema
+    served = served_references(spec.references)
+    listed: dict[str, Any] = schema if served is None else with_references(schema, served)
+    return listed
 
 
 def _served(executor: ToolExecutor, name: str) -> bool:

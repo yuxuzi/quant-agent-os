@@ -1,16 +1,16 @@
 {
   "servers": {
     "platform": {
-      "client_only_bytes": 29794,
-      "definition_bytes": 13702,
+      "client_only_bytes": 35445,
+      "definition_bytes": 16699,
       "instruction_bytes": 817,
-      "tools": 9
+      "tools": 10
     },
     "platform-with-factory": {
-      "client_only_bytes": 34194,
-      "definition_bytes": 14733,
+      "client_only_bytes": 39845,
+      "definition_bytes": 17730,
       "instruction_bytes": 1145,
-      "tools": 11
+      "tools": 12
     }
   },
   "skills": {
@@ -32,7 +32,7 @@
     },
     "quant-strategy": {
       "description_bytes": 282,
-      "skill_bytes": 2240
+      "skill_bytes": 4142
     }
   },
   "tasks": {
@@ -74,7 +74,7 @@
     "check_an_app_spec": {
       "argument_bytes": 184,
       "calls": 2,
-      "result_bytes": 7203,
+      "result_bytes": 7229,
       "skill": "quant-app-factory",
       "skill_bytes": 2458,
       "success": true,
@@ -88,7 +88,7 @@
       "calls": 1,
       "result_bytes": 3992,
       "skill": "quant-strategy",
-      "skill_bytes": 2240,
+      "skill_bytes": 4142,
       "success": true,
       "tools": [
         "research_report"
@@ -99,7 +99,7 @@
       "calls": 1,
       "result_bytes": 7690,
       "skill": "quant-strategy",
-      "skill_bytes": 2240,
+      "skill_bytes": 4142,
       "success": true,
       "tools": [
         "research_report"
@@ -133,12 +133,12 @@
   "totals": {
     "argument_bytes": 721,
     "calls": 13,
-    "definition_bytes": 13702,
+    "definition_bytes": 16699,
     "instruction_bytes": 817,
-    "result_bytes": 49179,
-    "skill_bytes": 16130,
+    "result_bytes": 49205,
+    "skill_bytes": 18032,
     "skill_description_bytes": 1461,
     "success_rate": 1.0,
-    "tools": 9
+    "tools": 10
   }
 }

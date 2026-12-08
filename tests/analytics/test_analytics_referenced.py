@@ -104,7 +104,8 @@ def test_the_referenced_tools_honour_the_contract_and_read_local_data(
 ) -> None:
     for spec in analytics_tools(store).specs():
         assert spec.permissions == frozenset({Permission.READ_LOCAL_DATA})
-        assert "list_datasets" in spec.description
+        # selection_report reads the run records, not datasets, so it names no dataset.
+        assert "list_datasets" in spec.description or spec.name == "selection_report"
 
     record = check_tool(
         analytics_tools(store).get("analyze_performance"),

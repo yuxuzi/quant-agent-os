@@ -14,6 +14,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   repeated dates, the dates' frequency, and `info`'s text. It displays as a table in a notebook, judges
   nothing, and changes nothing. Needs the `pandas` extra. The first step of the
   [pandas quality plan](../../docs/plans/quant-toolbox-quality-frame.md).
+- **`performance.probability_of_backtest_overfitting`** (PBO by CSCV, Bailey, Borwein, López de Prado and Zhu, 2017) gives the share of splits in which a trial's in-sample best falls at or below the out-of-sample median, with one logit per split; `OverfittingResult` holds the result. Candidates must be compared on the same bars, and it measures selection among the trials tried, not leakage.
 
 ### Fixed
 
