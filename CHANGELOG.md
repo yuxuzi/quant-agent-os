@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-09
+
 ### Added
 
 - **From your data to a first result** ([docs/first-result.md](docs/first-result.md)): an operator's own returns
