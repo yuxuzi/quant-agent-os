@@ -57,6 +57,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`analyze_performance`'s confidence in a Sharpe ratio now uses the risk-free rate it was given.** Its
+  `sharpe_standard_error`, `probabilistic_sharpe_ratio`, and `minimum_track_record` were computed on raw
+  returns while `sharpe_ratio` used returns in excess of `risk_free`. At 4%, a fund's Sharpe ratio fell from
+  1.02 to 0.63 but its probabilistic Sharpe ratio stayed 0.998, as at 0%. They now describe the reported
+  ratio, as `run_backtest` and Quant Toolbox's `analyze` already did; at the default rate of 0 nothing
+  changes. Found by the analytics tutorials.
 - **Website demo.** A slow live response no longer replaces a newer selection, and a failed live call says why,
   offers a retry, and labels the recorded response shown instead; it used to show the recording silently.
 - **Concurrent `qaos data add` of one id.** Each add writes its own temporary file and holds a per-dataset
