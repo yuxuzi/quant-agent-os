@@ -36,6 +36,7 @@ from quant_toolbox.performance import (
     probabilistic_sharpe_ratio,
     probability_of_backtest_overfitting,
 )
+from quant_toolbox.research import TRADE_LAG
 
 TRIAL_TOOLS = ("run_backtest", "analyze_signal")
 # Inputs that change what is read or how it is reported, not which strategy is tried.
@@ -351,7 +352,10 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
             confidence = deflated_sharpe_ratio(
                 net, series.periods_per_year, n, max(variance or 0.0, 0.0)
             )
+        # An untagged call is not refused at lag 0, but it still counts, so it cannot pass either.
+        lag = record.arguments.get("lag", TRADE_LAG)
         checks = {
+            "lag_at_least_contract": isinstance(lag, int) and lag >= contract.min_lag,
             f"{statistic}_at_bar": math.isfinite(confidence)
             and confidence >= gate.sharpe_confidence,
             "positive_net_at_costs": float(net.mean()) > 0.0,
@@ -417,6 +421,7 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
         gate_bars={
             "sharpe_confidence": gate.sharpe_confidence,
             "max_pbo": gate.max_pbo,
+            "blocks": gate.blocks,
             "cost_multiple": gate.cost_multiple,
             "cost_bps": contract.cost_bps,
             "benchmark_sharpe": contract.benchmark_sharpe,
@@ -451,10 +456,14 @@ def _statements(
             f"{chosen.sharpe_ratio:.2f} net of the contract's costs."
         )
     elif candidates:
+        best = candidates[0]
+        failed = ", ".join(name for name, ok in best.checks.items() if not ok)
         lines.append(
-            "No candidate passes the gate: the results are not distinguishable from luck at "
-            "the contract's bars."
+            f"No candidate passes the gate. The best by Sharpe ratio, {best.candidate[:12]} on "
+            f"'{best.signal}', fails: {failed}."
         )
+        if not best.checks.get(f"{best.statistic}_at_bar", True):
+            lines.append("Its results are not distinguishable from luck at the contract's bars.")
     else:
         lines.append("No candidate has a backtest series in this run store yet.")
     if years is not None and selected is None:

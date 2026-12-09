@@ -1,0 +1,21 @@
+# Group A (gate): the selection gate at five census funds
+
+| # | Fund | Scenario | What happened | Evidence | Kind | Severity |
+| --- | --- | --- | --- | --- | --- | --- |
+| A-1 | tidewater | A1: N = 1 on the planted candidate | Gate passes on PSR; `candidates[0].confidence` equals the PSR of the net series at 5 bps; the last statement reads "not a recommendation to trade" | `test_a1_one_planted_trial_passes_on_its_psr`: confidence 1.0 (PSR), trials.n 1, raw 1 | holds | none |
+| A-2 | tidewater | A1: planted edge size | The planted edge is implausibly large: annual net Sharpe 16.5 at the default strength 0.4 (8.0 at 0.15, 24.8 at 0.4 in thornbury). PSR saturates at 1.000, and no statement flags the magnitude | `test_a1_planted_edge_is_implausibly_large_is_silent_today`: Sharpe 16.53 | gap | low |
+| A-3 | tidewater | A1: contract vs. search | The contract lists 6 signals; one was run, so N = 1. No statement says the other 5 declared signals were never searched | `test_a1_untried_contract_signals_are_silent_today`: signals 6, trials.n 1, no statement mentions a signal | gap | low |
+| A-4 | jessamine | A2: N = 1 on noise | Gate fails; the candidate's PSR is 2.6e-6; `years_needed` is None; statement: "not distinguishable from luck at the contract's bars" | `test_a2_one_noise_trial_fails_and_says_it_is_luck`: confidence 2.64e-06, Sharpe -1.91 | holds | none |
+| A-5 | quenby | A5: contract 60 bps, call at default 5 bps | A backtest at 5 bps is accepted (status ok) under a 60 bps contract. Its series records 5 bps, but the report's net and gate use 60 bps, with no warning. The plan says the contract "names ... the costs", and AGENTS.md says a configuration an interface would ignore is refused or warned about | `test_a5_a_call_at_another_cost_is_accepted_and_repriced_silently_today`: status ok, series cost 5.0, mean_net -0.00364 = mean(gross) - mean(turnover) x 60 bps | bug | medium |
+| A-6 | harrowby | A3: noise sweep, every call repeated | Gate fails on `pbo_below_bar` only. trials.n 36 (distinct specs), raw_calls 72 (= 2n), failed 0. Best DSR 7.7e-18 (noise2); PBO 0.843 | `test_a3_noise_sweep_counts_specs_and_repeats_and_fails_on_dsr_and_pbo`: n 36, raw 72, PBO 0.8429 | holds | none |
+| A-7 | thornbury | A4: strength 0.05, 20 noise | The planted candidate fails: DSR 0.0158, `dsr_at_bar` and `positive_net_at_multiple` fail. PBO 0.00. `years_needed` 5.24, stated as "would need about 5.2 years" | `test_a4_strength_005_with_20_noise_fails_the_gate`: n 22, DSR 0.0158, years 5.24 | holds | none |
+| A-8 | thornbury | A4: strength 0.15 and default 0.4 | Planted passes at both (DSR 1.0). Sharpe 8.02 at 0.15, 24.77 at 0.4, so 0.4 is well above the 0.15 bar. The default 0.4 is far stronger than the 0.05 case | `test_a4_strength_015_...` (selected = planted hash), `test_a4_default_strength_04_...`: Sharpe 24.77 | holds | none |
+| A-9 | thornbury | A4: `years_needed` of a passing candidate | A passing candidate still reports `years_needed` 0.049 (0.045 at 0.4). The field reads as years still needed, so a passing candidate shows a small nonzero value | `test_a4_strength_015_...`: years_needed 0.0489 with gate pass | gap | low |
+| A-10 | quenby | A5: gross positive, net at 2x not | Planted gross mean +0.00115 per period, net at 1x -0.00364, at 2x (120 bps) -0.00844. `positive_net_at_multiple` fails, gate fails. The formula matches the stored series to 1e-12 for all six candidates | `test_a5_gross_positive_candidate_fails_the_doubled_cost_check`, `test_a5_every_candidate_is_priced_at_the_contract_cost`: mean_net_at_multiple -0.00844 | holds | none |
+
+Recommended generic fixes, most important first:
+1. Refuse a backtest in a study whose `cost_bps` differs from the contract's, or name the mismatch in the report (A-5).
+2. Add a labelled `interpretation` statement when a candidate's annual net Sharpe is implausibly high (for example above 3), since PSR saturates at 1.000 (A-2).
+3. List the declared contract signals that have no counted call in the report's statements (A-3).
+4. Report `years_needed` as 0 or "already passes" for a candidate that passes, not as a small positive number (A-9).
+5. Put the detectable-edge bar in the plan: at 20 noise candidates the planted edge passes only between Sharpe 0.7 and 8 (A-7, A-8).

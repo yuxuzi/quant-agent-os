@@ -13,6 +13,8 @@ Every name and number is fictional and generated.
 | [`funds.toml`](funds.toml) | The 25 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
 | [`census_build.py`](census_build.py) | The funds' side. It imports nothing of the platform. It writes each fund's returns, NAV, weights, signal, and holdings files, its `report.toml`, and known answers computed with numpy alone |
 | [`census_run.py`](census_run.py) | The adoption. It serves each fund's folder through a `DirectoryDatasetStore` and calls `list_datasets`, `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` by reference, as a client would. Then it writes the fund's tear sheet with Quant Toolbox, branded from `report.toml` |
+| [`census_research.py`](census_research.py) | The funds' research files for 1.1's studies: a planted edge, noise, and a look-ahead leak per fund, with what each is. It imports nothing of the platform |
+| [`census_study.py`](census_study.py) | `StudyBench`: one fund's study as a client and its user run it (register, search, `selection_report`, the holdout), recorded in a run store. The tests `tests/mock_funds/test_census_11_*.py` drive it, one scenario per fund |
 | [`FINDINGS.md`](FINDINGS.md) | What the census measured, what changed because of it, and what is left |
 | [`tests/mock_funds/test_census.py`](../../../tests/mock_funds/test_census.py) | Keeps every finding true |
 

@@ -40,3 +40,52 @@ census with `census_run.py`. "Measured" means a test or the census table shows t
 | L4 | Daily tear sheets are 110 to 225 KB of HTML, mostly SVG points for 1,000 to 2,000 days | whitlock, jessamine, tidewater | Census sizes | Measure first; downsample only if a fund finds the page slow |
 | L5 | `ReportOptions(toc=False)` cannot turn off the contents list of an HTML page with more than six blocks (documented behaviour) | every daily fund | The tear sheets | A design note for reports R2: leave it as is unless a fund asks |
 | L6 | The Quant Toolbox audit's open questions: `present_value` reads NaN cash flows as 0 (documented, though the toolbox otherwise never imputes); a constant return series reports a volatility of 6e-17; one return is annualized with only a note | audit | Audit script | Owner decisions; each would change documented behaviour |
+
+## Round 1.1: studies and the selection gate at 25 funds
+
+Measured on 2026-12-08 against `main` (b9bfa31, which carries 1.1's H1, H3, H4, H5, C1, C2, and C10).
+Each fund ran one scenario of the 1.1 plan's loop 2 through `census_study.StudyBench`, with
+candidate signals from `census_research.py` (one planted edge, four noise, one look-ahead leak).
+Five groups, 74 rows in all; each group's table is in [`findings-11/`](findings-11/), and its tests
+in `tests/mock_funds/test_census_11_<group>.py` keep every row true.
+
+| Group | Funds | Table |
+| --- | --- | --- |
+| Gate statistics: PSR at N = 1, a 36-point sweep, power, costs | tidewater, jessamine, harrowby, thornbury, quenby | [gate](findings-11/gate.md) |
+| Integrity: leakage, the holdout, the window, revised data | kittering, calloway, dunmore, pellingham, yarrowby | [integrity](findings-11/integrity.md) |
+| Frequency and shape: quarterly, monthly, weekly, a stale row, 400 names | ivelmoor, eskerfield, northam, saltash, lowther | [frequency](findings-11/frequency.md) |
+| Attribution: trace ids, export, team server, stdio, lower bounds, percent | whitlock, varley, zennor, rosscarbery, ulverston | [attribution](findings-11/attribution.md) |
+| Contracts: changed contracts, the commands, errors, persistence, why a gate fails | farrowgate, glenhollow, marlowe, oakhanger, brackenridge | [contracts](findings-11/contracts.md) |
+
+### What held
+
+PSR at one trial and DSR and PBO at many match Quant Toolbox on the stored series; a 36-point sweep
+on noise counts 36 trials from 72 calls and fails (best DSR 7.7e-18, PBO 0.84); the doubled-cost
+check rebuilds from the stored series to 1e-12; annualization at 12 and 52 matches numpy; a tagged
+lag-0 call and a window past the in-sample end are refused; a peek at the holdout window fails the
+gate with a statement scoped to this server; the holdout opens once, by a 12-character prefix, and
+an unknown candidate spends nothing; team-server and stdio counting, trace ids, `qaos runs export`,
+a pruned store, and a reopened SQLite store all behave as the plan says; the `qaos study` commands
+run end to end. At 400 names a report is 6.4 KB and a backtest 0.22 s.
+
+### Fixed in this round
+
+| # | Finding | Change |
+| --- | --- | --- |
+| B-3 | An untagged lag-0 call on the leak counted as a trial, and the gate selected it (Sharpe 48.8 at Kittering), while a tagged one is refused | Each candidate has a `lag_at_least_contract` check: a call traded sooner than the contract's `min_lag` still counts, and never passes |
+| C-2, E-15 | A gate could fail with `failed_checks == []` and no reason (Ivelmoor, Brackenridge): the failing checks were per candidate | The statements name the best candidate's failed checks; "not distinguishable from luck" only when its PSR or DSR is the reason |
+| C-4 | `gate_bars` left out the CSCV blocks | `gate_bars.blocks` |
+| E-5 | "Study 's1''s holdout was spent" | "The holdout of study 's1' was spent" |
+
+### Left for later, most important first
+
+| # | Finding | Funds | Evidence | Next step |
+| --- | --- | --- | --- | --- |
+| C-1, C-6 | Smoothed returns are autocorrelated (0.62 at lag 1), so the leak and plain momentum pay at lag 1; the gate selected the leak at three funds, and nothing mentions autocorrelation | ivelmoor, eskerfield, northam | `test_census_11_frequency.py` | A report statement and warning on the candidate's autocorrelation; consider a Lo-adjusted Sharpe in the gate (owner decision: it changes the statistic) |
+| C-8 | A blank final row (a late private sleeve) is backtested as a delisting at -30%, in the holdout run too | northam | Last bar's gross -6.88% | Tell a late report from a delisting, with 1.0.4's stale-data rule; never charge a delisting on the last row |
+| D-12, A-5 | A record's warnings (percent units) and its own `cost_bps` do not reach the gate: returns x100 pass (Sharpe 3.05) and a 5 bps call under a 60 bps contract is silently re-costed | varley, quenby | `test_census_11_attribution.py`, `test_census_11_gate.py` | The report carries each candidate's warnings, and fails a candidate whose returns look like percent; warn when a tagged call's cost differs from the contract's |
+| E-2, E-3 | A changed contract's new study neither counts nor mentions the old one's trials, though the plan says related studies are reported together; an untagged call counts in every study on its signal, unflagged | farrowgate | `test_census_11_contracts.py` | Related studies (same signals and returns) listed in the report, with their trials |
+| B-21 | A revised file gives a new fingerprint, but the report counts one candidate and says nothing | yarrowby | n = 1 from 2 calls | Name candidates whose data fingerprints differ between calls |
+| E-17 | An asset blank on 67% of in-sample rows draws no warning in a backtest | brackenridge | 522 of 783 rows | A coverage warning, as risk has |
+| B-10, C-7, E-6 | The holdout's bars are fewer than its rows (lag and horizon), unexplained | dunmore, northam, glenhollow | 194 of 196; 13 of 15; 23 of 24 | Say how many bars the lag uses |
+| A-2 | The planted edge at strength 0.4 has an annual Sharpe of 16.5; 0.15 still passes and 0.05 does not | thornbury, tidewater | `test_census_11_gate.py` | Lower the census default to 0.15 when the pinned numbers are next rebaselined |
