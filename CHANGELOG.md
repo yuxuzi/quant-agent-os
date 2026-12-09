@@ -59,6 +59,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Pre-release review of 1.0.4.** Staleness is judged on the columns a call reads, so a column that stopped
+  early is not hidden by another in the same dataset that goes on; a stale warning says days, half-years, or
+  years for those frequencies; a dataset indexed by something other than dates has no `source_date`, rather
+  than its last label; the run report keeps each call's context for a dataset, so a later call's stale flag is
+  not dropped. Datasets added to a folder store get the file mode a plain write gives under the umask (the
+  release candidate's locked write made them owner-only), and a folder the command cannot write in is named at
+  once instead of being reported, after 10 seconds, as locked by another command. The mapping preview refuses
+  a blank value in the column a dataset pivots on (it was served as a column named `None`), names a CSV row
+  shorter or longer than its header and a query whose column names collide, where `validate()` raised, and
+  refuses a dataset id the folder store would refuse.
+
 - **`analyze_performance`'s confidence in a Sharpe ratio now uses the risk-free rate it was given.** Its
   `sharpe_standard_error`, `probabilistic_sharpe_ratio`, and `minimum_track_record` were computed on raw
   returns while `sharpe_ratio` used returns in excess of `risk_free`. At 4%, a fund's Sharpe ratio fell from

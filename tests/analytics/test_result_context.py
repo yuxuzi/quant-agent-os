@@ -249,3 +249,74 @@ def test_the_run_report_states_each_datasets_context(store: DirectoryDatasetStor
     text = render_markdown(report)
     assert "Context: fund_m: monthly, last value 2024-06-28, stale on 2024-08-31." in text
     assert any("is stale" in warning for warning in report.warnings)
+
+
+def test_staleness_is_judged_on_the_column_a_call_reads(store: DirectoryDatasetStore) -> None:
+    # "late" ends 2024-04-30; on 2024-07-31 that is 92 days, 92 / 30.4375 = 3.02 months behind,
+    # though "fund" in the same dataset runs to June.
+    record = ToolExecutor(analytics_tools(store), POLICY).execute(
+        ToolCall(
+            tool="analyze_performance",
+            arguments={"returns": {"dataset": "fund_m", "column": "late"}, "as_of": "2024-07-31"},
+        )
+    )
+    assert record.output is not None
+    context = record.output["data_context"][0]
+    assert (context["source_date"], context["periods_behind"], context["stale"]) == (
+        "2024-04-30",
+        3.02,
+        True,
+    )
+
+
+def test_a_dataset_indexed_by_no_date_has_no_source_date(tmp_path: Path) -> None:
+    source = tmp_path / "obs.csv"
+    source.write_text("obs,fund\n1,0.01\n2,0.02\n3,-0.01\n", encoding="utf-8")
+    store = DirectoryDatasetStore(tmp_path / "datasets")
+    store.put("obs", source, index_column="obs")
+
+    assert store.get("obs").info().source_date is None
+
+
+@pytest.mark.parametrize(
+    ("frequency", "unit"),
+    [("daily, calendar days", "days"), ("semiannual", "half-years"), ("annual", "years")],
+)
+def test_a_stale_warning_names_the_period_of_every_frequency(frequency: str, unit: str) -> None:
+    from quant_analytics.computed import DataContext
+    from quant_analytics.staleness import stale_warnings
+
+    context = DataContext(
+        dataset="d",
+        frequency=frequency,
+        source_date="2020-01-01",
+        as_of="2024-01-01",
+        periods_behind=3.0,
+        stale=True,
+    )
+    assert f"3 {unit} before" in stale_warnings(context)[0]
+
+
+def test_the_run_report_keeps_a_later_calls_stale_context(store: DirectoryDatasetStore) -> None:
+    from datetime import UTC, datetime
+
+    from quant_agent_os.reporting.generator import build_report, render_markdown
+
+    executor = ToolExecutor(analytics_tools(store), POLICY)
+    records = [
+        executor.execute(
+            ToolCall(
+                tool="analyze_performance",
+                arguments={"returns": {"dataset": "fund_m", "column": "fund"}, **extra},
+            )
+        )
+        for extra in ({}, {"as_of": "2024-08-31"})
+    ]
+    now = datetime(2024, 9, 1, tzinfo=UTC)
+    report = build_report(
+        "Fund M", records, run_id="r1", registry_digest="0" * 64, started_at=now, finished_at=now
+    )
+    assert (
+        "Context: fund_m: monthly, last value 2024-06-28; monthly, last value 2024-06-28, stale "
+        "on 2024-08-31." in render_markdown(report)
+    )

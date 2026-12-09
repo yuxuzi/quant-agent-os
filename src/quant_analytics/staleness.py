@@ -6,6 +6,8 @@ The facts come from the dataset (`DatasetInfo`'s context fields) and the countin
 
 from __future__ import annotations
 
+import math
+from collections.abc import Collection
 from datetime import date
 
 from quant_agent_os.data import Dataset, parse_date
@@ -16,18 +18,23 @@ from quant_toolbox.data import STALE_PERIODS, Frequency, periods_behind
 _TOOLBOX_NAMES = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly", 1: "annual"}
 
 
-def data_context(table: Dataset, as_of: date | None) -> DataContext:
-    """Return ``table``'s context; with ``as_of``, how many periods its last value is behind."""
+def data_context(table: Dataset, as_of: date | None, columns: Collection[str] = ()) -> DataContext:
+    """Return ``table``'s context; with ``as_of``, how many periods its last value is behind.
+
+    With ``columns``, the last value is the last of those columns, the ones a call read, so a
+    column that stopped early is not hidden by another that goes on.
+    """
     info = table.info()
+    source_date = _last_index(table, columns) if columns else info.source_date
     context = DataContext(
         dataset=table.id,
         frequency=info.frequency,
-        source_date=info.source_date,
+        source_date=source_date,
         currency=info.currency,
         vintage=info.vintage,
         as_of=as_of.isoformat() if as_of else None,
     )
-    last = parse_date(info.source_date) if info.source_date else None
+    last = parse_date(source_date) if source_date else None
     periods = info.periods_per_year
     if as_of is None or last is None or periods is None:
         return context
@@ -66,8 +73,25 @@ def stale_warnings(context: DataContext) -> list[str]:
     return []
 
 
+def _last_index(table: Dataset, columns: Collection[str]) -> str | None:
+    """The index of the last row where any of ``columns`` holds a value, or None."""
+    series = [table.columns[name] for name in columns if name in table.columns]
+    for row in range(table.rows - 1, -1, -1):
+        if any(not math.isnan(values[row]) for values in series):
+            return table.index[row] if table.index else None
+    return None
+
+
 def _noun(frequency: str | None, periods: float) -> str:
     """The unit of ``periods`` for ``frequency``: weekdays for daily data, else its periods."""
-    units = {"daily": "weekday", "weekly": "week", "monthly": "month", "quarterly": "quarter"}
+    units = {
+        "daily": "weekday",
+        "daily, calendar days": "day",
+        "weekly": "week",
+        "monthly": "month",
+        "quarterly": "quarter",
+        "semiannual": "half-year",
+        "annual": "year",
+    }
     unit = units.get(frequency or "", "period")
     return unit if periods == 1 else unit + "s"
