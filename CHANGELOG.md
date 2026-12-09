@@ -77,6 +77,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The selection gate refuses a look-ahead it counted** (found by the census at 25 funds). An untagged
+  `run_backtest` at lag 0 is not refused, and it counts as a study's trial; it could then pass the gate. Each
+  candidate now has a `lag_at_least_contract` check, so a call traded sooner than the contract's `min_lag` counts
+  and never passes. A failed gate's statements name the best candidate's failed checks, `gate_bars` shows the
+  CSCV `blocks`, and a spent holdout's message reads "The holdout of study 's1' was spent".
 - **Concurrent `qaos data add` of one id.** Each add writes its own temporary file and holds a per-dataset
   lock while it replaces the file and its index marker, so the stored file, the fingerprint the command
   reports, and the index choice always come from the same add. A second add waits up to 10 seconds, then is

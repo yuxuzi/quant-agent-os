@@ -126,8 +126,9 @@ def open_holdout(
     spent = store.spend_holdout(receipt)
     if spent is not None:
         raise StudyError(
-            f"Study '{study_id}''s holdout was spent on {spent.opened_at:%Y-%m-%d %H:%M} UTC by "
-            f"{spent.opened_by}, on candidate {spent.candidate[:12]}. It opens once."
+            f"The holdout of study '{study_id}' was spent on "
+            f"{spent.opened_at:%Y-%m-%d %H:%M} UTC by {spent.opened_by}, "
+            f"on candidate {spent.candidate[:12]}. It opens once."
         )
     store.append_event(
         AuditEvent(
