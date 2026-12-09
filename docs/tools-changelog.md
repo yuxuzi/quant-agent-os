@@ -30,7 +30,10 @@ Removal is a major release.
 
 ## Unreleased
 
-Nothing yet.
+- `analyze_performance`: with a `risk_free` rate, `sharpe_standard_error`, `probabilistic_sharpe_ratio`,
+  and `minimum_track_record` are now of the returns in excess of that rate, as `sharpe_ratio` is. They were
+  of the raw returns, so they described a different Sharpe ratio from the one reported. At the default rate
+  of 0 nothing changes. No schema changed.
 
 ## 1.0.3
 
