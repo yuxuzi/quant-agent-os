@@ -4,6 +4,13 @@ Status: proposed on 2026-11-26 as 1.1. On 2026-12-05 the owner said "we are not 
 retargeted it to the next patch; [1.0.3](release-1.0.3.md) was tagged on 2026-12-06 with other work, so this
 is 1.0.4. It does not authorize a release; release and publication remain the owner's decision.
 
+**Release candidate 2026-12-09.** The owner approved the 1.0.4 version bump; the tag and publication wait
+for the owner's word. Steps 1 to 6 are done (sections below); the mapping stays a
+preview, and the measurements of steps 3 and 6 go to the owner's 1.1 decision. Deferred, with their evidence:
+the items under "Left, with evidence, for the owner's 1.1 decision", and the two owner questions from the
+Quant Toolbox scenarios (whether `Notifier` scrubs secrets from a plain `notify()`, and `write_workbook`'s
+leading apostrophe against Excel's `quotePrefix`).
+
 ## What a patch release may carry
 
 As for [1.0.3](release-1.0.3.md), [decision 0035](../decisions/0035-what-1.0-promises.md) lets a patch

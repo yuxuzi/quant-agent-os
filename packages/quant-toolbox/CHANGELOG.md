@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-09
+
 ### Added
 
 - **`quality.frame.explore`: profile a DataFrame in a notebook.** Import `from quant_toolbox.quality import
