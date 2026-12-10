@@ -5,6 +5,13 @@ at 50 mock funds, and release 1.0.5 first if the tests call for it. They do: rou
 and misleading refusals in tools 1.0.4 users already have. This plan does not authorize a release; the
 version bump, the tag, and publication wait for the owner's word.
 
+**Progress 2026-12-10.** Step 1 is on `release/1.0.5`. Steps 2-4 are in pull request #170: platform messages and
+locks, Quant Toolbox's `unusual_returns`, `parse_dates`, and `load_cross_section`, the calendar-day frequency, and the
+applications' frequency check. The census's open findings fell from 22 to 12 (released tools) and 12 to 2
+(applications). Moved out of 1.0.5 after review: the -30% delisting on a one-date gap (R-22) changes a documented
+backtest convention, so it goes to the owner in 1.1; refusing ambiguous date columns would refuse first-of-month
+files 1.0.4 serves, so they stay without dates; the stale lock's owner and expiry stay in 1.1, as 1.0.4 decided.
+
 ## Why a patch before 1.1
 
 The census grew from 25 to 50 funds with four new data habits: a fat-finger outlier, NAV dates written day
@@ -28,8 +35,8 @@ What 1.0.4 users hit today, with no new name needed to fix it:
 | R-9, R-10, L-4, L-10, P-8, P-5 | A 49.5% outlier, 331 blank cells, and appraisal smoothing pass with no warning | Warnings name them (warnings are output content, not a new name) |
 | P-12 | An application runs a 252-bar lookback on monthly prices and prints "Net Sharpe nan" with exit 0 | Warn, or scale the lookback to the frequency |
 
-1.0.4's own leftovers that are fixes also fit: an unlocked `DirectoryDatasetStore.get`, a stale lock with
-no owner or expiry, and the mapping cache lock held during a source read.
+1.0.4's own leftovers that are fixes also fit: an unlocked `DirectoryDatasetStore.get` and the mapping cache
+lock held during a source read.
 
 ## What 1.0.5 does not carry
 
