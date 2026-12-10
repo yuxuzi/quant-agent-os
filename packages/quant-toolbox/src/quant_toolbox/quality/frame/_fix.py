@@ -1,0 +1,348 @@
+"""`fix`: a new DataFrame with the chosen fixes applied, and a record of every change it made.
+
+Each fix has a class, decided in code (`FIXES`). Structural fixes (sort the dates, drop a row that
+repeats an earlier one) always run. Semantic fixes (percent to decimal, sign, scale) and lossy
+fixes (fill, clip, drop flagged rows) run only when named in ``allow``. The input frame is never
+changed: the fixes work on a copy, and `Fixed.changes` lists each changed cell with its value
+before and after. A cell-level fix can be limited to the cells a `FrameReport` flags (``on=``).
+"""
+
+from __future__ import annotations
+
+import html
+import math
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from quant_toolbox._optional import require
+from quant_toolbox.quality._model import QualityError
+from quant_toolbox.quality.frame._check import FrameReport
+
+_PURPOSE = "a fix on a DataFrame"
+_CLASSES = ("structural", "semantic", "lossy")
+FIXES: dict[str, str] = {
+    "sort_dates": "structural",
+    "drop_repeated_rows": "structural",
+    "percent_to_decimal": "semantic",
+    "flip_sign": "semantic",
+    "scale": "semantic",
+    "ffill": "lossy",
+    "clip": "lossy",
+    "drop_flagged_rows": "lossy",
+}
+_CELL_FIXES = frozenset({"percent_to_decimal", "flip_sign", "scale", "ffill", "clip"})
+_OPTIONS: dict[str, tuple[str, ...]] = {
+    "scale": ("factor",),
+    "ffill": ("limit",),
+    "clip": ("lower", "upper"),
+}
+_CHANGE_COLUMNS = ["fix", "date", "column", "before", "after", "dropped"]
+_HTML_LIMIT = 20
+
+
+def _plural(count: int, noun: str) -> str:
+    """``count`` and ``noun``, pluralised when it is not one."""
+    return f"{count} {noun}" + ("" if count == 1 else "s")
+
+
+def _allowed(allow: Any) -> set[str]:
+    """The classes named in ``allow``; anything else is refused by name."""
+    for item in allow:
+        if item not in _CLASSES:
+            raise QualityError(
+                f"allow names {item!r}, which is not a fix class; the classes are "
+                f"{', '.join(_CLASSES)} (the fix ids are not allowed, only their classes)."
+            )
+    return set(allow)
+
+
+def _number(value: Any, name: str) -> float:
+    """``value`` as a finite float; a bool, a string, or a non-finite number is refused."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.number)):
+        raise QualityError(f"{name} must be a number, not {value!r}.")
+    if not math.isfinite(float(value)):
+        raise QualityError(f"{name} must be finite, not {value!r}.")
+    return float(value)
+
+
+def _check_options(fixes: tuple[str, ...], options: dict[str, Any]) -> dict[str, Any]:
+    """The options the given fixes use, validated; an option no given fix uses is refused."""
+    accepted = sorted({option for names in _OPTIONS.values() for option in names})
+    used = {option for name in fixes for option in _OPTIONS.get(name, ())}
+    refused = sorted(set(options) - used)
+    if refused:
+        raise QualityError(
+            f"fix option(s) {', '.join(refused)} not used by the given fixes "
+            f"({', '.join(fixes)}); the fix options are {', '.join(accepted)}, each for the fix "
+            "that uses it."
+        )
+    checked: dict[str, Any] = {}
+    if "scale" in fixes:
+        if "factor" not in options:
+            raise QualityError("scale needs factor=, the number to multiply each value by.")
+        checked["factor"] = _number(options["factor"], "factor")
+    if "ffill" in fixes and "limit" in options:
+        limit = options["limit"]
+        if isinstance(limit, (bool, np.bool_)) or not isinstance(limit, (int, np.integer)):
+            raise QualityError(f"limit must be a whole number of cells, not {limit!r}.")
+        if limit < 1:
+            raise QualityError(f"limit must be 1 or more, not {limit}.")
+        checked["limit"] = int(limit)
+    if "clip" in fixes:
+        if "lower" not in options and "upper" not in options:
+            raise QualityError("clip needs lower=, upper=, or both.")
+        for bound in ("lower", "upper"):
+            if bound in options:
+                checked[bound] = _number(options[bound], bound)
+        if "lower" in checked and "upper" in checked and checked["lower"] > checked["upper"]:
+            raise QualityError(
+                f"clip's lower ({checked['lower']}) is above its upper ({checked['upper']})."
+            )
+    return checked
+
+
+def _mask_array(pd: Any, frame: Any, on: Any) -> NDArray[np.bool_]:
+    """``on.mask`` as booleans, once it is known to have the frame's shape, index and columns."""
+    if not isinstance(on, FrameReport):
+        raise QualityError(f"on must be the FrameReport from qf.check, not {type(on).__name__}.")
+    mask = on.mask
+    if (
+        not isinstance(mask, pd.DataFrame)
+        or tuple(mask.shape) != tuple(frame.shape)
+        or not mask.index.equals(frame.index)
+        or not mask.columns.equals(frame.columns)
+    ):
+        shape = getattr(mask, "shape", type(mask).__name__)
+        raise QualityError(
+            f"on.mask must have the frame's shape {tuple(frame.shape)}, index, and columns, "
+            f"not {shape}; pass the report of qf.check on this frame."
+        )
+    return np.asarray(mask.to_numpy(dtype=bool))
+
+
+@dataclass
+class _Working:
+    """The frame being fixed: its values, its index labels, and where each row came from."""
+
+    values: NDArray[np.float64]
+    labels: Any
+    rows: NDArray[np.intp]
+    columns: Any
+
+
+def _differs(before: NDArray[np.float64], after: NDArray[np.float64]) -> NDArray[np.bool_]:
+    """Cells whose values differ, where two NaNs are the same."""
+    same = np.asarray((before == after) | (np.isnan(before) & np.isnan(after)), dtype=bool)
+    return ~same
+
+
+def _log_cells(
+    changes: list[dict[str, Any]],
+    fix: str,
+    work: _Working,
+    changed: NDArray[np.bool_],
+    before: NDArray[np.float64],
+    after: NDArray[np.float64],
+) -> None:
+    """One change record per changed cell."""
+    for row, column in zip(*np.nonzero(changed), strict=True):
+        changes.append(
+            {
+                "fix": fix,
+                "date": work.labels[row],
+                "column": work.columns[column],
+                "before": float(before[row, column]),
+                "after": float(after[row, column]),
+                "dropped": False,
+            }
+        )
+
+
+def _cell_fix(
+    pd: Any,
+    fix: str,
+    work: _Working,
+    options: dict[str, Any],
+    selected: NDArray[np.bool_],
+    changes: list[dict[str, Any]],
+) -> None:
+    """Apply one cell-level fix to the cells ``selected`` allows, and log what changed."""
+    old = work.values
+    if fix == "percent_to_decimal":
+        new = old / 100.0
+    elif fix == "flip_sign":
+        new = -old
+    elif fix == "scale":
+        new = old * options["factor"]
+    elif fix == "clip":
+        lower = options.get("lower", -np.inf)
+        upper = options.get("upper", np.inf)
+        new = np.clip(old, lower, upper)
+    else:  # ffill: fill a run of missing values up to the limit, then keep flagged NaNs only
+        filled = pd.DataFrame(old).ffill(limit=options.get("limit", 1)).to_numpy(dtype=np.float64)
+        new = filled
+        selected = selected & np.isnan(old)
+    changed = selected & _differs(old, new)
+    _log_cells(changes, fix, work, changed, old, new)
+    work.values = np.where(changed, new, old)
+
+
+def _drop_rows(
+    work: _Working, fix: str, drop: NDArray[np.bool_], changes: list[dict[str, Any]]
+) -> int:
+    """Remove the rows ``drop`` flags, logging one change per column of each removed row."""
+    for row in np.flatnonzero(drop):
+        for column in range(work.values.shape[1]):
+            changes.append(
+                {
+                    "fix": fix,
+                    "date": work.labels[row],
+                    "column": work.columns[column],
+                    "before": float(work.values[row, column]),
+                    "after": float("nan"),
+                    "dropped": True,
+                }
+            )
+    keep = ~drop
+    work.values = work.values[keep]
+    work.labels = work.labels[keep]
+    work.rows = work.rows[keep]
+    return int(np.count_nonzero(drop))
+
+
+def _repeated_rows(work: _Working) -> NDArray[np.bool_]:
+    """Rows whose date and every value repeat an earlier row (NaN equals NaN)."""
+    seen: dict[Any, set[tuple[float | None, ...]]] = {}
+    drop = np.zeros(len(work.labels), dtype=bool)
+    for position, label in enumerate(work.labels):
+        key = tuple(None if np.isnan(value) else float(value) for value in work.values[position])
+        bucket = seen.setdefault(label, set())
+        if key in bucket:
+            drop[position] = True
+        else:
+            bucket.add(key)
+    return drop
+
+
+def _sort_rows(work: _Working) -> int:
+    """Sort the rows by date, stably; returns how many rows moved."""
+    order = np.argsort(np.asarray(work.labels), kind="stable")
+    moved = int(np.count_nonzero(order != np.arange(len(order))))
+    work.values = work.values[order]
+    work.labels = work.labels[order]
+    work.rows = work.rows[order]
+    return moved
+
+
+@dataclass(frozen=True, eq=False)
+class Fixed:
+    """What `fix` returned: the fixed frame, every change it made, and the counts.
+
+    ``changes`` has one row per changed cell (fix, date, column, before, after, dropped). A dropped
+    row has one row per column, with after NaN and ``dropped`` True. A sort changes no cell; the
+    rows it moved are counted in ``moved``. ``applied`` is the fix ids, in the order they ran.
+    """
+
+    frame: Any
+    changes: Any
+    applied: tuple[str, ...]
+    moved: int
+    dropped: int
+
+    def _repr_html_(self) -> str:
+        """The headline and the first changes as an HTML table, for a notebook to display."""
+        changes = self.changes
+        cells = int((~changes["dropped"].astype(bool)).sum()) if len(changes) else 0
+        headline = f"{_plural(cells, 'cell')} changed"
+        if self.dropped:
+            headline += f", {_plural(self.dropped, 'row')} dropped"
+        if self.moved:
+            headline += f", {_plural(self.moved, 'row')} moved"
+        headline += f" by {', '.join(self.applied)}"
+        if len(changes):
+            table = changes.head(_HTML_LIMIT).to_html(index=False)
+        else:
+            table = "<p>Nothing changed.</p>"
+        return f"<p><strong>{html.escape(headline)}</strong></p>\n{table}"
+
+
+def fix(
+    frame: Any,
+    *fixes: str,
+    on: FrameReport | None = None,
+    allow: tuple[str, ...] = (),
+    **options: Any,
+) -> Fixed:
+    """Apply ``fixes`` to ``frame`` (a DataFrame: dates as its index, one column per asset).
+
+    They run in the order given.
+
+    A semantic fix runs only if its class is in ``allow``, and so does a lossy one: pass
+    ``allow=("lossy",)``. ``on`` is the `FrameReport` of `check`: a cell-level fix then changes only
+    the cells it flags, and ``drop_flagged_rows`` (which requires it) drops the rows it flags.
+    Options are keywords: ``factor`` (scale), ``limit`` (ffill, default 1), ``lower`` and ``upper``
+    (clip). An option no given fix uses is refused. The frame is never changed; the result is a
+    new float frame with the input's attrs.
+    """
+    pd = require("pandas", purpose=_PURPOSE)
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError(f"fix reads a pandas DataFrame, not {type(frame).__name__}.")
+    if not fixes:
+        raise QualityError(f"fix needs at least one fix id; the fix ids are {', '.join(FIXES)}.")
+    for name in fixes:
+        if name not in FIXES:
+            raise QualityError(f"unknown fix {name!r}; the fix ids are {', '.join(FIXES)}.")
+    allowed = _allowed(allow)
+    for name in fixes:
+        fix_class = FIXES[name]
+        if fix_class != "structural" and fix_class not in allowed:
+            raise QualityError(
+                f"{name} is a {fix_class} fix, off until allowed; pass "
+                f"allow=({fix_class!r},) to run it."
+            )
+    checked = _check_options(fixes, options)
+    if "drop_flagged_rows" in fixes and on is None:
+        raise QualityError("drop_flagged_rows needs on=, the qf.check report whose rows to drop.")
+    marks = None
+    if on is not None and any(name in _CELL_FIXES or name == "drop_flagged_rows" for name in fixes):
+        marks = _mask_array(pd, frame, on)
+    try:
+        values = frame.to_numpy(dtype=np.float64)
+    except (TypeError, ValueError) as problem:
+        raise QualityError(
+            f"fix reads numbers, but a column is not numeric ({problem})."
+        ) from problem
+
+    work = _Working(
+        values=np.array(values, dtype=np.float64),
+        labels=frame.index,
+        rows=np.arange(len(frame.index)),
+        columns=frame.columns,
+    )
+    changes: list[dict[str, Any]] = []
+    moved = 0
+    dropped = 0
+    for name in fixes:
+        if name == "sort_dates":
+            moved += _sort_rows(work)
+        elif name == "drop_repeated_rows":
+            dropped += _drop_rows(work, name, _repeated_rows(work), changes)
+        elif name == "drop_flagged_rows":
+            assert marks is not None  # on was required above
+            dropped += _drop_rows(work, name, marks[work.rows].any(axis=1), changes)
+        else:
+            selected = np.ones(work.values.shape, dtype=bool) if marks is None else marks[work.rows]
+            _cell_fix(pd, name, work, checked, selected, changes)
+
+    result = pd.DataFrame(work.values, index=work.labels, columns=frame.columns)
+    result.attrs = dict(frame.attrs)
+    return Fixed(
+        frame=result,
+        changes=pd.DataFrame(changes, columns=_CHANGE_COLUMNS),
+        applied=tuple(fixes),
+        moved=moved,
+        dropped=dropped,
+    )

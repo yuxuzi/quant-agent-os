@@ -6,7 +6,7 @@ configurable, and a firm's own ones are plain pandas functions. This is an addit
 `quant_toolbox.quality` for [1.0.4](release-1.0.4.md), which may add toolbox names (decision
 [0039](../decisions/0039-tool-versions-follow-the-release.md)).
 
-Status (2026-12-09): step 2 done (check).
+Status (2026-12-09): step 3 done (fix).
 
 ## One notebook session
 
@@ -28,7 +28,7 @@ qf.check(prices, lambda df: df.pct_change().abs() > 0.3)  # an ad hoc idea
 qf.check(prices, MyPositionsSchema)  # pandera
 
 # 3. Fix: returns a new DataFrame, the original never changes
-f = qf.fix(prices, "ffill", on=r, limit=2)
+f = qf.fix(prices, "ffill", on=r, limit=2, allow=("lossy",))
 f.frame  # the fixed data
 f.changes  # DataFrame: date, column, before, after
 

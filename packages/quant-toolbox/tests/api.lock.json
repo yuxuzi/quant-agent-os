@@ -215,10 +215,13 @@
     "run_checks": "def(subject: 'Subject', *, checks: 'Sequence[str | Check] | None' = None, config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None) -> 'QualityReport'"
   },
   "quant_toolbox.quality.frame": {
+    "FIXES": "constant: dict",
+    "Fixed": "dataclass(frame: Any, changes: Any, applied: tuple[str, ...], moved: int, dropped: int)",
     "FrameReport": "dataclass(report: QualityReport, findings: Any, mask: Any)",
     "Profile": "dataclass(name: str, rows: int, columns: int, summary: Any, missing_by_date: Any, duplicates: Any, frequency: str, dates_sorted: bool, info: str)",
     "check": "def(frame: 'Any', *checks: 'Any', kind: 'Kind' = 'returns', config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None, **options: 'Any') -> 'FrameReport'",
-    "explore": "def(data: 'Any', *, name: 'str' = 'data') -> 'Profile'"
+    "explore": "def(data: 'Any', *, name: 'str' = 'data') -> 'Profile'",
+    "fix": "def(frame: 'Any', *fixes: 'str', on: 'FrameReport | None' = None, allow: 'tuple[str, ...]' = (), **options: 'Any') -> 'Fixed'"
   },
   "quant_toolbox.report": {
     "Block": "union: CalloutBlock | ChartBlock | GroupBlock | TableBlock | TextBlock",
