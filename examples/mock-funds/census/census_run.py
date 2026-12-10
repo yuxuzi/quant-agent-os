@@ -14,7 +14,6 @@ table.
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import math
 import sys
@@ -33,6 +32,7 @@ from quant_agent_os.data import DirectoryDatasetStore  # noqa: E402
 from quant_agent_os.runtime import ToolCall, ToolExecutor  # noqa: E402
 from quant_agent_os.tools import PermissionPolicy, ToolRegistry  # noqa: E402
 from quant_platform import compose  # noqa: E402
+from quant_toolbox.data import parse_dates  # noqa: E402
 from quant_toolbox.report import CalloutBlock, ReportOptions, tear_sheet, write_report  # noqa: E402
 
 # The sections a branded monthly or quarterly letter shows; daily funds show every section.
@@ -99,7 +99,7 @@ def _report(spec: FundSpec, folder: Path, store: DirectoryDatasetStore) -> Obser
     started = time.perf_counter()
     try:
         nav = store.get(f"{spec.slug}_nav")
-        dates = [dt.date.fromisoformat(day) for day in nav.index or []]
+        dates = parse_dates(nav.index or [])  # ISO, or a column written day first
         options = ReportOptions.load(folder / "report.toml")
         sections = None if spec.frequency in ("D", "D365") else LETTER_SECTIONS
         document = tear_sheet(

@@ -228,13 +228,13 @@ def test_day_first_nav_is_listed_with_its_frequency(
     assert listed.figures["juniper_nav"] == 252
 
 
-def test_day_first_dates_stop_the_tear_sheet_on_the_census_date_parse_today(
+def test_day_first_dates_reach_the_tear_sheet_through_parse_dates(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
-    """census_run._report parses the NAV's index as ISO, as an adopter's code would."""
-    item = observed["juniper"]["tear_sheet"]
-    assert item.status == "error"
-    assert "Invalid isoformat string: '30/11/2018'" in (item.error or "")
+    """Since 1.0.5 (R-3), census_run._report reads the NAV's dates with Quant Toolbox's
+    `parse_dates`, which reads a column written day first."""
+    assert observed["juniper"]["tear_sheet"].status == "ok"
+    assert observed["selworthy"]["tear_sheet"].status == "ok"
 
 
 # Habit 3: delisting (an asset loses 100% and is blank after).
@@ -338,12 +338,14 @@ def test_penhallow_monthly_percent_returns_are_refused_naming_the_return_and_the
     assert "give them as fractions, 0.01 for 1%" in (item.error or "")
 
 
-def test_penhallow_tear_sheet_fails_with_a_python_format_error_today(
+def test_penhallow_tear_sheet_is_written_and_says_the_returns_look_like_percentages(
+    estate: Path,
     observed: dict[str, dict[str, Observation]],
 ) -> None:
-    item = observed["penhallow"]["tear_sheet"]
-    assert item.status == "error"
-    assert "Unknown format code '%' for object of type 'complex'" in (item.error or "")
+    """Fixed in 1.0.5 (R-17): before, "Unknown format code '%' for object of type 'complex'"."""
+    assert observed["penhallow"]["tear_sheet"].status == "ok"
+    page = (estate / "penhallow" / "tear-sheet.html").read_text(encoding="utf-8")
+    assert "look like percentages" in page
 
 
 # Figures at the fifteen funds with no round 1.1b habit.

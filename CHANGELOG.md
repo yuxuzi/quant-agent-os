@@ -16,6 +16,14 @@ All notable changes to this project are documented here. The format follows
 - The panel reports how many blank returns there are, and the asset with most, as they are left out cell by cell (census 1.1b, L-10).
 - A dataset read retries when its file or index marker changes during the read, and is refused as being changed after three tries, rather than returning a mixed read (1.0.4 pre-release review).
 - The mapping cache lock is not held while a table is read, so one slow table does not hold up cached tables (1.0.4 pre-release review).
+- Quant Toolbox, from census round 1.1b at 50 funds: calendar-day data is annualized at 365, not 252;
+  day-first and month-first date columns are read; a tear sheet of percent returns no longer crashes;
+  refusals of non-positive prices and of one-row-per-asset files say what is wrong. New
+  `quant_toolbox.data.unusual_returns` and `parse_dates` (see its changelog).
+- The quant-apps strategy-backtest and alpha-research applications, and quant-baseline's quant-lab,
+  refuse prices whose dates do not match the bars a year they were made for, naming the right count;
+  monthly prices in a daily application printed "Net Sharpe nan" with no warning.
+- The census reads its NAV dates with `parse_dates`, so day-first funds get their tear sheets.
 
 ## [1.0.4] - 2026-12-09
 

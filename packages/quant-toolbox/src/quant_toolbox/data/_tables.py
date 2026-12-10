@@ -14,7 +14,7 @@ import json
 import math
 import re
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,9 @@ import numpy as np
 from quant_toolbox._types import FloatArray
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Text dates an administrator writes; a column is read in one order or refused as ambiguous.
+_DAY_FIRST = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
+_MONTH_FIRST = ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y")
 
 
 class TableError(ValueError):
@@ -107,8 +110,72 @@ def load_csv(path: Path) -> Table:
         if len(row) != len(rows[0]):
             raise TableError(f"{path}, line {number}: expected {len(rows[0])} cells.")
         values.append([_number(cell, path, number) for cell in row[1:]])
-    dates = [parse_date(row[0]) for row in rows[1:]]
+    labels = [row[0] for row in rows[1:]]
+    try:
+        dates = parse_dates(labels)
+    except TableError as error:
+        if not any(_looks_like_date(label) for label in labels):
+            raise TableError(
+                f"{path}: the first column holds {labels[0].strip()!r}, not a date, so the file "
+                "has one row per asset rather than one per date. A table has a header "
+                "date,NAME1,NAME2,... and one row per date; read this file with "
+                "load_cross_section(path, on=<its date>), or turn it so each asset is a column."
+            ) from error
+        raise
     return Table(dates, columns, np.array(values, dtype=np.float64))
+
+
+def load_cross_section(path: Path, on: dt.date, column: str | None = None) -> Table:
+    """Read a file with one row per asset, such as holdings or weights, as a one-row table.
+
+    The header is an asset column (any name) and then value columns; ``column`` names the one to
+    read, and may be left out when only one column holds numbers. The table's one date is ``on``,
+    the date the file describes, which such a file does not state. Raises TableError naming the
+    line of a repeated asset or of a cell that is not a number, and the columns to choose from.
+    """
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
+    if len(rows) < 2 or len(rows[0]) < 2:
+        raise TableError(f"{path} needs a header with an asset column and at least one row.")
+    header = [name.strip() for name in rows[0]]
+    body = rows[1:]
+    if column is None:
+        numeric = [
+            name
+            for position, name in enumerate(header[1:], 1)
+            if all(_is_number(row[position]) for row in body if position < len(row))
+        ]
+        if len(numeric) != 1:
+            raise TableError(
+                f"{path} has {len(numeric)} columns of numbers ({', '.join(numeric) or 'none'}); "
+                "name the one to read with column=."
+            )
+        column = numeric[0]
+    if column not in header[1:]:
+        raise TableError(f"{path} has no column {column!r}; its columns are {', '.join(header)}.")
+    position = header.index(column)
+    assets: list[str] = []
+    values: list[float] = []
+    for number, row in enumerate(body, 2):
+        if len(row) != len(header):
+            raise TableError(f"{path}, line {number}: expected {len(header)} cells.")
+        asset = row[0].strip()
+        if asset in assets:
+            raise TableError(f"{path}, line {number}: {asset!r} is listed twice.")
+        assets.append(asset)
+        values.append(_number(row[position], path, number))
+    return Table([parse_date(on)], assets, np.array([values], dtype=np.float64))
+
+
+def _is_number(cell: str) -> bool:
+    text = cell.strip()
+    if text == "":
+        return True
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
 
 
 def save_table(
@@ -178,6 +245,41 @@ def parse_date(value: Any) -> dt.date:
     )
 
 
+def parse_dates(values: Sequence[Any]) -> list[dt.date]:
+    """Read a column of dates: each as `parse_date` reads it, or all in one text order.
+
+    Text such as ``31/01/2026`` (with ``/``, ``-``, or ``.``) is read day first or month first,
+    whichever reads every value in the column. Raises TableError when both do, since then every day
+    is 12 or less and the order cannot be told, or when neither does.
+    """
+    try:
+        return [parse_date(value) for value in values]
+    except TableError as error:
+        refusal = error
+    texts = [str(value).strip() for value in values]
+    readings: dict[str, list[dt.date]] = {}
+    for order, patterns in (("day first", _DAY_FIRST), ("month first", _MONTH_FIRST)):
+        for pattern in patterns:
+            try:
+                readings[order] = [dt.datetime.strptime(text, pattern).date() for text in texts]
+            except ValueError:
+                continue
+            break
+    if len(readings) == 1:
+        return next(iter(readings.values()))
+    if readings:
+        raise TableError(
+            f"The dates are written like {texts[0]!r}, and every one of them reads both day "
+            "first and month first; write them as YYYY-MM-DD, or add a loader that reads them."
+        )
+    raise refusal
+
+
+def _looks_like_date(text: str) -> bool:
+    """Whether ``text`` has the digits and separators of a date, read in any order."""
+    return bool(re.fullmatch(r"\s*\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\s*", text))
+
+
 def _number(cell: str, path: Path, line: int) -> float:
     text = cell.strip()
     if text == "":
@@ -200,9 +302,21 @@ class Panel:
         table = Table(self.dates, self.assets, self.prices)  # shape, order, and unique names
         if len(table.dates) < 2:
             raise TableError("A panel needs at least two dates.")
-        finite = self.prices[np.isfinite(self.prices)]
-        if finite.size and float(np.min(finite)) <= 0.0:
-            raise TableError("Prices must be positive.")
+        bad = np.argwhere(np.isfinite(self.prices) & (self.prices <= 0.0))
+        if bad.size:
+            row, column = (int(index) for index in bad[0])
+            price = float(self.prices[row, column])
+            if (self.prices[np.isfinite(self.prices)] < 0.0).any():
+                cause = (
+                    "Negative prices usually mean a file of returns: compound them into prices "
+                    "first (quant_toolbox.research.prices_from_returns)."
+                )
+            else:
+                cause = "A price of 0 is a total loss: end the asset's prices before it."
+            raise TableError(
+                f"Prices must be positive: {self.assets[column]} is {price:g} on "
+                f"{self.dates[row]}, one of {len(bad)} price(s) of 0 or less. {cause}"
+            )
 
     @classmethod
     def from_table(cls, table: Table) -> Panel:
