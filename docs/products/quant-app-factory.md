@@ -306,7 +306,7 @@ uv run qaos legacy scan src/firm_quant                        # a table: kind an
 uv run qaos legacy scan src/firm_quant --json                 # the same, for machines
 uv run qaos legacy scan src/firm_quant --write legacy.toml    # an inventory to edit
 uv run qaos legacy wrap legacy.toml --out legacy_tools        # the draft; never overwrites without --force
-uv run pytest legacy_tools/test_tools.py                      # fix, rerun, until both tests pass
+uv run qaos legacy check legacy_tools                         # one round: what changed, and what is next
 ```
 
 **Scan** reads the code with `ast` and never imports it, so code that needs the fund's database still scans.
@@ -332,7 +332,8 @@ it is now.
 `stubs.py` when there are services, `conftest.py` (puts the legacy package on the path until it is installed),
 and `test_tools.py`. Its modules import each other relatively, so a firm's server beside the folder imports
 `legacy_tools.server` with no change to `sys.path`; the folder's name must be one Python can import. The test
-runs `check_app` on every tool with an example call over made-up sample data, and fails while any `TODO(...)` is left in the draft. The generated code passes `ruff check` with ruff's default
+runs `check_tool` on each tool with an example call over made-up sample data, one test per tool, and fails
+while any `TODO(...)` is left in the draft. The generated code passes `ruff check` with ruff's default
 settings; under another line length, `ruff check --fix` re-sorts the imports.
 - **TODOs say what to decide**: `TODO(type)` for a guessed hint, `TODO(data)` for a guessed series or frame,
   `TODO(unit)` and `TODO(convention)` for what a number means, `TODO(config)` for module settings and
@@ -352,10 +353,33 @@ settings; under another line length, `ruff check --fix` re-sorts the imports.
 
 **What to expect.** On the converter's test fixture, a typed function, an untyped pandas signal that reads a
 module `CONFIG` and prints, a panel signal and a lookup that read through a module cache, a CSV writer, and a
-risk model with a slow start and a cache, `wrap` drafts seven tools and the generated `check_app` test passes
+risk model with a slow start and a cache, `wrap` drafts seven tools and every generated tool test passes
 as written, the service called over loopback; 45 TODOs are left to decide. Real code will need more: the scan misses what only running would show, such as a method called
 on an object passed in, or a library it does not know. A rescan rewrites the inventory, so write it to another
 file to keep your edits.
+
+**The loop** that finishes a draft ([decision 0042](../decisions/0042-a-loop-for-legacy-conversion.md)) keeps its
+state in the draft's `.qaos-legacy/` folder. A coding agent runs it with the `quant-legacy` skill; the developer
+makes the decisions.
+
+```bash
+uv run qaos legacy check legacy_tools            # run the test once; print what changed and Next:
+uv run qaos legacy status legacy_tools --json    # the same from the saved state, without running
+uv run qaos legacy questions legacy_tools        # the developer's open decisions, by id
+uv run qaos legacy approve legacy_tools ID       # the developer's answer; only at a terminal
+uv run qaos legacy restore legacy_tools 2        # bring back a checkpoint (the current draft is kept first)
+```
+
+- **One round, a few lines.** `check` names each failing tool with the one line that says why (an internal
+  error's exception first), what was fixed or broke since the last round, and one next step; the whole output
+  goes to `.qaos-legacy/rounds/N.log`. On the fixture, its output is under a fifth of pytest's.
+- **Checkpoints and stalls.** A round better than all before it (fewer tools failing, then fewer TODOs) keeps a
+  copy of the draft. Three rounds with the same failures is a stall: stop and ask, or restore.
+- **Decisions are the developer's.** `TODO(convention)`, `TODO(unit)`, `TODO(config)`, and `TODO(review)` are
+  questions. `approve` refuses any caller that is not a terminal, so an agent asks and the developer answers.
+  An approved answer still in the code as a TODO is "to apply"; such a TODO deleted without an approval keeps
+  the loop open.
+- **Done** is `Next: Done`: every tool passes and every decision is made. `check` exits 2 while a tool fails.
 
 ## From Python
 
