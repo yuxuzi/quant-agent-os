@@ -427,11 +427,14 @@ def test_a_missing_last_print_is_read_as_a_delisting_at_yelverton_today(
     assert "earns -30% once" in warning
 
 
-def test_a_real_crash_is_called_a_mistyped_value_in_the_tear_sheet_today(
+def test_a_real_crash_is_asked_about_as_a_real_move_in_the_tear_sheet(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
+    """Fixed in 1.0.5 (R-18): before, "check for a mistyped value" alone."""
     warnings = observed["fenwick"]["tear_sheet"].warnings
-    assert any("4 value(s) more than 10 median" in w and "mistyped" in w for w in warnings)
+    crashes = [w for w in warnings if "4 value(s) more than 10 median" in w]
+    assert crashes
+    assert all("check each is a real move (a crash, a default, a deal)" in w for w in crashes)
 
 
 # Step 4: a mapping file for three folders, checked and previewed as test_mapping_preview does.
