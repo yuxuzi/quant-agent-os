@@ -9,6 +9,7 @@ reads the same datasets by id, and is recorded the same way, so `qaos runs` list
     walkthrough risk          # tutorial 4: what drives the book's risk
     walkthrough what-if       # tutorial 4: the same book with less tech and more trend
     walkthrough signal        # tutorial 5: a signal's information and its backtests after costs
+    walkthrough study         # tutorial 7: the same search inside a registered study, and its gate
 
 `walkthrough` is the shell function `env.sh` defines; without it, run
 `uv run python examples/analytics-tutorials/walkthrough.py SCENARIO` with QUANT_AGENT_OS_HOME set.
@@ -286,12 +287,60 @@ def signal(platform: Any) -> None:
     print(f"  Period: {summary['first_date']} to {summary['last_date']}, {summary['bars']} bars.")
 
 
+STUDY = "revision-score"
+IN_SAMPLE = {"start": "2021-01-04", "end": "2024-06-28"}
+
+
+def study(platform: Any) -> None:
+    """Tutorial 7: the search of tutorial 5 inside a study, one call refused, then the gate."""
+    frames = {"signal": {"dataset": "signal_scores"}, "returns": {"dataset": "universe_returns"}}
+    tagged = {"weighting": "long_short", "cost_bps": 10, "study": STUDY}
+    show_call("run_backtest", **frames, **tagged, start="2021-01-04", end="2025-11-28")
+    refused = platform.call(
+        "run_backtest", **frames, **tagged, start="2021-01-04", end="2025-11-28"
+    )
+    print(f"  {refused.status}: {(refused.error or '').removeprefix('ValueError: ')}")
+
+    print(f"\n  Backtests in study {STUDY}, {IN_SAMPLE['start']} to {IN_SAMPLE['end']}, at 10 bp:")
+    print("  Rebalance  Net return  Sharpe  Max DD")
+    for rebalance in ("daily", "W", "M", "Q"):
+        variant = {} if rebalance == "daily" else {"rebalance": rebalance}
+        result = platform.call("run_backtest", **frames, **tagged, **IN_SAMPLE, **variant).result()
+        summary = result["summary"]
+        print(
+            f"  {rebalance:>9}  {pct(summary['annualized_return']):>10}"
+            f"  {num(summary['sharpe_ratio']):>6}  {pct(summary['max_drawdown']):>7}"
+        )
+
+    report = call(platform, "selection_report", study=STUDY)
+    trials = report["trials"]
+    print(
+        f"  Gate: {report['gate']}. Trials counted from the records: {trials['n']} "
+        f"({trials['raw_calls']} calls, {trials['failed_calls']} failed)"
+    )
+    print(f"  Variance of the trials' Sharpe ratios: {num(report['sharpe_variance'])}")
+    print(f"  PBO: {num(report['pbo'])} ({report['pbo_note']})")
+    print("  Candidate     Rebalance  Sharpe  DSR    Passes  Fails")
+    for candidate in report["candidates"]:
+        failed = [name for name, ok in candidate["checks"].items() if not ok]
+        print(
+            f"  {candidate['candidate'][:12]}  "
+            f"{candidate['arguments'].get('rebalance', 'daily'):>9}"
+            f"  {num(candidate['sharpe_ratio']):>6}  {candidate['confidence']:.3f}"
+            f"  {'yes' if candidate['passed'] else 'no':>6}  {', '.join(failed)}"
+        )
+    for statement in report["statements"]:
+        print(f"  {statement}")
+    print(f"  Holdout: {report['holdout']['statement']}")
+
+
 SCENARIOS: dict[str, Callable[[Any], None]] = {
     "performance": performance,
     "managers": managers,
     "risk": risk,
     "what-if": what_if,
     "signal": signal,
+    "study": study,
 }
 
 

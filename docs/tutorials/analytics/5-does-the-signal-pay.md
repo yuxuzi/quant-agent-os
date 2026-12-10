@@ -99,6 +99,9 @@ probability for one test chosen in advance, not for the best of five. The honest
 3. A weekly version is promising but not proven. Paper-trade it, or test it on data that played no
    part in choosing it, before capital goes in.
 
+[Tutorial 7](7-is-the-best-one-real.md) runs the same search as a study, with the rules written first,
+every try counted, and data kept back.
+
 ## Try this
 
 | Ask | What you should see |

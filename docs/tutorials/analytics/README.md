@@ -1,6 +1,6 @@
-# Quant Analytics with an AI client: six tutorials
+# Quant Analytics with an AI client: seven tutorials
 
-Six working sessions at one fictional fund, each a problem a fund meets in a normal week, solved by
+Seven working sessions at one fictional fund, each a problem a fund meets in a normal week, solved by
 asking an AI client that uses the fund's own analytics tools. You type questions in plain English.
 The platform computes every figure from the fund's files, states how it computed it, and records the
 call. The client explains the result and says what it cannot tell you.
@@ -13,9 +13,10 @@ call. The client explains the result and says what it cannot tell you.
 | 4 | [What really drives our risk](4-what-drives-risk.md) | A book that looks balanced, its crises, and a what-if before the committee | Risk committee, CRO | 15 min |
 | 5 | [Does the signal pay after costs?](5-does-the-signal-pay.md) | A backtest with a Sharpe of 1.15 that loses 9% a year once traded | Research, CIO | 15 min |
 | 6 | [The board pack in a minute](6-board-pack.md) | The quarter's tear sheet, risk report, and deck in the house style | COO, investor relations | 15 min |
+| 7 | [Is the best backtest real?](7-is-the-best-one-real.md) | Tutorial 5's search again, as a study: rules first, every try counted, a gate, and a holdout that opens once (new in 1.1) | Research, CIO | 20 min |
 
 Do the setup below first, then any tutorial in any order. Tutorial 3 uses the file that tutorial 2
-cleans. A research series, on answers cited from a fund's own documents, will follow separately.
+cleans. Tutorial 7 follows tutorial 5 and works in a fresh home of its own. A research series, on answers cited from a fund's own documents, will follow separately.
 
 ## What these tutorials show, and what they don't
 
@@ -31,6 +32,8 @@ Each tutorial ends with **What this shows**, a few lines to say to an audience. 
   probabilistic Sharpe ratio, the minimum track record, Euler risk contributions, historical stress
   windows, Newey-West t-statistics, and break-even trading costs.
 - **Every call is recorded,** with the data's fingerprint and the code's version.
+- **A search can be held to rules written before it.** Tutorial 7 counts every backtest tried from
+  the record and lets a gate, not the model, say whether the best one is more than luck.
 
 Be exact about the limits, because a careful audience will ask:
 

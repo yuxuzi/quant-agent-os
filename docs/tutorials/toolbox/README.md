@@ -1,4 +1,4 @@
-# Quant Toolbox in seven chapters
+# Quant Toolbox in eight chapters
 
 Quant Toolbox is the Python library under every figure Quant-Agent-OS computes. The
 [analytics tutorials](../analytics/README.md) ask an AI client for those figures. This tutorial puts
@@ -18,8 +18,9 @@ what the output means.
 | 5 | [Catching the bugs that flatter a backtest](#5-catching-the-bugs-that-flatter-a-backtest) | Four common bugs, each caught by a one-line test | `testing` |
 | 6 | [Reports as data](#6-reports-as-data) | One document written as HTML, PDF, Markdown, JSON, Excel, and slides, in a house style | `report` |
 | 7 | [A nightly job](#7-a-nightly-job) | Check, compute, record, and notify, with a record no one has to write up | `audit`, `notify` |
+| 8 | [Data quality on pandas, in a notebook](#8-data-quality-on-pandas-in-a-notebook) | A DataFrame explored, checked, and fixed, with every changed cell listed and the risky fixes off until you allow them (new in 1.1) | `quality.frame` |
 
-Allow about 90 minutes in all. Each chapter stands alone, so you can run them in any order.
+Allow about 100 minutes in all. Each chapter stands alone, so you can run them in any order.
 
 ## What makes it different
 
@@ -671,6 +672,124 @@ the job failed and raised TableError; a critical notice went out
   the last good run is older than a day. It runs from a separate schedule, because a job that has
   stopped cannot report itself.
 
+## 8. Data quality on pandas, in a notebook
+
+**The situation.** A data scientist at Harwick Vale gets a year of three sleeves' returns as a
+pandas DataFrame and wants to know, in a notebook, whether it can be trusted, and to fix what can
+be fixed safely. Chapter 1's checks work on numpy arrays. New in 1.1, `quality.frame` (imported as
+`qf`) does the same on a DataFrame, in three steps: look, check, fix.
+
+```bash
+uv run python examples/toolbox-tutorial/8_quality_frame.py
+```
+
+Or open [`8_quality_frame.py`](../../../examples/toolbox-tutorial/8_quality_frame.py) in VS Code or
+Jupyter: it is written in `# %%` cells, so each step runs on its own and its result displays as a
+table. The script plants five problems in a copy of the data: a day keyed in percent, a frozen
+price, a hole, a date sent twice, and two rows out of order.
+
+**Look.** `qf.explore` judges nothing and changes nothing. It is `describe()` and `info()` with
+what they leave out: missing cells by date, repeated dates, and the dates' frequency.
+
+```python
+profile = qf.explore(sleeves, name="sleeves")
+```
+
+```text
+sleeves: 263 rows x 3 columns, daily dates, not sorted, 1 repeated date(s), 1 missing value(s)
+            values  missing      first       last      mean       min       max
+us_large       263        0 2024-01-01 2024-12-31 -0.002191 -0.676000  0.025926
+```
+
+A minimum of -0.676 for US large caps, a 67.6% loss in a day, is the first thing an analyst would
+notice. Nothing has said it is wrong yet.
+
+**Check.** `qf.check` runs the same checks as chapter 1, through the same engine, so a notebook
+and the nightly job find the same things. The findings are a DataFrame you can filter, and
+`report.mask` is a boolean DataFrame of the flagged cells:
+
+```python
+report = qf.check(sleeves, periods_per_year=252)
+report.findings  # check, severity, column, dates, count, message
+report.style(sleeves)  # in a notebook: the table, with the flagged cells coloured
+```
+
+```text
+5 findings from 8 checks
+0  duplicate_dates    error                  1                                               sleeves has 1 date(s) on more than one row, the first 2024-10-07; keep one row per date.
+1  unordered_dates    error                  1                                                   sleeves's dates run backwards 1 time(s), first at 2024-03-25; sort the rows by date.
+2   missing_values  warning  treasuries      1                                           treasuries has 1 missing value(s) between its first and last value, the first on 2024-07-29.
+3     stale_values  warning        gold      6                                          gold has 6 zero returns in a row, from 2024-05-20; check whether prices were carried forward.
+4         outliers  warning    us_large      1  us_large has 1 value(s) more than 10 median absolute deviations from its median, the first on 2024-02-26; check for a mistyped value.
+```
+
+All five planted problems are found, with dates. **Your own check is a plain function** that
+returns a boolean frame of the same shape, True where a value is suspect. Its findings land in the
+same table:
+
+```python
+def big_moves(frame):
+    return frame.abs() > 0.2
+
+
+qf.check(sleeves, big_moves)
+```
+
+```text
+0  big_moves  us_large  [2024-02-26]  1 value flagged by big_moves
+```
+
+A pandera schema is passed the same way, as `qf.check(sleeves, schema)`.
+
+**Fix.** `qf.fix` returns a new frame and a table of every cell it changed. The original is never
+touched. Each fix has a class, and the class decides whether it runs:
+
+| Class | Fixes | Runs |
+| --- | --- | --- |
+| structural | `sort_dates`, `drop_repeated_rows` | Always: they follow from the table's shape alone |
+| semantic | `percent_to_decimal`, `flip_sign`, `scale` | Only with `allow=("semantic",)`: they change what a number means |
+| lossy | `ffill`, `clip`, `drop_flagged_rows` | Only with `allow=("lossy",)`: they invent or remove information |
+
+```python
+tidy = qf.fix(sleeves, "sort_dates", "drop_repeated_rows")
+typo = qf.check(tidy.frame, "outliers")
+units = qf.fix(tidy.frame, "percent_to_decimal", on=typo, allow=("semantic",))
+qf.fix(units.frame, "ffill", on=qf.check(units.frame, "missing_values"))
+```
+
+```text
+('sort_dates', 'drop_repeated_rows'): 2 rows moved, 1 dropped
+original still has 263 rows; the fixed frame has 262
+0  percent_to_decimal 2024-02-26  us_large  -0.676 -0.00676    False
+refused: ffill is a lossy fix, off until allowed; pass allow=('lossy',) to run it.
+```
+
+- **`on=` aims a fix.** Given the outlier check's report, `percent_to_decimal` changes the one
+  flagged cell, not the column.
+- **The refusal is the point.** Filling a missing *return* with yesterday's return invents a
+  return. `ffill` is right for a missing price, so it exists, but a person has to ask for it.
+- **What is left is for a person:**
+
+```text
+after: 2 findings
+0  missing_values  treasuries   treasuries has 1 missing value(s) between its first and last value, the first on 2024-07-29.
+1    stale_values        gold  gold has 6 zero returns in a row, from 2024-05-20; check whether prices were carried forward.
+```
+
+The hole and the frozen price have no safe automatic fix. The right one is a corrected file from
+the source, and the findings say exactly what to ask for.
+
+**Try this.**
+
+- `qf.check(sleeves, "outliers", outlier_mads=5)` lowers the threshold; any `QualityConfig` field is
+  a keyword, and a misspelt one is refused with the list of the accepted ones.
+- `units.changes` is a DataFrame: `units.changes.to_csv("changes.csv")` keeps the record next to
+  the data.
+- On prices, `qf.fix(prices, "ffill", on=report, limit=2, allow=("lossy",))` fills at most two
+  missing days in a row, and lists each one.
+- Still to come before 1.1 ships: `qf.Rules`, which saves the checks and fixes you chose as a TOML
+  file, and `qf.run`, which runs that file in the nightly job of chapter 7.
+
 ## What it does not do
 
 Be exact about the limits:
@@ -692,12 +811,14 @@ Be exact about the limits:
 | pandas in and out | `quant_toolbox.data.frames.to_pandas` and `from_pandas` (the `pandas` extra) |
 | Read from SQL or Excel | `quant_toolbox.data.sql` (the `sql` extra) and `quant_toolbox.data.excel.read_workbook` |
 | Exchange calendars and holidays | `data.as_calendar`, `joint`, `either`, and `align_to_calendar` |
-| A firm's pandera schema as a check | `quant_toolbox.quality.pandera.schema_check` (the `pandera` extra) |
+| A firm's pandera schema as a check | `qf.check(frame, schema)`, or `quant_toolbox.quality.pandera.schema_check` for the numpy checks (the `pandera` extra) |
 | Restated figures, as known on a date | `data.model.as_of` and `quality.check_restatements` |
 | Configuration files read into a dataclass, with every mistake named | `data.load_config` |
 | These figures from an AI client | [the analytics tutorials](../analytics/README.md), which call the same functions through MCP tools |
 | Your own functions as tools | [the leadership tutorial, Lab 5](../../tutorial.md#lab-5-make-it-usable-by-an-ai-client) |
 
-These chapters were run end to end on Quant Toolbox 1.0.3 on 2026-12-06.
+Chapters 1 to 7 were run end to end on Quant Toolbox 1.0.3 on 2026-12-06, and chapter 8 on main
+before 1.1 on 2026-12-10. Chapter 8 needs a clone at main (or 1.1, once tagged): 1.0.4 has
+`qf.explore` but not `qf.check` or `qf.fix`.
 `tests/integration/test_toolbox_tutorial.py` runs each script and checks that every line of output
 quoted here is still printed.

@@ -43,6 +43,12 @@ All notable changes to this project are documented here. The format follows
   at most 20 rows and 10 columns as tools would read them. Each SQL source's URL comes from an environment
   variable named by `--source NAME=ENV_VAR`, and is never printed. With 1.0.4 merged in, `MappedDatasetStore` also takes
   `ttl_seconds` (keyword-only, default 300), the preview's read cache.
+- **Tutorials for 1.1.** [Analytics tutorial 7](docs/tutorials/analytics/7-is-the-best-one-real.md) runs tutorial
+  5's search again as a study: a contract written first, a call outside the in-sample window refused, the trials
+  counted from the record, a gate that fails and says why, a holdout opened once, and a study registered after
+  tutorial 5 seeing its reads of the holdout. `walkthrough study` makes its calls with no model.
+  [Quant Toolbox chapter 8](docs/tutorials/toolbox/README.md#8-data-quality-on-pandas-in-a-notebook) explores,
+  checks, and fixes a DataFrame with `qf`, in `# %%` cells that open as a notebook.
 
 ### Fixed
 
