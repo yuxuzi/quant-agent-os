@@ -3,10 +3,13 @@
 A table is one file: a date column, then one numeric column per name, with missing values as NaN.
 Signals, weights, returns, positions, and prices all use it, so one application's output is the
 next one's input. `save_table` writes ``<file>.meta.json`` beside it, recording what made the
-file and from what. `load_csv` reads its dates with `parse_dates`: ISO dates, or a column written
-day first or month first (``31/01/2026``) when only one of the two reads every date.
-`unusual_returns` names returns a metric would take at face value: a total loss, a value far
-outside its series' history (a fat finger, or percent among fractions), and smoothing.
+file and from what.
+
+`load_csv` reads its dates with `parse_dates`: ISO dates, or a column written day first or month
+first (``31/01/2026``) when only one of the two reads every date. `load_cross_section` reads a file
+with one row per asset (holdings, weights) as a one-row table. `unusual_returns` names returns a
+metric would take at face value: a total loss, a value far outside its series' history (a fat
+finger, or percent among fractions), and smoothing.
 
 Optional leaves: `quant_toolbox.data.excel` reads workbooks (openpyxl, the ``excel`` extra),
 `quant_toolbox.data.frames` converts to and from pandas, and `quant_toolbox.data.sql` reads a SQL
@@ -75,6 +78,7 @@ from quant_toolbox.data._tables import (
     Table,
     TableError,
     aligned,
+    load_cross_section,
     load_csv,
     load_table,
     meta_path,
@@ -131,6 +135,7 @@ __all__ = [
     "infer_frequency",
     "joint",
     "load_config",
+    "load_cross_section",
     "load_csv",
     "load_table",
     "meta_path",

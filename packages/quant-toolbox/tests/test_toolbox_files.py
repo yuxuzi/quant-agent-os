@@ -487,3 +487,34 @@ def test_a_frequency_below_one_is_refused_with_what_to_pass() -> None:
         ValueError, match=r"periods_per_year is the number .* \(12 monthly, 252 daily\), not 0"
     ):
         data.percent_like("fund", [0.1], periods_per_year=0)
+
+
+def test_a_file_with_one_row_per_asset_is_read_as_a_one_row_table(tmp_path: Path) -> None:
+    path = tmp_path / "holdings.csv"
+    path.write_text("asset,sector,weight\nAAA,Energy,0.6\nBBB,Materials,0.4\n", "utf-8")
+    on = dt.date(2026, 11, 30)
+
+    table = data.load_cross_section(path, on)
+
+    assert table.dates == [on] and table.columns == ["AAA", "BBB"]
+    assert table.values.tolist() == [[0.6, 0.4]]
+    assert data.load_cross_section(path, on, column="weight").values.tolist() == [[0.6, 0.4]]
+
+
+@pytest.mark.parametrize(
+    ("text", "column", "message"),
+    [
+        ("asset,a,b\nAAA,1,2\n", None, "2 columns of numbers \\(a, b\\); name the one"),
+        ("asset,weight\nAAA,0.5\nAAA,0.5\n", None, "line 3: 'AAA' is listed twice"),
+        ("asset,weight\nAAA,0.5\n", "w", "no column 'w'"),
+        ("asset,sector,weight\nAAA,Energy,x\n", "weight", "line 2: 'x' is not a number"),
+    ],
+)
+def test_a_cross_section_says_what_to_fix(
+    tmp_path: Path, text: str, column: str | None, message: str
+) -> None:
+    path = tmp_path / "bad.csv"
+    path.write_text(text, "utf-8")
+
+    with pytest.raises(TableError, match=message):
+        data.load_cross_section(path, dt.date(2026, 11, 30), column)

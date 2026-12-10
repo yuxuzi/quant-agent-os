@@ -118,11 +118,64 @@ def load_csv(path: Path) -> Table:
             raise TableError(
                 f"{path}: the first column holds {labels[0].strip()!r}, not a date, so the file "
                 "has one row per asset rather than one per date. A table has a header "
-                "date,NAME1,NAME2,... and one row per date; turn the file so that each asset is "
-                "a column (weights on one dated row)."
+                "date,NAME1,NAME2,... and one row per date; read this file with "
+                "load_cross_section(path, on=<its date>), or turn it so each asset is a column."
             ) from error
         raise
     return Table(dates, columns, np.array(values, dtype=np.float64))
+
+
+def load_cross_section(path: Path, on: dt.date, column: str | None = None) -> Table:
+    """Read a file with one row per asset, such as holdings or weights, as a one-row table.
+
+    The header is an asset column (any name) and then value columns; ``column`` names the one to
+    read, and may be left out when only one column holds numbers. The table's one date is ``on``,
+    the date the file describes, which such a file does not state. Raises TableError naming the
+    line of a repeated asset or of a cell that is not a number, and the columns to choose from.
+    """
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
+    if len(rows) < 2 or len(rows[0]) < 2:
+        raise TableError(f"{path} needs a header with an asset column and at least one row.")
+    header = [name.strip() for name in rows[0]]
+    body = rows[1:]
+    if column is None:
+        numeric = [
+            name
+            for position, name in enumerate(header[1:], 1)
+            if all(_is_number(row[position]) for row in body if position < len(row))
+        ]
+        if len(numeric) != 1:
+            raise TableError(
+                f"{path} has {len(numeric)} columns of numbers ({', '.join(numeric) or 'none'}); "
+                "name the one to read with column=."
+            )
+        column = numeric[0]
+    if column not in header[1:]:
+        raise TableError(f"{path} has no column {column!r}; its columns are {', '.join(header)}.")
+    position = header.index(column)
+    assets: list[str] = []
+    values: list[float] = []
+    for number, row in enumerate(body, 2):
+        if len(row) != len(header):
+            raise TableError(f"{path}, line {number}: expected {len(header)} cells.")
+        asset = row[0].strip()
+        if asset in assets:
+            raise TableError(f"{path}, line {number}: {asset!r} is listed twice.")
+        assets.append(asset)
+        values.append(_number(row[position], path, number))
+    return Table([parse_date(on)], assets, np.array([values], dtype=np.float64))
+
+
+def _is_number(cell: str) -> bool:
+    text = cell.strip()
+    if text == "":
+        return True
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
 
 
 def save_table(
@@ -255,8 +308,8 @@ class Panel:
             price = float(self.prices[row, column])
             if (self.prices[np.isfinite(self.prices)] < 0.0).any():
                 cause = (
-                    "Negative prices usually mean a file of returns: compound returns into "
-                    "prices first."
+                    "Negative prices usually mean a file of returns: compound them into prices "
+                    "first (quant_toolbox.research.prices_from_returns)."
                 )
             else:
                 cause = "A price of 0 is a total loss: end the asset's prices before it."

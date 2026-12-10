@@ -16,6 +16,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - **`data.parse_dates`: a column of dates in one order.** ISO dates as before, or text written day first or
   month first (``31/01/2026``, with `/`, `-`, or `.`) when only one of the two reads every date; both is
   refused as ambiguous. `load_csv` reads its dates with it.
+- **`data.load_cross_section`: a file with one row per asset.** Holdings and weights as administrators
+  file them (`asset,sector,weight`) read as a one-row table dated ``on``; ``column`` picks the value column,
+  and may be left out when only one holds numbers. `load_csv`'s refusal of such a file points to it, and
+  the refusal of negative prices points to `research.prices_from_returns`.
 
 ### Fixed
 

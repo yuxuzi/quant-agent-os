@@ -72,6 +72,7 @@
     "infer_frequency": "def(dates: 'list[dt.date]') -> 'Frequency'",
     "joint": "def(*calendars: 'object') -> 'SessionCalendar'",
     "load_config": "def(path: 'Path', cls: 'type[T]', error: 'type[ValueError]' = <class 'quant_toolbox.data._config.ConfigError'>) -> 'T'",
+    "load_cross_section": "def(path: 'Path', on: 'dt.date', column: 'str | None' = None) -> 'Table'",
     "load_csv": "def(path: 'Path') -> 'Table'",
     "load_table": "def(path: 'Path', loaders: 'Mapping[str, Loader] | None' = None) -> 'Table'",
     "meta_path": "def(path: 'Path') -> 'Path'",
