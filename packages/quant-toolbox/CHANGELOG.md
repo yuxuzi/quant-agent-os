@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-10
+
 ### Added
 
 - **`data.unusual_returns`: returns a metric would take at face value.** One sentence each for a loss of

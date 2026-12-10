@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-10
+
 ### Fixed
 
 - A return at or below -1 is refused naming its series, period (and date, for a signal), and value, with the cause: a total loss (-100%), or a percent or mistyped series (census 1.1b, R-8, R-11 to R-13, R-16).

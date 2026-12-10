@@ -32,6 +32,19 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.0.5
+
+Every served tool takes 1.0.5. No schema or permission changed, and nothing was removed or renamed; the
+changes are messages and warnings, from census round 1.1b at 50 funds:
+
+- `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` warn about unusual returns: a
+  total loss, a value far outside its series' history (a fat finger, or a percent among fractions), and
+  smoothing, the first three series spelled out.
+- A return at or below -1 is refused naming its series, date or period, value, and likely cause.
+- `analyze_risk`'s "Left out" warning names an asset whose last return is a total loss; a refusal for no
+  frequency says how many dates were left after rows with a blank were dropped.
+- Datasets with day-first or month-first dates infer their frequency, when only one reading fits every date.
+
 ## 1.0.4
 
 Every served tool takes 1.0.4. No permission changed, and nothing was removed or renamed; the additions are

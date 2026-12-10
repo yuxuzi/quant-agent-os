@@ -27,7 +27,7 @@ from quant_toolbox.audit import (
 )
 from quant_toolbox.report import TableBlock, comparison_document, comparison_markdown, run_document
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 NOW = dt.datetime(2026, 12, 1, 9, 0, 0, tzinfo=dt.UTC)
 
 
