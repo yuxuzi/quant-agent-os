@@ -39,7 +39,7 @@ QUOTED = quoted_lines()
 
 def test_every_chapter_has_a_script_and_quotes_its_output() -> None:
     scripts = sorted(path.name for path in SCRIPTS.glob("[1-9]_*.py"))
-    assert len(scripts) == len(QUOTED) == 7
+    assert len(scripts) == len(QUOTED) == 8
     assert all(QUOTED.values())
 
 
