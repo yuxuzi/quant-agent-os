@@ -1,0 +1,293 @@
+"""`check`: a DataFrame's problems, from the built-in checks, a firm's own functions, or pandera.
+
+The built-in checks run in the numpy engine (`run_checks`), on the same `Subject` as before, so
+their findings are the same whatever the frame. A callable returns a boolean DataFrame of the same
+shape (True where it flags a value), and a pandera schema is wrapped by `schema_check`. The result
+is a `FrameReport`: the numpy `QualityReport`, the findings as a DataFrame, and a mask of the
+flagged cells that a notebook can slice or style.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import html
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+from quant_toolbox._optional import require
+from quant_toolbox.notify import Severity
+from quant_toolbox.quality._checks import CHECKS, run_checks
+from quant_toolbox.quality._model import (
+    Check,
+    Finding,
+    Kind,
+    QualityConfig,
+    QualityError,
+    QualityReport,
+    Subject,
+)
+from quant_toolbox.quality.pandera import schema_check
+
+_PURPOSE = "a quality check on a DataFrame"
+_FLAG = "background-color: #f8d7da"
+_FINDING_COLUMNS = ["check", "severity", "column", "dates", "count", "message"]
+_SUBJECT_OPTIONS = (
+    "calendar",
+    "as_of",
+    "reference",
+    "prices",
+    "lifetimes",
+    "late_periods",
+    "calendars",
+    "target_sum",
+    "periods_per_year",
+)
+_CONFIG_FIELDS = frozenset(field.name for field in dataclasses.fields(QualityConfig))
+
+
+@dataclass(frozen=True, eq=False)
+class FrameReport:
+    """What `check` found: the numpy report, its findings as a DataFrame, and the flagged cells.
+
+    ``findings`` has one row per finding: check, severity (its label), column, dates (a list),
+    count, and message. ``mask`` is a boolean DataFrame with the input's index and columns, True
+    on each flagged (date, column) cell. A finding with no column flags whole rows, one with no
+    dates flags a whole column.
+    """
+
+    report: QualityReport
+    findings: Any
+    mask: Any
+
+    def style(self, frame: Any) -> Any:
+        """``frame.style`` with each flagged cell's background coloured, and nothing else styled.
+
+        ``frame`` must be the frame that was checked, so the mask lines up with it.
+        """
+        flags = np.asarray(self.mask, dtype=bool)
+        if tuple(frame.shape) != flags.shape:
+            raise QualityError(
+                f"style needs the checked frame, shape {flags.shape}, not {tuple(frame.shape)}."
+            )
+        colours = np.where(flags, _FLAG, "")
+        return frame.style.apply(lambda _: colours, axis=None)
+
+    def _repr_html_(self) -> str:
+        """The headline and the findings as an HTML table, for a notebook to display."""
+        name = self.report.name
+        if self.report.findings:
+            headline = (
+                f"{name}: {len(self.report.findings)} finding(s) from "
+                f"{len(self.report.checked)} checks"
+            )
+            table = self.findings.to_html(index=False)
+        else:
+            headline = f"{name}: passed {len(self.report.checked)} checks"
+            table = "<p>Nothing found.</p>"
+        return f"<p><strong>{html.escape(headline)}</strong></p>\n{table}"
+
+
+def _day(pd: Any, value: object) -> dt.date:
+    """A date-like index value as a `datetime.date`; a datetime keeps its date."""
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    try:
+        return pd.Timestamp(value).date()  # type: ignore[no-any-return]
+    except (TypeError, ValueError) as problem:
+        raise QualityError(
+            f"the index must hold dates; {value!r} is not one ({problem})."
+        ) from problem
+
+
+def _split_options(options: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Keyword options as (config fields, subject fields); ``late_periods`` by its type."""
+    config_options: dict[str, Any] = {}
+    subject_options: dict[str, Any] = {}
+    unknown: list[str] = []
+    for key, value in options.items():
+        if key == "late_periods":
+            target = subject_options if isinstance(value, Mapping) else config_options
+            target[key] = value
+        elif key in _CONFIG_FIELDS:
+            config_options[key] = value
+        elif key in _SUBJECT_OPTIONS:
+            subject_options[key] = value
+        else:
+            unknown.append(key)
+    if unknown:
+        accepted = sorted(_CONFIG_FIELDS | set(_SUBJECT_OPTIONS))
+        raise QualityError(
+            f"check has no option {', '.join(sorted(unknown))}; the accepted options are "
+            f"{', '.join(accepted)}."
+        )
+    return config_options, subject_options
+
+
+def _is_schema(item: object) -> bool:
+    """A pandera-style schema: it has ``validate``. Checked before callables, since a
+    DataFrameModel class is callable too."""
+    return not isinstance(item, (Check, str)) and callable(getattr(item, "validate", None))
+
+
+def _custom_id(function: Callable[..., Any]) -> str:
+    """The function's name, or "custom" for a lambda or an unnamed callable."""
+    name = getattr(function, "__name__", "")
+    return name if isinstance(name, str) and name.isidentifier() else "custom"
+
+
+def _custom_findings(
+    pd: Any, subject: Subject, frame: Any, function: Callable[..., Any], level: Severity
+) -> list[Finding]:
+    """One finding per column with any flagged cell, from a function's boolean DataFrame."""
+    check_id = _custom_id(function)
+    flags = function(frame)
+    if not isinstance(flags, pd.DataFrame) or flags.shape != frame.shape:
+        shape = getattr(flags, "shape", type(flags).__name__)
+        raise QualityError(
+            f"{check_id} must return a boolean DataFrame the shape of the frame {frame.shape}, "
+            f"not {shape}."
+        )
+    marks = np.asarray(flags.fillna(False).to_numpy(dtype=bool))
+    findings = []
+    for position, column in enumerate(frame.columns):
+        rows = np.flatnonzero(marks[:, position])
+        if rows.size == 0:
+            continue
+        days = tuple(dict.fromkeys(subject.dates[int(row)] for row in rows))
+        count = int(rows.size)
+        noun = "value" if count == 1 else "values"
+        findings.append(
+            Finding(
+                f"{count} {noun} flagged by {check_id}",
+                column=str(column),
+                dates=days,
+                count=count,
+                check=check_id,
+                severity=level,
+            )
+        )
+    return findings
+
+
+def _flag_mask(report: QualityReport, dates: list[dt.date], frame: Any, pd: Any) -> Any:
+    """The boolean cells each finding flags, with the frame's index and columns."""
+    marks = np.zeros(frame.shape, dtype=bool)
+    position = {column: number for number, column in enumerate(frame.columns)}
+    for item in report.findings:
+        column = position.get(item.column) if item.column else None
+        if item.dates:
+            wanted = set(item.dates)
+            rows = [number for number, day in enumerate(dates) if day in wanted]
+            if column is not None:
+                marks[rows, column] = True
+            elif not item.column:
+                marks[rows, :] = True
+        elif column is not None:
+            marks[:, column] = True
+    return pd.DataFrame(marks, index=frame.index, columns=frame.columns)
+
+
+def _findings_frame(pd: Any, report: QualityReport) -> Any:
+    records = [
+        {
+            "check": item.check,
+            "severity": item.severity.label,
+            "column": item.column,
+            "dates": list(item.dates),
+            "count": item.count,
+            "message": item.message,
+        }
+        for item in report.findings
+    ]
+    return pd.DataFrame(records, columns=_FINDING_COLUMNS)
+
+
+def check(
+    frame: Any,
+    *checks: Any,
+    kind: Kind = "returns",
+    config: QualityConfig | None = None,
+    severity: Mapping[str, Severity] | None = None,
+    **options: Any,
+) -> FrameReport:
+    """Check ``frame`` (a DataFrame: dates as its index, one column per asset) and say where.
+
+    ``checks`` may be built-in check ids (keys of `CHECKS`), `Check`s such as `schema_check` builds,
+    callables that take the frame and return a boolean DataFrame of the same shape (True where a
+    value is flagged), or pandera schemas. With none, every built-in check runs. ``kind`` says what
+    the values are ("returns", "prices", or "weights"); ``config`` and ``severity`` are as in
+    `run_checks`.
+
+    Keyword options are thresholds (any `QualityConfig` field, such as ``outlier_mads=8``) or the
+    other `Subject` fields (``calendar``, ``as_of``, ``reference``, ``prices``, ``lifetimes``,
+    ``late_periods`` as a mapping, ``calendars``, ``target_sum``, ``periods_per_year``). Any other
+    keyword is refused. The frame is never changed.
+    """
+    pd = require("pandas", purpose=_PURPOSE)
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError(f"check reads a pandas DataFrame, not {type(frame).__name__}.")
+    config_options, subject_options = _split_options(options)
+    chosen = (
+        dataclasses.replace(config or QualityConfig(), **config_options)
+        if config_options
+        else config
+    )
+    name = str(frame.attrs.get("name", "frame"))
+    try:
+        values = frame.to_numpy(dtype=np.float64)
+    except (TypeError, ValueError) as problem:
+        raise QualityError(
+            f"{name}: check reads numbers, but a column is not numeric ({problem})."
+        ) from problem
+    dates = [_day(pd, day) for day in frame.index]
+    subject = Subject(name, dates, list(frame.columns), values, kind=kind, **subject_options)
+
+    builtins: list[Any] = []
+    customs: list[Callable[..., Any]] = []
+    for item in checks:
+        if isinstance(item, (Check, str)):
+            builtins.append(item)
+        elif _is_schema(item):
+            builtins.append(schema_check(item))
+        elif callable(item):
+            customs.append(item)
+        else:
+            raise QualityError(
+                "A check is a built-in check id, a Check, a callable, or a pandera schema, "
+                f"not {type(item).__name__}."
+            )
+    run_all = not checks
+    builtin_ids = set(CHECKS) if run_all else {getattr(item, "id", item) for item in builtins}
+    custom_ids = [_custom_id(function) for function in customs]
+    levels = dict(severity or {})
+    unknown = sorted(set(levels) - builtin_ids - set(custom_ids))
+    if unknown:
+        raise QualityError(f"severity names checks not run: {', '.join(unknown)}.")
+    base = run_checks(
+        subject,
+        checks=None if run_all else builtins,
+        config=chosen,
+        severity={key: value for key, value in levels.items() if key in builtin_ids},
+    )
+    extra: list[Finding] = []
+    for function, check_id in zip(customs, custom_ids, strict=True):
+        extra += _custom_findings(
+            pd, subject, frame, function, levels.get(check_id, Severity.WARNING)
+        )
+    report = QualityReport(
+        name,
+        base.findings + tuple(extra),
+        base.checked + tuple(custom_ids),
+        base.skipped,
+    )
+    return FrameReport(
+        report=report,
+        findings=_findings_frame(pd, report),
+        mask=_flag_mask(report, dates, frame, pd),
+    )

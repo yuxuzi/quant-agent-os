@@ -6,6 +6,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`quality.frame.check`: data quality on a DataFrame, in a notebook.** `qf.check(df, *checks, **options)` runs the built-in checks (the same numpy engine and findings as `run_checks`, so `qf.check` and the scheduled run agree), a firm's own function that returns a boolean DataFrame of the same shape, or a pandera schema. It returns a `FrameReport`: `report` (the numpy `QualityReport`), `findings` (a DataFrame: check, severity, column, dates, count, message), `mask` (the flagged cells, as a boolean DataFrame), `style(df)` (the frame with the flagged cells coloured), and an HTML headline and table. Keyword options are `QualityConfig` fields (`outlier_mads=8`) or `Subject` fields; any other is refused by name. Needs the `pandas` extra. Step 2 of the [pandas quality plan](../../docs/plans/quant-toolbox-quality-frame.md).
+
 ## [1.0.4] - 2026-12-09
 
 ### Added

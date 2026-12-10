@@ -6,7 +6,7 @@ configurable, and a firm's own ones are plain pandas functions. This is an addit
 `quant_toolbox.quality` for [1.0.4](release-1.0.4.md), which may add toolbox names (decision
 [0039](../decisions/0039-tool-versions-follow-the-release.md)).
 
-Status (2026-12-07): step 1 in progress.
+Status (2026-12-09): step 2 done (check).
 
 ## One notebook session
 
@@ -19,7 +19,7 @@ prices = pd.read_parquet("prices.parquet")  # rows = dates, columns = assets
 qf.explore(prices)  # describe(), info(), missing values, repeated dates, frequency
 
 # 2. Check: a built-in check, your own function, or a pandera schema
-r = qf.check(prices, "outliers", mads=8)
+r = qf.check(prices, "outliers", outlier_mads=8)
 r.findings  # DataFrame: check, severity, column, dates, message
 prices[r.mask["AAPL"]]  # the flagged rows
 r.style(prices)  # the table with flagged cells highlighted
@@ -33,7 +33,7 @@ f.frame  # the fixed data
 f.changes  # DataFrame: date, column, before, after
 
 # 4. Save what you decided; the nightly job runs the same rules
-rules = qf.Rules().check("outliers", mads=8).fix("ffill", limit=2)
+rules = qf.Rules().check("outliers", outlier_mads=8).fix("ffill", limit=2)
 rules.to_toml("quality.toml")
 report = qf.run(prices, qf.Rules.from_toml("quality.toml"))  # .to_notice() works as today
 ```
