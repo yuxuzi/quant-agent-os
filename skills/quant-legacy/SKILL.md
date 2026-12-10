@@ -1,6 +1,6 @@
 ---
 name: quant-legacy
-description: Turn a fund's existing Python into Quant-Agent-OS tools with a developer, on their machine, through the qaos legacy commands - scan, review, wrap, then loop on qaos legacy check, with the developer approving each decision. Use when the user wants to serve legacy functions or classes (pandas signals, risk engines, report scripts) as tools.
+description: Turn a fund's existing Python into Quant-Agent-OS tools with a developer, on their machine, through the qaos legacy commands - scan, review, wrap, then loop on qaos legacy check. Use when the user wants to serve legacy functions or classes (pandas signals, risk engines, report scripts) as tools.
 license: MIT
 compatibility: Needs the qaos command on the developer's machine; drafting a service needs fastapi and uvicorn. Uses no server tools - the server never reads or converts code.
 metadata:

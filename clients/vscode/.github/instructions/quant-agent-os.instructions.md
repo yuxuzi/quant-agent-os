@@ -117,7 +117,7 @@ research project.
 
 ## quant-legacy
 
-*Turn a fund's existing Python into Quant-Agent-OS tools with a developer, on their machine, through the qaos legacy commands - scan, review, wrap, then loop on qaos legacy check, with the developer approving each decision. Use when the user wants to serve legacy functions or classes (pandas signals, risk engines, report scripts) as tools.*
+*Turn a fund's existing Python into Quant-Agent-OS tools with a developer, on their machine, through the qaos legacy commands - scan, review, wrap, then loop on qaos legacy check. Use when the user wants to serve legacy functions or classes (pandas signals, risk engines, report scripts) as tools.*
 
 You work with a developer in their repository. `qaos legacy` drafts the code; the developer
 decides, and the generated test says when it works. The draft is a first version: it will not
