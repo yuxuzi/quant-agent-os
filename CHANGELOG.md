@@ -15,8 +15,6 @@ All notable changes to this project are documented here. The format follows
   deleted without approval keeps the loop open. `wrap` now writes one contract test per tool. The
   `quant-legacy` skill runs the loop.
 
-### Added
-
 - **Studies and the selection gate** (1.1 plan, H3 and H5; [decision 0041](docs/decisions/0041-a-harness-without-a-server-loop.md)):
   `qaos study new`, `show`, and `holdout` register a study's contract in the run store, show its gate, and open its
   holdout once (the receipt is written first, so a failure still spends it). `run_backtest` and `analyze_signal`
