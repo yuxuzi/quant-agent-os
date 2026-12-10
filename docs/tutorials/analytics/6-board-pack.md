@@ -117,4 +117,4 @@ Ask the client for changes as you would ask a colleague:
 > the firm owns. The AI client did a junior analyst's work in less than a minute, and stated the
 > choices a person should review.
 
-Back to [the series](README.md).
+Next: [7. Is the best backtest real?](7-is-the-best-one-real.md)

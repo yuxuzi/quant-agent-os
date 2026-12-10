@@ -16,7 +16,8 @@ Capital, its managers, its stocks, and every number are fictional and generated.
 | `data/book_weights.csv` | 4, 6 | Today's weight per sleeve |
 | `data/calder_returns.csv` | 2, 3 | A manager's file as it arrives: percent text, a restated month, and a gap |
 | `data/orrin_returns.csv` | 3 | A second manager's 30 months |
-| `data/signal_scores.csv`, `data/universe_returns.csv` | 5 | A daily score for 50 stocks and their returns, 2021 to 2025 |
+| `data/signal_scores.csv`, `data/universe_returns.csv` | 5, 7 | A daily score for 50 stocks and their returns, 2021 to 2025 |
+| `studies/revision-score.toml` | 7 | The study's contract: the in-sample and holdout windows, the costs, and what will be tried |
 
 The markets have the shape of 2018 to 2025, with stress where the real episodes were, so the
 historical stress windows have something to find. `tests/integration/test_analytics_tutorials.py`

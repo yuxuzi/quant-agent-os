@@ -106,7 +106,7 @@ def shown_blocks(doc: str) -> list[list[str]]:
     return [
         block.rstrip("\n").split("\n")
         for block in blocks
-        if block.startswith(("> analyze", "  Backtest"))
+        if block.startswith(("> analyze", "  Backtest", "> run_backtest", "> selection_report"))
     ]
 
 
@@ -214,6 +214,47 @@ def test_the_signal_study_shows_what_the_tools_return(
 
     assert_shown("5-does-the-signal-pay.md", output)
     assert "   10 bp          Q       4.08%    0.69" in output  # the quarterly test the client ran
+
+
+def test_the_study_refuses_counts_gates_and_opens_its_holdout_once_as_shown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    doc = flat((DOCS / "7-is-the-best-one-real.md").read_text(encoding="utf-8"))
+    contract = FILES / "studies" / "revision-score.toml"
+    for name in ("signal_scores", "universe_returns"):
+        qaos("data", "add", str(DATA / f"{name}.csv"))
+    assert qaos("study", "new", str(contract)) in doc
+    assert contract.read_text(encoding="utf-8").strip() in (
+        DOCS / "7-is-the-best-one-real.md"
+    ).read_text(encoding="utf-8")
+
+    output = walkthrough("study", monkeypatch, capsys)
+    assert_shown("7-is-the-best-one-real.md", output)
+    assert "  Backtests in study revision-score, 2021-01-04 to 2024-06-28, at 10 bp:" in output
+
+    best = "72be869d84b62668736e13a2562a2302929443cd2bf522a347d920ec3730de07"
+    opened = qaos("study", "holdout", "revision-score", "--candidate", best, "--by", "cio")
+    assert opened.split(" {")[0] in doc
+    again = CliRunner().invoke(app, ["study", "holdout", "revision-score", "--candidate", best])
+    assert again.exit_code == 1
+    assert "It opens once." in again.output
+
+
+def test_a_study_registered_after_tutorial_5_sees_its_reads_of_the_holdout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_setup_data()
+    walkthrough("signal", monkeypatch, capsys)
+    qaos("study", "new", str(FILES / "studies" / "revision-score.toml"))
+
+    shown = json.loads(CliRunner().invoke(app, ["study", "show", "revision-score"]).output)
+
+    assert "holdout_unread_before_receipt" in shown["failed_checks"]
+    statement = shown["holdout"]["statement"]
+    assert statement.startswith("6 calls through this server read the holdout window before")
+    assert statement.split(" (")[0] in (DOCS / "7-is-the-best-one-real.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_the_board_pack_writes_five_files_with_the_tools_figures(tmp_path: Path) -> None:
