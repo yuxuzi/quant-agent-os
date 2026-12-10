@@ -83,6 +83,8 @@ dev = [
     "duckdb-engine>=0.17,<0.18",
     # Quant Toolbox's pandera adapter is tested with the toolbox's own extra; dev only.
     "quant-toolbox[pandera]",
+    # `uv run pytest -n auto` spreads the suite over the CPU's cores; opt-in, dev only.
+    "pytest-xdist>=3.8",
 ]
 
 [tool.uv]
