@@ -10,7 +10,7 @@ fund](plans/archive/proposals-0.8.md) (which also carries the earlier proposals 
 [Quant Toolbox as one library](plans/archive/quant-toolbox.md), [1.0](plans/archive/release-1.0.md),
 and [the 1.0.2 patch](plans/archive/release-1.0.2.md).
 
-[1.0.4: prove the data mapping](plans/release-1.0.4.md) is a release candidate (2026-12-09), awaiting the owner's tag; 1.1 waits for the owner's decision, from its measurements, that the mapping holds; [the 1.1 plan](plans/release-1.1.md) adds a harness for the loops clients run. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
+[1.0.4: prove the data mapping](plans/release-1.0.4.md) was released on 2026-12-09; [1.0.5](plans/release-1.0.5.md) (proposed 2026-12-10) fixes what the census's 50 funds found in it, before 1.1; 1.1 waits for the owner's decision, from its measurements, that the mapping holds; [the 1.1 plan](plans/release-1.1.md) adds a harness for the loops clients run. Open Quant Toolbox plans: [reports](plans/quant-toolbox-reports.md)
 and [evolution](plans/quant-toolbox-evolution.md). [The real-paper evaluation](plans/real-corpus-eval.md)
 is a standing measurement record.
 

@@ -33,6 +33,11 @@ The quirks a fund can have:
 ``weights_column``  Weights are filed as one column with an asset per row, not a dated row
 ``repeated_date``   The NAV file repeats one date (an administrator's double posting)
 ``text_column``     Holdings carry a ``sector`` text column
+``outlier``         One asset return in the returns file is 100 times too large (a fat finger);
+                    the fund's own return is unaffected
+``day_first_dates`` The NAV file's dates are written day first (``31/01/2026``)
+``delisting``       The last asset loses 100% at three quarters of the history and is blank after
+``duplicate_column`` The returns file repeats its first asset's column at the end
 ==================  ==========================================================================
 
 Usage: ``python census_build.py OUT_DIR`` builds every fund.
@@ -131,6 +136,10 @@ def _returns(spec: FundSpec, rng: np.random.Generator, rows: int) -> np.ndarray:
         values[at : at + 4] = (1 - 0.45) ** 0.25 - 1  # four losses compounding to -45%
     if "cash_asset" in spec.quirks:
         values[:, -1] = 0.0
+    if "delisting" in spec.quirks:
+        at = 3 * rows // 4
+        values[at, -1] = -1.0
+        values[at + 1 :, -1] = 0.0  # nothing left to lose; the file leaves these blank
     return np.asarray(values, dtype=float)
 
 
@@ -146,6 +155,11 @@ def _blank(spec: FundSpec, rng: np.random.Generator, values: np.ndarray) -> np.n
     if "early_end" in spec.quirks:
         values[rows - rows // 5 :, 0] = np.nan
         values[rows - rows // 3 :, 1] = np.nan
+    if "delisting" in spec.quirks:
+        values[3 * rows // 4 + 1 :, -1] = np.nan
+    if "outlier" in spec.quirks:
+        row, column = rows // 2, n // 2
+        values[row, column] = values[row, column] * 100.0
     return values
 
 
@@ -195,10 +209,15 @@ def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str,
     folder = out / spec.slug
     folder.mkdir(parents=True, exist_ok=True)
     index = pd.Index(dates.strftime("%Y-%m-%d"), name="date")
-    pd.DataFrame(values, index=index, columns=assets).to_csv(folder / f"{spec.slug}_returns.csv")
+    filed = pd.DataFrame(values, index=index, columns=assets)
+    if "duplicate_column" in spec.quirks:
+        filed = pd.concat([filed, filed.iloc[:, [0]]], axis=1)
+    filed.to_csv(folder / f"{spec.slug}_returns.csv")
 
     scale = 100.0 if "percent_units" in spec.quirks else 1.0
     nav = pd.DataFrame({"fund": fund * scale, "benchmark": benchmark * scale}, index=index)
+    if "day_first_dates" in spec.quirks:
+        nav.index = pd.Index(dates.strftime("%d/%m/%Y"), name="date")
     if "repeated_date" in spec.quirks:
         nav = pd.concat([nav.iloc[:-1], nav.iloc[[-2]], nav.iloc[[-1]]])
     nav.to_csv(folder / f"{spec.slug}_nav.csv")
