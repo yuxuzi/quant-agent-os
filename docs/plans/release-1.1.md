@@ -5,6 +5,28 @@ harness. 1.1 also carries what [1.0.4](release-1.0.4.md) leaves for it, and it s
 owner's written decision, from 1.0.4's measurements, that the mapping holds. This plan does not authorize a
 release.
 
+## Where 1.1 stands (2026-12-09)
+
+1.0.4 is final on `release/1.0.4` (pull request #163) and merged back into main; its tag waits for the
+owner. The owner took decisions 1–5 below as recommended on 2026-12-08.
+
+**Done on main:** H1 ledger (#151); H4 benchmark skeleton, the opt-in Claude Code target, and the gated
+target (#152, #154 through #157); H3 studies, `selection_report`, and PBO, with the study loop of H5 (#153);
+C10 (#155); C1 and C2 (#156); the census round at 25 funds (#160).
+
+**What is left, in order, one pull request each:**
+
+| # | Step | Who | Done when |
+| --- | --- | --- | --- |
+| 1 | Data quality on pandas, step 2: `qf.check` and `FrameReport` ([plan](quant-toolbox-quality-frame.md)) | worker | `qf.check` runs a built-in check through the numpy engine (one implementation, so the findings match on every `quality.scenarios` case), a firm's own function, or a pandera schema, into one findings table |
+| 2 | Step 3: `qf.fix` and `Fixed`; lossy fixes off until turned on | worker | Each fix's change list matches the cells it changed; the original frame is unchanged |
+| 3 | Steps 4 and 5: `qf.Rules` in TOML, `qf.run`, pandera; the tutorial chapter, the API lock, decision 0040 | worker | A saved rules file round-trips and `qf.run` gives the same findings as the notebook calls |
+| 4 | Loop 1: H2 (`check_dataset`, the mapping's `quality` key) and the onboarding skill of H5 | worker, then review | H2's acceptance evidence above; the agent-efficiency delta reported |
+| 5 | Open findings: the census's ranked gaps (autocorrelation C-1/C-6, a late row read as a delisting C-8, warnings and cost reaching the gate D-12/A-5, related studies E-2/E-3, revisions B-21) and 1.0.4's leftovers (an unlocked `DirectoryDatasetStore.get`, a stale lock with no owner or expiry, the mapping cache lock held during a source read, a cold `list_datasets` that reads every table, per-account repetition in a mapping) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
+| 6 | C6 again, with a mapping and loop 1, from a clean environment | fund-round | Time and corrections recorded |
+| 7 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe | owner | Written decisions |
+| 8 | Release candidate: 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs, mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
+
 ## What a harness means here
 
 A harness is the code around a model that decides what it sees, what it can do, and when its work counts as

@@ -1,0 +1,235 @@
+# Corvane's datasets as the mapping preview reads them: SQL over the stand-in's views (round 6).
+# Each query runs on the DuckDB engine built by corvane_mapped.py; the zero fill of weights is in SQL.
+
+[[tables.prices]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT DT AS date, SECURITY_ID AS instrument, RET_USD AS value FROM CORVANE.SERVING.V_RET_USD
+UNION ALL SELECT DT, 'CASH_USD', 0.0 FROM CORVANE.SERVING.V_CAL
+WHERE DT > (SELECT MIN(DT) FROM CORVANE.SERVING.V_CAL)
+"""
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "total_return_usd", source = "vendor" }
+
+[[tables.prices]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT DT AS date, SECURITY_ID AS instrument, TOTAL_RETURN_LOCAL AS value
+FROM CORVANE.CURATED.PRICES_DAILY_EXT WHERE TOTAL_RETURN_LOCAL IS NOT NULL
+UNION ALL SELECT DT, 'CASH_USD', 0.0 FROM CORVANE.SERVING.V_CAL
+WHERE DT > (SELECT MIN(DT) FROM CORVANE.SERVING.V_CAL)
+"""
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "total_return_local", source = "vendor" }
+
+[[tables.prices]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT DT AS date, SECURITY_ID AS instrument, CLOSE_LOCAL AS value FROM CORVANE.CURATED.PRICES_DAILY_EXT
+"""
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "close_local", source = "vendor" }
+
+[[tables.prices]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT DT AS date, CURRENCY AS instrument, FX_RET AS value FROM CORVANE.SERVING.V_FX_RET
+WHERE DT > (SELECT MIN(DT) FROM CORVANE.SERVING.V_CAL)
+"""
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "fx_return", source = "vendor" }
+
+[[tables.prices]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT DT AS date, SECURITY_ID AS instrument, ADV_USD AS value FROM CORVANE.SERVING.V_ADV_USD
+"""
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "adv_usd", source = "vendor" }
+
+[[tables.returns]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT BENCHMARK_ID AS entity, "DATE" AS date, "DATE" AS as_of, TOTAL_RETURN_USD AS value
+FROM CORVANE.CURATED.BENCH_RETURNS WHERE TOTAL_RETURN_USD IS NOT NULL
+"""
+columns = { entity = "entity", date = "date", as_of = "as_of", value = "value" }
+
+[[tables.measures]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT ACCOUNT_ID AS entity, "DATE" AS date, 'gross' AS measure, "DATE" AS as_of, GROSS_RETURN AS value
+FROM CORVANE.CURATED.ACCT_RETURNS WHERE GROSS_RETURN IS NOT NULL
+UNION ALL
+SELECT ACCOUNT_ID, "DATE", 'net', "DATE", NET_RETURN
+FROM CORVANE.CURATED.ACCT_RETURNS WHERE NET_RETURN IS NOT NULL
+"""
+columns = { entity = "entity", date = "date", measure = "measure", as_of = "as_of", value = "value" }
+constants = { model = "book" }
+
+[[tables.measures]]
+adapter = "sql"
+source = "corvane"
+query = """
+SELECT SECURITY_ID AS entity, DT AS date, FACTOR_ID AS measure, DT AS as_of, SCORE AS value
+FROM CORVANE.SERVING.V_SCORES_DAILY
+"""
+columns = { entity = "entity", date = "date", measure = "measure", as_of = "as_of", value = "value" }
+constants = { model = "vendor" }
+
+[[tables.holdings]]
+adapter = "sql"
+source = "corvane"
+query = """
+WITH dates AS (SELECT DISTINCT ACCOUNT_ID, DT FROM CORVANE.SERVING.V_WEIGHTS_DAILY),
+names AS (SELECT DISTINCT ACCOUNT_ID, SECURITY_ID FROM CORVANE.SERVING.V_WEIGHTS_DAILY)
+SELECT d.ACCOUNT_ID AS book, n.SECURITY_ID AS instrument, d.DT AS date,
+       COALESCE(h.SHARES, 0.0) AS quantity, COALESCE(w.WEIGHT, 0.0) AS weight
+FROM dates d
+JOIN names n ON n.ACCOUNT_ID = d.ACCOUNT_ID
+LEFT JOIN CORVANE.SERVING.V_WEIGHTS_DAILY w
+  ON w.ACCOUNT_ID = d.ACCOUNT_ID AND w.DT = d.DT AND w.SECURITY_ID = n.SECURITY_ID
+LEFT JOIN CORVANE.CURATED.HOLDINGS_DAILY h
+  ON h.ACCOUNT_ID = d.ACCOUNT_ID AND h.AS_OF_DATE = d.DT AND h.SECURITY_ID = n.SECURITY_ID
+"""
+columns = { book = "book", instrument = "instrument", date = "date", quantity = "quantity", weight = "weight" }
+
+# A benchmark has weights and no shares, so its part maps weight alone (round 6b, R6-C2): holdings
+# needs one of quantity, market_value, or weight. Zero fill as in the custom store.
+[[tables.holdings]]
+adapter = "sql"
+source = "corvane"
+query = """
+WITH dates AS (SELECT DISTINCT BENCHMARK_ID, DT FROM CORVANE.SERVING.V_BENCH_W_DAILY),
+names AS (SELECT DISTINCT BENCHMARK_ID, SECURITY_ID FROM CORVANE.SERVING.V_BENCH_W_DAILY)
+SELECT d.BENCHMARK_ID AS book, n.SECURITY_ID AS instrument, d.DT AS date,
+       COALESCE(w.WEIGHT, 0.0) AS weight
+FROM dates d
+JOIN names n ON n.BENCHMARK_ID = d.BENCHMARK_ID
+LEFT JOIN CORVANE.SERVING.V_BENCH_W_DAILY w
+  ON w.BENCHMARK_ID = d.BENCHMARK_ID AND w.DT = d.DT AND w.SECURITY_ID = n.SECURITY_ID
+"""
+columns = { book = "book", instrument = "instrument", date = "date", weight = "weight" }
+
+[datasets.px_ret_usd]
+table = "prices"
+where = { field = "total_return_usd" }
+wide_by = "instrument"
+
+[datasets.px_ret_local]
+table = "prices"
+where = { field = "total_return_local" }
+wide_by = "instrument"
+
+[datasets.px_close_local]
+table = "prices"
+where = { field = "close_local" }
+wide_by = "instrument"
+
+[datasets.fx_ret]
+table = "prices"
+where = { field = "fx_return" }
+wide_by = "instrument"
+
+[datasets.adv_usd]
+table = "prices"
+where = { field = "adv_usd" }
+wide_by = "instrument"
+
+[datasets.bench_ret]
+table = "returns"
+wide_by = "entity"
+
+[datasets.bench_w_bm_us300]
+table = "holdings"
+where = { book = "BM_US300" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.bench_w_bm_global200]
+table = "holdings"
+where = { book = "BM_GLOBAL200" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.perf_lcc]
+table = "measures"
+where = { entity = "LCC" }
+wide_by = "measure"
+
+[datasets.perf_gq]
+table = "measures"
+where = { entity = "GQ" }
+wide_by = "measure"
+
+[datasets.perf_sma_fnd_b]
+table = "measures"
+where = { entity = "SMA_FND_B" }
+wide_by = "measure"
+
+[datasets.perf_sma_pen_a]
+table = "measures"
+where = { entity = "SMA_PEN_A" }
+wide_by = "measure"
+
+[datasets.perf_sma_swf_c]
+table = "measures"
+where = { entity = "SMA_SWF_C" }
+wide_by = "measure"
+
+[datasets.scores_quality]
+table = "measures"
+where = { measure = "quality" }
+wide_by = "entity"
+
+[datasets.scores_value]
+table = "measures"
+where = { measure = "value" }
+wide_by = "entity"
+
+[datasets.scores_momentum]
+table = "measures"
+where = { measure = "momentum" }
+wide_by = "entity"
+
+[datasets.scores_lowvol]
+table = "measures"
+where = { measure = "lowvol" }
+wide_by = "entity"
+
+[datasets.weights_lcc]
+table = "holdings"
+where = { book = "LCC" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_gq]
+table = "holdings"
+where = { book = "GQ" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_sma_fnd_b]
+table = "holdings"
+where = { book = "SMA_FND_B" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_sma_pen_a]
+table = "holdings"
+where = { book = "SMA_PEN_A" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_sma_swf_c]
+table = "holdings"
+where = { book = "SMA_SWF_C" }
+wide_by = "instrument"
+value = "weight"

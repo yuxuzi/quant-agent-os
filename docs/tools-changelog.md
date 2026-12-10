@@ -32,6 +32,21 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.0.4
+
+Every served tool takes 1.0.4. No permission changed, and nothing was removed or renamed; the additions are
+optional, as decision 0039 allows:
+
+- `list_datasets` gives each dataset's `frequency`, `source_date`, and, where the store knows them,
+  `currency` and `vintage` (optional fields that default to null).
+- `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` take an optional `as_of` date
+  and return `data_context`, one entry per dataset read. With `as_of`, a dataset whose last value is more than
+  two of its periods earlier is `stale`, with a warning (decision 0038).
+- `analyze_performance`: with a `risk_free` rate, `sharpe_standard_error`, `probabilistic_sharpe_ratio`,
+  and `minimum_track_record` are now of the returns in excess of that rate, as `sharpe_ratio` is. They were
+  of the raw returns, so they described a different Sharpe ratio from the one reported. At the default rate
+  of 0 nothing changes. No schema changed.
+
 ## 1.0.3
 
 Every served tool takes 1.0.3. No schema or permission changed; these are patch fixes from the mock-fund

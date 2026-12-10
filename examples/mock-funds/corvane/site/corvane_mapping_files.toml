@@ -1,0 +1,174 @@
+# Corvane's datasets from CSV files: the rows of corvane_mapping.toml's queries, exported by
+# corvane_mapped.export_csv (round 6). Paths are relative to this file's folder.
+[[tables.prices]]
+adapter = "csv"
+path = "corvane_csv/prices_1.csv"
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "total_return_usd", source = "vendor" }
+
+[[tables.prices]]
+adapter = "csv"
+path = "corvane_csv/prices_2.csv"
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "total_return_local", source = "vendor" }
+
+[[tables.prices]]
+adapter = "csv"
+path = "corvane_csv/prices_3.csv"
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "close_local", source = "vendor" }
+
+[[tables.prices]]
+adapter = "csv"
+path = "corvane_csv/prices_4.csv"
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "fx_return", source = "vendor" }
+
+[[tables.prices]]
+adapter = "csv"
+path = "corvane_csv/prices_5.csv"
+columns = { date = "date", instrument = "instrument", value = "value" }
+constants = { field = "adv_usd", source = "vendor" }
+
+[[tables.returns]]
+adapter = "csv"
+path = "corvane_csv/returns_1.csv"
+columns = { entity = "entity", date = "date", as_of = "as_of", value = "value" }
+
+[[tables.measures]]
+adapter = "csv"
+path = "corvane_csv/measures_1.csv"
+columns = { entity = "entity", date = "date", measure = "measure", as_of = "as_of", value = "value" }
+constants = { model = "book" }
+
+[[tables.measures]]
+adapter = "csv"
+path = "corvane_csv/measures_2.csv"
+columns = { entity = "entity", date = "date", measure = "measure", as_of = "as_of", value = "value" }
+constants = { model = "vendor" }
+
+[[tables.holdings]]
+adapter = "csv"
+path = "corvane_csv/holdings_1.csv"
+columns = { book = "book", instrument = "instrument", date = "date", quantity = "quantity", weight = "weight" }
+
+[[tables.holdings]]
+adapter = "csv"
+path = "corvane_csv/holdings_2.csv"
+columns = { book = "book", instrument = "instrument", date = "date", weight = "weight" }
+
+[datasets.px_ret_usd]
+table = "prices"
+where = { field = "total_return_usd" }
+wide_by = "instrument"
+
+[datasets.px_ret_local]
+table = "prices"
+where = { field = "total_return_local" }
+wide_by = "instrument"
+
+[datasets.px_close_local]
+table = "prices"
+where = { field = "close_local" }
+wide_by = "instrument"
+
+[datasets.fx_ret]
+table = "prices"
+where = { field = "fx_return" }
+wide_by = "instrument"
+
+[datasets.adv_usd]
+table = "prices"
+where = { field = "adv_usd" }
+wide_by = "instrument"
+
+[datasets.bench_ret]
+table = "returns"
+wide_by = "entity"
+
+[datasets.perf_lcc]
+table = "measures"
+where = { entity = "LCC" }
+wide_by = "measure"
+
+[datasets.perf_gq]
+table = "measures"
+where = { entity = "GQ" }
+wide_by = "measure"
+
+[datasets.perf_sma_fnd_b]
+table = "measures"
+where = { entity = "SMA_FND_B" }
+wide_by = "measure"
+
+[datasets.perf_sma_pen_a]
+table = "measures"
+where = { entity = "SMA_PEN_A" }
+wide_by = "measure"
+
+[datasets.perf_sma_swf_c]
+table = "measures"
+where = { entity = "SMA_SWF_C" }
+wide_by = "measure"
+
+[datasets.scores_quality]
+table = "measures"
+where = { measure = "quality" }
+wide_by = "entity"
+
+[datasets.scores_value]
+table = "measures"
+where = { measure = "value" }
+wide_by = "entity"
+
+[datasets.scores_momentum]
+table = "measures"
+where = { measure = "momentum" }
+wide_by = "entity"
+
+[datasets.scores_lowvol]
+table = "measures"
+where = { measure = "lowvol" }
+wide_by = "entity"
+
+[datasets.weights_lcc]
+table = "holdings"
+where = { book = "LCC" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_gq]
+table = "holdings"
+where = { book = "GQ" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_sma_fnd_b]
+table = "holdings"
+where = { book = "SMA_FND_B" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_sma_pen_a]
+table = "holdings"
+where = { book = "SMA_PEN_A" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.weights_sma_swf_c]
+table = "holdings"
+where = { book = "SMA_SWF_C" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.bench_w_bm_us300]
+table = "holdings"
+where = { book = "BM_US300" }
+wide_by = "instrument"
+value = "weight"
+
+[datasets.bench_w_bm_global200]
+table = "holdings"
+where = { book = "BM_GLOBAL200" }
+wide_by = "instrument"
+value = "weight"

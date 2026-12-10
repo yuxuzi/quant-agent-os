@@ -1,0 +1,79 @@
+# Sablecroft's standard tables from exported CSV files (round 6). Read by sablecroft_mapped.py,
+# which takes the export folder as the base of the paths below.
+# Only raw, single-series source tables are here: the views' derived series need SQL.
+
+[[tables.returns]]
+adapter = "csv"
+path = "mgr_returns.csv"
+columns = { entity = "manager_id", date = "period_end", as_of = "published_date", basis = "vintage", value = "return_local" }
+constants = { frequency = "M" }
+
+[[tables.returns]]
+adapter = "csv"
+path = "mgr_returns_q.csv"
+columns = { entity = "manager_id", date = "period_end", as_of = "published_date", value = "return_local" }
+constants = { basis = "final", frequency = "Q" }
+
+[[tables.reference]]
+adapter = "csv"
+path = "fx_rates.csv"
+columns = { name = "pair", date = "period_end", value = "rate" }
+constants = { kind = "fx" }
+
+[[tables.reference]]
+adapter = "csv"
+path = "pm_nav.csv"
+columns = { name = "fund_id", date = "nav_date", value = "nav_local" }
+constants = { kind = "pm_nav" }
+
+[[tables.reference]]
+adapter = "csv"
+path = "fof_fund.csv"
+columns = { date = "period_end", nav_usd = "nav_usd", monthly_return = "return" }
+constants = { kind = "fof_fund", name = "fund" }
+
+[[tables.prices]]
+adapter = "csv"
+path = "idx_public.csv"
+columns = { instrument = "index_id", date = "date", value = "level" }
+constants = { field = "level", source = "public_index" }
+
+[datasets.ret_final]
+table = "returns"
+where = { basis = "final", frequency = "M" }
+wide_by = "entity"
+
+[datasets.ret_est]
+table = "returns"
+where = { basis = "estimate", frequency = "M" }
+wide_by = "entity"
+
+[datasets.ret_best]
+table = "returns"
+where = { frequency = "M" }
+wide_by = "entity"
+
+[datasets.ret_final_q]
+table = "returns"
+where = { basis = "final", frequency = "Q" }
+wide_by = "entity"
+
+[datasets.fx_eurusd]
+table = "reference"
+where = { kind = "fx" }
+wide_by = "name"
+
+[datasets.pm_nav]
+table = "reference"
+where = { kind = "pm_nav" }
+wide_by = "name"
+
+[datasets.idx_public]
+table = "prices"
+where = { field = "level" }
+wide_by = "instrument"
+
+[datasets.fof_fund]
+table = "reference"
+where = { kind = "fof_fund" }
+values = ["nav_usd", "monthly_return"]

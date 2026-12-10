@@ -3,6 +3,8 @@
 import hashlib
 import json
 import math
+import os
+import stat
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -628,3 +630,25 @@ def test_a_file_the_server_cannot_open_is_named_like_a_malformed_one(
     assert listed["warnings"] == [
         "Not listed, since it cannot be read: [Errno 13] Permission denied: 'locked.csv'"
     ]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_an_added_dataset_is_as_readable_as_the_umask_allows(tmp_path: Path) -> None:
+    old = os.umask(0o022)
+    try:
+        _store(tmp_path).put("indexed", tmp_path / "returns.csv", index_column="date")
+    finally:
+        os.umask(old)
+    for name in ("returns.csv", "indexed.csv", "indexed.index"):
+        assert stat.S_IMODE((tmp_path / "datasets" / name).stat().st_mode) == 0o644
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_a_folder_it_cannot_write_is_named_not_waited_on(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    (tmp_path / "datasets").chmod(0o555)
+    try:
+        with pytest.raises(DatasetError, match="no permission to write"):
+            store.put("returns", tmp_path / "returns.csv")
+    finally:
+        (tmp_path / "datasets").chmod(0o755)

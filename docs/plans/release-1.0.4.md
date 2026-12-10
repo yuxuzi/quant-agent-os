@@ -4,6 +4,13 @@ Status: proposed on 2026-11-26 as 1.1. On 2026-12-05 the owner said "we are not 
 retargeted it to the next patch; [1.0.3](release-1.0.3.md) was tagged on 2026-12-06 with other work, so this
 is 1.0.4. It does not authorize a release; release and publication remain the owner's decision.
 
+**Release candidate 2026-12-09.** The owner approved the 1.0.4 version bump; the tag and publication wait
+for the owner's word. Steps 1 to 6 are done (sections below); the mapping stays a
+preview, and the measurements of steps 3 and 6 go to the owner's 1.1 decision. Deferred, with their evidence:
+the items under "Left, with evidence, for the owner's 1.1 decision", and the two owner questions from the
+Quant Toolbox scenarios (whether `Notifier` scrubs secrets from a plain `notify()`, and `write_workbook`'s
+leading apostrophe against Excel's `quotePrefix`).
+
 ## What a patch release may carry
 
 As for [1.0.3](release-1.0.3.md), [decision 0035](../decisions/0035-what-1.0-promises.md) lets a patch
@@ -146,6 +153,73 @@ datasets in the mapping file (`[datasets.px_ret_usd]`), so its tools and access 
 security's return is a `prices` field (`field = "total_return_usd"`), with no change to the tables. Left
 for step 3, where the funds show whether they need them: a fill value for missing cells (Corvane's
 weights), Excel and Parquet files, and caching, since the preview reads its sources on every call.
+
+### Steps 3 and 6: the mapping at two funds (2026-12-08)
+
+Rounds 6 and 6b (Corvane and Sablecroft `FINDINGS.md`; `tests/mock_funds/test_*_round6.py`). Each fund maps its
+DuckDB stand-in to the standard tables, first from CSV exports, then over SQL, and serves its datasets under its
+own ids. Every dataset served equals the custom store's, to 1e-12 relative. The funds' own tools run on the
+mapped store. `validate()` returns nothing for both real mappings, and names each planted mistake.
+
+| | Corvane | Sablecroft |
+| --- | --- | --- |
+| Datasets served over SQL, of the custom store's | 22 of 28 | 30 of 32 |
+| Mapping and glue, non-blank lines (SQL + CSV mapping + glue) | 199 + 141 + 78 | 198 + 62 + 85 |
+| The custom store, non-blank lines | 302 | 145 |
+| Full `list_datasets` | 4.7 s cold here, over 10 s cold on a CI runner; 2.6 s after `validate()` fills the cache (limit 10 s) | not timed |
+| Not served | the security master and 5 mandate-flag sets: no date | manager and fund terms: no date |
+
+**What it shows (C8).** The mapping does not save code at these two funds: the SQL mapping alone is 199 lines
+against Corvane's 302 non-blank lines of store, and 198 against Sablecroft's 145, plus glue at each. What it
+buys is the standard tables' checks on every read (types, keys, required columns), refusals that name the
+table, column, and value before anything is served, and the as-of rule. Section 1's premise, 240 to 500 lines of store
+plumbing per fund (R3-G2), did not turn into lines saved here: the funds' SQL views already do the reshaping
+that the mapping would replace.
+
+**Fixed in the preview because both funds hit it** (round 6): a fund's own columns in `where`, `wide_by`,
+`index`, and `values`; datasets indexed by any column; `validate()`; messages that name the value a filter
+missed; a read cache; and, in Quant Toolbox, holdings that need one of quantity, market value, or weight.
+
+**Left, with evidence, for the owner's 1.1 decision:**
+- Attribute tables with no date (both funds): `securities` requires `valid_from`, and neither fund has one to give.
+- Per-account repetition: in round 6, 103 of Corvane's 206 mapping lines repeated one dataset per account; a
+  template would remove them.
+- One fund only: a fill value for missing weights (Corvane fills in SQL); a negated filter and one row per
+  cash flow (Sablecroft); a dataset's data version differs from the custom store's for the same numbers
+  (an empty cell against NaN).
+- The cache lock is held during a source read, so one slow table delays reads of others.
+- A cold `list_datasets` reads every table: on a CI runner Corvane's took over 10 s, the tool limit. Run
+  `validate()` before serving, which fills the cache; a listing that does not read every dataset is for 1.1.
+
+### C6 rehearsal (2026-12-08)
+
+From an empty home (`HOME`, `uv` tool and data folders all new), on the release branch with the step-4
+changes, following [From your data to a first result](../first-result.md):
+
+| Step | Command | Elapsed |
+| --- | --- | --- |
+| Install | `uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ <checkout>"` | 3 s (packages already in uv's cache; a first download adds about a minute) |
+| A dataset | `qaos init`, `qaos data add returns.csv`, `qaos data list` | under 1 s; the frequency (12 a year) stated |
+| A tool result and a report | `uv run --no-project --with "quant-agent-os[analytics] @ <checkout>" python first_result.py` | 19 s, most of it building the environment |
+
+Corrections an operator needed: none. One message to expect, now in the guide: with no knowledge store,
+`open_platform` warns that the research tools are not available. What the rehearsal found missing, and
+fixed: no documented path went from the operator's own file to a result without an AI client (the guide),
+and the report did not say how old the data was (C4, step 4).
+
+### Pre-release review (2026-12-09)
+
+A review of everything since v1.0.3 found 15 problems; 11 are fixed in the release, and one in part (the changelogs'
+"Pre-release review" entries), each with a test. Left for 1.1, with the reason:
+
+- `DirectoryDatasetStore.get` reads a dataset's file and its index marker without the lock `put` holds, so a
+  read during an add can pair one add's data with the other's index. Present in 1.0.3 as well; a fix
+  changes the marker's format.
+- A lock file left by a killed `qaos data add` or cleaning commit stays until someone removes it; the
+  message names the file. An owner or an expiry for the lock is for 1.1.
+- The mapping preview's cache lock is held during a source read (already listed above).
+- In the HTML slide deck a one-column group at the top of a slide is drawn at the two-column width, where
+  the PDF deck uses the full width. Cosmetic.
 
 ## 4. Release exit criteria
 

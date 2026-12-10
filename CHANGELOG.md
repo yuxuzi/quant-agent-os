@@ -24,7 +24,6 @@ All notable changes to this project are documented here. The format follows
   passes its trace id as `_meta["qaos/trace"]` over MCP, `trace_id` in a REST call's body, or `ToolCall.trace_id`
   in the SDK; an id that is not 1 to 128 letters, digits, or `._:-` is refused as invalid input. `qaos runs
   export` adds the three fields. Records written before read back with them empty.
-- **The harness benchmark, skeleton** (1.1 plan, H4): `tests/benchmark/` generates seeded synthetic strategy tasks (noise, a planted signal, a same-bar leak that pays only at lag 0, and a best-of-40 overfit trap) and runs a scripted naive client on them, offline and with no model. Its dev-seed results are committed as a baseline; its false discoveries are the baseline the selection gate must lower. An opt-in Claude Code target (`--target claude-code`, needs `QAOS_BENCHMARK_CLAUDE=1` and the `claude` program) runs a headless session per task with qaos as its MCP server, records its model, client version, and tool-call trace, and is never written to the baseline.
 - **The harness benchmark, skeleton** (1.1 plan, H4): `tests/benchmark/` generates seeded synthetic strategy tasks (noise, a planted signal, a same-bar leak that pays only at lag 0, and a best-of-40 overfit trap) and runs a scripted naive client on them, offline and with no model. Its dev-seed results are committed as a baseline; its false discoveries are the baseline the selection gate must lower. An opt-in Claude Code target (`--target claude-code`, needs `QAOS_BENCHMARK_CLAUDE=1` and the `claude` program) runs a headless session per task with qaos as its MCP server, records its model, client version, and tool-call trace, and is never written to the baseline. `--target scripted-gated` runs the same client through a
   study and `selection_report`; on the dev seeds the gate cuts false discoveries from 4 to 0 and finds the planted
   signal in 1 of 3 tasks, against 3 of 3 for the naive client: the power the deflated Sharpe ratio costs at 8 trials
@@ -42,7 +41,35 @@ All notable changes to this project are documented here. The format follows
   [configuration reference](docs/configuration.md#mapping-files). `qaos mapping check MAPPING` checks a mapping's
   settings, each source's connection, and every dataset it serves; `qaos mapping preview MAPPING DATASET` prints
   at most 20 rows and 10 columns as tools would read them. Each SQL source's URL comes from an environment
-  variable named by `--source NAME=ENV_VAR`, and is never printed.
+  variable named by `--source NAME=ENV_VAR`, and is never printed. With 1.0.4 merged in, `MappedDatasetStore` also takes
+  `ttl_seconds` (keyword-only, default 300), the preview's read cache.
+
+### Fixed
+
+- **The selection gate refuses a look-ahead it counted** (found by the census at 25 funds). An untagged
+  `run_backtest` at lag 0 is not refused, and it counts as a study's trial; it could then pass the gate. Each
+  candidate now has a `lag_at_least_contract` check, so a call traded sooner than the contract's `min_lag` counts
+  and never passes. A failed gate's statements name the best candidate's failed checks, `gate_bars` shows the
+  CSCV `blocks`, and a spent holdout's message reads "The holdout of study 's1' was spent".
+
+## [1.0.4] - 2026-12-09
+
+### Added
+
+- **From your data to a first result** ([docs/first-result.md](docs/first-result.md)): an operator's own returns
+  file to a computed result and a kept report, from Python with no AI client, rehearsed from an empty home in
+  under a minute once packages are cached (the 1.0.4 plan, C6).
+- **Result context and stale data** (the 1.0.4 plan, C3 and C4). `list_datasets` gives each dataset's
+  `frequency` (from its dates), `source_date` (its last date with a value), and, where the store knows them,
+  `currency` and `vintage` (the date the values were known on). These four optional fields on
+  `quant_agent_os.data.DatasetInfo` default to None: an owner-approved exception to decision 0035, recorded in
+  decision 0039 (2026-12-06). The mapping preview fills `currency` from the rows' currency column (several are
+  listed, never read as one) and `vintage` from `known_on` or the latest `as_of`. `analyze_performance`,
+  `analyze_risk`, `analyze_signal`, and `run_backtest` take an optional `as_of` date and return
+  `data_context`, one entry per dataset read: with `as_of`, a dataset whose last value is more than two of its
+  periods earlier (weekdays for daily data) is `stale`, with a warning (decision 0038); so is one with values
+  after `as_of`, or whose frequency cannot be told. The performance view and the run report show the context.
+  Agent efficiency: definition bytes 13,702 to 14,734 and result bytes 49,179 to 50,853; calls unchanged.
 - **Quant Toolbox in seven chapters** ([docs/tutorials/toolbox/](docs/tutorials/toolbox/README.md)): the
   library in Python, on the analytics tutorials' fictional fund, with a script per chapter in
   `examples/toolbox-tutorial/`: a manager's file refused, cleaned by a plan, and checked for planted errors;
@@ -69,6 +96,7 @@ All notable changes to this project are documented here. The format follows
   source lacks a mapped column or whose rows fail `quant_toolbox.data.model.validate`; nothing is served
   partly. Restated figures serve their latest vintage, or the one known on a given day. A preview: its
   names are private and its file format may change before 1.1.
+- **The data mapping preview, round 6** (a preview that promises nothing; its names are private and may change before 1.1): a name a standard table lacks is a fund's own column, kept on the rows and usable in `where`, `wide_by`, and `index`; a dataset is indexed by a column other than `date` (`index`), or serves columns as they are (`values`); holdings need only a quantity, market value, or weight; `validate()` names every problem before serving; a `where` that matches nothing names the values its column holds; and each table's read is cached for `ttl_seconds` (300 by default), with a CSV file re-read when it changes.
 - **Twenty-five Quant Toolbox scenarios** ([examples/mock-funds/toolbox-scenarios](examples/mock-funds/toolbox-scenarios/README.md)):
   quants at fictional firms use the toolbox directly, from a monthly letter to PV01, purged
   cross-validation, Quarto tear sheets, and restated NAV vintages; 554 checks against numpy-only answers
@@ -77,11 +105,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- **The selection gate refuses a look-ahead it counted** (found by the census at 25 funds). An untagged
-  `run_backtest` at lag 0 is not refused, and it counts as a study's trial; it could then pass the gate. Each
-  candidate now has a `lag_at_least_contract` check, so a call traded sooner than the contract's `min_lag` counts
-  and never passes. A failed gate's statements name the best candidate's failed checks, `gate_bars` shows the
-  CSCV `blocks`, and a spent holdout's message reads "The holdout of study 's1' was spent".
+- **Pre-release review of 1.0.4.** Staleness is judged on the columns a call reads, so a column that stopped
+  early is not hidden by another in the same dataset that goes on; a stale warning says days, half-years, or
+  years for those frequencies; a dataset indexed by something other than dates has no `source_date`, rather
+  than its last label; the run report keeps each call's context for a dataset, so a later call's stale flag is
+  not dropped. Datasets added to a folder store get the file mode a plain write gives under the umask (the
+  release candidate's locked write made them owner-only), and a folder the command cannot write in is named at
+  once instead of being reported, after 10 seconds, as locked by another command. The mapping preview refuses
+  a blank value in the column a dataset pivots on (it was served as a column named `None`), names a CSV row
+  shorter or longer than its header and a query whose column names collide, where `validate()` raised, and
+  refuses a dataset id the folder store would refuse.
+
+- **`analyze_performance`'s confidence in a Sharpe ratio now uses the risk-free rate it was given.** Its
+  `sharpe_standard_error`, `probabilistic_sharpe_ratio`, and `minimum_track_record` were computed on raw
+  returns while `sharpe_ratio` used returns in excess of `risk_free`. At 4%, a fund's Sharpe ratio fell from
+  1.02 to 0.63 but its probabilistic Sharpe ratio stayed 0.998, as at 0%. They now describe the reported
+  ratio, as `run_backtest` and Quant Toolbox's `analyze` already did; at the default rate of 0 nothing
+  changes. Found by the analytics tutorials.
+- **Website demo.** A slow live response no longer replaces a newer selection, and a failed live call says why,
+  offers a retry, and labels the recorded response shown instead; it used to show the recording silently.
 - **Concurrent `qaos data add` of one id.** Each add writes its own temporary file and holds a per-dataset
   lock while it replaces the file and its index marker, so the stored file, the fingerprint the command
   reports, and the index choice always come from the same add. A second add waits up to 10 seconds, then is

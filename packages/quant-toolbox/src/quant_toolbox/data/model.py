@@ -106,7 +106,7 @@ TABLES: Mapping[str, TableSpec] = {
             _req("book", "text"),
             _req("instrument", "text"),
             _req("date", "date"),
-            _req("quantity", "number"),
+            _opt("quantity", "number"),
             _opt("market_value", "number"),
             _opt("weight", "number"),
         ),
@@ -164,6 +164,8 @@ def validate(table_name: str, columns: Mapping[str, Sequence[Any]]) -> list[str]
             problem = _cell_problem(column, value)
             if problem is not None:
                 problems.append(f"Row {number}, column '{column.name}': {problem}")
+    if table_name == "holdings" and not {"quantity", "market_value", "weight"} & set(columns):
+        problems.append("holdings needs at least one of quantity, market_value, weight.")
     # Keys are compared row by row only when every column has every row; otherwise the
     # unequal lengths above are the problem to name.
     if len(lengths) <= 1 and all(key in columns for key in spec.key):

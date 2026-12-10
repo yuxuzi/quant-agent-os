@@ -232,8 +232,8 @@ def _missing_column_in_holdings(config: QualityConfig) -> QualityReport:
         "book": ["BOOK1", "BOOK1"],
         "instrument": ["ASSET01", "ASSET02"],
         "date": [dt.date(2026, 1, 2), dt.date(2026, 1, 2)],
-        "market_value": [1.0, 2.0],
-    }  # no quantity column
+        "currency": ["USD", "USD"],
+    }  # no quantity, market value, or weight: nothing says what was held
     return check_model("holdings", columns, name="missing_column_in_holdings")
 
 

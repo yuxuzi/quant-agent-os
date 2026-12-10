@@ -7,9 +7,11 @@ import datetime as dt
 import hashlib
 import io
 import json
+import os
 import shutil
 import stat
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -48,6 +50,24 @@ def _write_unindexed(path: Path, text: str) -> None:
     with temporary.open("w", encoding="utf-8", newline="") as handle:
         handle.write(text)
     temporary.replace(path)
+
+
+@contextmanager
+def _commit_lock(folder: Path) -> Iterator[None]:
+    """Hold the folder's commit lock, so two commits never write the same version."""
+    lock = folder / "commit.lock"
+    try:
+        handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise CleaningError(
+            f"Another commit to {folder} is running (lock {lock.name}); try again, or remove the "
+            "lock file if no other commit is running."
+        ) from None
+    try:
+        yield
+    finally:
+        os.close(handle)
+        lock.unlink(missing_ok=True)
 
 
 class Versions:
@@ -130,7 +150,16 @@ class Versions:
     def commit(
         self, plan: Sequence[Fix], *, note: str = "", author: str = "", base: int | None = None
     ) -> Version:
-        """Apply ``plan`` to version ``base`` (the latest when None); keep the result as new."""
+        """Apply ``plan`` to version ``base`` (the latest when None); keep the result as new.
+
+        Raises `CleaningError` while another commit to the same folder is running.
+        """
+        if not self.folder.is_dir():
+            raise CleaningError(f"{self.folder} keeps no versions yet; call start first.")
+        with _commit_lock(self.folder):
+            return self._commit(plan, note, author, base)
+
+    def _commit(self, plan: Sequence[Fix], note: str, author: str, base: int | None) -> Version:
         versions = self._index()
         if not versions:
             raise CleaningError(f"{self.folder} keeps no versions yet; call start first.")

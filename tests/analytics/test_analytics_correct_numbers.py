@@ -299,3 +299,34 @@ def test_returns_that_look_like_percentages_are_flagged_or_refused(
     assert any("look like percentages" in warning for warning in flagged["warnings"])
     assert refused.status == "error" and "0.01 for 1%" in (refused.error or "")
     assert not any("percentages" in warning for warning in fractions["warnings"])
+
+
+def test_the_sharpe_ratios_confidence_is_of_the_same_excess_returns_as_the_ratio() -> None:
+    """A risk-free rate lowered the Sharpe ratio but left its probability and track record as at 0.
+
+    Harwick Vale's flagship (the analytics tutorials) had a Sharpe ratio of 1.02 at 0% and 0.63 at
+    4%, with a probabilistic Sharpe ratio of 0.998 and a minimum track record of 669 days at both.
+    """
+    from quant_analytics.computed import PerformanceInput, performance
+
+    def shape(returns: list[float], risk_free: float) -> dict[str, float | None]:
+        output = performance(
+            PerformanceInput(
+                series_id="fund", returns=returns, periods_per_year=252, risk_free=risk_free
+            )
+        )
+        names = ("sharpe_ratio", "sharpe_standard_error", "probabilistic_sharpe_ratio")
+        return {name: output.metrics[name] for name in (*names, "minimum_track_record")}
+
+    at_four = shape(DAILY, 0.04)
+    shifted = shape([value - 0.04 / 252 for value in DAILY], 0.0)
+    for name, value in at_four.items():
+        assert value == pytest.approx(shifted[name], rel=1e-9), name
+    days = _business_days(len(DAILY))
+    inference = metrics.analyze(days, DAILY, 252, risk_free=0.04).sharpe_inference
+    assert at_four["sharpe_standard_error"] == pytest.approx(inference["standard_error"], rel=1e-9)
+    assert at_four["probabilistic_sharpe_ratio"] == pytest.approx(
+        inference["probabilistic_sharpe_ratio"], rel=1e-9
+    )
+    at_zero = shape(DAILY, 0.0)
+    assert at_four["probabilistic_sharpe_ratio"] < at_zero["probabilistic_sharpe_ratio"]

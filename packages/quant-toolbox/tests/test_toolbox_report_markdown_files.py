@@ -5,6 +5,8 @@ checked by name and by content. Default Markdown is unchanged (see the golden te
 from __future__ import annotations
 
 import datetime as dt
+import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -217,3 +219,16 @@ def test_a_plain_markdown_rewrite_removes_the_chart_folder_of_an_earlier_one(
 
     assert not (tmp_path / "fund_md_files").exists()
     assert sorted(item.name for item in tmp_path.iterdir()) == ["fund.md"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_a_report_and_its_chart_folder_are_as_private_as_the_umask(tmp_path: Path) -> None:
+    pytest.importorskip("pygal")
+    options = ReportOptions(markdown_charts="files")
+    old = os.umask(0o077)
+    try:
+        path = write_report(fixture(), tmp_path / "fund.md", options=options)
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE((tmp_path / "fund_md_files").stat().st_mode) == 0o700

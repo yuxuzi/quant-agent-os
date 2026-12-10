@@ -329,3 +329,21 @@ def test_the_command_line_checks_fixes_and_lists(
     assert main(["history", str(tmp_path / "work")]) == 0
     out = capsys.readouterr().out
     assert "Version 1:" in out and "v1 from v0" in out
+
+
+def test_a_commit_while_another_runs_is_refused_not_overwritten(
+    messy: Path, tmp_path: Path
+) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start(messy)
+    lock = tmp_path / "work" / "commit.lock"
+    lock.touch()  # another commit holds the lock
+
+    with pytest.raises(cleaning.CleaningError, match=r"Another commit to .* is running"):
+        versions.commit(_decided(messy))
+    assert [v.number for v in versions.history()] == [0]
+
+    lock.unlink()
+    versions.commit(_decided(messy))
+    assert [v.number for v in versions.history()] == [0, 1]
+    assert not lock.exists()

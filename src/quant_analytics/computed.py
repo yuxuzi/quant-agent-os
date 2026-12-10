@@ -36,7 +36,10 @@ EXTRA_CONVENTIONS = {
     "minimum_track_record": "periods of history needed for the probabilistic Sharpe ratio "
     "against 0 to reach 95%; none when the Sharpe ratio is not positive",
     "probabilistic_sharpe_ratio": "probability the true Sharpe ratio exceeds 0 "
-    "(Bailey and Lopez de Prado, 2012)",
+    "(Bailey and Lopez de Prado, 2012), on returns in excess of the risk-free rate, as "
+    "sharpe_ratio",
+    "sharpe_standard_error": "Mertens (2002), with skew and kurtosis, of the annualised Sharpe "
+    "ratio of returns in excess of the risk-free rate, as sharpe_ratio",
 }
 RISK_TAIL_CONVENTIONS = {
     "parametric_var": "95%, per period, negative for a loss, on the portfolio's returns "
@@ -197,6 +200,25 @@ class ModelRisk(BaseModel):
     contributions: dict[str, float] | None
 
 
+class DataContext(BaseModel):
+    """What a dataset the call read says of its source, and whether it is stale on ``as_of``.
+
+    ``source_date`` is the last date with a value. With an ``as_of`` date, ``periods_behind`` counts
+    its periods after ``source_date`` (weekdays for daily data), and ``stale`` is True beyond
+    `quant_toolbox.data.STALE_PERIODS` (decision 0038). ``vintage`` is the date the values were
+    known on, when the store keeps vintages. None means the dates or the store do not say.
+    """
+
+    dataset: str
+    frequency: str | None = None
+    source_date: str | None = None
+    currency: str | None = None
+    vintage: str | None = None
+    as_of: str | None = None
+    periods_behind: float | None = None
+    stale: bool | None = None
+
+
 class RiskOutput(BaseModel):
     """Portfolio volatility, its decomposition by asset, and optional factor exposures."""
 
@@ -224,6 +246,9 @@ class RiskOutput(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     data_versions: dict[str, str] = Field(default_factory=dict)
+    data_context: list[DataContext] = Field(
+        default_factory=list, description="Each dataset read: its frequency, dates, and currency"
+    )
 
 
 class PerformanceOutput(BaseModel):
@@ -237,6 +262,9 @@ class PerformanceOutput(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     data_versions: dict[str, str] = Field(default_factory=dict)
+    data_context: list[DataContext] = Field(
+        default_factory=list, description="Each dataset read: its frequency, dates, and currency"
+    )
 
 
 def _sample_warnings(params: ReturnsInput) -> list[str]:
@@ -318,7 +346,7 @@ def performance(params: PerformanceInput) -> PerformanceOutput:
         computed |= metrics.benchmark_metrics(returns, params.benchmark, periods, params.risk_free)
         captured = metrics.capture_ratios(returns, params.benchmark)
         computed |= {name: captured[name] for name in ("up_capture", "down_capture", "correlation")}
-    computed |= _shape(returns, periods)
+    computed |= _shape(returns, periods, params.risk_free)
     values = {name: _defined(value) for name, value in computed.items()}
     if values["sharpe_ratio"] is None:
         warnings.append(f"{params.series_id} does not vary, so its Sharpe ratio is undefined.")
@@ -341,17 +369,22 @@ def performance(params: PerformanceInput) -> PerformanceOutput:
     )
 
 
-def _shape(returns: list[float], periods: int) -> dict[str, float]:
-    """The distribution of ``returns`` and how far to trust their Sharpe ratio."""
+def _shape(returns: list[float], periods: int, risk_free: float) -> dict[str, float]:
+    """The distribution of ``returns`` and how far to trust their Sharpe ratio.
+
+    The Sharpe ratio is of returns in excess of ``risk_free`` (annual), so its standard error, its
+    probability, and the track record it needs are of those excess returns too.
+    """
     shape = metrics.return_distribution(returns)
+    excess = [value - risk_free / periods for value in returns]
     return {
         "skewness": shape.skewness,
         "excess_kurtosis": shape.excess_kurtosis,
         "best_period": shape.best,
         "worst_period": shape.worst,
-        "sharpe_standard_error": metrics.sharpe_standard_error(returns, periods),
-        "probabilistic_sharpe_ratio": metrics.probabilistic_sharpe_ratio(returns, periods),
-        "minimum_track_record": metrics.minimum_track_record(returns, periods),
+        "sharpe_standard_error": metrics.sharpe_standard_error(excess, periods),
+        "probabilistic_sharpe_ratio": metrics.probabilistic_sharpe_ratio(excess, periods),
+        "minimum_track_record": metrics.minimum_track_record(excess, periods),
     }
 
 

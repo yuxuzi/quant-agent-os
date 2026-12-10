@@ -1,0 +1,249 @@
+# Sablecroft's standard tables over the stand-in's SQL (round 6). Read by sablecroft_mapped.py.
+# The fund's own names, columns, and ids are unchanged; `as_of` is the publication date.
+
+# The strategy is a fund column (R6-S1): it is in ref.managers, so each part joins it.
+[[tables.returns]]
+adapter = "sql"
+source = "warehouse"
+query = """
+SELECT r.manager_id, r.period_end, r.vintage, r.return_local, r.published_date, m.strategy
+FROM sablecroft.curated.mgr_returns r JOIN sablecroft.ref.managers m ON m.manager_id = r.manager_id
+"""
+columns = { entity = "manager_id", date = "period_end", as_of = "published_date", basis = "vintage", value = "return_local", strategy = "strategy" }
+constants = { frequency = "M" }
+
+[[tables.returns]]
+adapter = "sql"
+source = "warehouse"
+query = """
+SELECT r.manager_id, r.period_end, r.return_local, r.published_date, m.strategy
+FROM sablecroft.curated.mgr_returns_q r JOIN sablecroft.ref.managers m ON m.manager_id = r.manager_id
+"""
+columns = { entity = "manager_id", date = "period_end", as_of = "published_date", value = "return_local", strategy = "strategy" }
+constants = { basis = "final", frequency = "Q" }
+
+[[tables.measures]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT manager_id, period_end, value FROM sablecroft.serving.v_ret_usd"
+columns = { entity = "manager_id", date = "period_end", value = "value" }
+constants = { measure = "return", model = "usd", as_of = "2026-01-10" }
+
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT period_end, pair, value FROM sablecroft.serving.v_fx_eurusd"
+columns = { name = "pair", date = "period_end", value = "value" }
+constants = { kind = "fx" }
+
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT period_end, manager_id, value FROM sablecroft.serving.v_fof_weights"
+columns = { name = "manager_id", date = "period_end", value = "value" }
+constants = { kind = "fof_weights" }
+
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT period_end, manager_id, value FROM sablecroft.serving.v_fof_weights_m"
+columns = { name = "manager_id", date = "period_end", value = "value" }
+constants = { kind = "fof_weights_m" }
+
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT flow_date, fund_id, value FROM sablecroft.serving.v_pm_calls"
+columns = { name = "fund_id", date = "flow_date", value = "value" }
+constants = { kind = "pm_calls" }
+
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT flow_date, fund_id, value FROM sablecroft.serving.v_pm_distributions"
+columns = { name = "fund_id", date = "flow_date", value = "value" }
+constants = { kind = "pm_distributions" }
+
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT nav_date, fund_id, value FROM sablecroft.serving.v_pm_nav"
+columns = { name = "fund_id", date = "nav_date", value = "value" }
+constants = { kind = "pm_nav" }
+
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT period_end, manager_id, value FROM sablecroft.serving.v_ops_recon"
+columns = { name = "manager_id", date = "period_end", value = "value" }
+constants = { kind = "ops_recon_diff_usd" }
+
+# The fund's own series, one row per quarter-end with two value columns (R6-V1): reference needs a
+# name and a kind, which the fund is and a constant "fof_fund"; nav_usd and monthly_return are
+# fund columns, served as they are through `values`.
+[[tables.reference]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT period_end, nav_usd, return AS monthly_return FROM sablecroft.curated.fof_fund"
+columns = { date = "period_end", nav_usd = "nav_usd", monthly_return = "monthly_return" }
+constants = { kind = "fof_fund", name = "fund" }
+
+[[tables.prices]]
+adapter = "sql"
+source = "warehouse"
+query = "SELECT date, index_id, level FROM sablecroft.curated.idx_public"
+columns = { instrument = "index_id", date = "date", value = "level" }
+constants = { field = "level", source = "public_index" }
+
+[datasets.ret_final]
+table = "returns"
+where = { basis = "final", frequency = "M" }
+wide_by = "entity"
+
+[datasets.ret_est]
+table = "returns"
+where = { basis = "estimate", frequency = "M" }
+wide_by = "entity"
+
+[datasets.ret_best]
+table = "returns"
+where = { frequency = "M" }
+wide_by = "entity"
+
+[datasets.ret_usd]
+table = "measures"
+where = { model = "usd" }
+wide_by = "entity"
+
+[datasets.ret_final_q]
+table = "returns"
+where = { basis = "final", frequency = "Q" }
+wide_by = "entity"
+
+[datasets.fx_eurusd]
+table = "reference"
+where = { kind = "fx" }
+wide_by = "name"
+
+[datasets.fof_weights]
+table = "reference"
+where = { kind = "fof_weights" }
+wide_by = "name"
+
+[datasets.fof_weights_m]
+table = "reference"
+where = { kind = "fof_weights_m" }
+wide_by = "name"
+
+[datasets.pm_calls]
+table = "reference"
+where = { kind = "pm_calls" }
+wide_by = "name"
+
+[datasets.pm_distributions]
+table = "reference"
+where = { kind = "pm_distributions" }
+wide_by = "name"
+
+[datasets.pm_nav]
+table = "reference"
+where = { kind = "pm_nav" }
+wide_by = "name"
+
+[datasets.ops_recon_diff_usd]
+table = "reference"
+where = { kind = "ops_recon_diff_usd" }
+wide_by = "name"
+
+[datasets.idx_public]
+table = "prices"
+where = { field = "level" }
+wide_by = "instrument"
+
+# One dataset per strategy (R6-S1): the same returns, filtered on the fund column strategy.
+
+[datasets.ret_final_eq_ls]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "eq_ls" }
+wide_by = "entity"
+
+[datasets.ret_final_macro]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "macro" }
+wide_by = "entity"
+
+[datasets.ret_final_event]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "event" }
+wide_by = "entity"
+
+[datasets.ret_final_relval]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "relval" }
+wide_by = "entity"
+
+[datasets.ret_final_cta]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "cta" }
+wide_by = "entity"
+
+[datasets.ret_final_multistrat]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "multistrat" }
+wide_by = "entity"
+
+[datasets.ret_final_illiquid_credit]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "illiquid_credit" }
+wide_by = "entity"
+
+[datasets.ret_final_real_assets]
+table = "returns"
+where = { basis = "final", frequency = "M", strategy = "real_assets" }
+wide_by = "entity"
+
+[datasets.ret_est_eq_ls]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "eq_ls" }
+wide_by = "entity"
+
+[datasets.ret_est_macro]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "macro" }
+wide_by = "entity"
+
+[datasets.ret_est_event]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "event" }
+wide_by = "entity"
+
+[datasets.ret_est_relval]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "relval" }
+wide_by = "entity"
+
+[datasets.ret_est_cta]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "cta" }
+wide_by = "entity"
+
+[datasets.ret_est_multistrat]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "multistrat" }
+wide_by = "entity"
+
+[datasets.ret_est_illiquid_credit]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "illiquid_credit" }
+wide_by = "entity"
+
+[datasets.ret_est_real_assets]
+table = "returns"
+where = { basis = "estimate", frequency = "M", strategy = "real_assets" }
+wide_by = "entity"
+
+# The fund series: two value columns, one row per quarter-end (R6-V1).
+[datasets.fof_fund]
+table = "reference"
+where = { kind = "fof_fund" }
+values = ["nav_usd", "monthly_return"]
