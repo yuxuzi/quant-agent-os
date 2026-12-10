@@ -116,11 +116,17 @@ class Dataset(BaseModel):
 
     @cached_property
     def dates(self) -> list[date] | None:
-        """The index as dates, or None when there is no index or a value is not a date."""
+        """The index as dates, or None when there is no index or a value is not a date.
+
+        Labels that are not ISO are read as day-first or month-first when only one of those reads
+        the whole column (see `_column_dates`).
+        """
         if not self.index:
             return None
         dates = [parse_date(value) for value in self.index]
-        return None if None in dates else dates  # type: ignore[return-value]
+        if None not in dates:
+            return dates  # type: ignore[return-value]
+        return _column_dates(self.index)
 
     @property
     def periods_per_year(self) -> int | None:
@@ -199,6 +205,35 @@ def parse_date(text: str) -> date | None:
     return None
 
 
+# Text date forms that are not ISO. Each is tried on the whole column, never label by label.
+_DAY_FIRST = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
+_MONTH_FIRST = ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y")
+
+
+def _column_dates(texts: list[str]) -> list[date] | None:
+    """Return the dates of a whole column of day-first or month-first labels, else None.
+
+    Exactly one reading parsing every label is used. When both do, every day is 12 or less and
+    the column is ambiguous; that, like neither reading, means None, as before.
+    """
+    stripped = [text.strip() for text in texts]
+    readings: list[list[date]] = []
+    for group in (_DAY_FIRST, _MONTH_FIRST):
+        parsed: list[date] | None = None
+        for pattern in group:
+            try:
+                found = [_plausible(datetime.strptime(text, pattern).date()) for text in stripped]
+            except ValueError:
+                continue
+            if None not in found:
+                parsed = found  # type: ignore[assignment]
+                break
+        if parsed is not None:
+            readings.append(parsed)
+    # Both readings (every day 12 or less) is ambiguous: no dates, as for any other labels.
+    return readings[0] if len(readings) == 1 else None
+
+
 def infer_periods_per_year(dates: list[date]) -> int | None:
     """Return the periods per year sorted ``dates`` show, or None when they show no clear one.
 
@@ -237,7 +272,17 @@ def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = No
             f"Dataset '{dataset_id}' exceeds {MAX_ROWS} rows or {MAX_COLUMNS} columns."
         )
     if not all(header) or len(set(header)) != len(header):
-        raise DatasetError(f"Dataset '{dataset_id}' needs a unique, non-empty name per column.")
+        repeated = sorted({name for name in header if name and header.count(name) > 1})
+        blank = [str(at) for at, name in enumerate(header, 1) if not name]
+        found = []
+        if repeated:
+            found.append("repeated: " + ", ".join(f"'{name}'" for name in repeated))
+        if blank:
+            found.append("no name for column " + ", ".join(blank))
+        raise DatasetError(
+            f"Dataset '{dataset_id}' needs a unique, non-empty name per column "
+            f"({'; '.join(found)})."
+        )
     for number, row in enumerate(body, start=2):
         if len(row) != len(header):
             raise DatasetError(
@@ -303,6 +348,9 @@ def readiness_probe(store: DatasetStore) -> Callable[[], object]:
     return store.ids
 
 
+_READ_ATTEMPTS = 3  # reads of a dataset tried again while a write changes it
+
+
 class DirectoryDatasetStore:
     """Datasets as ``<id>.csv`` files in one directory."""
 
@@ -338,9 +386,7 @@ class DirectoryDatasetStore:
         path = self.root / f"{check_dataset_id(dataset_id)}.csv"
         if not path.is_file():
             raise _unknown_dataset(dataset_id, self.ids())
-        data = path.read_bytes()
-        marker = self._index_marker(dataset_id)
-        index_column = marker.read_text(encoding="utf-8") if marker.is_file() else None
+        data, index_column = self._read_consistent(dataset_id, path)
         cached_column, cached = self._parsed.get(dataset_id, (None, None))
         if (
             cached is not None
@@ -370,6 +416,31 @@ class DirectoryDatasetStore:
 
     def _index_marker(self, dataset_id: str) -> Path:
         return self.root / f"{dataset_id}.index"
+
+    def _read_consistent(self, dataset_id: str, path: Path) -> tuple[bytes, str | None]:
+        """Return the file's bytes and its index column, read without the write lock.
+
+        The marker, the file's size and modification time, the data, and the marker again are
+        read in turn. A change between the two reads means a write happened meanwhile, so the
+        read is retried, up to ``_READ_ATTEMPTS`` times, then refused.
+        """
+        for _ in range(_READ_ATTEMPTS):
+            before_marker = self._marker_text(dataset_id)
+            before = path.stat()
+            data = path.read_bytes()
+            after = path.stat()
+            if self._marker_text(dataset_id) == before_marker and (
+                before.st_size,
+                before.st_mtime_ns,
+            ) == (after.st_size, after.st_mtime_ns):
+                return data, before_marker
+        raise DatasetError(
+            f"Dataset '{dataset_id}' is being changed by another command; try again in a moment."
+        )
+
+    def _marker_text(self, dataset_id: str) -> str | None:
+        marker = self._index_marker(dataset_id)
+        return marker.read_text(encoding="utf-8") if marker.is_file() else None
 
 
 class MemoryDatasetStore:

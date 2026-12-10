@@ -285,7 +285,8 @@ def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
                 Finding(
                     f"{name} has {len(rows)} value(s) more than {config.outlier_mads:g} median "
                     f"absolute deviations from its median, the first on {subject.dates[rows[0]]}; "
-                    "check for a mistyped value.",
+                    "check each is a real move (a crash, a default, a deal) and not a mistyped "
+                    "value.",
                     column=name,
                     dates=tuple(subject.dates[row] for row in rows),
                     count=len(rows),
@@ -431,7 +432,8 @@ def _price_jumps(subject: Subject, config: QualityConfig) -> list[Finding]:
                 Finding(
                     f"{name} jumps more than {config.outlier_mads:g} median absolute deviations "
                     f"of its moves on {len(jumps)} date(s), the first on "
-                    f"{subject.dates[jumps[0]]}; check for a mistyped price.",
+                    f"{subject.dates[jumps[0]]}; check it is a real move and not a mistyped "
+                    "price.",
                     column=name,
                     dates=tuple(subject.dates[row] for row in jumps),
                     count=len(jumps),

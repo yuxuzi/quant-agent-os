@@ -10,7 +10,8 @@ it came from. An undefined metric, NaN in the toolbox, is None here.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+import statistics
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 import numpy as np
@@ -76,10 +77,12 @@ class ReturnsInput(BaseModel):
     @field_validator("returns")
     @classmethod
     def _finite(cls, values: list[float]) -> list[float]:
-        if not all(math.isfinite(value) and value > -1.0 for value in values):
+        problem = _first_bad_return(values)
+        if problem is not None:
+            at, value = problem
             raise ValueError(
-                "returns must be finite and above -1 (a loss of more than 100%); give them as "
-                "fractions, 0.01 for 1%"
+                "returns must be finite and above -1 (a loss of more than 100%): return "
+                f"{at + 1} is {value:g}; {_return_cause(value, values)}"
             )
         return values
 
@@ -102,19 +105,55 @@ class PerformanceInput(ReturnsInput):
         return self
 
 
+def _first_bad_return(values: Sequence[float], loss_floor: bool = True) -> tuple[int, float] | None:
+    """Return the position and value of the first return that is not finite, or (with
+    ``loss_floor``) is at or below -1; None when every value is acceptable."""
+    for at, value in enumerate(values):
+        if not math.isfinite(value) or (loss_floor and value <= -1.0):
+            return at, value
+    return None
+
+
+def _return_cause(value: float, values: Sequence[float]) -> str:
+    """Say what a bad simple return most likely is, given the series it sits in.
+
+    Exactly -1 is a total loss, and the tools need the series to end before it. Below -1 in a
+    series of typical size above 0.2 (or at least 1.5 in size) reads as percentages or a value
+    100 times too large; any other is named as an unexplained value.
+    """
+    if not math.isfinite(value):
+        return "the value is not a finite number"
+    if value == -1.0:
+        return (
+            "a total loss of 100%: the tools take simple returns above -1, so end the series at "
+            "its last value before the loss"
+        )
+    finite = [abs(v) for v in values if math.isfinite(v)]
+    typical = statistics.median(finite) if finite else 0.0
+    if typical > 0.2 or abs(value) >= 1.5:
+        return (
+            "the series looks like percentages, or the value is mistyped (100 times too large); "
+            "give them as fractions, 0.01 for 1%"
+        )
+    return "the tools take simple returns above -1, so check this value"
+
+
 def _check_series(label: str, series: dict[str, list[float]], loss_floor: bool) -> int:
-    """Return the common length of ``series`` or raise with the offending names."""
+    """Return the common length of ``series`` or raise naming the first offending series."""
     lengths = {len(values) for values in series.values()}
     if len(lengths) != 1:
         raise ValueError(f"{label} must all have the same number of periods")
-    bad = sorted(
-        name
-        for name, values in series.items()
-        if not all(math.isfinite(v) and (v > -1.0 or not loss_floor) for v in values)
-    )
+    bad = sorted(name for name, values in series.items() if _first_bad_return(values, loss_floor))
     if bad:
-        floor = " and above -1 (fractions, 0.01 for 1%)" if loss_floor else ""
-        raise ValueError(f"{label} must be finite{floor}: {', '.join(bad)}")
+        first = bad[0]
+        values = series[first]
+        at, value = _first_bad_return(values, loss_floor) or (0, 0.0)
+        floor = " and above -1 (a loss of more than 100%)" if loss_floor else ""
+        more = f" ({len(bad)} series have such values)" if len(bad) > 1 else ""
+        raise ValueError(
+            f"{label} must be finite{floor}: '{first}' has {value:g} at period {at + 1}; "
+            f"{_return_cause(value, values)}{more}"
+        )
     return lengths.pop()
 
 

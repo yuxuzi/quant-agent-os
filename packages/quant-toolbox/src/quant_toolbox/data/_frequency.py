@@ -19,6 +19,11 @@ from quant_toolbox.data._tables import TableError
 TOLERANCE = 1.5  # a stated count may imply a spacing this many times the dates', and no more
 DAYS_PER_YEAR = 365.25
 NAMES = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly", 1: "annual"}
+# Dates on every calendar day (crypto, some funds' NAVs) are daily too, but 365 a year: weekends
+# above this share of the dates tell them from business days, as the platform's datasets do.
+CALENDAR_DAILY = 365
+CALENDAR_DAILY_NAME = "daily, calendar days"
+WEEKEND_SHARE = 0.1
 STALE_PERIODS = 2  # a last date more than this many periods before the as-of date is stale
 
 
@@ -48,8 +53,16 @@ def _nearest(spacing: float) -> int | None:
     return best if _agrees(spacing, DAYS_PER_YEAR / best) else None
 
 
+def _calendar_days(dates: list[dt.date]) -> bool:
+    """Whether daily dates fall on weekends often enough to be every calendar day."""
+    return sum(day.weekday() >= 5 for day in dates) > WEEKEND_SHARE * len(dates)
+
+
 def infer_frequency(dates: list[dt.date]) -> Frequency:
     """The frequency the dates show: daily, weekly, monthly, quarterly, or annual.
+
+    Daily dates are 252 a year, or 365 ("daily, calendar days") when more than a tenth of them
+    fall on a weekend.
 
     Raises TableError when there are fewer than two dates, when they do not increase, or when
     their median spacing matches none of those frequencies.
@@ -69,6 +82,8 @@ def infer_frequency(dates: list[dt.date]) -> Frequency:
             "(daily, weekly, monthly, quarterly, or annual). Set periods_per_year in "
             "config.toml to the periods a year."
         )
+    if count == 252 and _calendar_days(dates):
+        return Frequency(CALENDAR_DAILY_NAME, CALENDAR_DAILY)
     return Frequency(NAMES[count], count)
 
 
@@ -85,6 +100,8 @@ def check_frequency(dates: list[dt.date], periods_per_year: int) -> Frequency:
     if spacing <= 0:
         raise TableError("The return dates do not increase; sort them before reporting.")
     if _agrees(spacing, DAYS_PER_YEAR / periods_per_year):
+        if periods_per_year == CALENDAR_DAILY:
+            return Frequency(CALENDAR_DAILY_NAME, CALENDAR_DAILY)
         return Frequency(NAMES.get(periods_per_year, ""), periods_per_year)
     fit = _nearest(spacing)
     likely = (

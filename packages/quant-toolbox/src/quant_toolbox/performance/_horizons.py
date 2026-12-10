@@ -114,7 +114,10 @@ def horizon_return(
         return None
     growth = float(np.prod(1.0 + picked))
     months = _length_in_months(label)
-    return growth ** (12.0 / months) - 1.0 if months > 12 else growth - 1.0
+    if months > 12:
+        # A loss beyond everything has no real annual rate, as in `annualized_return`.
+        return growth ** (12.0 / months) - 1.0 if growth >= 0.0 else math.nan
+    return growth - 1.0
 
 
 def _length_in_months(label: str) -> int:
