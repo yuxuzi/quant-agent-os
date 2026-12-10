@@ -25,7 +25,7 @@ from census_run import Observation  # noqa: E402
 from quant_agent_os.data import DirectoryDatasetStore  # noqa: E402
 from quant_agent_os.runtime import ToolExecutor  # noqa: E402
 from quant_agent_os.tools import PermissionPolicy, ToolRegistry  # noqa: E402
-from quant_platform import compose  # noqa: E402
+from quant_platform import cli, compose  # noqa: E402
 
 EXACT = 1e-9  # relative error allowed between a tool's figure and the known answer
 NEW = list(FUNDS)[25:]  # ashcombe to zetland, in funds.toml order
@@ -415,6 +415,11 @@ def test_a_real_crash_is_called_a_mistyped_value_in_the_tear_sheet_today(
 
 
 # Step 4: a mapping file for three folders, checked and previewed as test_mapping_preview does.
+# `qaos mapping` came with 1.1, so these skip on a 1.0.x branch.
+_NO_MAPPING_COMMAND = pytest.mark.skipif(
+    "mapping" not in {group.name for group in cli.app.registered_groups},
+    reason="qaos mapping is a 1.1 command",
+)
 
 
 def _mapping(folder: Path, text: str) -> Path:
@@ -447,6 +452,7 @@ wide_by = "instrument"
 """
 
 
+@_NO_MAPPING_COMMAND
 def test_the_mapping_cannot_fix_juniper_day_first_dates_today(estate: Path, tmp_path: Path) -> None:
     from typer.testing import CliRunner
 
@@ -461,6 +467,7 @@ def test_the_mapping_cannot_fix_juniper_day_first_dates_today(estate: Path, tmp_
     assert previewed.exit_code == 1 and "expected a date as YYYY-MM-DD" in previewed.output
 
 
+@_NO_MAPPING_COMMAND
 def test_the_mapping_serves_kelsall_quarterly_nav_with_iso_dates(
     estate: Path, tmp_path: Path
 ) -> None:
@@ -480,6 +487,7 @@ def test_the_mapping_serves_kelsall_quarterly_nav_with_iso_dates(
     assert "2019-12-31" in previewed.output
 
 
+@_NO_MAPPING_COMMAND
 def test_the_mapping_has_no_weights_table_so_trevose_weights_cannot_be_served_today(
     estate: Path, tmp_path: Path
 ) -> None:
