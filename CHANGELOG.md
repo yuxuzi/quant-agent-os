@@ -61,16 +61,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- quant-baseline 4.2.5: a quant-lab project generated from the 1.0.5 pack (4.2.4, never published) failed its own
+  `ruff format --check` on two blank lines in `data.py`; `pytemplate pack check --lifecycle` caught it.
 - **The selection gate refuses a look-ahead it counted** (found by the census at 25 funds). An untagged
   `run_backtest` at lag 0 is not refused, and it counts as a study's trial; it could then pass the gate. Each
   candidate now has a `lag_at_least_contract` check, so a call traded sooner than the contract's `min_lag` counts
   and never passes. A failed gate's statements name the best candidate's failed checks, `gate_bars` shows the
   CSCV `blocks`, and a spent holdout's message reads "The holdout of study 's1' was spent".
-
-### Fixed
-
-- quant-baseline 4.2.5: a quant-lab project generated from the 1.0.5 pack (4.2.4, never published) failed its own
-  `ruff format --check` on two blank lines in `data.py`; `pytemplate pack check --lifecycle` caught it.
 
 ## [1.0.5] - 2026-12-10
 
