@@ -121,9 +121,9 @@ def _pytest(directory: Path) -> subprocess.CompletedProcess[str]:
 def test_the_generated_contract_test_passes_and_lists_the_open_decisions(drafted: Path) -> None:
     first = _pytest(drafted)
 
-    # check_app passes as drafted, the service included, called over loopback; the draft is
-    # not done until every TODO is decided.
-    assert "1 failed, 1 passed" in first.stdout, first.stdout + first.stderr
+    # Every tool passes as drafted, one test each, the service included, called over loopback;
+    # the draft is not done until every TODO is decided.
+    assert "1 failed, 8 passed" in first.stdout, first.stdout + first.stderr
     assert "FAILED test_tools.py::test_no_decision_is_left_open" in first.stdout
     assert "open decisions" in first.stdout
 
@@ -132,7 +132,7 @@ def test_the_generated_contract_test_passes_and_lists_the_open_decisions(drafted
         path.write_text(path.read_text().replace("TODO", "DONE"))  # the developer decides
     second = _pytest(drafted)
 
-    assert "2 passed" in second.stdout, second.stdout + second.stderr
+    assert "9 passed" in second.stdout, second.stdout + second.stderr
 
 
 def _load(path: Path, name: str) -> Any:
@@ -376,7 +376,7 @@ def test_pandas_services_method_facades_and_odd_signatures_pass_as_drafted(
     wrap(inventory, out)
     result = _pytest(out)
 
-    assert "1 failed, 1 passed" in result.stdout, result.stdout + result.stderr
+    assert "1 failed, 5 passed" in result.stdout, result.stdout + result.stderr
     assert "FAILED test_tools.py::test_no_decision_is_left_open" in result.stdout
     stubs = (out / "stubs.py").read_text()
     assert "def engine_stress(returns: pd.Series, prices: pd.DataFrame" in stubs

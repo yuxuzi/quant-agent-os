@@ -1243,7 +1243,7 @@ def _test_module(examples: list[_Example], samples: _Samples, services: bool) ->
         "from pathlib import Path",
         "from typing import Any",
         "from quant_agent_os.data import Dataset, UnknownDatasetError, parse_dataset",
-        "from quant_agent_os.testing import check_app",
+        "from quant_agent_os.testing import check_tool",
         "import pytest",
         "from . import server",
     )
@@ -1366,9 +1366,24 @@ def service_url() -> str:
     return server.SERVICE_URL'''
 
 TESTS = '''\
-def test_every_tool_meets_the_contract(service_url: str) -> None:
-    """check_app calls each tool with its example, directly and over MCP, and checks the output."""
-    check_app(server.build_app(service_url), EXAMPLES, datasets=STORE)
+def _tools(service_url: str) -> dict[str, Any]:
+    return {spec.name: spec for spec in server.build_app(service_url).tools(STORE)}
+
+
+def test_every_tool_has_an_example(service_url: str) -> None:
+    """Each tool needs one example call that should succeed, and each example a tool."""
+    names, examples = set(_tools(service_url)), set(EXAMPLES)
+    missing, extra = sorted(names - examples), sorted(examples - names)
+    assert not missing and not extra, f"no example for {missing}; no tool for {extra}"
+
+
+@pytest.mark.parametrize("tool", sorted(EXAMPLES))
+def test_tool_meets_the_contract(service_url: str, tool: str) -> None:
+    """check_tool calls the tool with its example, directly and over MCP, and checks the output.
+
+    One test per tool, so `qaos legacy check` reports which tools pass.
+    """
+    check_tool(_tools(service_url)[tool], EXAMPLES[tool])
 
 
 def test_no_decision_is_left_open() -> None:
