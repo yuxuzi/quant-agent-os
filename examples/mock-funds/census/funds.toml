@@ -1,4 +1,4 @@
-# The census: 25 fictional funds, one per business shape, each with the data habits such a fund has.
+# The census: 50 fictional funds, one per business shape, each with the data habits such a fund has.
 # Every name and number is generated. `quirks` are the habits the generator plants (census_build.py
 # says what each one does); `signal` funds also publish a cross-sectional score to study and backtest.
 #
@@ -310,3 +310,310 @@ vol = 0.15
 quirks = ["text_column"]
 signal = true
 accent = "#047857"
+
+[[fund]]
+slug = "ashcombe"
+name = "Ashcombe Global Macro"
+kind = "Discretionary global macro, rates and FX"
+currency = "USD"
+frequency = "D"
+years = 7
+assets = 18
+vol = 0.1
+quirks = ["fat_tails"]
+signal = true
+accent = "#1e3a8a"
+
+[[fund]]
+slug = "bellmoor"
+name = "Bellmoor Volatility Arbitrage"
+kind = "Index volatility relative value"
+currency = "USD"
+frequency = "D"
+years = 4
+assets = 12
+vol = 0.08
+quirks = ["positive_skew", "jumps"]
+accent = "#6d28d9"
+
+[[fund]]
+slug = "cranleigh"
+name = "Cranleigh Muni Income"
+kind = "Municipal bonds, tax-exempt"
+currency = "USD"
+frequency = "M"
+years = 10
+assets = 40
+vol = 0.04
+quirks = ["smoothed"]
+accent = "#065f46"
+
+[[fund]]
+slug = "dovercourt"
+name = "Dovercourt Biotech Long/Short"
+kind = "Biotech long/short on clinical catalysts"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 60
+vol = 0.22
+quirks = ["jumps", "long_short", "outlier"]
+signal = true
+accent = "#9d174d"
+
+[[fund]]
+slug = "elmstead"
+name = "Elmstead Infrastructure Debt"
+kind = "Infrastructure loans, appraised"
+currency = "EUR"
+frequency = "Q"
+years = 9
+assets = 15
+vol = 0.05
+quirks = ["smoothed", "late_asset"]
+accent = "#78350f"
+
+[[fund]]
+slug = "fenwick"
+name = "Fenwick Emerging Markets Debt"
+kind = "Hard-currency sovereign EM debt"
+currency = "USD"
+frequency = "D"
+years = 6
+assets = 35
+vol = 0.11
+quirks = ["crash", "early_end"]
+accent = "#b45309"
+
+[[fund]]
+slug = "gorsebrook"
+name = "Gorsebrook Insurance-Linked"
+kind = "Catastrophe reinsurance sidecars"
+currency = "USD"
+frequency = "M"
+years = 8
+assets = 10
+vol = 0.07
+quirks = ["jumps", "positive_skew"]
+accent = "#0e7490"
+
+[[fund]]
+slug = "hartsdown"
+name = "Hartsdown Japan Value"
+kind = "Japanese small-cap value"
+currency = "JPY"
+frequency = "D"
+years = 4
+assets = 80
+vol = 0.16
+quirks = ["exchange_holidays", "outlier"]
+signal = true
+accent = "#be123c"
+
+[[fund]]
+slug = "inglewood"
+name = "Inglewood Fund of Funds"
+kind = "Multi-manager fund of hedge funds"
+currency = "USD"
+frequency = "M"
+years = 12
+assets = 22
+vol = 0.06
+quirks = ["smoothed", "stale_asset", "late_asset"]
+accent = "#4338ca"
+
+[[fund]]
+slug = "juniper"
+name = "Juniper Commodity Carry"
+kind = "Commodity curve carry on 24 futures"
+currency = "USD"
+frequency = "D"
+years = 8
+assets = 24
+vol = 0.12
+quirks = ["fat_tails", "day_first_dates"]
+signal = true
+accent = "#15803d"
+
+[[fund]]
+slug = "kelsall"
+name = "Kelsall Direct Lending"
+kind = "Senior secured direct lending"
+currency = "GBP"
+frequency = "Q"
+years = 7
+assets = 30
+vol = 0.04
+quirks = ["smoothed", "delisting"]
+accent = "#334155"
+
+[[fund]]
+slug = "langridge"
+name = "Langridge Equity Market Neutral"
+kind = "Quantitative market-neutral equity"
+currency = "EUR"
+frequency = "D"
+years = 3
+assets = 300
+vol = 0.06
+quirks = ["long_short", "many_assets", "duplicate_column"]
+accent = "#0369a1"
+
+[[fund]]
+slug = "moorcroft"
+name = "Moorcroft Distressed Credit"
+kind = "Distressed debt and restructurings"
+currency = "USD"
+frequency = "M"
+years = 9
+assets = 28
+vol = 0.13
+quirks = ["jumps", "delisting", "gaps"]
+accent = "#7f1d1d"
+
+[[fund]]
+slug = "netherby"
+name = "Netherby Systematic FX"
+kind = "G10 currency momentum and carry"
+currency = "USD"
+frequency = "D"
+years = 6
+assets = 10
+vol = 0.09
+quirks = ["fat_tails", "leverage"]
+signal = true
+accent = "#1d4ed8"
+
+[[fund]]
+slug = "orrington"
+name = "Orrington Real Estate Securities"
+kind = "Listed property companies"
+currency = "GBP"
+frequency = "W"
+years = 7
+assets = 45
+vol = 0.15
+quirks = ["crash"]
+accent = "#a16207"
+
+[[fund]]
+slug = "penhallow"
+name = "Penhallow Structured Credit"
+kind = "ABS and RMBS tranches"
+currency = "USD"
+frequency = "M"
+years = 6
+assets = 25
+vol = 0.05
+quirks = ["percent_units", "gaps"]
+accent = "#57534e"
+
+[[fund]]
+slug = "quarrington"
+name = "Quarrington Tail Hedge"
+kind = "Long volatility tail protection"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 8
+vol = 0.12
+quirks = ["positive_skew", "cash_asset"]
+accent = "#991b1b"
+
+[[fund]]
+slug = "redhill"
+name = "Redhill Digital Assets Market Maker"
+kind = "Crypto market making on 15 tokens"
+currency = "USD"
+frequency = "D365"
+years = 3
+assets = 15
+vol = 0.45
+quirks = ["fat_tails", "outlier", "gaps"]
+signal = true
+accent = "#ea580c"
+
+[[fund]]
+slug = "selworthy"
+name = "Selworthy Swiss Balanced"
+kind = "Balanced mandate, Swiss franc"
+currency = "CHF"
+frequency = "M"
+years = 15
+assets = 12
+vol = 0.07
+quirks = ["day_first_dates"]
+accent = "#dc2626"
+
+[[fund]]
+slug = "trevose"
+name = "Trevose Activist Equity"
+kind = "Concentrated activist equity, 12 names"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 12
+vol = 0.2
+quirks = ["jumps", "weights_column"]
+accent = "#1f2937"
+
+[[fund]]
+slug = "upwood"
+name = "Upwood Nordic Shipping"
+kind = "Shipping equities and freight"
+currency = "NOK"
+frequency = "W"
+years = 6
+assets = 20
+vol = 0.28
+quirks = ["fat_tails", "early_end"]
+accent = "#0f766e"
+
+[[fund]]
+slug = "vellacott"
+name = "Vellacott Sports Royalties"
+kind = "Media and music royalty streams"
+currency = "USD"
+frequency = "Q"
+years = 10
+assets = 14
+vol = 0.06
+quirks = ["smoothed", "repeated_date"]
+accent = "#7e22ce"
+
+[[fund]]
+slug = "westleigh"
+name = "Westleigh Pension Liability Hedge"
+kind = "Liability-driven gilts and swaps"
+currency = "GBP"
+frequency = "D"
+years = 8
+assets = 16
+vol = 0.09
+quirks = ["leverage", "crash"]
+accent = "#155e75"
+
+[[fund]]
+slug = "yelverton"
+name = "Yelverton Asia Pacific Long/Short"
+kind = "Asia ex-Japan equity long/short"
+currency = "USD"
+frequency = "D"
+years = 4
+assets = 120
+vol = 0.17
+quirks = ["long_short", "gaps", "text_column"]
+signal = true
+accent = "#9a3412"
+
+[[fund]]
+slug = "zetland"
+name = "Zetland Short-Duration Treasury"
+kind = "Short Treasury ladder with a cash sleeve"
+currency = "USD"
+frequency = "D"
+years = 4
+assets = 9
+vol = 0.02
+quirks = ["cash_asset", "duplicate_column"]
+accent = "#0c4a6e"
