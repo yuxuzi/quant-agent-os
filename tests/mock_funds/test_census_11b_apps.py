@@ -152,7 +152,7 @@ def test_performance_report_reproduces_known_answers_at_the_nav_file(
 def test_kittering_calendar_days_are_annualised_on_365_periods(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Fixed in 1.0.5 (P-2): before, 252 periods put the return 1.80 points high, the vol 6.13 low."""
+    """Fixed in 1.0.5 (P-2): 252 periods put the return 1.80 points high and the vol 6.13 low."""
     _copy(census, "kittering", "nav", tmp_path)
     _perf_config(tmp_path, "kittering_nav.csv", 'benchmark = "benchmark"\n')
 

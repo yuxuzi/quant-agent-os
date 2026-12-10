@@ -85,9 +85,9 @@ def test_a_column_of_dates_is_read_in_the_one_order_that_reads_them_all(
 
 
 def test_a_panel_refuses_non_positive_prices_and_aligns_other_files() -> None:
-    with pytest.raises(TableError, match="positive: A is 0 on .*a total loss"):
+    with pytest.raises(TableError, match=r"positive: A is 0 on .*a total loss"):
         data.Panel(DATES, ["A"], np.array([[1.0], [0.0], [2.0]]))
-    with pytest.raises(TableError, match="positive: A is -0.02 .*a file of returns"):
+    with pytest.raises(TableError, match=r"positive: A is -0\.02 .*a file of returns"):
         data.Panel(DATES, ["A"], np.array([[0.01], [-0.02], [0.03]]))
     panel = data.Panel(DATES, ["A", "B"], np.ones((3, 2)))
     signal = Table(DATES[1:], ["B", "C"], np.array([[5.0, 9.0], [6.0, 9.0]]))
