@@ -105,8 +105,12 @@ def render_markdown(report: Report) -> str:
 
 
 def _context_lines(report: Report) -> list[str]:
-    """One line per dataset the calls read, from their ``data_context`` outputs, each said once."""
-    seen: dict[str, str] = {}
+    """One line per dataset the calls read, from their ``data_context`` outputs.
+
+    Calls that saw a dataset differently, such as one with ``as_of`` that found it stale, each add
+    their own wording to its line; the same wording is said once.
+    """
+    seen: dict[str, list[str]] = {}
     for call in report.tool_calls:
         for item in (call.output or {}).get("data_context", []) or []:
             parts = [
@@ -122,5 +126,9 @@ def _context_lines(report: Report) -> list[str]:
                 parts.append(f"vintage {item['vintage']}")
             if item.get("stale"):
                 parts.append(f"stale on {item.get('as_of')}")
-            seen.setdefault(str(item["dataset"]), ", ".join(parts))
-    return [f"Context: {name}: {text}." for name, text in sorted(seen.items()) if text]
+            texts = seen.setdefault(str(item["dataset"]), [])
+            if parts and (text := ", ".join(parts)) not in texts:
+                texts.append(text)
+    return [
+        f"Context: {name}: {'; '.join(texts)}." for name, texts in sorted(seen.items()) if texts
+    ]

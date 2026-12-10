@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import tempfile
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -149,9 +148,9 @@ def _publish(target: Path, text: str, write_assets: Callable[[Path], None] | Non
     backup: Path | None = None
     try:
         if write_assets is not None:
-            staging = Path(tempfile.mkdtemp(dir=parent, prefix=f".{folder}."))
+            staging = parent / f".{folder}.{uuid.uuid4().hex}"
+            staging.mkdir(0o777)  # as a plain mkdir would: the umask sets who may read it
             write_assets(staging)
-            staging.chmod(0o755)  # mkdtemp makes the folder private; a report folder is readable
         if final.exists():
             backup = parent / f".{folder}.old-{uuid.uuid4().hex}"
             final.rename(backup)
@@ -178,12 +177,13 @@ def _publish(target: Path, text: str, write_assets: Callable[[Path], None] | Non
 
 
 def _temp_text(parent: Path, name: str, text: str) -> Path:
-    """``text`` in a new temporary file beside the target, readable as a text file is."""
-    descriptor, path = tempfile.mkstemp(dir=parent, prefix=f".{name}.")
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+    """``text`` in a new temporary file beside the target, created as a plain write would create it,
+    so the umask, not this code, sets who may read it."""
+    path = parent / f".{name}.{uuid.uuid4().hex}"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags, 0o666), "w", encoding="utf-8") as handle:
         handle.write(text)
-    os.chmod(path, 0o644)
-    return Path(path)
+    return path
 
 
 def _asset_folder(target: Path) -> str:

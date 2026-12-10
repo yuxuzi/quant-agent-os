@@ -19,6 +19,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **Pre-release review of 1.0.4.** `cleaning.Versions.commit` refuses while another commit to the same folder
+  runs (a `commit.lock` file), so two commits never write the same version; the retry of an interrupted
+  commit is unchanged. `report.write_report` creates Markdown and Quarto files and their chart folders as a
+  plain write would, so the umask sets who may read them (the release candidate's atomic write had made
+  them readable by every local user).
 - **Bad input refused by name**, as the 25 toolbox scenarios found
   (`examples/mock-funds/toolbox-scenarios/FINDINGS.md`): a tail `cutoff` outside 0 to 1 in
   `value_at_risk`, `expected_shortfall`, and `risk.expected_shortfall_contributions` (was numpy's percentile

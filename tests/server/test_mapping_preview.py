@@ -509,3 +509,65 @@ def test_a_dataset_is_built_once_per_table_read(tmp_path: Path) -> None:
     os.utime(tmp_path / "close.csv", (1, 1))  # a changed file is read again
     rebuilt = store.get("px_close")
     assert rebuilt is not first and rebuilt.columns["AAA"] == [11.0]
+
+
+def test_a_csv_row_short_of_its_header_is_named_not_raised(mapping: Path, engine: Any) -> None:
+    (mapping.parent / "close.csv").write_text("day,ticker,px\n2024-01-31,AAA\n", encoding="utf-8")
+
+    problems = _store(mapping, engine).validate()
+
+    assert any("line 2 of close.csv has 2 cells; its header has 3" in p for p in problems)
+
+
+def test_a_query_whose_columns_collide_is_named_not_raised(mapping: Path, engine: Any) -> None:
+    mapping.write_text(
+        mapping.read_text(encoding="utf-8").replace(
+            "SELECT DT, SECURITY_ID, RET_USD, DESK FROM ret_usd",
+            "SELECT DT, SECURITY_ID, RET_USD, DESK, DESK AS desk FROM ret_usd",
+        ),
+        encoding="utf-8",
+    )
+
+    problems = _store(mapping, engine).validate()
+
+    assert any("collide once lower-cased" in p for p in problems)
+
+
+def test_a_blank_fund_column_pivoted_on_is_refused_not_served_as_none(tmp_path: Path) -> None:
+    (tmp_path / "close.csv").write_text(
+        "day,ticker,px,desk\n2024-01-31,AAA,10.5,alpha\n2024-02-29,AAA,11,\n", encoding="utf-8"
+    )
+    path = tmp_path / "mapping.toml"
+    path.write_text(
+        """
+[[tables.prices]]
+adapter = "csv"
+path = "close.csv"
+columns = { date = "day", instrument = "ticker", value = "px", desk = "desk" }
+constants = { field = "close", source = "vendor" }
+
+[datasets.px_by_desk]
+table = "prices"
+wide_by = "desk"
+""",
+        encoding="utf-8",
+    )
+    store = MappedDatasetStore(load_mapping(path, []), {})
+
+    with pytest.raises(MappingError) as caught:
+        store.get("px_by_desk")
+
+    assert "has no desk at date '2024-02-29'" in str(caught.value)
+    assert any("has no desk" in p for p in store.validate())
+
+
+def test_a_dataset_id_the_file_store_would_refuse_is_refused(mapping: Path) -> None:
+    mapping.write_text(
+        mapping.read_text(encoding="utf-8") + '\n[datasets."Px Ret!"]\ntable = "prices"\n'
+        'wide_by = "instrument"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(MappingError) as caught:
+        load_mapping(mapping, ["warehouse"])
+
+    assert "Dataset id 'Px Ret!' must be lowercase" in str(caught.value)

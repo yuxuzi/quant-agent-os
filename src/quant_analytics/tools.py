@@ -324,6 +324,7 @@ class _Resolver:
     def __init__(self, store: DatasetStore | None) -> None:
         self.store = store
         self.loaded: dict[str, Dataset] = {}
+        self.read_columns: dict[str, set[str]] = {}  # by dataset, where a call names its columns
 
     def dataset(self, dataset_id: str) -> Dataset:
         if self.store is None:
@@ -339,7 +340,7 @@ class _Resolver:
         """Each loaded dataset's context, and a warning for each one stale or late on ``as_of``."""
         contexts, warnings = [], []
         for table in self.loaded.values():
-            context = data_context(table, as_of)
+            context = data_context(table, as_of, self.read_columns.get(table.id, ()))
             contexts.append(context)
             warnings += stale_warnings(context)
         return contexts, warnings
@@ -347,6 +348,8 @@ class _Resolver:
     def aligned(self, references: dict[str, ColumnRef]) -> Aligned:
         """Return the series ``references`` name, joined on their index, without missing rows."""
         tables = {ref.dataset: self.dataset(ref.dataset) for ref in references.values()}
+        for ref in references.values():
+            self.read_columns.setdefault(ref.dataset, set()).add(ref.column)
         columns = {name: tables[ref.dataset].column(ref.column) for name, ref in references.items()}
         rows, dates, notes = _common_rows(list(tables.values()))
         positions = {name: rows[references[name].dataset] for name in references}

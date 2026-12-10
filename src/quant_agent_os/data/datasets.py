@@ -23,8 +23,8 @@ import math
 import os
 import re
 import statistics
-import tempfile
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -159,8 +159,8 @@ class Dataset(BaseModel):
 
     @property
     def source_date(self) -> str | None:
-        """The index of the last row holding any value, or None when no row does."""
-        if not self.index:
+        """The last date holding any value; None if no row does or the index holds no dates."""
+        if not self.index or self.dates is None:
             return None
         for row in range(self.rows - 1, -1, -1):
             if any(not math.isnan(values[row]) for values in self.columns.values()):
@@ -448,6 +448,7 @@ class GuardedDatasetStore:
 
 
 _LOCK_TIMEOUT_SECONDS = 10.0
+_O_BINARY = getattr(os, "O_BINARY", 0)  # Windows would otherwise translate line endings
 
 
 @contextmanager
@@ -461,13 +462,19 @@ def _dataset_lock(
         try:
             handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             break
-        except (FileExistsError, PermissionError):  # Windows: a lock still being deleted
-            if time.monotonic() >= deadline:
+        except FileExistsError:
+            pass
+        except PermissionError:
+            if os.name != "nt":  # Windows: a lock still being deleted; elsewhere a real refusal
                 raise DatasetError(
-                    f"Dataset {dataset_id!r} is being added by another command (lock {lock}); try "
-                    "again, or remove the lock file if no other command is running."
+                    f"Dataset {dataset_id!r} cannot be added: no permission to write in {root}."
                 ) from None
-            time.sleep(0.05)
+        if time.monotonic() >= deadline:
+            raise DatasetError(
+                f"Dataset {dataset_id!r} is being added by another command (lock {lock}); try "
+                "again, or remove the lock file if no other command is running."
+            )
+        time.sleep(0.05)
     try:
         yield
     finally:
@@ -476,10 +483,13 @@ def _dataset_lock(
 
 
 def _replace(target: Path, data: bytes) -> None:
-    """Write ``data`` to a file of this writer's own, then move it onto ``target``."""
-    handle, partial = tempfile.mkstemp(
-        dir=target.parent, prefix=f".{target.name}.", suffix=".partial"
-    )
+    """Write ``data`` to a file of this writer's own, then move it onto ``target``.
+
+    The file is created as a plain write would create it, so the umask, not this code, sets who may
+    read it.
+    """
+    partial = str(target.parent / f".{target.name}.{uuid.uuid4().hex}.partial")
+    handle = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_BINARY, 0o666)
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)

@@ -48,8 +48,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from quant_agent_os.data import Dataset, DatasetError, UnknownDatasetError, parse_dataset
+from quant_agent_os.data.datasets import check_dataset_id
 from quant_platform.sql_store import DatasetReadError, _database_errors
-from quant_toolbox.data import TableError, fetch_rows, model, parse_date
+from quant_toolbox.data import SqlError, TableError, fetch_rows, model, parse_date
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -242,6 +243,10 @@ def _dataset(
         problems.append(f"{where} must be a table of settings.")
         return None
     count = len(problems)
+    try:
+        check_dataset_id(dataset_id)
+    except DatasetError as error:
+        problems.append(str(error))
     problems.extend(
         f"{where}: unknown setting '{key}'." for key in entry if key not in _DATASET_KEYS
     )
@@ -435,6 +440,13 @@ class MappedDatasetStore:
         if not rows:
             raise MappingError(f"Dataset '{dataset_id}' has no rows in table {item.table}.")
         dated = _is_date(item.table, item.index)
+        if item.wide_by is not None and (
+            blank := next((row for row in rows if row.get(item.wide_by) in (None, "")), None)
+        ):
+            raise MappingError(
+                f"Dataset '{dataset_id}' has no {item.wide_by} at {item.index} "
+                f"{str(blank.get(item.index))!r}, so that value has no column to go in."
+            )
         if item.wide_by is not None and dated:
             try:
                 wide = model.to_wide(
@@ -527,6 +539,8 @@ class MappedDatasetStore:
                 raise DatasetReadError(
                     f"{where} could not be read: the database could not run its query."
                 ) from error
+            except SqlError as error:  # the result's shape, such as colliding column names
+                raise MappingError(f"{where}: {error}") from error
             names = list(result.columns)
             rows: list[list[object]] = [list(row) for row in result.rows]
             lookup = {name: at for at, name in enumerate(names)}
@@ -539,7 +553,16 @@ class MappedDatasetStore:
                 raise MappingError(f"{where}: no CSV file at {part.path.name}.") from error
             reader = csv.reader(io.StringIO(text))
             names = next(reader, [])
-            rows = [list(row) for row in reader if any(cell.strip() for cell in row)]
+            rows = []
+            for row in reader:
+                if not any(cell.strip() for cell in row):
+                    continue
+                if len(row) != len(names):
+                    raise MappingError(
+                        f"{where}: line {reader.line_num} of {part.path.name} has {len(row)} "
+                        f"cells; its header has {len(names)}."
+                    )
+                rows.append(list(row))
             lookup = {name: at for at, name in enumerate(names)}
             wanted = dict(part.columns)
         if missing := [source for source in wanted.values() if source not in lookup]:

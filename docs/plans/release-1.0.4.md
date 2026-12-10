@@ -207,6 +207,20 @@ Corrections an operator needed: none. One message to expect, now in the guide: w
 fixed: no documented path went from the operator's own file to a result without an AI client (the guide),
 and the report did not say how old the data was (C4, step 4).
 
+### Pre-release review (2026-12-09)
+
+A review of everything since v1.0.3 found 15 problems; 11 are fixed in the release, and one in part (the changelogs'
+"Pre-release review" entries), each with a test. Left for 1.1, with the reason:
+
+- `DirectoryDatasetStore.get` reads a dataset's file and its index marker without the lock `put` holds, so a
+  read during an add can pair one add's data with the other's index. Present in 1.0.3 as well; a fix
+  changes the marker's format.
+- A lock file left by a killed `qaos data add` or cleaning commit stays until someone removes it; the
+  message names the file. An owner or an expiry for the lock is for 1.1.
+- The mapping preview's cache lock is held during a source read (already listed above).
+- In the HTML slide deck a one-column group at the top of a slide is drawn at the two-column width, where
+  the PDF deck uses the full width. Cosmetic.
+
 ## 4. Release exit criteria
 
 Ship 1.0.4 when the criteria marked 1.0.4 have evidence, the two mock-fund mapping rehearsals pass from
