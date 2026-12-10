@@ -16,6 +16,7 @@ Every name and number is fictional and generated.
 | [`census_research.py`](census_research.py) | The funds' research files for 1.1's studies: a planted edge, noise, and a look-ahead leak per fund, with what each is. It imports nothing of the platform |
 | [`census_study.py`](census_study.py) | `StudyBench`: one fund's study as a client and its user run it (register, search, `selection_report`, the holdout), recorded in a run store. The tests `tests/mock_funds/test_census_11_*.py` drive it, one scenario per fund |
 | [`FINDINGS.md`](FINDINGS.md) | What the census measured, what changed because of it, and what is left |
+| [`findings-11b/`](findings-11b/) | Round 1.1b at 50 funds: the released tools, Quant Toolbox's `qf`, the generated applications, and loop 2, each finding tagged for 1.0.5 or 1.1 |
 | [`tests/mock_funds/test_census.py`](../../../tests/mock_funds/test_census.py) | Keeps every finding true |
 
 ```bash
@@ -32,3 +33,4 @@ uv run pytest tests/mock_funds/test_census.py
 | Appraisal smoothing | eskerfield, ivelmoor, northam |
 | Long/short, leverage, 400 names, a cash sleeve | harrowby, lowther, quenby, thornbury; quenby, whitlock; lowther; dunmore, varley |
 | Returns in percent, a repeated date, a text column, weights as a column | ulverston; yarrowby; zennor; whitlock |
+| A fat-finger outlier, day-first dates, a -100% delisting, a duplicated column | dovercourt, hartsdown, redhill; juniper, selworthy; kelsall, moorcroft; langridge, zetland |

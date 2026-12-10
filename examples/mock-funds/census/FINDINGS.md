@@ -89,3 +89,24 @@ run end to end. At 400 names a report is 6.4 KB and a backtest 0.22 s.
 | E-17 | An asset blank on 67% of in-sample rows draws no warning in a backtest | brackenridge | 522 of 783 rows | A coverage warning, as risk has |
 | B-10, C-7, E-6 | The holdout's bars are fewer than its rows (lag and horizon), unexplained | dunmore, northam, glenhollow | 194 of 196; 13 of 15; 23 of 24 | Say how many bars the lag uses |
 | A-2 | The planted edge at strength 0.4 has an annual Sharpe of 16.5; 0.15 still passes and 0.05 does not | thornbury, tidewater | `test_census_11_gate.py` | Lower the census default to 0.15 when the pinned numbers are next rebaselined |
+
+## Round 1.1b: 1.1 as a milestone at 50 funds (2026-12-10)
+
+The census grew to 50 funds with four new habits: a fat-finger outlier, day-first dates, a -100%
+delisting, and a duplicated column. Four fund-round agents ran the released tools (R), Quant Toolbox's
+`qf` (T), the generated applications (P), and loop 2 (L) at them; 168 tests in
+`tests/mock_funds/test_census_11b_*.py` keep their findings true. Each finding is tagged for
+[1.0.5](../../../docs/plans/release-1.0.5.md) (no public name changes) or
+[1.1](../../../docs/plans/release-1.1.md), whose step lists carry them.
+
+| Group | Findings | Highest |
+| --- | --- | --- |
+| [Released tools](findings-11b/released.md) | 24 | Calendar-day and day-first dates, outliers refused as "give them as fractions", a tear-sheet crash on percent returns |
+| [Quant Toolbox `qf`](findings-11b/toolbox.md) | 28 | Day-first dates read month-first, then scrambled by `sort_dates`; daily percent returns passed silently |
+| [Applications](findings-11b/apps.md) | 20 | Calendar-day data annualized at 252 (kittering's volatility 6.13 points low); "Net Sharpe nan" on monthly prices |
+| [Loop 2](findings-11b/loop.md) | 16 | Outliers refuse every backtest; a failing gate with no failed check named |
+
+What held: the plain funds match their known answers to 1e-9; `qf.check` finds nothing on 11 clean funds;
+the gate passes the planted edge and fails noise and the leak at ashcombe, juniper, and netherby; the
+holdout opens once; the ledger keeps each call's study, window, and fingerprint.
+
