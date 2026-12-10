@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-09
+
 ### Added
 
 - **`quality.frame.explore`: profile a DataFrame in a notebook.** Import `from quant_toolbox.quality import
@@ -18,6 +20,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **Pre-release review of 1.0.4.** `cleaning.Versions.commit` refuses while another commit to the same folder
+  runs (a `commit.lock` file), so two commits never write the same version; the retry of an interrupted
+  commit is unchanged. `report.write_report` creates Markdown and Quarto files and their chart folders as a
+  plain write would, so the umask sets who may read them (the release candidate's atomic write had made
+  them readable by every local user).
 - **Bad input refused by name**, as the 25 toolbox scenarios found
   (`examples/mock-funds/toolbox-scenarios/FINDINGS.md`): a tail `cutoff` outside 0 to 1 in
   `value_at_risk`, `expected_shortfall`, and `risk.expected_shortfall_contributions` (was numpy's percentile
@@ -52,6 +59,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - HTML slides: a static chart in a group of more than two columns is sized to its own cell, not the two-column width.
 - The public API lock now pins each tuple, string, int, and float constant's value, so a change to one (such as `REPORT_FORMATS` gaining `.qmd`) is caught. No public name changed.
 - Report options: `slide_rows` must be a whole number; a fraction such as 1.5 is refused.
+
+- `data.model.TABLES["holdings"]` takes `quantity` as optional, so a benchmark that has weights and no
+  shares can be a holding. `validate("holdings", ...)` refuses a table with none of `quantity`,
+  `market_value`, and `weight`, naming all three.
 
 ## [1.0.3] - 2026-12-06
 

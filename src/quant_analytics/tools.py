@@ -40,6 +40,7 @@ from quant_agent_os.tools.references import MAX_DATASETS
 from quant_analytics.computed import (
     MAX_ASSETS,
     MAX_FACTORS,
+    DataContext,
     ModelRisk,
     PerformanceInput,
     PerformanceOutput,
@@ -64,6 +65,7 @@ from quant_analytics.signals import (
     default_horizons,
     slow_signal,
 )
+from quant_analytics.staleness import data_context, stale_warnings
 from quant_toolbox.performance import backend as metrics_backend
 from quant_toolbox.research import DELISTING_RETURN, TRADE_LAG
 from quant_toolbox.risk import MEASURE_CONVENTIONS
@@ -150,9 +152,19 @@ class ColumnsRef(BaseModel):
     columns: list[str] = Field(min_length=1, max_length=MAX_FACTORS)
 
 
+AS_OF_FIELD = Field(
+    default=None,
+    description=(
+        "The date the results should be current on. Each dataset read whose last observation is "
+        "more than two of its periods earlier is flagged stale, with a warning"
+    ),
+)
+
+
 class PerformanceRequest(BaseModel):
     """`PerformanceInput` with series by value or by reference."""
 
+    as_of: date | None = AS_OF_FIELD
     series_id: str | None = Field(default=None, description="Default: dataset.column")
     returns: list[float] | ColumnRef
     benchmark: list[float] | ColumnRef | None = None
@@ -169,6 +181,7 @@ class PerformanceRequest(BaseModel):
 class RiskRequest(BaseModel):
     """`RiskInput` with returns by value or by reference."""
 
+    as_of: date | None = AS_OF_FIELD
     portfolio_id: str = Field(min_length=1)
     weights: dict[str, float] | None = Field(default=None, min_length=1, max_length=MAX_ASSETS)
     weights_ref: WeightsRef | None = None
@@ -231,6 +244,7 @@ DELISTING_FIELD = Field(
 class SignalRequest(Windowed):
     """A signal study."""
 
+    as_of: date | None = AS_OF_FIELD
     signal: FrameRef = SIGNAL_FRAME
     returns: FrameRef = RETURNS_FRAME
     horizons: list[int] | None = Field(
@@ -257,6 +271,7 @@ class SignalRequest(Windowed):
 class BacktestRequest(Windowed):
     """A signal backtest."""
 
+    as_of: date | None = AS_OF_FIELD
     signal: FrameRef = SIGNAL_FRAME
     returns: FrameRef = RETURNS_FRAME
     cost_bps: float = Field(ge=0.0, le=1000.0, description="Per unit of one-way turnover")
@@ -358,6 +373,7 @@ class _Resolver:
         self.store = store
         self.start, self.end = start, end
         self.loaded: dict[str, Dataset] = {}
+        self.read_columns: dict[str, set[str]] = {}  # by dataset, where a call names its columns
 
     def dataset(self, dataset_id: str) -> Dataset:
         if self.store is None:
@@ -371,9 +387,20 @@ class _Resolver:
     def versions(self) -> dict[str, str]:
         return {f"dataset:{d.id}": d.fingerprint for d in self.loaded.values()}
 
+    def context(self, as_of: date | None) -> tuple[list[DataContext], list[str]]:
+        """Each loaded dataset's context, and a warning for each one stale or late on ``as_of``."""
+        contexts, warnings = [], []
+        for table in self.loaded.values():
+            context = data_context(table, as_of, self.read_columns.get(table.id, ()))
+            contexts.append(context)
+            warnings += stale_warnings(context)
+        return contexts, warnings
+
     def aligned(self, references: dict[str, ColumnRef]) -> Aligned:
         """Return the series ``references`` name, joined on their index, without missing rows."""
         tables = {ref.dataset: self.dataset(ref.dataset) for ref in references.values()}
+        for ref in references.values():
+            self.read_columns.setdefault(ref.dataset, set()).add(ref.column)
         columns = {name: tables[ref.dataset].column(ref.column) for name, ref in references.items()}
         rows, dates, notes = _common_rows(list(tables.values()))
         positions = {name: rows[references[name].dataset] for name in references}
@@ -866,11 +893,13 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             risk_free=params.risk_free,
         )
         output = performance(resolved)
+        contexts, stale = resolver.context(params.as_of)
         return output.model_copy(
             update={
                 "conventions": {**output.conventions, "periods_per_year": chosen},
-                "warnings": [*notes, *disagreement, *output.warnings],
+                "warnings": [*stale, *notes, *disagreement, *output.warnings],
                 "data_versions": resolver.versions(),
+                "data_context": contexts,
             }
         )
 
@@ -951,15 +980,24 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             loaded, model_notes = resolver.factor_model(params.factor_model, list(weights))
             model, model_evidence = model_risk(params.portfolio_id, weights, *loaded)
             conventions["factor_model"] = MODEL_CONVENTION
+        contexts, stale = resolver.context(params.as_of)
         return output.model_copy(
             update={
                 "historical_stress": stress,
                 "historical_stress_note": stress_note,
                 "factor_model": model,
                 "conventions": conventions,
-                "warnings": [*notes, *disagreement, *output.warnings, *carried, *model_notes],
+                "warnings": [
+                    *stale,
+                    *notes,
+                    *disagreement,
+                    *output.warnings,
+                    *carried,
+                    *model_notes,
+                ],
                 "evidence": [*output.evidence, *stress_evidence, *model_evidence],
                 "data_versions": resolver.versions(),
+                "data_context": contexts,
             }
         )
 
@@ -991,14 +1029,16 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             lag=params.lag,
             delisting_return=params.delisting_return,
         )
+        contexts, stale = resolver.context(params.as_of)
         return output.model_copy(
             update={
                 "conventions": {
                     **output.conventions,
                     "horizons": f"{', '.join(map(str, horizons))} bars, {chosen}",
                 },
-                "warnings": [*notes, *output.warnings, *slow_signal(panel, horizons)],
+                "warnings": [*stale, *notes, *output.warnings, *slow_signal(panel, horizons)],
                 "data_versions": resolver.versions(),
+                "data_context": contexts,
             }
         )
 
@@ -1033,11 +1073,13 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             max_weight=params.max_weight,
             rebalance=params.rebalance,
         )
+        contexts, stale = resolver.context(params.as_of)
         return output.model_copy(
             update={
                 "conventions": {**output.conventions, "periods_per_year": chosen},
-                "warnings": [*notes, *disagreement, *output.warnings],
+                "warnings": [*stale, *notes, *disagreement, *output.warnings],
                 "data_versions": resolver.versions(),
+                "data_context": contexts,
             }
         )
 

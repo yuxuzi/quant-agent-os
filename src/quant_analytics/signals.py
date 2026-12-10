@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from quant_agent_os.data import infer_periods_per_year
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_agent_os.runtime import CallSeries, note_series
+from quant_analytics.computed import DataContext
 from quant_toolbox import data, research
 from quant_toolbox import performance as metrics
 
@@ -249,6 +250,9 @@ class SignalOutput(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     data_versions: dict[str, str] = Field(default_factory=dict)
+    data_context: list[DataContext] = Field(
+        default_factory=list, description="Each dataset read: its frequency, dates, and currency"
+    )
 
 
 def analyze_signal(
@@ -443,6 +447,9 @@ class BacktestOutput(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     data_versions: dict[str, str] = Field(default_factory=dict)
+    data_context: list[DataContext] = Field(
+        default_factory=list, description="Each dataset read: its frequency, dates, and currency"
+    )
 
 
 def _carried(signal: FloatArray) -> tuple[FloatArray, int]:

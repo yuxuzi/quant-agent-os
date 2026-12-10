@@ -3,7 +3,7 @@
     "CheckableDatasetStore": "_ProtocolMeta(*args, **kwargs)",
     "Dataset": "ModelMetaclass(*, id: str, columns: dict[str, list[float]], index_name: str | None = None, index: list[str] | None = None, fingerprint: str) -> None",
     "DatasetError": "type",
-    "DatasetInfo": "ModelMetaclass(*, id: str, rows: int, columns: list[str], column_count: int = 0, index_name: str | None = None, first_index: str | None = None, last_index: str | None = None, fingerprint: str, periods_per_year: int | None = None, missing_cells: int = 0) -> None",
+    "DatasetInfo": "ModelMetaclass(*, id: str, rows: int, columns: list[str], column_count: int = 0, index_name: str | None = None, first_index: str | None = None, last_index: str | None = None, fingerprint: str, periods_per_year: int | None = None, missing_cells: int = 0, frequency: str | None = None, source_date: str | None = None, currency: str | None = None, vintage: str | None = None) -> None",
     "DatasetStore": "_ProtocolMeta(*args, **kwargs)",
     "DirectoryDatasetStore": "type(root: 'Path') -> 'None'",
     "GuardedDatasetStore": "type(store: 'DatasetStore', access: 'AccessPolicy') -> 'None'",
@@ -69,7 +69,7 @@
   },
   "quant_platform": {
     "Catalog": "type(tools: 'list[ToolSpec[Any, Any]]' = <factory>, resources: 'list[ResourceSpec]' = <factory>, prompts: 'list[PromptSpec]' = <factory>, instructions: 'str' = 'Quant-Agent-OS: quantitative research tools with cited, computed evidence.', toolsets: 'dict[str, str]' = <factory>, policy: 'PermissionPolicy' = <factory>, access: 'AccessPolicy | None' = None, checks: 'dict[str, Callable[[], object]]' = <factory>, views: 'list[ViewSpec]' = <factory>) -> None",
-    "MappedDatasetStore": "type(mapping: 'MappingFile', sources: 'Mapping[str, Engine] | None' = None) -> 'None'",
+    "MappedDatasetStore": "type(mapping: 'MappingFile', sources: 'Mapping[str, Engine] | None' = None, *, ttl_seconds: 'float' = 300.0) -> 'None'",
     "MappingError": "type",
     "NotebookPlatform": "type(tools: 'list[ToolSpec[Any, Any]]', *, data: 'MemoryDatasetStore', research: 'ResearchApp | None', policy: 'PermissionPolicy', run_store: 'SqliteRunStore') -> 'None'",
     "ReportRequest": "ModelMetaclass(*, focus: Annotated[str, MinLen(min_length=1), MaxLen(max_length=500)], returns: quant_analytics.references.ColumnRef | None = None, benchmark: quant_analytics.references.ColumnRef | None = None, periods_per_year: Annotated[int | None, Ge(ge=1), Le(le=366)] = None) -> None",

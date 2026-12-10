@@ -29,6 +29,20 @@
         },
         "description": "`PerformanceInput` with series by value or by reference.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The date the results should be current on. Each dataset read whose last observation is more than two of its periods earlier is flagged stale, with a warning",
+            "title": "As Of"
+          },
           "benchmark": {
             "anyOf": [
               {
@@ -106,6 +120,104 @@
       },
       "output_schema": {
         "$defs": {
+          "DataContext": {
+            "description": "What a dataset the call read says of its source, and whether it is stale on ``as_of``.\n\n``source_date`` is the last date with a value. With an ``as_of`` date, ``periods_behind`` counts\nits periods after ``source_date`` (weekdays for daily data), and ``stale`` is True beyond\n`quant_toolbox.data.STALE_PERIODS` (decision 0038). ``vintage`` is the date the values were\nknown on, when the store keeps vintages. None means the dates or the store do not say.",
+            "properties": {
+              "as_of": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "As Of"
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Currency"
+              },
+              "dataset": {
+                "title": "Dataset",
+                "type": "string"
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Frequency"
+              },
+              "periods_behind": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Periods Behind"
+              },
+              "source_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Source Date"
+              },
+              "stale": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stale"
+              },
+              "vintage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Vintage"
+              }
+            },
+            "required": [
+              "dataset"
+            ],
+            "title": "DataContext",
+            "type": "object"
+          },
           "Evidence": {
             "description": "One statement in a report and the sources that support it.\n\n``retrieved`` statements quote or paraphrase a source, ``computed`` statements come from a\ndeterministic tool, and ``interpretation`` statements are model-generated and must be\nlabelled as such.",
             "properties": {
@@ -187,6 +299,14 @@
             "title": "Conventions",
             "type": "object"
           },
+          "data_context": {
+            "description": "Each dataset read: its frequency, dates, and currency",
+            "items": {
+              "$ref": "#/$defs/DataContext"
+            },
+            "title": "Data Context",
+            "type": "array"
+          },
           "data_versions": {
             "additionalProperties": {
               "type": "string"
@@ -248,7 +368,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "analyze_risk": {
       "input_schema": {
@@ -399,6 +519,20 @@
         },
         "description": "`RiskInput` with returns by value or by reference.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The date the results should be current on. Each dataset read whose last observation is more than two of its periods earlier is flagged stale, with a warning",
+            "title": "As Of"
+          },
           "asset_returns": {
             "anyOf": [
               {
@@ -559,6 +693,104 @@
               "percent_contribution"
             ],
             "title": "AssetRisk",
+            "type": "object"
+          },
+          "DataContext": {
+            "description": "What a dataset the call read says of its source, and whether it is stale on ``as_of``.\n\n``source_date`` is the last date with a value. With an ``as_of`` date, ``periods_behind`` counts\nits periods after ``source_date`` (weekdays for daily data), and ``stale`` is True beyond\n`quant_toolbox.data.STALE_PERIODS` (decision 0038). ``vintage`` is the date the values were\nknown on, when the store keeps vintages. None means the dates or the store do not say.",
+            "properties": {
+              "as_of": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "As Of"
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Currency"
+              },
+              "dataset": {
+                "title": "Dataset",
+                "type": "string"
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Frequency"
+              },
+              "periods_behind": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Periods Behind"
+              },
+              "source_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Source Date"
+              },
+              "stale": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stale"
+              },
+              "vintage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Vintage"
+              }
+            },
+            "required": [
+              "dataset"
+            ],
+            "title": "DataContext",
             "type": "object"
           },
           "Evidence": {
@@ -790,6 +1022,14 @@
             "title": "Conventions",
             "type": "object"
           },
+          "data_context": {
+            "description": "Each dataset read: its frequency, dates, and currency",
+            "items": {
+              "$ref": "#/$defs/DataContext"
+            },
+            "title": "Data Context",
+            "type": "array"
+          },
           "data_versions": {
             "additionalProperties": {
               "type": "string"
@@ -963,7 +1203,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "analyze_signal": {
       "input_schema": {
@@ -1005,6 +1245,20 @@
         },
         "description": "A signal study.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The date the results should be current on. Each dataset read whose last observation is more than two of its periods earlier is flagged stale, with a warning",
+            "title": "As Of"
+          },
           "delisting_return": {
             "default": -0.3,
             "description": "Earned once where returns stop early",
@@ -1106,6 +1360,104 @@
       },
       "output_schema": {
         "$defs": {
+          "DataContext": {
+            "description": "What a dataset the call read says of its source, and whether it is stale on ``as_of``.\n\n``source_date`` is the last date with a value. With an ``as_of`` date, ``periods_behind`` counts\nits periods after ``source_date`` (weekdays for daily data), and ``stale`` is True beyond\n`quant_toolbox.data.STALE_PERIODS` (decision 0038). ``vintage`` is the date the values were\nknown on, when the store keeps vintages. None means the dates or the store do not say.",
+            "properties": {
+              "as_of": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "As Of"
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Currency"
+              },
+              "dataset": {
+                "title": "Dataset",
+                "type": "string"
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Frequency"
+              },
+              "periods_behind": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Periods Behind"
+              },
+              "source_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Source Date"
+              },
+              "stale": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stale"
+              },
+              "vintage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Vintage"
+              }
+            },
+            "required": [
+              "dataset"
+            ],
+            "title": "DataContext",
+            "type": "object"
+          },
           "Evidence": {
             "description": "One statement in a report and the sources that support it.\n\n``retrieved`` statements quote or paraphrase a source, ``computed`` statements come from a\ndeterministic tool, and ``interpretation`` statements are model-generated and must be\nlabelled as such.",
             "properties": {
@@ -1485,6 +1837,14 @@
             "title": "Conventions",
             "type": "object"
           },
+          "data_context": {
+            "description": "Each dataset read: its frequency, dates, and currency",
+            "items": {
+              "$ref": "#/$defs/DataContext"
+            },
+            "title": "Data Context",
+            "type": "array"
+          },
           "data_versions": {
             "additionalProperties": {
               "type": "string"
@@ -1563,7 +1923,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "check_spec": {
       "input_schema": {
@@ -1720,7 +2080,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "describe_template": {
       "input_schema": {
@@ -2018,7 +2378,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "find_related_signals": {
       "input_schema": {
@@ -2436,7 +2796,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "get_source_passage": {
       "input_schema": {
@@ -2663,7 +3023,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "list_datasets": {
       "input_schema": {
@@ -2717,6 +3077,19 @@
                 "title": "Columns",
                 "type": "array"
               },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The currency the values are in",
+                "title": "Currency"
+              },
               "fingerprint": {
                 "description": "sha256 of the file; the dataset's data version",
                 "title": "Fingerprint",
@@ -2733,6 +3106,19 @@
                 ],
                 "default": null,
                 "title": "First Index"
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The name of periods_per_year",
+                "title": "Frequency"
               },
               "id": {
                 "title": "Id",
@@ -2783,6 +3169,32 @@
               "rows": {
                 "title": "Rows",
                 "type": "integer"
+              },
+              "source_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The last date with a value: the latest observation",
+                "title": "Source Date"
+              },
+              "vintage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The vintage served: the date the values were known on",
+                "title": "Vintage"
               }
             },
             "required": [
@@ -2906,7 +3318,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "research_report": {
       "input_schema": {
@@ -3394,7 +3806,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "run_backtest": {
       "input_schema": {
@@ -3458,6 +3870,20 @@
         },
         "description": "A signal backtest.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The date the results should be current on. Each dataset read whose last observation is more than two of its periods earlier is flagged stale, with a warning",
+            "title": "As Of"
+          },
           "benchmark": {
             "anyOf": [
               {
@@ -3897,6 +4323,104 @@
             "title": "BacktestSummary",
             "type": "object"
           },
+          "DataContext": {
+            "description": "What a dataset the call read says of its source, and whether it is stale on ``as_of``.\n\n``source_date`` is the last date with a value. With an ``as_of`` date, ``periods_behind`` counts\nits periods after ``source_date`` (weekdays for daily data), and ``stale`` is True beyond\n`quant_toolbox.data.STALE_PERIODS` (decision 0038). ``vintage`` is the date the values were\nknown on, when the store keeps vintages. None means the dates or the store do not say.",
+            "properties": {
+              "as_of": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "As Of"
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Currency"
+              },
+              "dataset": {
+                "title": "Dataset",
+                "type": "string"
+              },
+              "frequency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Frequency"
+              },
+              "periods_behind": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Periods Behind"
+              },
+              "source_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Source Date"
+              },
+              "stale": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Stale"
+              },
+              "vintage": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Vintage"
+              }
+            },
+            "required": [
+              "dataset"
+            ],
+            "title": "DataContext",
+            "type": "object"
+          },
           "DrawdownSummary": {
             "description": "One of the deepest drawdowns of net returns.",
             "properties": {
@@ -4048,6 +4572,14 @@
           "costs": {
             "$ref": "#/$defs/BacktestCosts"
           },
+          "data_context": {
+            "description": "Each dataset read: its frequency, dates, and currency",
+            "items": {
+              "$ref": "#/$defs/DataContext"
+            },
+            "title": "Data Context",
+            "type": "array"
+          },
           "data_versions": {
             "additionalProperties": {
               "type": "string"
@@ -4154,7 +4686,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "selection_report": {
       "input_schema": {
@@ -4670,7 +5202,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     "server_info": {
       "input_schema": {
@@ -4759,7 +5291,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.3"
+      "version": "1.0.4"
     }
   }
 }
