@@ -46,6 +46,8 @@ from quant_analytics.computed import (
     PerformanceOutput,
     RiskInput,
     RiskOutput,
+    _first_bad_return,
+    _return_cause,
     carried_forward_warnings,
     historical_stress,
     model_risk,
@@ -66,6 +68,7 @@ from quant_analytics.signals import (
     slow_signal,
 )
 from quant_analytics.staleness import data_context, stale_warnings
+from quant_toolbox.data import unusual_returns
 from quant_toolbox.performance import backend as metrics_backend
 from quant_toolbox.research import DELISTING_RETURN, TRADE_LAG
 from quant_toolbox.risk import MEASURE_CONVENTIONS
@@ -339,11 +342,15 @@ class FactorModelRef(BaseModel):
 
 
 class Aligned(NamedTuple):
-    """Series over the same rows, those rows' dates when known, and what was left out."""
+    """Series over the same rows, those rows' dates when known, and what was left out.
+
+    ``dropped`` is (rows kept, rows before dropping blanks) when blank rows were dropped, else None.
+    """
 
     series: dict[str, list[float]]
     dates: list[date] | None
     notes: list[str]
+    dropped: tuple[int, int] | None = None
 
 
 class FactorModel(NamedTuple):
@@ -437,6 +444,7 @@ class _Resolver:
             },
             [dates[row] for row in complete] if dates else None,
             notes,
+            (len(complete), len(kept)) if len(complete) < len(kept) else None,
         )
 
     def with_history(
@@ -464,11 +472,16 @@ class _Resolver:
             return weights, []
         kept = {name: weight for name, weight in weights.items() if name not in short}
         left = sum(weights[name] for name in short)
-        return kept, [
+        note = (
             f"Left out {len(short)} assets with returns on fewer than {MIN_HISTORY:.0%} of the "
             f"dates in '{table.id}': {_names(short)}. Their weight of {left:.2%} is not in the "
             "risk figures; the other assets keep their weights."
-        ]
+        )
+        for name in short:
+            ended = _total_loss_at_end(table, name)
+            if ended is not None:
+                note += f" {name}: its last return is a total loss (-100%) on {ended}."
+        return kept, [note]
 
     def panel(self, signal: FrameRef, returns: FrameRef) -> tuple[Panel, list[str]]:
         """Return the signal and returns on their shared dates and instruments, and notes.
@@ -507,11 +520,31 @@ class _Resolver:
             )
 
         returns_values = frame(right)
-        if (returns_values[np.isfinite(returns_values)] <= -1.0).any():
-            raise ValueError(
-                f"Returns in '{right.id}' must be above -1 (a loss of more than 100%); give them "
-                "as fractions, 0.01 for 1%."
+        for col, name in enumerate(shared):
+            # Blank cells (NaN) are left out cell by cell, not refused; only a finite value counts.
+            column = [float(v) if math.isfinite(v) else 0.0 for v in returns_values[:, col]]
+            problem = _first_bad_return(column)
+            if problem is not None:
+                at, value = problem
+                row = rows[right.id][at]
+                when = right.dates[row].isoformat() if right.dates else f"row {row + 1}"
+                raise ValueError(
+                    f"Returns in '{right.id}' must be above -1 (a loss of more than 100%): "
+                    f"'{name}' has {value:g} on {when}; {_return_cause(value, column)}."
+                )
+        blank = np.isnan(returns_values)
+        if blank.any():
+            per_column = blank.sum(axis=0)
+            most = int(np.argmax(per_column))
+            notes.append(
+                f"{int(blank.sum())} blank returns in '{right.id}', most in {shared[most]} "
+                f"({int(per_column[most])}); they are left out cell by cell."
             )
+        notes.extend(
+            _unusual_warnings(
+                {name: returns_values[:, col] for col, name in enumerate(shared)}, dates
+            )
+        )
         sources = [
             SourceRef(
                 source_id=table.id,
@@ -775,6 +808,38 @@ def _served_references(store: DatasetStore) -> dict[str, list[str]]:
     return served
 
 
+UNUSUAL_SHOWN = 3  # series whose unusual returns are spelled out; the rest are counted
+
+
+def _unusual_warnings(series: dict[str, Any], dates: list[date] | None) -> list[str]:
+    """Quant Toolbox's `unusual_returns` for each series, the first few spelled out.
+
+    A total loss, a value far outside its series' history (a fat finger, or a percent among
+    fractions), and smoothing are warned, not refused: the figures use the returns as given.
+    """
+    found = [
+        note
+        for name, values in series.items()
+        if (note := " ".join(unusual_returns(name, np.asarray(values, dtype=np.float64), dates)))
+    ]
+    if len(found) <= UNUSUAL_SHOWN:
+        return found
+    more = len(found) - UNUSUAL_SHOWN
+    return [*found[:UNUSUAL_SHOWN], f"{more} more series have unusual returns of the same kinds."]
+
+
+def _total_loss_at_end(table: Dataset, name: str) -> str | None:
+    """Return the date (or index label) of ``name``'s last finite return when it is -100% or
+    below, else None."""
+    values = table.columns[name]
+    last = next((at for at in range(len(values) - 1, -1, -1) if math.isfinite(values[at])), None)
+    if last is None or values[last] > -1.0:
+        return None
+    if table.dates is not None:
+        return table.dates[last].isoformat()
+    return table.index[last] if table.index else f"row {last + 1}"
+
+
 def _checked(table: Dataset, name: str) -> str:
     """Return ``name`` if ``table`` has that column, or raise naming its columns."""
     table.column(name)
@@ -820,14 +885,27 @@ def _common_rows(
     return rows, dates, notes
 
 
-def _frequency(supplied: int | None, dates: list[date] | None) -> tuple[int, str, list[str]]:
-    """Return the periods per year, how it was chosen, and any warning about it."""
+def _frequency(
+    supplied: int | None,
+    dates: list[date] | None,
+    dropped: tuple[int, int] | None = None,
+) -> tuple[int, str, list[str]]:
+    """Return the periods per year, how it was chosen, and any warning about it.
+
+    ``dropped`` is (dates kept, dates before) when rows with a blank were dropped to align series.
+    """
     inferred = infer_periods_per_year(dates) if dates else None
     if supplied is None:
         if inferred is None:
+            after = ""
+            if dropped is not None:
+                after = (
+                    f"after dropping rows with a blank in any series, {dropped[0]} of "
+                    f"{dropped[1]} dates remain; "
+                )
             raise ValueError(
-                "The dates do not show a frequency; pass periods_per_year (252 daily, 52 weekly, "
-                "12 monthly)."
+                "The dates do not show a frequency; "
+                f"{after}pass periods_per_year (252 daily, 52 weekly, 12 monthly)."
             )
         return inferred, f"{inferred}, inferred from the dates", []
     if inferred is not None and inferred != supplied:
@@ -879,12 +957,13 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             returns = aligned.series["returns"]
             benchmark = aligned.series.get("benchmark")
             dates, notes = aligned.dates, aligned.notes
+            dropped = aligned.dropped
             label = f"{params.returns.dataset}.{params.returns.column}"
         else:
             returns, label = params.returns, "series"
             benchmark = params.benchmark if isinstance(params.benchmark, list) else None
-            dates, notes = None, []
-        periods, chosen, disagreement = _frequency(params.periods_per_year, dates)
+            dates, notes, dropped = None, [], None
+        periods, chosen, disagreement = _frequency(params.periods_per_year, dates, dropped)
         resolved = PerformanceInput(
             series_id=params.series_id or label,
             returns=returns,
@@ -897,7 +976,13 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         return output.model_copy(
             update={
                 "conventions": {**output.conventions, "periods_per_year": chosen},
-                "warnings": [*stale, *notes, *disagreement, *output.warnings],
+                "warnings": [
+                    *stale,
+                    *notes,
+                    *disagreement,
+                    *output.warnings,
+                    *_unusual_warnings({resolved.series_id: returns}, dates),
+                ],
                 "data_versions": resolver.versions(),
                 "data_context": contexts,
             }
@@ -918,6 +1003,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         assets, factors = params.asset_returns, params.factor_returns
         dates: list[date] | None = None
         notes: list[str] = []
+        dropped: tuple[int, int] | None = None
         weights_from: str | None = None
         if params.weights_ref is not None:
             weights, weights_from, notes = resolver.weights(params.weights_ref)
@@ -942,6 +1028,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
                 }
             aligned = resolver.aligned(references)
             dates, notes = aligned.dates, [*notes, *aligned.notes]
+            dropped = aligned.dropped
             assets = {name: aligned.series[f"asset:{name}"] for name in weights}
             factors = (
                 {name: aligned.series[f"factor:{name}"] for name in factors.columns}
@@ -952,7 +1039,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             raise ValueError(
                 "Pass assets and factors the same way: both values or both references."
             )
-        periods, chosen, disagreement = _frequency(params.periods_per_year, dates)
+        periods, chosen, disagreement = _frequency(params.periods_per_year, dates, dropped)
         resolved = RiskInput(
             portfolio_id=params.portfolio_id,
             weights=weights,
@@ -961,7 +1048,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             periods_per_year=periods,
         )
         output = portfolio_risk(resolved)
-        carried = carried_forward_warnings(assets, dates)
+        carried = [*carried_forward_warnings(assets, dates), *_unusual_warnings(assets, dates)]
         stress, stress_note, stress_evidence = historical_stress(
             params.portfolio_id, weights, assets, dates, periods
         )

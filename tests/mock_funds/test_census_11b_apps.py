@@ -149,10 +149,10 @@ def test_performance_report_reproduces_known_answers_at_the_nav_file(
     assert row["Max drawdown"] == pytest.approx(known["max_drawdown"], abs=1e-9)
 
 
-def test_kittering_calendar_days_are_annualised_on_252_periods_today(
+def test_kittering_calendar_days_are_annualised_on_365_periods(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Measured: the report says 252 daily periods, the figures are off from the 365-day answer."""
+    """Fixed in 1.0.5 (P-2): 252 periods put the return 1.80 points high and the vol 6.13 low."""
     _copy(census, "kittering", "nav", tmp_path)
     _perf_config(tmp_path, "kittering_nav.csv", 'benchmark = "benchmark"\n')
 
@@ -160,11 +160,11 @@ def test_kittering_calendar_days_are_annualised_on_252_periods_today(
 
     assert done.returncode == 0, done.stderr
     text = next(tmp_path.glob("reports/*/report.md")).read_text()
-    assert "252 periods a year (daily, inferred from the dates)" in text
+    assert "365 periods a year (daily, calendar days, inferred from the dates)" in text
     row, known = _fund_row(tmp_path), _known(census, "kittering")
     assert known["periods_per_year"] == 365
-    assert row["Ann. return"] - known["annualized_return"] == pytest.approx(0.018017, abs=1e-5)
-    assert row["Ann. vol"] - known["annualized_volatility"] == pytest.approx(-0.061266, abs=1e-5)
+    assert row["Ann. return"] == pytest.approx(known["annualized_return"], abs=1e-9)
+    assert row["Ann. vol"] == pytest.approx(known["annualized_volatility"], abs=1e-9)
 
 
 def test_kittering_periods_set_to_365_match_the_known_answers(
@@ -196,25 +196,25 @@ def test_marlowe_plain_monthly_report_names_no_data_issue(
     assert "## Data notes" not in text
 
 
-def test_eskerfield_smoothing_is_named_nowhere_today(
+def test_eskerfield_smoothing_is_named_in_the_data_notes(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Appraisal smoothing understates volatility; the report says nothing about it."""
+    """Fixed in 1.0.5 (P-5): appraisal smoothing understates volatility, and the report says so."""
     _copy(census, "eskerfield", "nav", tmp_path)
     _perf_config(tmp_path, "eskerfield_nav.csv", 'benchmark = "benchmark"\n')
 
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 0, done.stderr
-    text = next(tmp_path.glob("reports/*/report.md")).read_text().lower()
-    assert "smooth" not in text
-    assert "## Data notes" not in text
+    text = next(tmp_path.glob("reports/*/report.md")).read_text()
+    notes = text.split("## Data notes", 1)[1]
+    assert "first-order autocorrelation of 0." in notes and "understate volatility" in notes
 
 
-# Day-first dates: the NAV file cannot be read by any profile today
+# Day-first dates: read since 1.0.5 (P-6), since only day first reads every date
 
 
-def test_juniper_day_first_nav_is_refused_by_the_report_today(
+def test_juniper_day_first_nav_is_read_by_the_report(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
     _copy(census, "juniper", "nav", tmp_path)
@@ -222,13 +222,15 @@ def test_juniper_day_first_nav_is_refused_by_the_report_today(
 
     done = _run(apps["performance-report"], tmp_path, "report")
 
-    assert done.returncode == 1
-    assert "'30/11/2018' is not an ISO date" in _last_line(done.stderr)
-    assert "add a loader" in _last_line(done.stderr)
-    assert not any(tmp_path.glob("reports/*"))
+    assert done.returncode == 0, done.stderr
+    text = next(tmp_path.glob("reports/*/report.md")).read_text()
+    assert "252 periods a year (daily, inferred from the dates)" in text
+    row, known = _fund_row(tmp_path), _known(census, "juniper")
+    assert row["Ann. return"] == pytest.approx(known["annualized_return"], abs=1e-9)
+    assert row["Ann. vol"] == pytest.approx(known["annualized_volatility"], abs=1e-9)
 
 
-def test_juniper_day_first_nav_is_refused_by_the_dashboard_today(
+def test_juniper_day_first_nav_is_read_by_the_dashboard(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
     _copy(census, "juniper", "nav", tmp_path)
@@ -238,8 +240,7 @@ def test_juniper_day_first_nav_is_refused_by_the_dashboard_today(
 
     done = _run(apps["fund-dashboard"], tmp_path, "build")
 
-    assert done.returncode == 1
-    assert "'30/11/2018' is not an ISO date" in _last_line(done.stderr)
+    assert done.returncode == 0, done.stderr
 
 
 def test_juniper_returns_file_is_read_as_252_daily_books(
@@ -267,13 +268,13 @@ def test_day_first_dates_have_no_config_setting_and_loaders_are_per_suffix_today
     assert "takes priority over the built-in readers for that suffix" in " ".join(loaders.split())
 
 
-# Outlier: a fat finger at 49.5%, under the 50% note
+# Outlier: a fat finger at 49.5%, under the 50% note, named since 1.0.5 (P-8)
 
 
-def test_hartsdown_outlier_is_silent_in_the_book_report_today(
+def test_hartsdown_outlier_is_named_in_the_book_report(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Measured: HAR040 has one return of 49.5% (a 100x fat finger), 29% vol, and no data note."""
+    """HAR040 has one return of -49.5% (a 100x fat finger) in a 29% vol book."""
     _copy(census, "hartsdown", "returns", tmp_path)
     _perf_config(tmp_path, "hartsdown_returns.csv")
 
@@ -286,8 +287,8 @@ def test_hartsdown_outlier_is_silent_in_the_book_report_today(
     assert worst.drop("HAR040").max() < 0.1
     text = next(tmp_path.glob("reports/*/report.md")).read_text()
     notes = text.split("## Data notes", 1)[1].split("## ", 1)[0] if "## Data notes" in text else ""
-    assert "HAR040" not in notes
-    assert "beyond" not in notes
+    assert "HAR040 has 1 return(s) more than 40 robust standard deviations" in notes
+    assert "the largest -49.51% on" in notes
     assert "HAR040 |" in text
 
 
@@ -306,23 +307,23 @@ def test_kelsall_delisting_is_named_in_data_notes_today(
     assert "KEL029 ends 2025-03-31, before the as-of date" in text
 
 
-# Weights as a column: no profile takes it
+# Weights as a column: no profile takes it (P-10, 1.1); since 1.0.5 the refusal says why (P-11)
 
 
-def test_trevose_weights_column_is_refused_by_risk_monitor_today(
+def test_trevose_weights_column_is_refused_by_risk_monitor_as_one_row_per_asset(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Measured: the message blames the dates, though the file has an asset per row."""
     _copy(census, "trevose", "weights", tmp_path)
     (tmp_path / "config.toml").write_text('positions = "trevose_weights.csv"\n', encoding="utf-8")
 
     done = _run(apps["risk-monitor"], tmp_path, "report")
 
     assert done.returncode == 1
-    assert _last_line(done.stderr).startswith("'TRE000' is not an ISO date")
+    assert "the first column holds 'TRE000', not a date" in _last_line(done.stderr)
+    assert "one row per asset" in _last_line(done.stderr)
 
 
-def test_trevose_weights_column_is_refused_by_strategy_backtest_today(
+def test_trevose_weights_column_is_refused_by_strategy_backtest_as_one_row_per_asset(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
     _copy(census, "trevose", "weights", tmp_path)
@@ -334,31 +335,34 @@ def test_trevose_weights_column_is_refused_by_strategy_backtest_today(
     )
 
     assert done.returncode == 1
-    assert _last_line(done.stderr).startswith("'TRE000' is not an ISO date")
+    assert "one row per asset" in _last_line(done.stderr)
 
 
-# Monthly and quarterly data run as daily: a NaN figure and no warning
+# Monthly and quarterly data on a daily application: refused since 1.0.5 (P-12), naming the fix
 
 
-@pytest.mark.parametrize("slug", ["eskerfield", "kelsall"])
-def test_monthly_or_quarterly_prices_give_a_nan_sharpe_without_a_warning_today(
-    apps: dict[str, Path], census: Path, tmp_path: Path, slug: str
+@pytest.mark.parametrize(
+    ("slug", "named"), [("eskerfield", "12 (monthly)"), ("kelsall", "4 (quarterly)")]
+)
+def test_monthly_or_quarterly_prices_are_refused_by_a_daily_application(
+    apps: dict[str, Path], census: Path, tmp_path: Path, slug: str, named: str
 ) -> None:
-    """Measured: a 252-bar lookback on 28 or 121 bars gives nan, exit 0, and no warning."""
+    """Before: a 252-bar lookback on 28 or 121 bars gave "Net Sharpe nan", exit 0, no warning."""
     _prices(census, slug, tmp_path)
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
 
     done = _run(apps["strategy-backtest"], tmp_path, "backtest")
 
-    assert done.returncode == 0, done.stderr
-    assert "Net Sharpe nan (in-sample)" in done.stdout
-    assert "warn" not in done.stdout.lower()
+    assert done.returncode == 1
+    line = _last_line(done.stderr)
+    assert f"Set periods_per_year = {named}" in line and "runs on 252 bars a year" in line
+    assert "Traceback" not in done.stderr
 
 
-def test_kelsall_prices_that_end_in_zero_are_refused_with_a_bare_message_today(
+def test_kelsall_prices_that_end_in_zero_are_refused_naming_the_asset_and_date(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Measured: a price file with a 0 (a delisting written as zero) gives one line, no asset."""
+    """Fixed in 1.0.5 (P-13): a price of 0 (a delisting written as zero) is named."""
     returns = pd.read_csv(census / "kelsall" / "kelsall_returns.csv", index_col=0)
     ((1 + returns).cumprod().where(returns.notna())).to_csv(tmp_path / "prices.csv")
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
@@ -366,14 +370,16 @@ def test_kelsall_prices_that_end_in_zero_are_refused_with_a_bare_message_today(
     done = _run(apps["strategy-backtest"], tmp_path, "backtest")
 
     assert done.returncode == 1
-    assert _last_line(done.stderr) == "Prices must be positive."
+    line = _last_line(done.stderr)
+    assert line.startswith("Prices must be positive: KEL029 is 0 on 2025-03-31")
+    assert "A price of 0 is a total loss" in line
     assert "Traceback" not in done.stderr
 
 
-def test_returns_file_given_as_prices_is_refused_with_the_same_bare_message_today(
+def test_returns_file_given_as_prices_is_refused_as_a_file_of_returns(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """A fund's returns cannot be the study or backtest input; no profile reads returns."""
+    """No profile reads returns (P-14, 1.1); since 1.0.5 the refusal says it looks like returns."""
     _copy(census, "kittering", "returns", tmp_path)
     (tmp_path / "config.toml").write_text('data = "kittering_returns.csv"\n', encoding="utf-8")
 
@@ -384,7 +390,9 @@ def test_returns_file_given_as_prices_is_refused_with_the_same_bare_message_toda
     ):
         done = _run(apps[profile], tmp_path, *args)
         assert done.returncode == 1, profile
-        assert _last_line(done.stderr) == "Prices must be positive.", profile
+        line = _last_line(done.stderr)
+        assert line.startswith("Prices must be positive: KIT"), (profile, line)
+        assert "usually mean a file of returns" in line, profile
 
 
 # Signal and quant-lab on the signal fund
@@ -458,10 +466,7 @@ def test_every_refusal_above_is_a_message_not_a_traceback(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
     """Measured across the refused cases: the stderr has no traceback, only a message."""
-    cases = {
-        "juniper-nav": ("performance-report", "juniper", "nav", "report"),
-        "trevose-weights": ("risk-monitor", "trevose", "weights", "report"),
-    }
+    cases = {"trevose-weights": ("risk-monitor", "trevose", "weights", "report")}
     for name, (profile, slug, suffix, command) in cases.items():
         work = tmp_path / name
         work.mkdir()

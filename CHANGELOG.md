@@ -58,6 +58,31 @@ All notable changes to this project are documented here. The format follows
   and never passes. A failed gate's statements name the best candidate's failed checks, `gate_bars` shows the
   CSCV `blocks`, and a spent holdout's message reads "The holdout of study 's1' was spent".
 
+## [1.0.5] - 2026-12-10
+
+### Fixed
+
+- A return at or below -1 is refused naming its series, period (and date, for a signal), and value, with the cause: a total loss (-100%), or a percent or mistyped series (census 1.1b, R-8, R-11 to R-13, R-16).
+- The risk tool's "Left out" warning says when a left-out asset's last return is a total loss, with its date (census 1.1b, R-11, R-12).
+- Day-first and month-first text dates are read when only one of the two reads every date in the column; a column both read (every day 12 or less) stays without dates, as before (census 1.1b, R-1, R-2, R-20).
+- "The dates do not show a frequency" says how many dates remain after rows with a blank are dropped (census 1.1b, R-20).
+- A CSV with a repeated or blank column name is refused naming the column (census 1.1b, R-14).
+- The panel reports how many blank returns there are, and the asset with most, as they are left out cell by cell (census 1.1b, L-10).
+- A dataset read retries when its file or index marker changes during the read, and is refused as being changed after three tries, rather than returning a mixed read (1.0.4 pre-release review).
+- The mapping cache lock is not held while a table is read, so one slow table does not hold up cached tables (1.0.4 pre-release review).
+- Quant Toolbox, from census round 1.1b at 50 funds: calendar-day data is annualized at 365, not 252;
+  day-first and month-first date columns are read; a tear sheet of percent returns no longer crashes;
+  refusals of non-positive prices and of one-row-per-asset files say what is wrong. New
+  `quant_toolbox.data.unusual_returns` and `parse_dates` (see its changelog).
+- The quant-apps strategy-backtest and alpha-research applications, and quant-baseline's quant-lab,
+  refuse prices whose dates do not match the bars a year they were made for, naming the right count;
+  monthly prices in a daily application printed "Net Sharpe nan" with no warning.
+- `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` warn about unusual returns
+  with Quant Toolbox's `unusual_returns`: a total loss, a value far outside its series' history (a fat
+  finger, or a percent among fractions), and smoothing, the first three series spelled out (census 1.1b,
+  R-9, R-10, L-4, P-5, P-8).
+- The census reads its NAV dates with `parse_dates`, so day-first funds get their tear sheets.
+
 ## [1.0.4] - 2026-12-09
 
 ### Added

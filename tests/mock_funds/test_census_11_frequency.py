@@ -142,7 +142,7 @@ def test_c2_eskerfield_sharpe_is_annualized_at_12_holds(funds_root: Path) -> Non
     assert recomputed == pytest.approx(2.8662, abs=1e-3)
 
 
-def test_c2_smoothed_returns_autocorrelation_is_not_mentioned_is_silent_today(
+def test_c2_smoothed_returns_autocorrelation_is_named_since_1_0_5(
     funds_root: Path,
 ) -> None:
     bench = _bench(funds_root, "eskerfield")
@@ -157,13 +157,13 @@ def test_c2_smoothed_returns_autocorrelation_is_not_mentioned_is_silent_today(
         for column in values.T
         if not np.isnan(column).any()
     ]
-    # The returns are strongly autocorrelated, and the report says nothing about it.
+    # The returns are strongly autocorrelated; since 1.0.5 the backtest's warnings say so.
     assert float(np.mean(lag_one)) > 0.5
     text = (
         report.model_dump_json().lower()
         + " ".join(w for r in records for w in _warnings(r)).lower()
     )
-    assert "autocorr" not in text and "smooth" not in text
+    assert "first-order autocorrelation" in text and "understate volatility" in text
 
     # The look-ahead candidate passes the gate at lag 1; the only warning on it says look-ahead.
     assert report.selected is not None

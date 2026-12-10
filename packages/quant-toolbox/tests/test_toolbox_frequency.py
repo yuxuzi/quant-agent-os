@@ -56,6 +56,17 @@ def test_the_frequency_is_inferred_from_the_dates(
     assert infer_frequency(dates) == expected
 
 
+def test_every_calendar_day_is_daily_at_365_and_business_days_stay_252() -> None:
+    days = [dt.date(2025, 1, 1) + dt.timedelta(days=offset) for offset in range(400)]
+
+    assert infer_frequency(days) == Frequency("daily, calendar days", 365)
+    assert check_frequency(days, 365) == Frequency("daily, calendar days", 365)
+    assert infer_frequency(_weekdays(400)) == Frequency("daily", 252)
+    # A weekday series with a few weekend postings (under a tenth) is still business days.
+    mixed = sorted([*_weekdays(400), dt.date(2025, 6, 7), dt.date(2025, 6, 8)])
+    assert infer_frequency(mixed) == Frequency("daily", 252)
+
+
 def test_a_stated_count_that_agrees_is_kept_and_unnamed_counts_have_no_name() -> None:
     assert check_frequency(_period_ends(24, 1), 12) == Frequency("monthly", 12)
     assert check_frequency(_period_ends(24, 2), 6) == Frequency("", 6)

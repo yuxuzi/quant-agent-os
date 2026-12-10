@@ -39,7 +39,7 @@
     "analyze_a_series": {
       "argument_bytes": 102,
       "calls": 2,
-      "result_bytes": 9513,
+      "result_bytes": 9660,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -51,7 +51,7 @@
     "analyze_portfolio_risk": {
       "argument_bytes": 123,
       "calls": 2,
-      "result_bytes": 4336,
+      "result_bytes": 4760,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -63,7 +63,7 @@
     "backtest_a_signal": {
       "argument_bytes": 75,
       "calls": 1,
-      "result_bytes": 6104,
+      "result_bytes": 6588,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -97,7 +97,7 @@
     "report_on_a_signal": {
       "argument_bytes": 66,
       "calls": 1,
-      "result_bytes": 7690,
+      "result_bytes": 7858,
       "skill": "quant-strategy",
       "skill_bytes": 4142,
       "success": true,
@@ -120,7 +120,7 @@
     "study_a_signal": {
       "argument_bytes": 63,
       "calls": 2,
-      "result_bytes": 6425,
+      "result_bytes": 6909,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -135,7 +135,7 @@
     "calls": 13,
     "definition_bytes": 17731,
     "instruction_bytes": 817,
-    "result_bytes": 50980,
+    "result_bytes": 52687,
     "skill_bytes": 18032,
     "skill_description_bytes": 1461,
     "success_rate": 1.0,
