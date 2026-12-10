@@ -23,13 +23,10 @@ def test_month_first_text_dates_with_dashes_are_read_when_the_whole_column_is_mo
     assert dataset.dates == [date(2018, 11, 30), date(2018, 12, 29), date(2019, 1, 31)]
 
 
-def test_a_column_both_readings_parse_is_refused_as_ambiguous() -> None:
-    with pytest.raises(DatasetError) as caught:
-        parse_dataset("nav", b"date,fund\n01/02/2024,0.01\n03/04/2024,0.02\n")
-    assert (
-        "Dataset 'nav' writes its dates as 01/02/2024, which is ambiguous between day first "
-        "and month first; write them as YYYY-MM-DD." in str(caught.value)
-    )
+def test_a_column_both_readings_parse_is_ambiguous_and_has_no_dates_as_before() -> None:
+    """First-of-month dates read both ways; 1.0.4 served them without dates, and still does."""
+    dataset = parse_dataset("nav", b"date,fund\n01/02/2024,0.01\n01/03/2024,0.02\n")
+    assert dataset.dates is None
 
 
 def test_labels_that_are_neither_reading_have_no_dates_as_before() -> None:

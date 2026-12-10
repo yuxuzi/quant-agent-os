@@ -118,15 +118,15 @@ class Dataset(BaseModel):
     def dates(self) -> list[date] | None:
         """The index as dates, or None when there is no index or a value is not a date.
 
-        Labels that are not ISO are read as day-first or month-first when the whole column is one
-        of those; a column that is both is refused (see `_column_dates`).
+        Labels that are not ISO are read as day-first or month-first when only one of those reads
+        the whole column (see `_column_dates`).
         """
         if not self.index:
             return None
         dates = [parse_date(value) for value in self.index]
         if None not in dates:
             return dates  # type: ignore[return-value]
-        return _column_dates(self.index, self.id)
+        return _column_dates(self.index)
 
     @property
     def periods_per_year(self) -> int | None:
@@ -210,11 +210,11 @@ _DAY_FIRST = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
 _MONTH_FIRST = ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y")
 
 
-def _column_dates(texts: list[str], dataset_id: str) -> list[date] | None:
+def _column_dates(texts: list[str]) -> list[date] | None:
     """Return the dates of a whole column of day-first or month-first labels, else None.
 
     Exactly one reading parsing every label is used. When both do, every day is 12 or less and
-    the column is ambiguous: refuse with `DatasetError`. Neither reading means None, as before.
+    the column is ambiguous; that, like neither reading, means None, as before.
     """
     stripped = [text.strip() for text in texts]
     readings: list[list[date]] = []
@@ -230,12 +230,8 @@ def _column_dates(texts: list[str], dataset_id: str) -> list[date] | None:
                 break
         if parsed is not None:
             readings.append(parsed)
-    if len(readings) == 2:
-        raise DatasetError(
-            f"Dataset '{dataset_id}' writes its dates as {texts[0]}, which is ambiguous between "
-            "day first and month first; write them as YYYY-MM-DD."
-        )
-    return readings[0] if readings else None
+    # Both readings (every day 12 or less) is ambiguous: no dates, as for any other labels.
+    return readings[0] if len(readings) == 1 else None
 
 
 def infer_periods_per_year(dates: list[date]) -> int | None:

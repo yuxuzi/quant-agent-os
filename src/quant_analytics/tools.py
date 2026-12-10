@@ -42,13 +42,13 @@ from quant_analytics.computed import (
     PerformanceOutput,
     RiskInput,
     RiskOutput,
+    _first_bad_return,
+    _return_cause,
     carried_forward_warnings,
-    first_bad_return,
     historical_stress,
     model_risk,
     performance,
     portfolio_risk,
-    return_cause,
 )
 from quant_analytics.references import ColumnRef
 from quant_analytics.signals import (
@@ -471,14 +471,14 @@ class _Resolver:
         for col, name in enumerate(shared):
             # Blank cells (NaN) are left out cell by cell, not refused; only a finite value counts.
             column = [float(v) if math.isfinite(v) else 0.0 for v in returns_values[:, col]]
-            problem = first_bad_return(column)
+            problem = _first_bad_return(column)
             if problem is not None:
                 at, value = problem
                 row = rows[right.id][at]
                 when = right.dates[row].isoformat() if right.dates else f"row {row + 1}"
                 raise ValueError(
                     f"Returns in '{right.id}' must be above -1 (a loss of more than 100%): "
-                    f"'{name}' has {value:g} on {when}; {return_cause(value, column)}."
+                    f"'{name}' has {value:g} on {when}; {_return_cause(value, column)}."
                 )
         blank = np.isnan(returns_values)
         if blank.any():

@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 - A return at or below -1 is refused naming its series, period (and date, for a signal), and value, with the cause: a total loss (-100%), or a percent or mistyped series (census 1.1b, R-8, R-11 to R-13, R-16).
 - The risk tool's "Left out" warning says when a left-out asset's last return is a total loss, with its date (census 1.1b, R-11, R-12).
-- Day-first and month-first text dates are read when the whole date column is one of them; a column that is both is refused as ambiguous (census 1.1b, R-1, R-2, R-20).
+- Day-first and month-first text dates are read when only one of the two reads every date in the column; a column both read (every day 12 or less) stays without dates, as before (census 1.1b, R-1, R-2, R-20).
 - "The dates do not show a frequency" says how many dates remain after rows with a blank are dropped (census 1.1b, R-20).
 - A CSV with a repeated or blank column name is refused naming the column (census 1.1b, R-14).
 - The panel reports how many blank returns there are, and the asset with most, as they are left out cell by cell (census 1.1b, L-10).

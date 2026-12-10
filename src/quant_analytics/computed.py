@@ -77,12 +77,12 @@ class ReturnsInput(BaseModel):
     @field_validator("returns")
     @classmethod
     def _finite(cls, values: list[float]) -> list[float]:
-        problem = first_bad_return(values)
+        problem = _first_bad_return(values)
         if problem is not None:
             at, value = problem
             raise ValueError(
                 "returns must be finite and above -1 (a loss of more than 100%): return "
-                f"{at + 1} is {value:g}; {return_cause(value, values)}"
+                f"{at + 1} is {value:g}; {_return_cause(value, values)}"
             )
         return values
 
@@ -105,7 +105,7 @@ class PerformanceInput(ReturnsInput):
         return self
 
 
-def first_bad_return(values: Sequence[float], loss_floor: bool = True) -> tuple[int, float] | None:
+def _first_bad_return(values: Sequence[float], loss_floor: bool = True) -> tuple[int, float] | None:
     """Return the position and value of the first return that is not finite, or (with
     ``loss_floor``) is at or below -1; None when every value is acceptable."""
     for at, value in enumerate(values):
@@ -114,7 +114,7 @@ def first_bad_return(values: Sequence[float], loss_floor: bool = True) -> tuple[
     return None
 
 
-def return_cause(value: float, values: Sequence[float]) -> str:
+def _return_cause(value: float, values: Sequence[float]) -> str:
     """Say what a bad simple return most likely is, given the series it sits in.
 
     Exactly -1 is a total loss, and the tools need the series to end before it. Below -1 in a
@@ -143,16 +143,16 @@ def _check_series(label: str, series: dict[str, list[float]], loss_floor: bool) 
     lengths = {len(values) for values in series.values()}
     if len(lengths) != 1:
         raise ValueError(f"{label} must all have the same number of periods")
-    bad = sorted(name for name, values in series.items() if first_bad_return(values, loss_floor))
+    bad = sorted(name for name, values in series.items() if _first_bad_return(values, loss_floor))
     if bad:
         first = bad[0]
         values = series[first]
-        at, value = first_bad_return(values, loss_floor) or (0, 0.0)
+        at, value = _first_bad_return(values, loss_floor) or (0, 0.0)
         floor = " and above -1 (a loss of more than 100%)" if loss_floor else ""
         more = f" ({len(bad)} series have such values)" if len(bad) > 1 else ""
         raise ValueError(
             f"{label} must be finite{floor}: '{first}' has {value:g} at period {at + 1}; "
-            f"{return_cause(value, values)}{more}"
+            f"{_return_cause(value, values)}{more}"
         )
     return lengths.pop()
 
