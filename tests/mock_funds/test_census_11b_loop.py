@@ -120,13 +120,13 @@ def test_the_leak_tagged_at_lag_zero_is_refused_before_it_runs(built: Path, slug
 # Scenario 2: the habit funds. The outlier is a fat finger 100 times too large.
 
 
-def test_hartsdown_outlier_is_silent_and_moves_the_sharpe_today(built: Path, clean: Path) -> None:
+def test_hartsdown_outlier_is_named_and_still_moves_the_sharpe(built: Path, clean: Path) -> None:
     as_built = StudyBench(FUNDS["hartsdown"], built)
     as_built.register()
     record = as_built.backtest(as_built.planted)
     assert record.status == "ok"
     texts = _warnings(record) + as_built.report().statements
-    assert not any("outlier" in t.lower() or "too large" in t.lower() for t in texts)
+    assert any("robust standard deviations" in t for t in texts)  # named since 1.0.5 (L-4)
     as_built_sharpe = as_built.report().candidates[0].sharpe_ratio
 
     fixed = StudyBench(FUNDS["hartsdown"], clean)
@@ -205,7 +205,7 @@ def test_redhill_annualizes_at_365_periods_as_its_calendar_says(clean: Path) -> 
     assert bench.report().gate == "pass"
 
 
-def test_redhill_gaps_are_silent_today(clean: Path) -> None:
+def test_redhill_gaps_are_counted_since_1_0_5(clean: Path) -> None:
     returns = pd.read_csv(clean / "redhill" / "redhill_returns.csv", index_col="date")
     blanks = int(returns.isna().sum().sum())
     bench = StudyBench(FUNDS["redhill"], clean)
@@ -215,7 +215,8 @@ def test_redhill_gaps_are_silent_today(clean: Path) -> None:
 
     texts = _warnings(record) + bench.report().statements
     assert blanks > 300  # measured 331 blank cells
-    assert not any(word in t.lower() for t in texts for word in ("blank", "gap", "missing"))
+    # L-10: the 240 blank cells inside the call's window (of 331 in the file) are counted.
+    assert "240 blank returns in 'redhill_returns', most in RED013 (22)" in texts[0], texts
 
 
 # Scenario 3: the holdout is spent once, and refused the second time.

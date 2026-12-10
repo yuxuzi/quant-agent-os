@@ -8,7 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from quant_toolbox.data import Panel, TableError, demo_panel, load_csv, parse_date
+from quant_toolbox.data import (
+    Panel,
+    TableError,
+    check_frequency,
+    demo_panel,
+    load_csv,
+    parse_date,
+)
+
+from . import config
 
 DataError = TableError
 __all__ = ["DataError", "Panel", "load_prices", "open_panel", "parse_date"]
@@ -55,9 +64,22 @@ def load_prices(path: Path) -> Panel:
     if not path.is_file():
         raise DataError(f"No price file at {path}; set data in config.toml or pass --prices.")
     if path.suffix.lower() == ".csv":
-        return Panel.from_table(load_csv(path))
+        return _checked(Panel.from_table(load_csv(path)), path)
 {%- if 'data-parquet' in components %}
     if path.suffix.lower() == ".parquet":
-        return load_parquet(path)
+        return _checked(load_parquet(path), path)
 {%- endif %}
     raise DataError(f"Unsupported price file {path.name}; use a .csv file.")
+
+
+def _checked(panel: Panel, path: Path) -> Panel:
+    """``panel``, once its dates agree with the bars a year this application was made for."""
+    try:
+        check_frequency(panel.dates, config.PERIODS_PER_YEAR)
+    except TableError as error:
+        raise DataError(
+            f"{path}: {error} This application runs on {config.PERIODS_PER_YEAR} bars a year "
+            "(PERIODS_PER_YEAR in config.py), so its lookbacks and annualized figures would be "
+            "wrong for these prices; change it there, or resample the prices."
+        ) from None
+    return panel

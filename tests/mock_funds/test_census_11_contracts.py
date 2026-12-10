@@ -323,7 +323,7 @@ def test_the_jumps_fail_the_gate_and_the_late_asset_does_not(
     }
 
 
-def test_a_tagged_backtest_does_not_warn_about_the_late_asset_is_silent_today(
+def test_a_tagged_backtest_counts_the_late_assets_blanks_since_1_0_5(
     census_root: Path,
 ) -> None:
     bench = _bench(census_root, "brackenridge", MemoryRunStore())
@@ -338,4 +338,4 @@ def test_a_tagged_backtest_does_not_warn_about_the_late_asset_is_silent_today(
     warnings = list((record.output or {}).get("warnings", []))
 
     assert blank_share == pytest.approx(0.667, abs=0.01)  # 522 of 783 in-sample rows
-    assert len(warnings) == 2 and not any(late in text for text in warnings)
+    assert any(f"most in {late} (522)" in text for text in warnings), warnings

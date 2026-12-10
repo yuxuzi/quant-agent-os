@@ -11,6 +11,37 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - **`quality.frame.fix`: fix a DataFrame in a notebook, with every change listed.** `qf.fix(df, *fixes, on=, allow=, **options)` applies fixes in order to a copy of the frame and returns a `Fixed`: `frame` (the fixed DataFrame), `changes` (one row per changed cell: fix, date, column, before, after; a dropped row has one row per column with `dropped` True), `applied`, `moved`, and `dropped`, with an HTML headline. Each fix has a class in `FIXES`: the structural fixes (`sort_dates`, `drop_repeated_rows`) always run; the semantic ones (`percent_to_decimal`, `flip_sign`, `scale`) and the lossy ones (`ffill`, `clip`, `drop_flagged_rows`) run only when `allow=` names their class. `on=` takes the `FrameReport` of `check` and limits a cell-level fix to the cells it flags. The input frame is never changed. Needs the `pandas` extra. Step 3 of the [pandas quality plan](../../docs/plans/quant-toolbox-quality-frame.md).
 - **`quality.frame.check`: data quality on a DataFrame, in a notebook.** `qf.check(df, *checks, **options)` runs the built-in checks (the same numpy engine and findings as `run_checks`, so `qf.check` and the scheduled run agree), a firm's own function that returns a boolean DataFrame of the same shape, or a pandera schema. It returns a `FrameReport`: `report` (the numpy `QualityReport`), `findings` (a DataFrame: check, severity, column, dates, count, message), `mask` (the flagged cells, as a boolean DataFrame), `style(df)` (the frame with the flagged cells coloured), and an HTML headline and table. Keyword options are `QualityConfig` fields (`outlier_mads=8`) or `Subject` fields; any other is refused by name. Needs the `pandas` extra. Step 2 of the [pandas quality plan](../../docs/plans/quant-toolbox-quality-frame.md).
 
+## [1.0.5] - 2026-12-10
+
+### Added
+
+- **`data.unusual_returns`: returns a metric would take at face value.** One sentence each for a loss of
+  100% or more, returns more than `OUTLIER_MADS` (40) robust standard deviations from the series' median
+  (a fat finger, or a percent among fractions), and smoothing (a first-order autocorrelation above 0.4
+  over 24 returns or more). `return_notes` now includes them. Thresholds measured at the census's 50 funds:
+  Student-t tails reach 30, planted outliers 50 or more, appraised funds 0.48 to 0.63.
+- **`data.parse_dates`: a column of dates in one order.** ISO dates as before, or text written day first or
+  month first (``31/01/2026``, with `/`, `-`, or `.`) when only one of the two reads every date; both is
+  refused as ambiguous. `load_csv` reads its dates with it.
+- **`data.load_cross_section`: a file with one row per asset.** Holdings and weights as administrators
+  file them (`asset,sector,weight`) read as a one-row table dated ``on``; ``column`` picks the value column,
+  and may be left out when only one holds numbers. `load_csv`'s refusal of such a file points to it, and
+  the refusal of negative prices points to `research.prices_from_returns`.
+
+### Fixed
+
+- `infer_frequency` read dates on every calendar day (crypto) as 252 a year, so a census fund's
+  annualized return was 1.80 points too high and its volatility 6.13 points too low. More than a tenth of
+  the dates on weekends now gives 365, `"daily, calendar days"`, as the platform's datasets do.
+- A tear sheet of returns filed in percent stopped with "Unknown format code '%' for object of type
+  'complex'": a horizon's annualized return raised a negative growth to a fraction. It is now NaN, as
+  `annualized_return` is, and the percent warning shows.
+- "Prices must be positive." names the asset, the date, and the price, and says a 0 is a total loss and a
+  negative price usually a file of returns.
+- A file with one row per asset (weights filed as a column) is refused as such, not as "not an ISO date".
+- The quality checks' outlier and jump findings no longer call a real crash or deal "a mistyped value";
+  they ask the user to check it is a real move.
+
 ## [1.0.4] - 2026-12-09
 
 ### Added

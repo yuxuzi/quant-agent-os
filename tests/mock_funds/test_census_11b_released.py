@@ -140,14 +140,21 @@ def test_outlier_at_dovercourt_is_refused_by_risk_and_names_the_asset_not_the_da
     assert "2024-05-30" not in (item.error or "")  # the date is not given
 
 
-@pytest.mark.parametrize("slug", ["dovercourt", "redhill"])
-def test_outlier_is_refused_by_signal_without_naming_its_asset_today(
-    observed: dict[str, dict[str, Observation]], slug: str
+@pytest.mark.parametrize(
+    ("slug", "asset", "day", "value"),
+    [
+        ("dovercourt", "DOV030", "2024-05-30", "-1.5709"),
+        ("redhill", "RED007", "2025-05-31", "-3.47968"),
+    ],
+)
+def test_outlier_is_refused_by_signal_naming_its_asset_and_date(
+    observed: dict[str, dict[str, Observation]], slug: str, asset: str, day: str, value: str
 ) -> None:
     item = observed[slug]["analyze_signal"]
     assert item.status == "error"
     assert f"'{slug}_returns' must be above -1" in (item.error or "")
-    assert "RED007" not in (item.error or "") and "DOV030" not in (item.error or "")
+    assert f"'{asset}' has {value} on {day}" in (item.error or "")
+    assert "give them as fractions, 0.01 for 1%" in (item.error or "")  # the percent case
 
 
 def test_outlier_at_redhill_is_named_in_risk_only_as_a_missing_series_today(
@@ -174,13 +181,15 @@ def test_outlier_at_redhill_leaves_risk_unchanged_only_because_its_row_is_droppe
     assert "Left out rows" in " ".join(observed["redhill"]["analyze_risk"].warnings)
 
 
-def test_outlier_at_hartsdown_is_silent_in_every_call_today(
+def test_outlier_at_hartsdown_is_named_in_every_call(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
+    """Fixed in 1.0.5 (R-10, L-4): before, every call passed with no warning."""
     for call in ("analyze_risk", "analyze_signal", "run_backtest"):
         item = observed["hartsdown"][call]
         assert item.status == "ok", (call, item.error)
-        assert item.warnings == [], (call, item.warnings)
+        (named,) = [w for w in item.warnings if w.startswith("HAR040 has 1 return(s) more than")]
+        assert "the largest -49.51% on" in named, (call, named)
 
 
 def test_outlier_at_hartsdown_moves_risk_volatility_away_from_the_fund_figure_today(
@@ -202,51 +211,54 @@ def test_outlier_at_hartsdown_moves_risk_volatility_away_from_the_fund_figure_to
 
 
 @pytest.mark.parametrize(("slug", "periods"), [("juniper", 252), ("selworthy", 12)])
-def test_day_first_nav_is_refused_for_no_frequency_though_it_has_one_today(
+def test_day_first_nav_is_inferred_from_its_day_first_dates(
     estate: Path, observed: dict[str, dict[str, Observation]], slug: str, periods: int
 ) -> None:
-    refused = observed[slug]["analyze_performance"]
-    assert refused.status == "error"
-    assert "do not show a frequency" in (refused.error or "")
-    given = _performance(estate / slug, slug, periods_per_year=periods)
-    assert given.status == "ok", given.error
-    errors = census_run.compare(given, _known(estate, slug))
-    assert max(errors.values()) < EXACT, errors  # the figures are right once it is told
+    inferred = observed[slug]["analyze_performance"]
+    assert inferred.status == "ok", inferred.error
+    errors = census_run.compare(inferred, _known(estate, slug))
+    assert max(errors.values()) < EXACT, errors  # the figures are right with no frequency given
+    told = _performance(estate / slug, slug, periods_per_year=periods)
+    assert told.figures == inferred.figures
 
 
-def test_day_first_nav_is_listed_with_no_frequency_today(
+def test_day_first_nav_is_listed_with_its_frequency(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
     listed = observed["juniper"]["list_datasets"]
     assert listed.status == "ok" and "juniper_nav" in listed.figures
-    assert listed.figures["juniper_nav"] is None
+    assert listed.figures["juniper_nav"] == 252
 
 
-def test_day_first_dates_stop_the_tear_sheet_on_the_census_date_parse_today(
+def test_day_first_dates_reach_the_tear_sheet_through_parse_dates(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
-    """census_run._report parses the NAV's index as ISO, as an adopter's code would."""
-    item = observed["juniper"]["tear_sheet"]
-    assert item.status == "error"
-    assert "Invalid isoformat string: '30/11/2018'" in (item.error or "")
+    """Since 1.0.5 (R-3), census_run._report reads the NAV's dates with Quant Toolbox's
+    `parse_dates`, which reads a column written day first."""
+    assert observed["juniper"]["tear_sheet"].status == "ok"
+    assert observed["selworthy"]["tear_sheet"].status == "ok"
 
 
 # Habit 3: delisting (an asset loses 100% and is blank after).
 
 
-@pytest.mark.parametrize(("slug", "asset"), [("kelsall", "KEL029"), ("moorcroft", "MOO027")])
-def test_a_total_loss_is_left_out_as_missing_data_today(
-    observed: dict[str, dict[str, Observation]], slug: str, asset: str
+@pytest.mark.parametrize(
+    ("slug", "asset", "day"),
+    [("kelsall", "KEL029", "2025-03-31"), ("moorcroft", "MOO027", "2024-08-31")],
+)
+def test_a_total_loss_is_left_out_naming_the_total_loss_and_its_date(
+    observed: dict[str, dict[str, Observation]], slug: str, asset: str, day: str
 ) -> None:
     item = observed[slug]["analyze_risk"]
     assert item.status == "ok", item.error
     left_out = [w for w in item.warnings if asset in w]
     assert len(left_out) == 1 and "fewer than 90% of the dates" in left_out[0]
-    # The warning never says the asset lost everything; a real loss reads as a data gap.
-    assert not any(word in left_out[0].lower() for word in ("loss", "delist", "total", "zero"))
+    assert f"{asset}: its last return is a total loss (-100%) on {day}." in left_out[0]
 
 
-def test_a_total_loss_in_a_complete_column_is_refused_today(tmp_path: Path) -> None:
+def test_a_total_loss_in_a_complete_column_is_refused_naming_the_asset_and_period(
+    tmp_path: Path,
+) -> None:
     rng = random.Random(7)
     start = date(2024, 1, 1)
     days = [(start + timedelta(days=i)).isoformat() for i in range(120)]
@@ -273,22 +285,24 @@ def test_a_total_loss_in_a_complete_column_is_refused_today(tmp_path: Path) -> N
     )
     assert refused.status == "error"
     assert "above -1" in (refused.error or "") and "CCC" in (refused.error or "")
-    assert "total" not in (refused.error or "").lower()  # a total loss is not named as one
+    assert "'CCC' has -1 at period 61" in (refused.error or "")  # row 61: index 60
+    assert "a total loss of 100%" in (refused.error or "")
 
 
 # Habit 4: duplicate_column (the returns file repeats its first asset's column at the end).
 
 
-@pytest.mark.parametrize("slug", ["langridge", "zetland"])
-def test_a_duplicated_column_is_refused_by_risk_without_naming_the_column_today(
-    observed: dict[str, dict[str, Observation]], slug: str
+@pytest.mark.parametrize(("slug", "column"), [("langridge", "LAN000"), ("zetland", "ZET000")])
+def test_a_duplicated_column_is_refused_by_risk_naming_the_repeated_column(
+    observed: dict[str, dict[str, Observation]], slug: str, column: str
 ) -> None:
     item = observed[slug]["analyze_risk"]
     assert item.status == "error"
-    assert f"Dataset '{slug}_returns' needs a unique, non-empty name per column" in (
-        item.error or ""
+    assert (
+        f"Dataset '{slug}_returns' needs a unique, non-empty name per column "
+        f"(repeated: '{column}')." in (item.error or "")
     )
-    assert "LAN000" not in (item.error or "") and item.figures.get("periods") is None
+    assert item.figures.get("periods") is None
 
 
 def test_a_duplicated_column_hides_the_returns_dataset_from_the_listing_today(
@@ -315,22 +329,25 @@ def test_ulverston_daily_percent_returns_are_warned_yet_its_figures_are_wrong_to
     assert _known(estate, "ulverston")["annualized_return"] < 0.1
 
 
-def test_penhallow_monthly_percent_returns_are_refused_with_the_fraction_message_only_today(
+def test_penhallow_monthly_percent_returns_are_refused_naming_the_return_and_the_percent_hint(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
     item = observed["penhallow"]["analyze_performance"]
     assert item.status == "error"
     assert "above -1 (a loss of more than 100%)" in (item.error or "")
-    assert "give them as fractions" in (item.error or "")
-    assert "percent" not in (item.error or "").lower()  # the percent hint is not given here
+    assert "return 16 is -1.34563" in (item.error or "")
+    assert "looks like percentages" in (item.error or "")
+    assert "give them as fractions, 0.01 for 1%" in (item.error or "")
 
 
-def test_penhallow_tear_sheet_fails_with_a_python_format_error_today(
+def test_penhallow_tear_sheet_is_written_and_says_the_returns_look_like_percentages(
+    estate: Path,
     observed: dict[str, dict[str, Observation]],
 ) -> None:
-    item = observed["penhallow"]["tear_sheet"]
-    assert item.status == "error"
-    assert "Unknown format code '%' for object of type 'complex'" in (item.error or "")
+    """Fixed in 1.0.5 (R-17): before, "Unknown format code '%' for object of type 'complex'"."""
+    assert observed["penhallow"]["tear_sheet"].status == "ok"
+    page = (estate / "penhallow" / "tear-sheet.html").read_text(encoding="utf-8")
+    assert "look like percentages" in page
 
 
 # Figures at the fifteen funds with no round 1.1b habit.
@@ -381,6 +398,9 @@ def test_yelverton_risk_is_refused_for_no_frequency_though_its_dates_are_daily_t
     item = observed["yelverton"]["analyze_risk"]
     assert item.status == "error"
     assert "do not show a frequency" in (item.error or "")
+    assert "after dropping rows with a blank in any series, 85 of 1044 dates remain" in (
+        item.error or ""
+    )
 
 
 def test_yelverton_risk_keeps_85_of_1044_dates_when_given_a_frequency_today(
@@ -407,11 +427,14 @@ def test_a_missing_last_print_is_read_as_a_delisting_at_yelverton_today(
     assert "earns -30% once" in warning
 
 
-def test_a_real_crash_is_called_a_mistyped_value_in_the_tear_sheet_today(
+def test_a_real_crash_is_asked_about_as_a_real_move_in_the_tear_sheet(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
+    """Fixed in 1.0.5 (R-18): before, "check for a mistyped value" alone."""
     warnings = observed["fenwick"]["tear_sheet"].warnings
-    assert any("4 value(s) more than 10 median" in w and "mistyped" in w for w in warnings)
+    crashes = [w for w in warnings if "4 value(s) more than 10 median" in w]
+    assert crashes
+    assert all("check each is a real move (a crash, a default, a deal)" in w for w in crashes)
 
 
 # Step 4: a mapping file for three folders, checked and previewed as test_mapping_preview does.

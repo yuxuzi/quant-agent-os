@@ -8,6 +8,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from quant_toolbox._types import FloatArray
 from quant_toolbox.data._calendar import (
     CalendarError,
     as_calendar,
@@ -23,6 +24,15 @@ PERCENT_LIKE = 0.2  # a typical return above this is more likely a percent than 
 PLAUSIBLE_VOLATILITY = 2.0
 MEDIAN_ABSOLUTE = 0.6745  # median of |x| for a normal x with unit standard deviation
 OUTLIER = 0.5  # a per-bar move beyond this is unusual
+# A return this many robust standard deviations (1.4826 median absolute deviations) from its
+# series' median is far outside its own history: across the census's 50 funds, Student-t tails
+# reach 30, while a value filed 100 times too large reaches 50 or more.
+OUTLIER_MADS = 40.0
+NORMAL_MAD = 1.4826  # standard deviations per median absolute deviation, for a normal series
+# A first-order autocorrelation above this, over at least MIN_SMOOTHING returns, is smoothing:
+# appraised funds in the census show 0.48 to 0.63, and market returns about 0.
+SMOOTHED = 0.4
+MIN_SMOOTHING = 24
 
 
 def short_sample(name: str, count: int, minimum: int = MIN_OBSERVATIONS) -> list[str]:
@@ -72,8 +82,70 @@ def percent_like(
     ]
 
 
+def unusual_returns(
+    name: str,
+    values: Sequence[float] | FloatArray,
+    dates: Sequence[object] | None = None,
+    *,
+    mads: float = OUTLIER_MADS,
+) -> list[str]:
+    """Warnings about returns a metric would take at face value: each a plain sentence.
+
+    A loss of 100% or more (a total loss, or a mistyped value); returns more than ``mads`` robust
+    standard deviations from the series' median (`OUTLIER_MADS`, 40); and smoothing, a
+    first-order autocorrelation above `SMOOTHED` (0.4) over `MIN_SMOOTHING` (24) returns or more,
+    which understates volatility and drawdown. ``dates``, one per value, name where each is.
+    """
+    series = np.asarray(values, dtype=np.float64)
+    finite = np.isfinite(series)
+    if not finite.any():
+        return []
+
+    def where(row: int) -> str:
+        return f" on {dates[row]}" if dates is not None else f" at row {row}"
+
+    notes = []
+    losses = np.flatnonzero(finite & (series <= -1.0))
+    if losses.size:
+        first = int(losses[0])
+        notes.append(
+            f"{name} loses {-series[first]:.0%}{where(first)}, a total loss: check it is real "
+            "and not mistyped, and end the series there, since nothing is left to compound."
+        )
+    rest = finite & (series > -1.0)
+    known = series[rest]
+    centre = float(np.median(known)) if known.size else 0.0
+    spread = NORMAL_MAD * float(np.median(np.abs(known - centre))) if known.size else 0.0
+    if spread > 0.0:
+        score = np.zeros_like(series)
+        score[rest] = np.abs(series[rest] - centre) / spread
+        far = np.flatnonzero(score > mads)
+        if far.size:
+            worst = int(far[np.argmax(score[far])])
+            notes.append(
+                f"{name} has {far.size} return(s) more than {mads:g} robust standard deviations "
+                f"from its median, the largest {series[worst]:.2%}{where(worst)}: check each is "
+                "real and not mistyped (a value 100 times too large is a percent among fractions)."
+            )
+    pairs = rest[:-1] & rest[1:]
+    if int(pairs.sum()) >= MIN_SMOOTHING:
+        earlier, later = series[:-1][pairs], series[1:][pairs]
+        if np.std(earlier) > 0.0 and np.std(later) > 0.0:
+            correlation = float(np.corrcoef(earlier, later)[0, 1])
+            if correlation > SMOOTHED:
+                notes.append(
+                    f"{name} has a first-order autocorrelation of {correlation:.2f}: returns this "
+                    "smooth (appraised values, or stale prices) understate volatility and "
+                    "drawdown."
+                )
+    return notes
+
+
 def return_notes(table: Table, outlier: float = OUTLIER, *, calendar: object = None) -> list[str]:
-    """Gaps inside each column's history, unusually large moves, and late starts or early ends.
+    """Gaps inside each column's history, unusual returns, and late starts or early ends.
+
+    Unusual returns are `unusual_returns`' (total losses, values far outside the column's own
+    history, smoothing), and moves beyond ``outlier`` (`OUTLIER`, 50%) in one bar.
 
     With a ``calendar`` (anything `as_calendar` reads, with a range), or else the one the fund
     configured, it also notes rows dated on days that are not sessions, and sessions with no row.
@@ -91,6 +163,7 @@ def return_notes(table: Table, outlier: float = OUTLIER, *, calendar: object = N
             notes.append(
                 f"{name} has {gaps} missing returns inside its history, left out of compounding."
             )
+        notes.extend(unusual_returns(name, values, table.dates))
         large = int((np.abs(values[known]) > outlier).sum())
         if large:
             notes.append(
