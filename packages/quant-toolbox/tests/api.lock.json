@@ -44,6 +44,7 @@
     "Loader": "callable: (Path) -> Table",
     "MIN_OBSERVATIONS": "constant: int = 12",
     "OUTLIER": "constant: float = 0.5",
+    "OUTLIER_MADS": "constant: float = 40.0",
     "PERCENT_LIKE": "constant: float = 0.2",
     "Panel": "dataclass(dates: list[dt.date], assets: list[str], prices: FloatArray)",
     "Rows": "dataclass(columns: tuple[str, ...], rows: tuple[tuple[object, ...], ...])",
@@ -75,6 +76,7 @@
     "load_table": "def(path: 'Path', loaders: 'Mapping[str, Loader] | None' = None) -> 'Table'",
     "meta_path": "def(path: 'Path') -> 'Path'",
     "parse_date": "def(value: 'Any') -> 'dt.date'",
+    "parse_dates": "def(values: 'Sequence[Any]') -> 'list[dt.date]'",
     "percent_like": "def(name: 'str', values: 'Sequence[float]', *, periods_per_year: 'int | None' = None) -> 'list[str]'",
     "percent_threshold": "def(periods_per_year: 'int | None' = None, base: 'float' = 0.2) -> 'float'",
     "period_noun": "def(periods_per_year: 'int') -> 'str'",
@@ -91,6 +93,7 @@
     "shape_rows": "def(dataset: 'SqlDataset', rows: 'Rows', calendar: 'Rows | None' = None) -> 'Rows'",
     "short_sample": "def(name: 'str', count: 'int', minimum: 'int' = 12) -> 'list[str]'",
     "sql": "constant: module",
+    "unusual_returns": "def(name: 'str', values: 'Sequence[float] | FloatArray', dates: 'Sequence[object] | None' = None, *, mads: 'float' = 40.0) -> 'list[str]'",
     "using_calendar": "def(calendar: 'object') -> 'Iterator[SessionCalendar]'"
   },
   "quant_toolbox.data.excel": {

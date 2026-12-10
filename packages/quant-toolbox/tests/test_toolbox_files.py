@@ -51,7 +51,9 @@ def test_a_saved_table_reads_back_with_its_provenance(tmp_path: Path) -> None:
     [
         ("date,A\n2024-02-01,0.1\n2024-01-01,0.1\n", "ascending"),
         ("date,A,A\n2024-02-01,0.1,0.1\n", "unique"),
-        ("date,A\n01/31/2024,0.1\n", "not an ISO date"),
+        ("date,A\n2024/31/01,0.1\n", "not an ISO date"),
+        ("date,A\n01/02/2024,0.1\n03/04/2024,0.1\n", "both day first and month first"),
+        ("asset,weight\nAAA,0.5\nBBB,0.5\n", "one row per asset"),
         ("date,A\n2024-01-31,abc\n", "line 2: 'abc' is not a number"),
     ],
 )
@@ -63,9 +65,30 @@ def test_bad_files_say_what_to_fix(tmp_path: Path, text: str, message: str) -> N
         load_csv(path)
 
 
+@pytest.mark.parametrize(
+    ("labels", "first"),
+    [
+        (["31/01/2026", "01/02/2026"], dt.date(2026, 1, 31)),  # day first: 31 is no month
+        (["01/31/2026", "02/01/2026"], dt.date(2026, 1, 31)),  # month first
+        (["31.01.2026", "01.02.2026"], dt.date(2026, 1, 31)),
+        (["2026-01-31", "2026-02-01"], dt.date(2026, 1, 31)),
+    ],
+)
+def test_a_column_of_dates_is_read_in_the_one_order_that_reads_them_all(
+    tmp_path: Path, labels: list[str], first: dt.date
+) -> None:
+    assert data.parse_dates(labels)[0] == first
+    path = tmp_path / "nav.csv"
+    path.write_text("date,A\n" + "".join(f"{label},0.1\n" for label in labels), "utf-8")
+
+    assert load_csv(path).dates[0] == first
+
+
 def test_a_panel_refuses_non_positive_prices_and_aligns_other_files() -> None:
-    with pytest.raises(TableError, match="positive"):
+    with pytest.raises(TableError, match="positive: A is 0 on .*a total loss"):
         data.Panel(DATES, ["A"], np.array([[1.0], [0.0], [2.0]]))
+    with pytest.raises(TableError, match="positive: A is -0.02 .*a file of returns"):
+        data.Panel(DATES, ["A"], np.array([[0.01], [-0.02], [0.03]]))
     panel = data.Panel(DATES, ["A", "B"], np.ones((3, 2)))
     signal = Table(DATES[1:], ["B", "C"], np.array([[5.0, 9.0], [6.0, 9.0]]))
 

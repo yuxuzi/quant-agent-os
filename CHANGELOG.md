@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Quant Toolbox, from census round 1.1b at 50 funds: calendar-day data is annualized at 365, not 252;
+  day-first and month-first date columns are read; a tear sheet of percent returns no longer crashes;
+  refusals of non-positive prices and of one-row-per-asset files say what is wrong. New
+  `quant_toolbox.data.unusual_returns` and `parse_dates` (see its changelog).
+- The quant-apps strategy-backtest and alpha-research applications, and quant-baseline's quant-lab,
+  refuse prices whose dates do not match the bars a year they were made for, naming the right count;
+  monthly prices in a daily application printed "Net Sharpe nan" with no warning.
+- The census reads its NAV dates with `parse_dates`, so day-first funds get their tear sheets.
+
 ## [1.0.4] - 2026-12-09
 
 ### Added
