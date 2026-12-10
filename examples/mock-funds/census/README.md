@@ -1,16 +1,16 @@
-# The census: 25 more mock funds
+# The census: 50 more mock funds
 
 The seven funds beside this folder are full estates, each with its own cloud, database, sign-in, and
-tools. The census is wider and shallower. It covers 25 more business shapes, from a trend follower and a
+tools. The census is wider and shallower. It covers 50 more business shapes, from a trend follower and a
 catastrophe-bond fund to crypto marked every calendar day and a 400-name statistical arbitrage. Each
-fund has the data habits such a fund really has, and all 25 are adopted the same way, so one change to
-the platform is measured at 25 funds in about three seconds.
+fund has the data habits such a fund really has, and all 50 are adopted the same way, so one change to
+the platform is measured at 50 funds in about three seconds.
 
 Every name and number is fictional and generated.
 
 | Part | What it is |
 | --- | --- |
-| [`funds.toml`](funds.toml) | The 25 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
+| [`funds.toml`](funds.toml) | The 50 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
 | [`census_build.py`](census_build.py) | The funds' side. It imports nothing of the platform. It writes each fund's returns, NAV, weights, signal, and holdings files, its `report.toml`, and known answers computed with numpy alone |
 | [`census_run.py`](census_run.py) | The adoption. It serves each fund's folder through a `DirectoryDatasetStore` and calls `list_datasets`, `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` by reference, as a client would. Then it writes the fund's tear sheet with Quant Toolbox, branded from `report.toml` |
 | [`census_research.py`](census_research.py) | The funds' research files for 1.1's studies: a planted edge, noise, and a look-ahead leak per fund, with what each is. It imports nothing of the platform |
