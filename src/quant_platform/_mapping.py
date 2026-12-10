@@ -480,7 +480,8 @@ class MappedDatasetStore:
     def _load(self, name: str, *, fresh: bool) -> tuple[Columns | None, list[Exception], list[str]]:
         """Return a table's columns when every part reads and validates, else the problems.
 
-        A clean read is cached until ``ttl_seconds`` pass or a CSV part's file changes.
+        A clean read is cached until ``ttl_seconds`` pass or a CSV part's file changes. The lock
+        is held only to check and store the cache, never while a table is read.
         """
         with self._lock:
             stamps = self._stamps(name)
@@ -492,12 +493,13 @@ class MappedDatasetStore:
                 and _clock() - hit.at < self.ttl_seconds
             ):
                 return hit.columns, [], []
-            columns, failures, problems = self._read_table(name)
+        columns, failures, problems = self._read_table(name)
+        with self._lock:
             if failures or problems:
                 self._cache.pop(name, None)
                 return None, failures, problems
             self._cache[name] = _Read(_clock(), stamps, columns)
-            return columns, [], []
+        return columns, [], []
 
     def _read_table(self, name: str) -> tuple[Columns, list[Exception], list[str]]:
         """Read each part of ``name`` in turn; a part that fails is skipped and reported."""
