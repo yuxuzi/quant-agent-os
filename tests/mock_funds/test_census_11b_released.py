@@ -181,13 +181,15 @@ def test_outlier_at_redhill_leaves_risk_unchanged_only_because_its_row_is_droppe
     assert "Left out rows" in " ".join(observed["redhill"]["analyze_risk"].warnings)
 
 
-def test_outlier_at_hartsdown_is_silent_in_every_call_today(
+def test_outlier_at_hartsdown_is_named_in_every_call(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
+    """Fixed in 1.0.5 (R-10, L-4): before, every call passed with no warning."""
     for call in ("analyze_risk", "analyze_signal", "run_backtest"):
         item = observed["hartsdown"][call]
         assert item.status == "ok", (call, item.error)
-        assert item.warnings == [], (call, item.warnings)
+        (named,) = [w for w in item.warnings if w.startswith("HAR040 has 1 return(s) more than")]
+        assert "the largest -49.51% on" in named, (call, named)
 
 
 def test_outlier_at_hartsdown_moves_risk_volatility_away_from_the_fund_figure_today(

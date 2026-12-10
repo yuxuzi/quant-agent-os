@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
@@ -180,3 +181,21 @@ def test_blank_returns_are_counted_once_with_the_asset_most_blank(tmp_path: Path
     _panel, notes = _Resolver(store).panel(FrameRef(dataset="sig"), FrameRef(dataset="ret"))
     blank = [n for n in notes if "blank returns" in n]
     assert blank == ["5 blank returns in 'ret', most in BBB (3); they are left out cell by cell."]
+
+
+def test_unusual_returns_are_warned_for_the_first_three_series_and_the_rest_counted() -> None:
+    from quant_analytics.tools import _unusual_warnings
+
+    rng = np.random.default_rng(5)
+    series = {}
+    for number in range(5):
+        values = rng.normal(0.0, 0.01, 300)
+        values[100] = 1.0  # a value 100 times too large
+        series[f"A{number}"] = values
+    series["clean"] = rng.normal(0.0, 0.01, 300)
+
+    warnings = _unusual_warnings(series, None)
+
+    assert [w.split(" ")[0] for w in warnings[:3]] == ["A0", "A1", "A2"]
+    assert warnings[3] == "2 more series have unusual returns of the same kinds."
+    assert len(warnings) == 4

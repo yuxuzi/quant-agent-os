@@ -23,6 +23,10 @@ All notable changes to this project are documented here. The format follows
 - The quant-apps strategy-backtest and alpha-research applications, and quant-baseline's quant-lab,
   refuse prices whose dates do not match the bars a year they were made for, naming the right count;
   monthly prices in a daily application printed "Net Sharpe nan" with no warning.
+- `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` warn about unusual returns
+  with Quant Toolbox's `unusual_returns`: a total loss, a value far outside its series' history (a fat
+  finger, or a percent among fractions), and smoothing, the first three series spelled out (census 1.1b,
+  R-9, R-10, L-4, P-5, P-8).
 - The census reads its NAV dates with `parse_dates`, so day-first funds get their tear sheets.
 
 ## [1.0.4] - 2026-12-09

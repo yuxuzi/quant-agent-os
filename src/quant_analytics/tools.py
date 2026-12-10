@@ -63,6 +63,7 @@ from quant_analytics.signals import (
     slow_signal,
 )
 from quant_analytics.staleness import data_context, stale_warnings
+from quant_toolbox.data import unusual_returns
 from quant_toolbox.performance import backend as metrics_backend
 from quant_toolbox.research import DELISTING_RETURN, TRADE_LAG
 from quant_toolbox.risk import MEASURE_CONVENTIONS
@@ -488,6 +489,11 @@ class _Resolver:
                 f"{int(blank.sum())} blank returns in '{right.id}', most in {shared[most]} "
                 f"({int(per_column[most])}); they are left out cell by cell."
             )
+        notes.extend(
+            _unusual_warnings(
+                {name: returns_values[:, col] for col, name in enumerate(shared)}, dates
+            )
+        )
         sources = [
             SourceRef(
                 source_id=table.id,
@@ -658,6 +664,26 @@ class _Resolver:
         return [by_date.get(day, math.nan) for day in dates]
 
 
+UNUSUAL_SHOWN = 3  # series whose unusual returns are spelled out; the rest are counted
+
+
+def _unusual_warnings(series: dict[str, Any], dates: list[date] | None) -> list[str]:
+    """Quant Toolbox's `unusual_returns` for each series, the first few spelled out.
+
+    A total loss, a value far outside its series' history (a fat finger, or a percent among
+    fractions), and smoothing are warned, not refused: the figures use the returns as given.
+    """
+    found = [
+        note
+        for name, values in series.items()
+        if (note := " ".join(unusual_returns(name, np.asarray(values, dtype=np.float64), dates)))
+    ]
+    if len(found) <= UNUSUAL_SHOWN:
+        return found
+    more = len(found) - UNUSUAL_SHOWN
+    return [*found[:UNUSUAL_SHOWN], f"{more} more series have unusual returns of the same kinds."]
+
+
 def _total_loss_at_end(table: Dataset, name: str) -> str | None:
     """Return the date (or index label) of ``name``'s last finite return when it is -100% or
     below, else None."""
@@ -804,7 +830,13 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         return output.model_copy(
             update={
                 "conventions": {**output.conventions, "periods_per_year": chosen},
-                "warnings": [*stale, *notes, *disagreement, *output.warnings],
+                "warnings": [
+                    *stale,
+                    *notes,
+                    *disagreement,
+                    *output.warnings,
+                    *_unusual_warnings({resolved.series_id: returns}, dates),
+                ],
                 "data_versions": resolver.versions(),
                 "data_context": contexts,
             }
@@ -869,7 +901,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             periods_per_year=periods,
         )
         output = portfolio_risk(resolved)
-        carried = carried_forward_warnings(assets, dates)
+        carried = [*carried_forward_warnings(assets, dates), *_unusual_warnings(assets, dates)]
         stress, stress_note, stress_evidence = historical_stress(
             params.portfolio_id, weights, assets, dates, periods
         )
