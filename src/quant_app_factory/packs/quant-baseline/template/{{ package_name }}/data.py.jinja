@@ -71,6 +71,7 @@ def load_prices(path: Path) -> Panel:
 {%- endif %}
     raise DataError(f"Unsupported price file {path.name}; use a .csv file.")
 
+
 def _checked(panel: Panel, path: Path) -> Panel:
     """``panel``, once its dates agree with the bars a year this application was made for."""
     try:
@@ -82,4 +83,3 @@ def _checked(panel: Panel, path: Path) -> Panel:
             "wrong for these prices; change it there, or resample the prices."
         ) from None
     return panel
-

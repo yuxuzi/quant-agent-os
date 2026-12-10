@@ -27,6 +27,11 @@ Found by the census's third 25 funds (round 1.1c; the findings are on main, in `
 - **fund-dashboard refuses a return below -100%** (P-4): percent points read as fractions drew -1115% and
   `check` said ok.
 
+### Fixed
+
+- quant-baseline 4.2.5: a quant-lab project generated from the 1.0.5 pack (4.2.4, never published) failed its own
+  `ruff format --check` on two blank lines in `data.py`; `pytemplate pack check --lifecycle` caught it.
+
 ## [1.0.5] - 2026-12-10
 
 ### Fixed
