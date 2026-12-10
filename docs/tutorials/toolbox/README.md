@@ -162,7 +162,7 @@ quality: 9 checks run, 5 findings
   [late] benchmark's last value is 2025-11-28, 45 daily period(s) before the as-of date 2026-01-30.
   [missing_values] benchmark has 1 missing value(s) between its first and last value, the first on 2019-02-26.
   [stale_values] flagship has 6 zero returns in a row, from 2018-10-09; check whether prices were carried forward.
-  [outliers] flagship has 1 value(s) more than 10 median absolute deviations from its median, the first on 2018-05-22; check for a mistyped value.
+  [outliers] flagship has 1 value(s) more than 10 median absolute deviations from its median, the first on 2018-05-22; check each is a real move (a crash, a default, a deal) and not a mistyped value.
 ```
 
 All three planted problems are found, with dates. The feed is also late against the as-of date.
