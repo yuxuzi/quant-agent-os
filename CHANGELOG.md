@@ -59,6 +59,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- quant-apps 2.5.5: a strategy-backtest project generated from the 1.0.6 pack (2.5.4, never published) failed its
+  own strict `mypy` on a name reused for two types in `data.py`; `pytemplate pack check --lifecycle` caught it.
 - **Studies say why a gate fails when every backtest failed** (census round 1.1b, L-7, L-8, L-15): the selection
   report's failed checks name `a_candidate_has_a_series`, and a statement quotes the first failed call's error;
   `qaos study holdout` on a study whose backtests all failed quotes that error instead of pointing at a report

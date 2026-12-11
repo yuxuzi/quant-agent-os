@@ -45,8 +45,8 @@ def _checked(panel: Panel, path: Path) -> Panel:
         # The toolbox's advice names a setting this application does not have; keep the fact.
         fact = str(error).split(" Set periods_per_year")[0]
         try:
-            shown = infer_frequency(panel.dates)
-            fact += f" They look {shown.name}, {shown.periods_per_year} a year."
+            seen = infer_frequency(panel.dates)
+            fact += f" They look {seen.name}, {seen.periods_per_year} a year."
         except TableError:
             pass
         raise DataError(
