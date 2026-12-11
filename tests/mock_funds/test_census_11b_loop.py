@@ -153,26 +153,30 @@ def test_the_outlier_is_refused_with_a_loss_message_today(built: Path, slug: str
     assert "give them as fractions, 0.01 for 1%" in (record.error or "")
 
 
-def test_dovercourt_gate_fails_with_no_cause_is_silent_today(built: Path) -> None:
+def test_dovercourt_gate_fails_quoting_its_first_failed_call(built: Path) -> None:
+    """Fixed in 1.0.6 (L-7): before, the gate failed with no failed check and no cause."""
     bench = StudyBench(FUNDS["dovercourt"], built)
     records = _study(bench)
     report = bench.report()
 
     assert all(record.status == "error" for record in records.values())
-    assert report.gate == "fail" and report.failed_checks == []
+    assert report.gate == "fail" and report.failed_checks == ["a_candidate_has_a_series"]
     assert any(
         "counted 0 distinct trials from 6 calls, 6 of them failed" in s for s in report.statements
     )
-    assert not any("outlier" in s.lower() or "fraction" in s.lower() for s in report.statements)
+    (cause,) = [s for s in report.statements if "6 counted calls failed, the first" in s]
+    assert "'DOV030' has -1.5709 on 2024-05-30" in cause and "100 times too large" in cause
 
 
-def test_dovercourt_holdout_hint_points_at_a_report_with_no_candidates_today(built: Path) -> None:
+def test_dovercourt_holdout_refusal_quotes_the_failed_backtest(built: Path) -> None:
+    """Fixed in 1.0.6 (L-8): before, it pointed at a report that lists no candidates."""
     bench = StudyBench(FUNDS["dovercourt"], built)
     bench.register()
     bench.backtest(bench.planted)
 
-    with pytest.raises(StudyError, match="take a hash from its selection_report"):
+    with pytest.raises(StudyError, match="succeeded, so it has no candidate") as refused:
         bench.holdout(bench.planted)
+    assert "1 failed, the first with:" in str(refused.value) and "DOV030" in str(refused.value)
     report = bench.report()
     assert report.candidates == [] and report.holdout.spent is False
     assert any("No candidate has a backtest series" in s for s in report.statements)
@@ -259,7 +263,8 @@ def test_ledger_tagged_calls_carry_study_window_and_fingerprint(built: Path, slu
 
 
 @pytest.mark.parametrize("slug", ["ashcombe", "netherby"])
-def test_holdout_call_has_no_study_tag_in_the_ledger_today(built: Path, slug: str) -> None:
+def test_holdout_call_carries_its_study_in_the_ledger(built: Path, slug: str) -> None:
+    """Fixed in 1.0.6 (L-15): before, the holdout's own call had no study."""
     store = MemoryRunStore()
     bench = StudyBench(FUNDS[slug], built, runs=store)
     bench.register()
@@ -267,7 +272,7 @@ def test_holdout_call_has_no_study_tag_in_the_ledger_today(built: Path, slug: st
     result = bench.holdout(record)
 
     holdout = next(line for line in _ledger(store) if line["call_id"] == result.call_id)
-    assert holdout["study"] is None  # the holdout's own call is not tagged with s1
+    assert holdout["study"] == "s1"
     assert holdout["status"] == "ok"
     for read in holdout["reads"]:
         assert read["first"] == str(bench.holdout_window.start)

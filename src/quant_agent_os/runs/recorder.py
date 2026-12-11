@@ -88,11 +88,19 @@ class RunRecorder:
         """Return this recorder's store, tenant, and principal, for the calls it records."""
         return Ledger(self.store, self.tenant, self.principal)
 
-    def call(self, executor: ToolExecutor, step: ToolCall) -> ToolCallRecord:
-        """Execute ``step`` as a one-call run and record it."""
+    def call(
+        self, executor: ToolExecutor, step: ToolCall, *, study: str | None = None
+    ) -> ToolCallRecord:
+        """Execute ``step`` as a one-call run and record it.
+
+        ``study`` tags the record with a study the operator's command runs for, such as a holdout,
+        whose call cannot name the study in its own arguments.
+        """
         run = self.start("call", step.tool, registry_digest=executor.registry.digest())
         with recording_to(self.ledger()):
             record = executor.execute(step, run_id=run.run_id)
+        if study is not None:
+            record = record.model_copy(update={"study": study})
         self.record_call(record)
         self.finish(
             run,

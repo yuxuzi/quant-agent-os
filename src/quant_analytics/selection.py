@@ -334,6 +334,7 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
         "all_calls_attributed": not trials.lower_bound,
         "holdout_unread_before_receipt": not holdout.reads_before_receipt,
         "pbo_below_bar": n < 2 or (pbo is not None and pbo < gate.max_pbo),
+        "a_candidate_has_a_series": bool(nets),
     }
     failed_checks = [name for name, ok in study_checks.items() if not ok]
 
@@ -403,7 +404,7 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
         + (f", from its first record on {first_record.date()}" if first_record else "")
         + ". Calls a client made elsewhere (its shell, files, or other servers) are not seen."
     )
-    statements = _statements(study, trials, candidates, selected, pbo, years)
+    statements = _statements(study, trials, candidates, selected, pbo, years, failed)
     return SelectionReport(
         study=study.study_id,
         contract_sha256=study.sha256,
@@ -440,6 +441,7 @@ def _statements(
     selected: str | None,
     pbo: float | None,
     years: float | None,
+    failed: list[ToolCallRecord],
 ) -> list[str]:
     bound = " (a lower bound)" if trials.lower_bound else ""
     lines = [
@@ -464,6 +466,11 @@ def _statements(
         )
         if not best.checks.get(f"{best.statistic}_at_bar", True):
             lines.append("Its results are not distinguishable from luck at the contract's bars.")
+    elif failed:
+        lines.append(
+            f"No candidate has a backtest series; {len(failed)} counted calls failed, the first "
+            f"({failed[0].call_id}) with: {failed[0].error}"
+        )
     else:
         lines.append("No candidate has a backtest series in this run store yet.")
     if years is not None and selected is None:
