@@ -17,14 +17,13 @@ in [1.0.5](release-1.0.5.md); the rest are folded into the steps below.
 **Done on main:** H1 ledger (#151); H4 benchmark skeleton, the opt-in Claude Code target, and the gated
 target (#152, #154 through #157); H3 studies, `selection_report`, and PBO, with the study loop of H5 (#153);
 C10 (#155); C1 and C2 (#156); the census round at 25 funds (#160); `qf.check` (#165) and `qf.fix` (#166); the
-tutorials for both loops (#167).
+tutorials for both loops (#167); [1.0.5](release-1.0.5.md), merged back (#173); the legacy loop (#172);
+step 1, `qf` fixed where the census found it wrong.
 
 **What is left, in order, one pull request each:**
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
-| 0 | [1.0.5](release-1.0.5.md) ships from the `v1.0.4` tag and merges back into main | per its plan | Its tag, then the merge-back |
-| 1 | `qf` fixed before it is promised: day-first dates parsed, never read month-first, and `sort_dates` sorting parsed dates (T-10, T-27); daily percent returns found and `percent_to_decimal` saying when it changes nothing (T-7, T-25); a -100% loss and a fat-tailed column not called mistyped (T-15, T-18); the column named in a not-numeric refusal (T-13, T-14) | worker | `test_census_11b_toolbox.py`'s `_today` tests for these flipped; no finding on the 11 clean funds |
 | 2 | Steps 4 and 5 of the [quality plan](quant-toolbox-quality-frame.md): `qf.Rules` in TOML, `qf.run`, pandera; new checks for an early end, blanks after a delisting, a stale last row, a late start, and a duplicated column (T-2, T-3, T-4, T-12, T-16); the tutorial chapter, the API lock, decision 0040 | worker | A saved rules file round-trips and `qf.run` gives the same findings as the notebook calls; each planted habit of the 50 funds named |
 | 3 | Loop 1: H2 (`check_dataset`, the mapping's `quality` key) and the onboarding skill of H5; the mapping's date-format key and a weights table (R-4, R-5) | worker, then review | H2's acceptance evidence above; juniper and trevose served through a mapping; the agent-efficiency delta reported |
 | 4 | Loop 2 findings: a failing gate quotes its first call's error (L-7); the holdout refusal points at the failed call, not an empty report (L-8); the holdout's call carries its study (L-15) | worker | `test_census_11b_loop.py` flipped where fixed |

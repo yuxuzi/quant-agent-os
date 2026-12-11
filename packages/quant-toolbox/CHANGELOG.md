@@ -11,6 +11,22 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - **`quality.frame.fix`: fix a DataFrame in a notebook, with every change listed.** `qf.fix(df, *fixes, on=, allow=, **options)` applies fixes in order to a copy of the frame and returns a `Fixed`: `frame` (the fixed DataFrame), `changes` (one row per changed cell: fix, date, column, before, after; a dropped row has one row per column with `dropped` True), `applied`, `moved`, and `dropped`, with an HTML headline. Each fix has a class in `FIXES`: the structural fixes (`sort_dates`, `drop_repeated_rows`) always run; the semantic ones (`percent_to_decimal`, `flip_sign`, `scale`) and the lossy ones (`ffill`, `clip`, `drop_flagged_rows`) run only when `allow=` names their class. `on=` takes the `FrameReport` of `check` and limits a cell-level fix to the cells it flags. The input frame is never changed. Needs the `pandas` extra. Step 3 of the [pandas quality plan](../../docs/plans/quant-toolbox-quality-frame.md).
 - **`quality.frame.check`: data quality on a DataFrame, in a notebook.** `qf.check(df, *checks, **options)` runs the built-in checks (the same numpy engine and findings as `run_checks`, so `qf.check` and the scheduled run agree), a firm's own function that returns a boolean DataFrame of the same shape, or a pandera schema. It returns a `FrameReport`: `report` (the numpy `QualityReport`), `findings` (a DataFrame: check, severity, column, dates, count, message), `mask` (the flagged cells, as a boolean DataFrame), `style(df)` (the frame with the flagged cells coloured), and an HTML headline and table. Keyword options are `QualityConfig` fields (`outlier_mads=8`) or `Subject` fields; any other is refused by name. Needs the `pandas` extra. Step 2 of the [pandas quality plan](../../docs/plans/quant-toolbox-quality-frame.md).
 
+### Fixed
+
+- **`quality.frame` on the census's 50 funds** (findings T-7, T-10, T-13 to T-15, T-18, T-25, T-27 of round 1.1b).
+  `check` read text dates such as ``31/01/2026`` with pandas' month-first guess, so 754 of a day-first file's
+  2087 dates were wrong and reported as unordered; text dates written day first or month first are now read as
+  `data.parse_dates` reads them, in whichever order reads every one, and an index that reads both ways is
+  refused. `fix`'s `sort_dates` sorts by those dates, not the text. Without ``periods_per_year``, `check` uses
+  the frequency the dates show, so daily percent returns (0.12 for 0.12%) are named by `percent_units`. A refusal
+  of a non-numeric frame names the column, and one of an index that is not dates, on a one-column frame, says how
+  to turn weights filed as a column into a dated row. `fix` warns when ``on=`` flags no cell.
+- **`outliers` says what a far value may be** (both engines). A loss of 100% or more that is also an outlier is
+  its own finding, a total loss to confirm and end the series at, not a mistyped value. Other outliers name how
+  far the furthest is, in robust standard deviations: within `data.OUTLIER_MADS` (40), where fat tails reach,
+  the advice is a real move to confirm; beyond it, a real jump or a mistyped value, which distance cannot tell
+  apart. The thresholds and which values are flagged are unchanged.
+
 ## [1.0.5] - 2026-12-10
 
 ### Added

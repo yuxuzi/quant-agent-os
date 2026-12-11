@@ -18,6 +18,7 @@ import numpy as np
 
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data import (
+    OUTLIER_MADS,
     CalendarError,
     TableError,
     as_calendar,
@@ -173,6 +174,7 @@ def _percent_units(subject: Subject, config: QualityConfig) -> list[Finding]:
     return findings
 
 
+NORMAL_MAD = 1.4826  # standard deviations per median absolute deviation, for a normal series
 LEVERAGE_TOLERANCE = 1e-12  # float noise allowed above a leverage limit
 MIN_OUTLIER_VALUES = 10  # fewer finite values than this and a column's MAD is not used
 
@@ -267,6 +269,12 @@ def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
 
 
 def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """Values far from their column's median; an outlying loss of 100% or more is its own finding.
+
+    The advice depends on how far out the furthest other value is: within `OUTLIER_MADS` robust
+    standard deviations, where fat tails reach, a real move; beyond it, a real jump or a mistyped
+    value (a percent among fractions), which distance alone cannot tell apart.
+    """
     findings = []
     for name in subject.columns:
         values = subject.column(name)
@@ -279,14 +287,39 @@ def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
             continue
         score = np.zeros_like(values)
         score[finite] = np.abs(values[finite] - centre) / mad
-        rows = [int(row) for row in np.flatnonzero(score > config.outlier_mads)]
+        far = score > config.outlier_mads
+        losses = [int(row) for row in np.flatnonzero(far & finite & (values <= -1.0))]
+        rows = [int(row) for row in np.flatnonzero(far & ~(finite & (values <= -1.0)))]
+        if losses:
+            findings.append(
+                Finding(
+                    f"{name} loses {-values[losses[0]]:.0%} on {subject.dates[losses[0]]}, a total "
+                    "loss (a delisting or a default): check it is real, and end the series there, "
+                    "since nothing is left to compound.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in losses),
+                    count=len(losses),
+                )
+            )
         if rows:
+            furthest = float(np.max(score[np.asarray(rows)])) / NORMAL_MAD
+            if furthest > OUTLIER_MADS:
+                advice = (
+                    f"the furthest is {furthest:.0f} robust standard deviations out, further "
+                    "than fat tails usually reach: check whether each is a real move (a jump: a "
+                    "default, a trial readout, a deal) or a mistyped value (a percent among "
+                    "fractions)."
+                )
+            else:
+                advice = (
+                    f"the furthest is {furthest:.0f} robust standard deviations out, within what "
+                    "fat tails reach: check each is a real move (a crash, a default, a deal)."
+                )
             findings.append(
                 Finding(
                     f"{name} has {len(rows)} value(s) more than {config.outlier_mads:g} median "
                     f"absolute deviations from its median, the first on {subject.dates[rows[0]]}; "
-                    "check each is a real move (a crash, a default, a deal) and not a mistyped "
-                    "value.",
+                    + advice,
                     column=name,
                     dates=tuple(subject.dates[row] for row in rows),
                     count=len(rows),
