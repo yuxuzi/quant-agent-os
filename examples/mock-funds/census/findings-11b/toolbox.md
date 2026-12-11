@@ -1,6 +1,6 @@
 # Group T (toolbox): Quant Toolbox data quality on pandas, 50 census funds
 
-Test file: `tests/mock_funds/test_census_11b_toolbox.py` (76 tests pass, 4.2 s).
+Test file: `tests/mock_funds/test_census_11b_toolbox.py` (78 tests pass).
 
 | # | Fund | Scenario | What happened | Evidence | Kind | Severity | Release |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -44,3 +44,8 @@ Generic fixes, most important first:
 8. `quality/frame/_check.py` `check`: name the column in the "not numeric" error, and say when a file looks like weights filed as a column (T-13, T-14, 1.0.5).
 9. `quality/frame/_fix.py` `fix`: warn when `on=` flags no cell, so a fix that changes nothing says so (T-25, 1.0.5).
 10. Rerun `tests/mock_funds/test_census_11b_toolbox.py` after each change; the `_is_silent_today` and `_named_as_*_today` tests will fail where the fix lands, and their names then change.
+
+**Fixed for 1.1 (plan step 1):** 1, 2, 3, 4, 8, and 9 above. T-7, T-10, T-13, T-14, T-15, T-25, and T-27 hold
+now, and their tests are renamed. For T-18, the tail funds' outliers are still flagged, at the same threshold, but
+as real moves to confirm; only a jump further out than 40 robust standard deviations (thornbury's trial
+readouts, up to 55) also names a mistyped value, since distance alone cannot tell the two apart.

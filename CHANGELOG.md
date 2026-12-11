@@ -59,6 +59,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Quant Toolbox's `qf` on the census's data** (1.1 plan, step 1; findings T-7, T-10, T-13 to T-15, T-18, T-25,
+  T-27): `qf.check` reads day-first text dates day first, and `sort_dates` sorts by those dates; daily percent
+  returns are named; a -100% loss is named as a total loss, and a fat-tailed move as a real move to confirm; a
+  refusal names the column that is not numeric; `fix` warns when `on=` flags no cell. See Quant Toolbox's
+  changelog.
 - quant-baseline 4.2.5: a quant-lab project generated from the 1.0.5 pack (4.2.4, never published) failed its own
   `ruff format --check` on two blank lines in `data.py`; `pytemplate pack check --lifecycle` caught it.
 - **The selection gate refuses a look-ahead it counted** (found by the census at 25 funds). An untagged

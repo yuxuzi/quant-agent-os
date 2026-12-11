@@ -173,11 +173,13 @@ def test_planted_outlier_is_named(census: Path, slug: str) -> None:
 
 
 @pytest.mark.parametrize("slug", ["ulverston"])
-def test_percent_units_on_daily_nav_is_silent_today(census: Path, slug: str) -> None:
-    """Daily percent returns (0.1 for 0.1%) pass as decimals; the implied volatility is 100 times
-    the stated one in known_answers.json."""
+def test_percent_units_on_daily_nav_is_named(census: Path, slug: str) -> None:
+    """Daily percent returns (0.1 for 0.1%): the implied volatility is 100 times the stated one in
+    known_answers.json, and check, scaling its threshold to the daily dates, names them (T-7)."""
     nav = raw(census, slug, "nav")
-    assert findings(qf.check(nav)) == []
+    hits = findings(qf.check(nav), "percent_units")
+    assert {hit["column"] for hit in hits} == set(nav.columns)
+    assert "percentages" in hits[0]["message"]
     known = json.loads((census / slug / "known_answers.json").read_text())
     implied = float(nav["fund"].std() * np.sqrt(known["periods_per_year"]))
     assert implied == pytest.approx(100 * known["annualized_volatility"], rel=0.05)
@@ -198,19 +200,24 @@ def test_repeated_date_is_named(census: Path, slug: str) -> None:
     assert "more than one row" in hits[0]["message"]
 
 
-def test_day_first_dates_are_named_as_unordered_today(census: Path) -> None:
-    """juniper's NAV dates are day first; check reads them month first, reports the result as
-    dates running backwards, and advises a sort that cannot fix the reading."""
+def test_day_first_dates_are_read_day_first(census: Path) -> None:
+    """juniper's NAV dates are day first. pandas' guess misreads 754 of them; check reads every one
+    day first, so the dates are in order and nothing is found (T-10)."""
     nav = raw(census, "juniper", "nav")
-    report = qf.check(nav)
-    hits = findings(report, "unordered_dates")
-    assert hits
-    assert "sort the rows by date" in hits[0]["message"]
+    assert findings(qf.check(nav)) == []
     month_first = pd.to_datetime(nav.index, format="%Y-%m-%d", errors="coerce")
     assert pd.isna(month_first).all()  # the file is not ISO, so the strings are day first
     read = [pd.Timestamp(text) for text in nav.index]
     true = pd.to_datetime(nav.index, format="%d/%m/%Y")
     assert sum(a.date() != b.date() for a, b in zip(read, true, strict=True)) == 754
+
+
+def test_dates_that_read_both_ways_are_refused(census: Path) -> None:
+    """Rows whose day is 12 or less read day first and month first alike; check refuses them."""
+    nav = raw(census, "juniper", "nav")
+    ambiguous = nav[[int(text.split("/")[0]) <= 12 for text in nav.index]]
+    with pytest.raises(QualityError, match="both day first and month first"):
+        qf.check(ambiguous)
 
 
 @pytest.mark.parametrize("slug", ["langridge", "zetland"])
@@ -230,30 +237,30 @@ def test_duplicate_column_is_silent_today(census: Path, slug: str) -> None:
 
 
 @pytest.mark.parametrize("slug", ["yelverton", "zennor"])
-def test_text_column_refusal_does_not_name_the_column_today(census: Path, slug: str) -> None:
+def test_text_column_refusal_names_the_column(census: Path, slug: str) -> None:
     holdings = pd.read_csv(census / slug / f"{slug}_holdings.csv", index_col=0)
-    with pytest.raises(QualityError, match="not numeric") as refused:
+    with pytest.raises(QualityError, match="column 'sector' is not numeric"):
         qf.check(holdings)
-    message = str(refused.value)
-    assert "sector" not in message
 
 
 @pytest.mark.parametrize("slug", ["trevose", "whitlock"])
-def test_weights_as_a_column_are_refused_as_a_bad_index_today(census: Path, slug: str) -> None:
+def test_weights_as_a_column_are_refused_with_how_to_date_them(census: Path, slug: str) -> None:
     weights = pd.read_csv(census / slug / f"{slug}_weights.csv", index_col=0)
-    with pytest.raises(QualityError, match="index must hold dates"):
+    with pytest.raises(QualityError, match="index must hold dates") as refused:
         qf.check(weights, kind="weights")
+    assert "weights filed as a column" in str(refused.value)
 
 
 @pytest.mark.parametrize("slug", ["kelsall", "moorcroft"])
-def test_delisting_loss_is_named_as_a_mistyped_value_today(census: Path, slug: str) -> None:
-    """The delisted asset is the last column; its -100% is a real loss, not a typo."""
+def test_delisting_loss_is_named_as_a_total_loss(census: Path, slug: str) -> None:
+    """The delisted asset is the last column; its -100% is a real loss, not a typo (T-15)."""
     frame = raw(census, slug)
     column = frame.columns[-1]
     assert np.nanmin(frame[column].to_numpy(dtype=float)) == pytest.approx(-1.0)
     hits = findings(qf.check(frame), "outliers", column)
-    assert hits
-    assert "mistyped" in hits[0]["message"]
+    assert len(hits) == 1
+    assert "a total loss" in hits[0]["message"]
+    assert "mistyped" not in hits[0]["message"]
 
 
 @pytest.mark.parametrize("slug", ["kelsall", "moorcroft"])
@@ -275,13 +282,16 @@ def test_clean_funds_have_no_findings(census: Path, slug: str) -> None:
 
 
 @pytest.mark.parametrize("slug", TAIL_FUNDS)
-def test_real_tails_are_flagged_as_mistyped_today(census: Path, slug: str) -> None:
-    """Fat tails, jumps, and crashes have no data fault, yet outliers flags them and tells the
-    user to check for a mistyped value. Counted per fund, for the report."""
+def test_real_tails_are_named_as_real_moves(census: Path, slug: str) -> None:
+    """Fat tails, jumps, and crashes have no data fault. outliers may still flag their extreme
+    moves, always as real moves to confirm (T-18). Only a move further out than fat tails reach
+    (a trial readout's jump) also names a mistyped value, as distance cannot tell them apart."""
     report = qf.check(raw(census, slug))
-    outliers = findings(report, "outliers")
-    for row in outliers:
-        assert "mistyped" in row["message"]
+    for row in findings(report, "outliers"):
+        assert "a real move" in row["message"]
+        if "mistyped" in row["message"]:
+            assert "further than fat tails usually reach" in row["message"]
+            assert "jumps" in FUNDS[slug].quirks
 
 
 # --- 3. fix ----------------------------------------------------------------------------------
@@ -335,12 +345,22 @@ def test_percent_to_decimal_on_the_report_changes_every_flagged_cell(census: Pat
     pd.testing.assert_frame_equal(nav, before)
 
 
-def test_percent_fix_on_daily_nav_changes_nothing_because_check_misses_it_today(
-    census: Path,
-) -> None:
+def test_percent_fix_on_daily_nav_changes_every_flagged_cell(census: Path) -> None:
+    """check now names ulverston's daily percent (T-7), so the fix on its report divides every
+    value by 100 (T-25)."""
     nav = raw(census, "ulverston", "nav")
     report = qf.check(nav)
     fixed = qf.fix(nav, "percent_to_decimal", on=report, allow=("semantic",))
+    assert len(fixed.changes) == int(nav.notna().to_numpy().sum())
+    assert findings(qf.check(fixed.frame), "percent_units") == []
+
+
+@pytest.mark.parametrize("slug", CLEAN_FUNDS[:1])
+def test_a_fix_on_a_report_that_flags_nothing_says_so(census: Path, slug: str) -> None:
+    frame = raw(census, slug)
+    report = qf.check(frame)
+    with pytest.warns(UserWarning, match="on= flags no cell"):
+        fixed = qf.fix(frame, "percent_to_decimal", on=report, allow=("semantic",))
     assert len(fixed.changes) == 0
 
 
@@ -353,13 +373,15 @@ def test_drop_repeated_rows_removes_each_identical_repeat(census: Path, slug: st
     assert len(fixed.changes) == identical * nav.shape[1]
 
 
-def test_sort_dates_on_day_first_text_scrambles_the_rows_today(census: Path) -> None:
-    """sort_dates orders the text labels, so day-first text sorts by day, not by date."""
+def test_sort_dates_on_day_first_text_sorts_by_date(census: Path) -> None:
+    """sort_dates orders the dates as check reads them, day first, not the text labels (T-27):
+    juniper's file is already in order, and a shuffled copy sorts back into it."""
     nav = raw(census, "juniper", "nav")
-    fixed = qf.fix(nav, "sort_dates")
-    real = pd.to_datetime(fixed.frame.index, format="%d/%m/%Y")
+    assert qf.fix(nav, "sort_dates").moved == 0
+    shuffled = nav.sample(frac=1.0, random_state=0)
+    fixed = qf.fix(shuffled, "sort_dates")
     assert fixed.moved > 0
-    assert not real.is_monotonic_increasing
+    assert list(fixed.frame.index) == list(nav.index)
 
 
 def test_clip_changes_only_the_cells_beyond_the_bounds(census: Path) -> None:

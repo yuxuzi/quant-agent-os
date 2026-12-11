@@ -9,9 +9,11 @@ flagged cells that a notebook can slice or style.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import datetime as dt
 import html
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -19,6 +21,7 @@ from typing import Any
 import numpy as np
 
 from quant_toolbox._optional import require
+from quant_toolbox.data import TableError, infer_frequency, parse_dates
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality._checks import CHECKS, run_checks
 from quant_toolbox.quality._model import (
@@ -47,6 +50,8 @@ _SUBJECT_OPTIONS = (
     "periods_per_year",
 )
 _CONFIG_FIELDS = frozenset(field.name for field in dataclasses.fields(QualityConfig))
+# Text such as 31/01/2026 or 01-31-2026: day first or month first, never read by pandas' guess.
+_DAY_OR_MONTH_FIRST = re.compile(r"\s*\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\s*")
 
 
 @dataclass(frozen=True, eq=False)
@@ -91,8 +96,12 @@ class FrameReport:
         return f"<p><strong>{html.escape(headline)}</strong></p>\n{table}"
 
 
-def _day(pd: Any, value: object) -> dt.date:
-    """A date-like index value as a `datetime.date`; a datetime keeps its date."""
+def _day(pd: Any, value: object, columns: int = 0) -> dt.date:
+    """A date-like index value as a `datetime.date`; a datetime keeps its date.
+
+    ``columns`` is the frame's width: a one-column frame whose index is not dates may be weights
+    filed as a column, and the refusal says how to turn them into a dated row.
+    """
     if isinstance(value, dt.datetime):
         return value.date()
     if isinstance(value, dt.date):
@@ -100,9 +109,57 @@ def _day(pd: Any, value: object) -> dt.date:
     try:
         return pd.Timestamp(value).date()  # type: ignore[no-any-return]
     except (TypeError, ValueError) as problem:
+        hint = (
+            " If this is one column with an asset per row (weights filed as a column), turn it "
+            "into a dated row: frame.T, with the date as its index."
+            if columns == 1
+            else ""
+        )
         raise QualityError(
-            f"the index must hold dates; {value!r} is not one ({problem})."
+            f"the index must hold dates; {value!r} is not one ({problem}).{hint}"
         ) from problem
+
+
+def _dates(pd: Any, index: Any, columns: int = 0) -> list[dt.date]:
+    """The frame's index as dates; ``columns`` is the frame's width, as `_day` takes it.
+
+    Text written day first or month first (31/01/2026, 01-31-2026) is read in whichever order reads
+    every value, as `parse_dates` does, never by pandas' month-first guess; when both orders read
+    every value the index is refused. Anything else is read as pandas reads one value.
+    """
+    values = list(index)
+    texts = [value for value in values if isinstance(value, str)]
+    if texts and len(texts) == len(values) and all(map(_DAY_OR_MONTH_FIRST.fullmatch, texts)):
+        try:
+            return parse_dates(texts)
+        except TableError as problem:
+            raise QualityError(
+                f"{problem} Or parse the index with its format first, such as "
+                "frame.index = pd.to_datetime(frame.index, format='%d/%m/%Y')."
+            ) from problem
+    return [_day(pd, value, columns) for value in values]
+
+
+def _numbers(frame: Any, name: str, verb: str) -> Any:
+    """The frame's values as floats; a column that is not numeric is refused by name."""
+    try:
+        return frame.to_numpy(dtype=np.float64)
+    except (TypeError, ValueError) as problem:
+        bad = next((column for column in frame.columns if not _is_numeric(frame[column])), None)
+        which = f"column {bad!r}" if bad is not None else "a column"
+        raise QualityError(
+            f"{name}: {verb} reads numbers, but {which} is not numeric ({problem}); pass the "
+            "numeric columns, such as frame.select_dtypes('number')."
+        ) from problem
+
+
+def _is_numeric(column: Any) -> bool:
+    """Whether a column converts to floats."""
+    try:
+        column.to_numpy(dtype=np.float64)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def _split_options(options: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -227,7 +284,9 @@ def check(
     Keyword options are thresholds (any `QualityConfig` field, such as ``outlier_mads=8``) or the
     other `Subject` fields (``calendar``, ``as_of``, ``reference``, ``prices``, ``lifetimes``,
     ``late_periods`` as a mapping, ``calendars``, ``target_sum``, ``periods_per_year``). Any other
-    keyword is refused. The frame is never changed.
+    keyword is refused. Without ``periods_per_year`` the frequency the dates show is used, so the
+    percent check scales to it. Text dates written day first or month first are read in whichever
+    order reads them all, and refused when both do. The frame is never changed.
     """
     pd = require("pandas", purpose=_PURPOSE)
     if not isinstance(frame, pd.DataFrame):
@@ -239,13 +298,13 @@ def check(
         else config
     )
     name = str(frame.attrs.get("name", "frame"))
-    try:
-        values = frame.to_numpy(dtype=np.float64)
-    except (TypeError, ValueError) as problem:
-        raise QualityError(
-            f"{name}: check reads numbers, but a column is not numeric ({problem})."
-        ) from problem
-    dates = [_day(pd, day) for day in frame.index]
+    values = _numbers(frame, name, "check")
+    dates = _dates(pd, frame.index, frame.shape[1])
+    if "periods_per_year" not in subject_options:
+        # With no frequency the dates show, the percent check keeps its base threshold.
+        with contextlib.suppress(TableError):
+            frequency = infer_frequency(sorted(set(dates)))
+            subject_options["periods_per_year"] = frequency.periods_per_year
     subject = Subject(name, dates, list(frame.columns), values, kind=kind, **subject_options)
 
     builtins: list[Any] = []

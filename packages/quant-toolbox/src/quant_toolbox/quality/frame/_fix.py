@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import math
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,7 +20,7 @@ from numpy.typing import NDArray
 
 from quant_toolbox._optional import require
 from quant_toolbox.quality._model import QualityError
-from quant_toolbox.quality.frame._check import FrameReport
+from quant_toolbox.quality.frame._check import FrameReport, _dates, _numbers
 
 _PURPOSE = "a fix on a DataFrame"
 _CLASSES = ("structural", "semantic", "lossy")
@@ -131,6 +132,7 @@ class _Working:
     labels: Any
     rows: NDArray[np.intp]
     columns: Any
+    days: NDArray[Any]  # each row's date, as `check` reads it, for sorting
 
 
 def _differs(before: NDArray[np.float64], after: NDArray[np.float64]) -> NDArray[np.bool_]:
@@ -210,6 +212,7 @@ def _drop_rows(
     work.values = work.values[keep]
     work.labels = work.labels[keep]
     work.rows = work.rows[keep]
+    work.days = work.days[keep]
     return int(np.count_nonzero(drop))
 
 
@@ -228,12 +231,13 @@ def _repeated_rows(work: _Working) -> NDArray[np.bool_]:
 
 
 def _sort_rows(work: _Working) -> int:
-    """Sort the rows by date, stably; returns how many rows moved."""
-    order = np.argsort(np.asarray(work.labels), kind="stable")
+    """Sort the rows by date (as `check` reads it, not the text), stably; returns how many moved."""
+    order = np.argsort(work.days, kind="stable")
     moved = int(np.count_nonzero(order != np.arange(len(order))))
     work.values = work.values[order]
     work.labels = work.labels[order]
     work.rows = work.rows[order]
+    work.days = work.days[order]
     return moved
 
 
@@ -309,18 +313,25 @@ def fix(
     marks = None
     if on is not None and any(name in _CELL_FIXES or name == "drop_flagged_rows" for name in fixes):
         marks = _mask_array(pd, frame, on)
-    try:
-        values = frame.to_numpy(dtype=np.float64)
-    except (TypeError, ValueError) as problem:
-        raise QualityError(
-            f"fix reads numbers, but a column is not numeric ({problem})."
-        ) from problem
+        if not marks.any():
+            warnings.warn(
+                f"on= flags no cell, so {', '.join(fixes)} changes only what a structural fix "
+                "does; check the report has the findings the fix is meant for.",
+                stacklevel=2,
+            )
+    values = _numbers(frame, str(frame.attrs.get("name", "frame")), "fix")
+    days = (
+        np.array(_dates(pd, frame.index, frame.shape[1]), dtype=object)
+        if "sort_dates" in fixes
+        else np.arange(len(frame.index))
+    )
 
     work = _Working(
         values=np.array(values, dtype=np.float64),
         labels=frame.index,
         rows=np.arange(len(frame.index)),
         columns=frame.columns,
+        days=days,
     )
     changes: list[dict[str, Any]] = []
     moved = 0
