@@ -342,7 +342,7 @@ def test_trevose_weights_column_is_refused_by_strategy_backtest_as_one_row_per_a
 
 
 @pytest.mark.parametrize(
-    ("slug", "named"), [("eskerfield", "12 (monthly)"), ("kelsall", "4 (quarterly)")]
+    ("slug", "named"), [("eskerfield", "monthly, 12 a year"), ("kelsall", "quarterly, 4 a year")]
 )
 def test_monthly_or_quarterly_prices_are_refused_by_a_daily_application(
     apps: dict[str, Path], census: Path, tmp_path: Path, slug: str, named: str
@@ -355,7 +355,8 @@ def test_monthly_or_quarterly_prices_are_refused_by_a_daily_application(
 
     assert done.returncode == 1
     line = _last_line(done.stderr)
-    assert f"Set periods_per_year = {named}" in line and "runs on 252 bars a year" in line
+    assert f"They look {named}." in line and "runs on 252 bars a year" in line
+    assert "Set periods_per_year" not in line  # 1.0.6 (census 1.1c, P-17): no such setting here
     assert "Traceback" not in done.stderr
 
 
@@ -398,20 +399,23 @@ def test_returns_file_given_as_prices_is_refused_as_a_file_of_returns(
 # Signal and quant-lab on the signal fund
 
 
-def test_alpha_research_signal_file_study_on_kittering_holds(
+def test_alpha_research_refuses_kittering_calendar_day_prices_on_252_bars(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
+    """1.0.6 (census 1.1c, P-18): before, calendar-day prices ran on 252-bar lookbacks."""
     _copy(census, "kittering", "signal", tmp_path)
     _prices(census, "kittering", tmp_path)
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
 
     done = _run(apps["alpha-research"], tmp_path, "study", "--signal-file", "kittering_signal.csv")
 
-    assert done.returncode == 0, done.stderr
-    assert "Mean rank IC 0.0133, t-stat 1.38" in done.stdout
+    assert done.returncode == 1
+    line = _last_line(done.stderr)
+    assert "The dates are daily on calendar days, 365 a year." in line
+    assert "runs on 252 bars a year (PERIODS_PER_YEAR in config.py)" in line
 
 
-def test_quant_lab_and_alpha_research_agree_on_kittering_momentum(
+def test_quant_lab_reads_kittering_momentum_that_alpha_research_refuses(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
     _prices(census, "kittering", tmp_path)
@@ -420,8 +424,9 @@ def test_quant_lab_and_alpha_research_agree_on_kittering_momentum(
     alpha = _run(apps["alpha-research"], tmp_path, "study")
     lab = _run(apps["quant-lab"], tmp_path, "study")
 
-    assert alpha.returncode == 0 and lab.returncode == 0, lab.stderr
-    assert "Mean rank IC 0.0136, t-stat 1.22" in alpha.stdout
+    # 1.0.6: alpha-research refuses calendar-day prices on its 252 bars; quant-lab reads them.
+    assert alpha.returncode == 1 and "365 a year" in _last_line(alpha.stderr)
+    assert lab.returncode == 0, lab.stderr
     assert "Mean rank IC 0.0136 (Newey-West t 1.22)" in lab.stdout
 
 

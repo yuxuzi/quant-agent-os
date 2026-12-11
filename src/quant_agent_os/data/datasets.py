@@ -298,7 +298,12 @@ def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = No
             if value is None:
                 raise DatasetError(
                     f"Dataset '{dataset_id}' line {number}, column '{name}': '{cell}' is not a "
-                    "number or a missing value."
+                    "number or a missing value"
+                    + (
+                        "; it is percent text: write it as a fraction (0.015 for 1.5%)."
+                        if cell.strip().endswith("%")
+                        else "."
+                    )
                 )
             columns[name].append(value)
     if not columns:
@@ -655,6 +660,14 @@ def _check_index(dataset_id: str, index: list[str], dates: list[date] | None) ->
             f"Dataset '{dataset_id}' repeats index values; it needs one row per date with one "
             "column per series."
         )
+    if dates is None:
+        labels = [value for value in index if parse_date(value) is None]
+        if 0 < len(labels) <= 3 and len(index) >= 10 * len(labels) and labels[0].isalpha():
+            line = index.index(labels[0]) + 2
+            raise DatasetError(
+                f"Dataset '{dataset_id}' line {line} has '{labels[0]}' among its dates; if it is a "
+                "summary row (a total, an average), remove it, since every row is read as a period."
+            )
     if dates is not None and dates != sorted(dates):
         raise DatasetError(
             f"Dataset '{dataset_id}' is not in date order; sort it oldest first, because returns "

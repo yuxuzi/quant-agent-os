@@ -62,6 +62,12 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
         as_of = as_of or table.dates[-1]
     else:
         table = load_table(base / settings.returns, LOADERS)
+        finite = table.values[np.isfinite(table.values)]
+        if finite.size and float(finite.min()) < -1.0:
+            raise TableError(
+                f"{settings.returns} has a return below -100%; if the returns are in percent "
+                "(1.5 for 1.5%), divide them by 100 first."
+            )
         benchmark_name = settings.benchmark
         as_of = as_of or dt.date.today()
     table = table.until(as_of)

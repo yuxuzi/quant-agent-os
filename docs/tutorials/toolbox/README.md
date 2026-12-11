@@ -100,7 +100,7 @@ flagship: 2064 rows, columns ['flagship', 'benchmark'], values (2064, 2)
 guess that `0.47%` means 0.0047:
 
 ```text
-calder_returns.csv refused: …/calder_returns.csv, line 2: '0.47%' is not a number.
+calder_returns.csv refused: …/calder_returns.csv, line 2: '0.47%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), or add a loader for the file.
 ```
 
 **Clean by a plan.** `cleaning.check` reads the file as text and reports every problem at once.
