@@ -345,12 +345,14 @@ class Aligned(NamedTuple):
     """Series over the same rows, those rows' dates when known, and what was left out.
 
     ``dropped`` is (rows kept, rows before dropping blanks) when blank rows were dropped, else None.
+    ``calendar`` is the shared dates before blank rows were dropped: the frequency is read from it.
     """
 
     series: dict[str, list[float]]
     dates: list[date] | None
     notes: list[str]
     dropped: tuple[int, int] | None = None
+    calendar: list[date] | None = None
 
 
 class FactorModel(NamedTuple):
@@ -437,6 +439,12 @@ class _Resolver:
             raise ValueError(
                 "Fewer than 2 rows have a value in every series used, so nothing can be computed."
             )
+        if len(complete) < len(kept) / 2:
+            notes.append(
+                f"Only {len(complete)} of {len(kept)} dates have a value in every series used, so "
+                "the figures rest on those dates alone; pass fewer series, or fill the blanks "
+                "first."
+            )
         return Aligned(
             {
                 name: [columns[name][positions[name][row]] for row in complete]
@@ -445,6 +453,7 @@ class _Resolver:
             [dates[row] for row in complete] if dates else None,
             notes,
             (len(complete), len(kept)) if len(complete) < len(kept) else None,
+            dates,
         )
 
     def with_history(
@@ -889,12 +898,16 @@ def _frequency(
     supplied: int | None,
     dates: list[date] | None,
     dropped: tuple[int, int] | None = None,
+    calendar: list[date] | None = None,
 ) -> tuple[int, str, list[str]]:
     """Return the periods per year, how it was chosen, and any warning about it.
 
     ``dropped`` is (dates kept, dates before) when rows with a blank were dropped to align series.
+    The frequency is read from ``calendar``, the dates before that drop, when given: a row left out
+    for a blank does not make the others longer periods.
     """
-    inferred = infer_periods_per_year(dates) if dates else None
+    shown = calendar or dates
+    inferred = infer_periods_per_year(shown) if shown else None
     if supplied is None:
         if inferred is None:
             after = ""
@@ -957,13 +970,15 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             returns = aligned.series["returns"]
             benchmark = aligned.series.get("benchmark")
             dates, notes = aligned.dates, aligned.notes
-            dropped = aligned.dropped
+            dropped, calendar = aligned.dropped, aligned.calendar
             label = f"{params.returns.dataset}.{params.returns.column}"
         else:
             returns, label = params.returns, "series"
             benchmark = params.benchmark if isinstance(params.benchmark, list) else None
-            dates, notes, dropped = None, [], None
-        periods, chosen, disagreement = _frequency(params.periods_per_year, dates, dropped)
+            dates, notes, dropped, calendar = None, [], None, None
+        periods, chosen, disagreement = _frequency(
+            params.periods_per_year, dates, dropped, calendar
+        )
         resolved = PerformanceInput(
             series_id=params.series_id or label,
             returns=returns,
@@ -1004,6 +1019,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         dates: list[date] | None = None
         notes: list[str] = []
         dropped: tuple[int, int] | None = None
+        calendar: list[date] | None = None
         weights_from: str | None = None
         if params.weights_ref is not None:
             weights, weights_from, notes = resolver.weights(params.weights_ref)
@@ -1028,7 +1044,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
                 }
             aligned = resolver.aligned(references)
             dates, notes = aligned.dates, [*notes, *aligned.notes]
-            dropped = aligned.dropped
+            dropped, calendar = aligned.dropped, aligned.calendar
             assets = {name: aligned.series[f"asset:{name}"] for name in weights}
             factors = (
                 {name: aligned.series[f"factor:{name}"] for name in factors.columns}
@@ -1039,7 +1055,9 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             raise ValueError(
                 "Pass assets and factors the same way: both values or both references."
             )
-        periods, chosen, disagreement = _frequency(params.periods_per_year, dates, dropped)
+        periods, chosen, disagreement = _frequency(
+            params.periods_per_year, dates, dropped, calendar
+        )
         resolved = RiskInput(
             portfolio_id=params.portfolio_id,
             weights=weights,

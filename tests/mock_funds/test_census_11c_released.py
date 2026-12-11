@@ -123,14 +123,16 @@ PERCENT = ["brantwick", "fallowfield", "ottercombe", "undercliffe", "beckhampton
 
 
 @pytest.mark.parametrize("slug", PERCENT)
-def test_percent_text_nav_is_refused_today_and_its_message_never_says_percent(
+def test_percent_text_nav_is_refused_and_its_message_says_percent(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
+    """Fixed in 1.0.6 (R-1): before, the refusal said "not a number" and never named percent."""
     item = results[slug]["analyze_performance"]
+    error = item.error or ""
     assert item.status == "error"
-    assert "is not a number or a missing value" in (item.error or "")
-    assert f"Dataset '{slug}_nav' line 2, column 'fund': '" in (item.error or "")
-    assert "percent" not in (item.error or "").lower()
+    assert "is not a number or a missing value; it is percent text" in error
+    assert "write it as a fraction (0.015 for 1.5%)" in error
+    assert f"Dataset '{slug}_nav' line 2, column 'fund': '" in error
 
 
 @pytest.mark.parametrize("slug", PERCENT)
@@ -149,31 +151,38 @@ SUMMARY = ["edgecote", "merriott", "wolvercote", "zeals"]
 
 
 @pytest.mark.parametrize("slug", SUMMARY)
-def test_summary_row_refuses_the_tear_sheet_with_the_iso_rule_today(
+def test_summary_row_refuses_the_tear_sheet_at_the_total_row(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
+    """Fixed in 1.0.6 (R-3): before, the refusal said 'Total' is not an ISO date, the wrong fix."""
     item = results[slug]["tear_sheet"]
+    error = item.error or ""
     assert item.status == "error"
-    assert "'Total' is not an ISO date; write dates as YYYY-MM-DD" in (item.error or "")
+    assert f"Dataset '{slug}_nav' line " in error
+    assert "has 'Total' among its dates; if it is a summary row" in error
 
 
 @pytest.mark.parametrize("slug", SUMMARY)
-def test_summary_row_refuses_performance_with_a_frequency_message_that_omits_total(
+def test_summary_row_refuses_performance_and_names_the_total_row(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
+    """Fixed in 1.0.6 (R-4): before, the refusal said the dates show no frequency, not Total."""
     item = results[slug]["analyze_performance"]
+    error = item.error or ""
     assert item.status == "error"
-    assert item.error and item.error.startswith("ValueError: The dates do not show a frequency")
-    assert "Total" not in item.error
+    assert f"Dataset '{slug}_nav' line " in error
+    assert "has 'Total' among its dates" in error
+    assert "do not show a frequency" not in error
 
 
 PERIODS = {"edgecote": 252, "merriott": 12, "wolvercote": 252, "zeals": 4}
 
 
 @pytest.mark.parametrize("slug", sorted(PERIODS))
-def test_summary_row_with_periods_per_year_is_read_as_a_return_and_the_figures_are_wrong_today(
+def test_summary_row_with_periods_per_year_is_refused_at_the_total_row(
     estate: Path, slug: str
 ) -> None:
+    """Fixed in 1.0.6 (R-5): before, the Total row was read as one more period, figures wrong."""
     folder = estate / slug
     nav = f"{slug}_nav"
     record = _executor(folder).execute(
@@ -186,36 +195,41 @@ def test_summary_row_with_periods_per_year_is_read_as_a_return_and_the_figures_a
             },
         )
     )
-    assert record.status == "ok", record.error
-    output = record.output
-    assert isinstance(output, dict)
-    data_rows = len(_rows(folder / f"{slug}_nav.csv")) - 1  # the Total row included
-    assert output["periods"] == data_rows  # the dates and the Total row, read as one more
-    assert not any("Total" in w for w in output["warnings"])
-    known = _known(estate, slug)
-    got = output["metrics"]["annualized_return"]
-    assert abs(got - known["annualized_return"]) / abs(known["annualized_return"]) > 0.2
+    assert record.status == "error"
+    assert f"Dataset '{nav}' line " in (record.error or "")
+    assert "has 'Total' among its dates" in (record.error or "")
 
 
-def test_edgecote_total_row_inflates_the_volatility_figure_today(estate: Path) -> None:
-    """Edgecote's volatility: about 26.8% with the Total row read in, 18.8% as the fund is."""
-    folder = estate / "edgecote"
-    nav = "edgecote_nav"
-    record = _executor(folder).execute(
-        ToolCall(
-            tool="analyze_performance",
-            arguments={
-                "returns": {"dataset": nav, "column": "fund"},
-                "benchmark": {"dataset": nav, "column": "benchmark"},
-                "periods_per_year": 252,
-            },
-        )
+def test_edgecote_total_row_is_refused_and_without_it_volatility_is_the_known_answer(
+    estate: Path, tmp_path: Path
+) -> None:
+    """Fixed in 1.0.6 (R-5): before, the Total row made volatility 1.42x the known answer."""
+    arguments = {
+        "returns": {"dataset": "edgecote_nav", "column": "fund"},
+        "benchmark": {"dataset": "edgecote_nav", "column": "benchmark"},
+        "periods_per_year": 252,
+    }
+    refused = _executor(estate / "edgecote").execute(
+        ToolCall(tool="analyze_performance", arguments=arguments)
     )
+    assert refused.status == "error"
+    assert "has 'Total' among its dates" in (refused.error or "")
+
+    # The same file with the Total row taken out: the figures are the fund's own.
+    rows = _rows(estate / "edgecote" / "edgecote_nav.csv")
+    with (tmp_path / "edgecote_clean_nav.csv").open("w", encoding="utf-8", newline="") as handle:
+        csv.writer(handle).writerows(row for row in rows if row[0] != "Total")
+    clean_args = {
+        "returns": {"dataset": "edgecote_clean_nav", "column": "fund"},
+        "benchmark": {"dataset": "edgecote_clean_nav", "column": "benchmark"},
+        "periods_per_year": 252,
+    }
+    record = _executor(tmp_path).execute(ToolCall(tool="analyze_performance", arguments=clean_args))
     assert record.status == "ok", record.error
     assert isinstance(record.output, dict)
     volatility = record.output["metrics"]["annualized_volatility"]
     known = _known(estate, "edgecote")["annualized_volatility"]
-    assert volatility / known - 1 > 0.4
+    assert abs(volatility - known) / known < EXACT
 
 
 # 3. month-start dates: the NAV file is dated the first of each month; the returns keep period ends.
@@ -271,13 +285,21 @@ SILENT_ZEROS = {
 
 
 @pytest.mark.parametrize("slug", sorted(SILENT_ZEROS))
-def test_zero_for_missing_is_silent_today_and_the_risk_volatility_is_off(
+def test_zero_for_missing_is_named_in_risk(
     results: dict[str, dict[str, Observation]], estate: Path, slug: str
 ) -> None:
+    """Fixed in 1.0.6 (R-8 to R-11): before, no warning, and the zeros passed silently."""
     risk = results[slug]["analyze_risk"]
     assert risk.status == "ok", risk.error
-    assert not any("exact zero" in w.lower() for w in risk.warnings), risk.warnings
+    named = _warnings_with(
+        risk.warnings,
+        "exact zero returns, which a computed return almost never is",
+        f"{slug[:3].upper()}00",
+    )
+    assert len(named) == 1, risk.warnings
+    assert "the figures use the returns as given" in named[0]
     assert _zero_count(estate / slug / f"{slug}_returns.csv") > 200
+    # The figures still use the zeros, so the volatility is still off, as the warning says.
     assert census_run.compare(risk, _known(estate, slug))["volatility"] > SILENT_ZEROS[slug]
 
 
@@ -302,16 +324,18 @@ def test_zero_for_missing_zeros_never_make_a_run_the_platform_reads_as_stale_tod
         ("cotterstock", "COT001"),
     ],
 )
-def test_unadjusted_split_is_named_as_a_possible_mistype_not_as_a_split_today(
+def test_unadjusted_split_is_named_as_a_split_to_check_against_corporate_actions(
     results: dict[str, dict[str, Observation]], slug: str, asset: str
 ) -> None:
+    """Fixed in 1.0.6 (R-12): before, the bar was named a possible mistype, never a split."""
     named = _warnings_with(
         results[slug]["analyze_risk"].warnings,
         f"{asset} has 1 return(s) more than 40 robust standard deviations",
         "check each is real and not mistyped",
     )
     assert len(named) == 1, results[slug]["analyze_risk"].warnings
-    assert "split" not in named[0].lower()
+    assert "is the size of a split (a 2-for-1 split left unadjusted reads as -50%)" in named[0]
+    assert "check the corporate actions" in named[0]
 
 
 def test_pennard_split_bar_is_not_named_in_risk_today(
@@ -374,16 +398,18 @@ def test_ticker_change_is_treated_as_a_delisting_that_earns_minus_30_percent_tod
 # 8. the 80-series fund with gaps: risk reads 52 periods a year from the rows it keeps.
 
 
-def test_pennard_risk_reads_52_periods_a_year_from_the_rows_it_keeps_and_is_53_percent_low_today(
+def test_pennard_risk_reads_252_from_every_shared_date_and_is_near_the_known_answer(
     results: dict[str, dict[str, Observation]], estate: Path
 ) -> None:
+    """Fixed in 1.0.6 (R-14): before, periods_per_year was 52 and volatility was 53% low."""
     risk = results["pennard"]["analyze_risk"]
     assert risk.status == "ok", risk.error
-    assert risk.figures["periods_per_year"] == 52
+    assert risk.figures["periods_per_year"] == 252
     assert risk.figures["periods"] == 276  # of 1566 dates: 1290 are dropped, a row each time
     assert _warnings_with(risk.warnings, "Left out rows where any of 80 series is missing")
+    assert _warnings_with(risk.warnings, "Only 276 of 1566 dates have a value in every series used")
     errors = census_run.compare(risk, _known(estate, "pennard"))
-    assert errors["volatility"] > 0.5, errors
+    assert errors["volatility"] < 0.03, errors
 
 
 def test_pennard_risk_with_periods_per_year_passed_is_close_today(estate: Path) -> None:

@@ -193,17 +193,20 @@ def test_the_planted_sharpe_as_built_and_with_habits_removed(
 
 
 @pytest.mark.parametrize("slug", ["deverell", "pennard", "cotterstock", "ickworth"])
-def test_split_is_named_as_an_outlier_not_as_a_split_today(
+def test_split_is_named_as_a_split_to_check_against_corporate_actions(
     studies: dict[str, Study], slug: str
 ) -> None:
+    """Fixed in 1.0.6 (D-4): before, the -50% bar was an outlier, with no word split."""
     bench, records = studies[slug].bench, studies[slug].records
     texts = _warnings(records[bench.planted]) + bench.report().statements
 
     outlier = [t for t in texts if "robust standard deviations from its median" in t]
     assert len(outlier) == 1
     assert re.search(r"the largest -(4[89]|5\d)\.\d\d% on 20\d\d-\d\d-\d\d", outlier[0])
-    assert "split" not in " ".join(texts).lower()
-    assert "unadjusted" not in " ".join(texts).lower()
+    assert (
+        "is the size of a split (a 2-for-1 split left unadjusted reads as -50%): "
+        "check the corporate actions" in " ".join(texts)
+    )
 
 
 @pytest.mark.parametrize("slug", ["stainmore", "cotterstock"])

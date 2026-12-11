@@ -201,15 +201,18 @@ def test_beckhampton_nav_with_percent_signs_removed_reproduces_known_answers(
 # Percent text and the Total row: refused, with messages that do not name the fix
 
 
-def test_beckhampton_percent_text_nav_is_refused_and_returns_unit_percent_does_not_help_today(
+def test_beckhampton_percent_text_nav_is_refused_and_says_it_is_percent_text(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap: '1.4183%' is refused as 'not a number'; returns_unit = "percent" still refuses it."""
+    """Fixed in 1.0.6 (P-1): before, "'1.4183%' is not a number." named no fix."""
     _copy(census, "beckhampton", "nav", tmp_path)
     _perf_config(tmp_path, "beckhampton_nav.csv", PR_BENCH)
     first = _run(apps["performance-report"], tmp_path, "report")
     assert first.returncode == 1
-    assert _last_line(first.stderr).endswith("'1.4183%' is not a number.")
+    assert _last_line(first.stderr).endswith(
+        "'1.4183%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), "
+        "or add a loader for the file."
+    )
     assert "Traceback" not in first.stderr
 
     (tmp_path / "config.toml").write_text(
@@ -220,10 +223,10 @@ def test_beckhampton_percent_text_nav_is_refused_and_returns_unit_percent_does_n
     assert "'1.4183%' is not a number" in _last_line(again.stderr)
 
 
-def test_edgecote_total_row_is_refused_with_advice_to_fix_dates_that_are_fine_today(
+def test_edgecote_total_row_is_refused_at_the_row_not_the_dates(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap: the bad cell is the Total row; the advice is to rewrite dates, which are fine."""
+    """Fixed in 1.0.6 (P-2): before, the refusal said 'Total' is not an ISO date, the wrong fix."""
     _copy(census, "edgecote", "nav", tmp_path)
     _perf_config(tmp_path, "edgecote_nav.csv", PR_BENCH)
 
@@ -231,14 +234,15 @@ def test_edgecote_total_row_is_refused_with_advice_to_fix_dates_that_are_fine_to
 
     assert done.returncode == 1
     line = _last_line(done.stderr)
-    assert line.startswith("'Total' is not an ISO date; write dates as YYYY-MM-DD")
+    assert line.startswith("'Total' is not a date; if it is a summary row (a total, an average)")
+    assert "ISO date" not in line
     assert "Traceback" not in done.stderr
 
 
-def test_beckhampton_total_row_is_refused_too_once_the_percent_signs_are_gone_today(
+def test_beckhampton_total_row_is_refused_by_name_once_the_percent_signs_are_gone(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, the same message after the % fix: a summary row is never dropped, only refused."""
+    """Fixed in 1.0.6 (P-2): before, the same ISO-date advice came back once the % was gone."""
     (tmp_path / "bk_total.csv").write_text(
         (census / "beckhampton" / "beckhampton_nav.csv").read_text().replace("%", "")
     )
@@ -247,7 +251,7 @@ def test_beckhampton_total_row_is_refused_too_once_the_percent_signs_are_gone_to
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 1
-    assert _last_line(done.stderr).startswith("'Total' is not an ISO date")
+    assert _last_line(done.stderr).startswith("'Total' is not a date; if it is a summary row")
 
 
 # Dashboard: percent points are read as fractions and the check still says ok
@@ -268,22 +272,21 @@ def test_dashboard_has_no_returns_unit_so_a_percent_file_cannot_be_declared_toda
     assert "unknown keys returns_unit" in _last_line(done.stderr)
 
 
-def test_dashboard_reads_percent_points_as_fractions_and_check_says_ok_today(
+def test_dashboard_refuses_percent_points_below_minus_100_percent(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, high: the same file the report refuses (below -100%) is built into a page with
-    returns of -1115%, and check flags nothing."""
+    """Fixed in 1.0.6 (P-4): before, the page showed -1115.12% and check said ok."""
     name = _pct_points(census, tmp_path)
     (tmp_path / "config.toml").write_text(f'returns = "{name}"\n{PR_BENCH}', encoding="utf-8")
 
     checked = _run(apps["fund-dashboard"], tmp_path, "check")
     built = _run(apps["fund-dashboard"], tmp_path, "build")
 
-    assert checked.returncode == 0, checked.stderr
-    assert "0 of 1 books flagged" in checked.stdout
-    assert built.returncode == 0, built.stderr
-    html = (tmp_path / "dashboard" / "index.html").read_text(encoding="utf-8")
-    assert "-1115.12%" in html
+    assert checked.returncode == 1
+    assert "has a return below -100%; if the returns are in percent" in _last_line(checked.stderr)
+    assert "0 of 1 books flagged" not in checked.stdout
+    assert built.returncode == 1
+    assert not (tmp_path / "dashboard" / "index.html").exists()
 
 
 def test_the_report_refuses_the_percent_points_file_the_dashboard_reads_today(
@@ -302,11 +305,10 @@ def test_the_report_refuses_the_percent_points_file_the_dashboard_reads_today(
 # Monthly prices into the strategy: the message names a setting the config refuses
 
 
-def test_monthly_prices_message_names_periods_per_year_that_strategy_backtest_refuses_today(
+def test_monthly_prices_refusal_says_monthly_12_a_year(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Bug, medium: the refusal says 'Set periods_per_year = 12 (monthly)', and the config then
-    refuses periods_per_year as an unknown key."""
+    """Fixed in 1.0.6 (P-17): before, the refusal named periods_per_year, which config refuses."""
     _prices(census, "carrowmore", tmp_path)
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
 
@@ -314,7 +316,8 @@ def test_monthly_prices_message_names_periods_per_year_that_strategy_backtest_re
 
     assert first.returncode == 1
     line = _last_line(first.stderr)
-    assert "Set periods_per_year = 12 (monthly), or auto to infer it." in line
+    assert "They look monthly, 12 a year." in line
+    assert "Set periods_per_year" not in line
     assert "runs on 252 bars a year (PERIODS_PER_YEAR in config.py)" in line
 
     (tmp_path / "config.toml").write_text(
@@ -329,26 +332,21 @@ def test_monthly_prices_message_names_periods_per_year_that_strategy_backtest_re
 # Calendar days into the strategy: annualised on 252, silently
 
 
-def test_glenmorris_calendar_day_prices_are_backtested_on_252_bars_silently_today(
+def test_glenmorris_calendar_day_prices_are_refused_at_the_strategy_backtest(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Bug, high: the app's own refusal says figures 'would be wrong' off 252 bars, yet D365
-    prices run with no note. The printed Sharpe is mean/sd * sqrt(252) on the net returns;
-    on 365 calendar days it would be sqrt(365/252) = 1.2035 times larger."""
+    """Fixed in 1.0.6 (P-18): before, D365 prices ran on 252 bars with no note at all."""
     _prices(census, "glenmorris", tmp_path)
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
 
     done = _run(apps["strategy-backtest"], tmp_path, "backtest")
 
-    assert done.returncode == 0, done.stderr
+    assert done.returncode == 1
     assert "Traceback" not in done.stderr
-    assert "Net Sharpe -0.49 (in-sample)" in done.stdout
-    assert "calendar" not in done.stdout.lower()
-    net = pd.read_csv(next(tmp_path.glob("results/*/returns.csv")), index_col=0)["net"].dropna()
-    on_252 = net.mean() / net.std() * (252**0.5)
-    on_365 = net.mean() / net.std() * (365**0.5)
-    assert round(on_252, 2) == -0.49
-    assert on_365 / on_252 == pytest.approx((365 / 252) ** 0.5, rel=1e-9)
+    line = _last_line(done.stderr)
+    assert "The dates are daily on calendar days, 365 a year." in line
+    assert "runs on 252 bars a year (PERIODS_PER_YEAR in config.py)" in line
+    assert not list(tmp_path.glob("results/*/returns.csv"))
 
 
 # Habits the study and the backtest cannot name
@@ -387,10 +385,10 @@ def test_quant_lab_agrees_with_alpha_research_on_ickworth_prices_today(
 # Data notes: what a report names, and what it does not
 
 
-def test_ickworth_split_is_named_as_a_fat_finger_not_a_split_today(
+def test_ickworth_split_is_named_as_a_split_to_check(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, low: ICK001's -50.35% bar is named, but the advice is the 100x fat-finger rule."""
+    """Fixed in 1.0.6 (P-8): before, the -50.35% bar got only the 100x fat-finger advice."""
     _copy(census, "ickworth", "returns", tmp_path)
     _perf_config(tmp_path, "ickworth_returns.csv")
 
@@ -400,14 +398,16 @@ def test_ickworth_split_is_named_as_a_fat_finger_not_a_split_today(
     notes = _notes(tmp_path)
     assert "ICK001 has 1 return(s) more than 40 robust standard deviations" in notes
     assert "the largest -50.35% on 2023-06-12" in notes
-    assert "a value 100 times too large" in notes
-    assert "split" not in notes.lower()
+    assert (
+        "is the size of a split (a 2-for-1 split left unadjusted reads as -50%): "
+        "check the corporate actions" in notes
+    )
 
 
-def test_cotterstock_split_is_named_as_a_fat_finger_not_a_split_today(
+def test_cotterstock_split_is_named_as_a_split_to_check(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, low: COT001's -49.74% bar gets the same fat-finger advice."""
+    """Fixed in 1.0.6 (P-9): before, the -49.74% bar got the same fat-finger advice."""
     _copy(census, "cotterstock", "returns", tmp_path)
     _perf_config(tmp_path, "cotterstock_returns.csv")
 
@@ -417,8 +417,10 @@ def test_cotterstock_split_is_named_as_a_fat_finger_not_a_split_today(
     notes = _notes(tmp_path)
     assert "COT001 has 1 return(s) more than 40 robust standard deviations" in notes
     assert "the largest -49.74% on 2022-12-09" in notes
-    assert "a value 100 times too large" in notes
-    assert "split" not in notes.lower()
+    assert (
+        "is the size of a split (a 2-for-1 split left unadjusted reads as -50%): "
+        "check the corporate actions" in notes
+    )
 
 
 def test_ickworth_ticker_change_reads_as_one_asset_ending_and_another_starting_today(

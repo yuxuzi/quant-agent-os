@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 from quant_toolbox.data import carried_forward
 
@@ -46,3 +47,25 @@ def test_a_weekend_zero_is_not_a_closed_day_and_mismatched_dates_are_not_checked
     weekend = [dt.date(2024, 12, 7)]  # a Saturday
     assert carried_forward({"A": [0.0]}, weekend).closed_days == []
     assert carried_forward({"A": [0.0, 0.0]}, weekend).closed_days == []
+
+
+def test_scattered_zeros_in_unrounded_returns_flag_the_asset() -> None:
+    """Census round 1.1c: 2% of returns written as 0 for a missing value, never in a row."""
+    values = [0.01 * ((i * 7919) % 200 - 100) / 100 + 0.000123 for i in range(300)]
+    for at in range(10, 300, 50):
+        values[at] = 0.0  # 6 of 300
+
+    assert [
+        (item.zero_returns, item.longest_run) for item in carried_forward({"A": values}).assets
+    ] == [(6, 1)]
+
+
+def test_zeros_that_rounding_to_four_decimals_gives_flag_nothing() -> None:
+    """Returns rounded to 0.01% land on zero by rounding alone: 5 of 252 here (2%)."""
+    values = [
+        round(0.0004 + 0.01 * math.sin(2 * 1.7 + day * 0.9) * math.cos(day * 0.13 + 2), 4)
+        for day in range(252)
+    ]
+    assert sum(value == 0.0 for value in values) == 5
+
+    assert carried_forward({"A": values}).assets == []
