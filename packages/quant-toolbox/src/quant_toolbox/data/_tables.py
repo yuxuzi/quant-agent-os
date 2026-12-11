@@ -24,6 +24,10 @@ import numpy as np
 from quant_toolbox._types import FloatArray
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Labels a spreadsheet's summary row carries in its date column.
+SUMMARY_LABELS = frozenset(
+    {"total", "totals", "grand total", "subtotal", "sum", "average", "avg", "mean", "ytd", "itd"}
+)
 # Text dates an administrator writes; a column is read in one order or refused as ambiguous.
 _DAY_FIRST = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y")
 _MONTH_FIRST = ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y")
@@ -239,6 +243,11 @@ def parse_date(value: Any) -> dt.date:
             return dt.date.fromisoformat(text)
         except ValueError:
             pass
+    if text.lower() in SUMMARY_LABELS:
+        raise TableError(
+            f"{text!r} is not a date; if it is a summary row (a total, an average), remove it, "
+            "since every row is read as a period."
+        )
     raise TableError(
         f"{text!r} is not an ISO date; write dates as YYYY-MM-DD, or add a loader for the file "
         "that reads its dates."
@@ -287,7 +296,13 @@ def _number(cell: str, path: Path, line: int) -> float:
     try:
         return float(text)
     except ValueError:
-        raise TableError(f"{path}, line {line}: {text!r} is not a number.") from None
+        hint = (
+            "; it is percent text: write it as a number (1.5 for 1.5%), or add a loader for the "
+            "file"
+            if text.endswith("%")
+            else ""
+        )
+        raise TableError(f"{path}, line {line}: {text!r} is not a number{hint}.") from None
 
 
 @dataclass(frozen=True)

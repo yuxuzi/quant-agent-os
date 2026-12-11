@@ -33,6 +33,8 @@ NORMAL_MAD = 1.4826  # standard deviations per median absolute deviation, for a 
 # appraised funds in the census show 0.48 to 0.63, and market returns about 0.
 SMOOTHED = 0.4
 MIN_SMOOTHING = 24
+# Price ratios of common splits and reverse splits; a return of ratio - 1 may be one.
+SPLIT_RATIOS = (0.5, 1 / 3, 0.25, 0.2, 0.1, 2.0, 3.0)
 
 
 def short_sample(name: str, count: int, minimum: int = MIN_OBSERVATIONS) -> list[str]:
@@ -122,10 +124,22 @@ def unusual_returns(
         far = np.flatnonzero(score > mads)
         if far.size:
             worst = int(far[np.argmax(score[far])])
+            split = [
+                int(row)
+                for row in far
+                if any(abs(1.0 + series[row] - ratio) <= 0.05 * ratio for ratio in SPLIT_RATIOS)
+            ]
+            also = (
+                f"; {series[split[0]]:.2%}{where(split[0])} is the size of a split (a 2-for-1 "
+                "split left unadjusted reads as -50%): check the corporate actions"
+                if split
+                else ""
+            )
             notes.append(
                 f"{name} has {far.size} return(s) more than {mads:g} robust standard deviations "
                 f"from its median, the largest {series[worst]:.2%}{where(worst)}: check each is "
-                "real and not mistyped (a value 100 times too large is a percent among fractions)."
+                "real and not mistyped (a value 100 times too large is a percent among "
+                f"fractions){also}."
             )
     pairs = rest[:-1] & rest[1:]
     if int(pairs.sum()) >= MIN_SMOOTHING:
