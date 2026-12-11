@@ -313,6 +313,8 @@ def check(
         else config
     )
     name = str(frame.attrs.get("name", "frame"))
+    if frame.shape[1] == 0:
+        raise QualityError(f"{name} has no columns to check; a pass on nothing would mislead.")
     values = _numbers(frame, name, "check")
     dates = _dates(pd, frame.index, frame.shape[1])
     if "periods_per_year" not in subject_options:

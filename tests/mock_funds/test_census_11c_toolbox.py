@@ -137,7 +137,8 @@ def test_a_four_period_stale_run_is_silent_today(out: Path, slug: str) -> None:
 
 
 @pytest.mark.parametrize("slug", SPLIT_FUNDS)
-def test_split_bar_is_named_only_as_an_outlier_today(out: Path, slug: str) -> None:
+def test_split_bar_is_named_as_split_sized(out: Path, slug: str) -> None:
+    """Fixed (T-3): before, the bar was named only as an outlier."""
     data = load(out, slug, "returns")
     column = f"{slug[:3].upper()}001"
     values = data[column].to_numpy(dtype=float)
@@ -146,7 +147,7 @@ def test_split_bar_is_named_only_as_an_outlier_today(out: Path, slug: str) -> No
     rows = [row for row in findings_on(qf.check(data), column) if row["check"] == "outliers"]
     assert rows, "the split bar should be flagged at all"
     assert str(data.index[bar]) in [str(day) for day in rows[0]["dates"]]
-    assert "split" not in " ".join(row["message"].lower() for row in rows)
+    assert "the size of a split" in " ".join(row["message"] for row in rows)
 
 
 @pytest.mark.parametrize("slug", SPLIT_FUNDS)
@@ -223,35 +224,35 @@ def test_month_start_nav_keeps_its_frequency_and_is_not_named(out: Path, slug: s
 
 
 @pytest.mark.parametrize("slug", NAV_PERCENT)
-def test_percent_text_is_refused_without_naming_the_percent_today(out: Path, slug: str) -> None:
+def test_percent_text_is_refused_naming_the_percent_and_how_to_convert(
+    out: Path, slug: str
+) -> None:
+    """Fixed (T-8): before, the refusal never said percent and advised select_dtypes."""
     nav = load(out, slug, "nav")
     with pytest.raises(QualityError) as refused:
         qf.check(nav)
     message = str(refused.value)
-    assert "is not numeric" in message
-    assert "%" in message
-    assert "percent" not in message.lower()
+    assert "it holds percent text such as" in message
+    assert ".str.rstrip('%').astype(float) / 100" in message and "select_dtypes" not in message
 
 
 @pytest.mark.parametrize("slug", ("brantwick", "ottercombe", "undercliffe"))
-def test_the_refusal_advice_passes_silently_today(out: Path, slug: str) -> None:
-    # The advice is frame.select_dtypes('number'). For a percent NAV file that leaves no columns,
-    # and check then reports a pass on zero columns.
-    nav = load(out, slug, "nav")
-    numeric = nav.select_dtypes("number")
+def test_a_frame_with_no_columns_is_refused_not_passed(out: Path, slug: str) -> None:
+    """Fixed (T-8): before, select_dtypes left no column and check reported a pass."""
+    numeric = load(out, slug, "nav").select_dtypes("number")
     assert numeric.shape[1] == 0
-    result = qf.check(numeric)
-    assert result.findings.empty
-    assert len(result.report.checked) > 0
+    with pytest.raises(QualityError, match="has no columns to check"):
+        qf.check(numeric)
 
 
 @pytest.mark.parametrize("slug", ("fallowfield", "beckhampton"))
-def test_the_advice_on_a_percent_file_with_a_total_is_refused_on_the_total(
-    out: Path, slug: str
-) -> None:
-    numeric = load(out, slug, "nav").select_dtypes("number")
-    with pytest.raises(QualityError, match="'Total' is not one"):
-        qf.check(numeric)
+def test_the_advice_on_a_percent_file_with_a_total_leads_to_the_total(out: Path, slug: str) -> None:
+    """Following the percent advice, the next refusal names the Total row and how to drop it."""
+    nav = load(out, slug, "nav")
+    converted = nav.apply(lambda column: column.str.rstrip("%").astype(float) / 100)
+    with pytest.raises(QualityError, match=r"'Total' is not one.*frame\.drop\(index=\['Total'\]\)"):
+        qf.check(converted)
+    assert qf.check(converted.drop(index=["Total"])).report.name
 
 
 def test_fix_refuses_percent_text_with_the_same_advice_today(out: Path) -> None:
@@ -263,13 +264,14 @@ def test_fix_refuses_percent_text_with_the_same_advice_today(out: Path) -> None:
 
 
 @pytest.mark.parametrize("slug", NAV_TOTAL)
-def test_summary_row_is_refused_by_name_without_advice_today(out: Path, slug: str) -> None:
+def test_summary_row_is_refused_by_name_with_how_to_drop_it(out: Path, slug: str) -> None:
+    """Fixed (T-9): before, the refusal named the row but gave no advice."""
     nav = load(out, slug, "nav")
     with pytest.raises(QualityError) as refused:
         qf.check(nav)
     message = str(refused.value)
     assert "'Total' is not one" in message
-    assert "drop" not in message.lower()
+    assert "frame.drop(index=['Total'])" in message
 
 
 @pytest.mark.parametrize("slug", ("merriott", "zeals"))
