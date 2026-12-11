@@ -315,6 +315,9 @@ def _unit_warnings(name: str, values: list[float], periods_per_year: int) -> lis
     return data.percent_like(name, values, periods_per_year=periods_per_year)
 
 
+ZERO_RUN = 3  # data.carried_forward's run: shorter runs of exact zeros are called scattered
+
+
 def carried_forward_warnings(
     assets: Mapping[str, list[float]], dates: list[date] | None = None
 ) -> list[str]:
@@ -333,7 +336,12 @@ def carried_forward_warnings(
         f"{item.asset} ({item.zero_returns} of {item.window} exact zero, "
         f"longest run {item.longest_run})"
         for item in found.assets
-        if item.asset not in constant
+        if item.asset not in constant and item.longest_run >= ZERO_RUN
+    ]
+    scattered = [
+        f"{item.asset} ({item.zero_returns} of {item.window})"
+        for item in found.assets
+        if item.asset not in constant and item.longest_run < ZERO_RUN
     ]
     warnings: list[str] = []
     if constant:
@@ -346,6 +354,13 @@ def carried_forward_warnings(
         warnings.append(
             f"Exact zero returns suggest carried-forward prices in {len(flagged)} {noun}: "
             f"{_listed(flagged)}. The figures use the returns as given."
+        )
+    if scattered:
+        noun = "asset has" if len(scattered) == 1 else "assets have"
+        warnings.append(
+            f"{len(scattered)} {noun} scattered exact zero returns, which a computed return "
+            f"almost never is: {_listed(scattered)}. They may be missing values written as 0; "
+            "the figures use the returns as given."
         )
     if found.closed_days:
         closed = [day.isoformat() for day in found.closed_days]

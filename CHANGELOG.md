@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+Found by the census's third 25 funds (round 1.1c; the findings are on main, in `examples/mock-funds/census/findings-11c/`).
+
+- **A summary row is no longer read as a period** (R-4, R-5): a dataset whose index holds dates and a label such as
+  `Total` is refused, naming the line; before, with `periods_per_year` given, `Total` was compounded as one more
+  return (edgecote: annualized return 14.5% for a known 6.8%).
+- **Risk reads the frequency from every date, not only the rows it keeps** (R-14; round 1.1b, R-20): with blanks
+  in many series, `analyze_risk` read 52 periods a year from the 276 of 1566 daily dates it kept (pennard:
+  volatility 3.07% for a known 6.61%), or refused for no frequency (yelverton). A note now says when fewer than
+  half the dates are used.
+- **Scattered exact zero returns are named** (R-8 to R-11): missing values written as 0 were silent unless they
+  ran three in a row or passed 5% of the window. `analyze_risk` names assets whose exact zeros pass 1% and are
+  well beyond what the data's rounding gives.
+- **Percent text is named as percent** (R-1, P-1): a cell such as `1.5%` is refused saying it is percent text.
+- **strategy-backtest and alpha-research refuse calendar-day prices** (P-17, P-18): prices on every calendar day
+  ran silently on 252 bars a year (glenmorris: Sharpe -0.49 for -0.59); the refusal no longer names a
+  `periods_per_year` setting these applications do not have. Packs quant-apps.
+- **fund-dashboard refuses a return below -100%** (P-4): percent points read as fractions drew -1115% and
+  `check` said ok.
+
 ## [1.0.5] - 2026-12-10
 
 ### Fixed

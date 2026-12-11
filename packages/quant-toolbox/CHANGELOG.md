@@ -6,6 +6,16 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`data.carried_forward` flags scattered exact zeros** (census round 1.1c): besides a run of three, or two zeros
+  over 5% of the window, an asset whose exact zeros pass 1% and are well beyond what the returns' rounding gives
+  (missing values written as 0).
+- **`data.unusual_returns` names a split-sized return** (census round 1.1c): an outlying return near a split
+  ratio (-50% for 2-for-1) says to check the corporate actions.
+- **A table's summary row and percent text are named** (census round 1.1c): a date cell such as `Total` is
+  refused as a summary row to remove, and a number cell such as `1.5%` as percent text.
+
 ## [1.0.5] - 2026-12-10
 
 ### Added

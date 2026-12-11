@@ -392,14 +392,16 @@ def test_a_left_out_asset_moves_the_exposure_by_exactly_its_warned_weight_today(
     assert errors["gross_exposure"] == pytest.approx(weight, abs=1e-4)
 
 
-def test_yelverton_risk_is_refused_for_no_frequency_though_its_dates_are_daily_today(
+def test_yelverton_risk_reads_its_frequency_from_every_date_and_says_how_few_are_used(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
+    """1.0.6 (R-20, census 1.1c R-14): before, the frequency was read from the 85 dates kept."""
     item = observed["yelverton"]["analyze_risk"]
-    assert item.status == "error"
-    assert "do not show a frequency" in (item.error or "")
-    assert "after dropping rows with a blank in any series, 85 of 1044 dates remain" in (
-        item.error or ""
+    assert item.status == "ok", item.error
+    assert item.figures["periods"] == 85
+    assert any(
+        w.startswith("Only 85 of 1044 dates have a value in every series used")
+        for w in item.warnings
     )
 
 

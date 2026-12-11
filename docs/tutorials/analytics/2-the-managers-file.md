@@ -38,7 +38,7 @@ qaos data add calder_returns.csv --id calder
 ```
 
 ```text
-Error: Dataset 'calder' line 2, column 'calder': '0.47%' is not a number or a missing value.
+Error: Dataset 'calder' line 2, column 'calder': '0.47%' is not a number or a missing value; it is percent text: write it as a fraction (0.015 for 1.5%).
 ```
 
 The platform refuses the whole file at the first cell it cannot read, and names the line. It does
