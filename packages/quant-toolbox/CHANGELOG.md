@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-11
+
 ### Fixed
 
 - **`data.carried_forward` flags scattered exact zeros** (census round 1.1c): besides a run of three, or two zeros

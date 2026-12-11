@@ -32,6 +32,19 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.0.6
+
+Every served tool takes 1.0.6. No schema or permission changed, and nothing was removed or renamed; the
+changes are refusals of misread data, messages, and warnings, from census round 1.1c at 75 funds:
+
+- A dataset whose index is dates and a summary label such as `Total` is refused, naming the line, instead of
+  read as one more period by `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest`.
+- `analyze_performance` and `analyze_risk` read the frequency from every shared date, not only the rows left
+  after blanks are dropped, and say when fewer than half the dates are used.
+- `analyze_risk` names scattered exact zero returns beyond what the data's rounding gives (missing values
+  written as 0).
+- A cell such as `1.5%` is refused as percent text; an outlying return the size of a split says so.
+
 ## 1.0.5
 
 Every served tool takes 1.0.5. No schema or permission changed, and nothing was removed or renamed; the

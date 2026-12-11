@@ -66,7 +66,7 @@ its managers, its stocks, and every figure are fictional. The markets have the s
 To use the toolbox in a project of your own, outside this repository:
 
 ```bash
-uv add "quant-toolbox[charts,pdf] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.5#subdirectory=packages/quant-toolbox"
+uv add "quant-toolbox[charts,pdf] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.6#subdirectory=packages/quant-toolbox"
 ```
 
 ## 1. Data you can trust
