@@ -253,13 +253,13 @@ except ImportError as problem:
 
 
 def test_percent_text_is_named_with_how_to_convert_it() -> None:
-    """Census round 1.1c, T-8: a NAV file of "0.53%" text was refused with advice that left nothing."""
+    """Census round 1.1c, T-8: "0.53%" text was refused with advice that left no column."""
     pd = pandas()
     frame = pd.DataFrame(
         {"fund": ["1.4183%", "-0.9087%"], "benchmark": ["1.2755%", "-1.0966%"]},
         index=pd.Index(["2024-01-31", "2024-02-29"], name="date"),
     )
-    with pytest.raises(QualityError, match="percent text such as '1.4183%'") as refused:
+    with pytest.raises(QualityError, match=r"percent text such as '1\.4183%'") as refused:
         qf.check(frame)
     assert ".str.rstrip('%').astype(float) / 100" in str(refused.value)
     assert "select_dtypes" not in str(refused.value)
