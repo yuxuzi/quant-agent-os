@@ -459,10 +459,10 @@ def _statements(
         )
     elif candidates:
         best = candidates[0]
-        failed = ", ".join(name for name, ok in best.checks.items() if not ok)
+        failing = ", ".join(name for name, ok in best.checks.items() if not ok)
         lines.append(
             f"No candidate passes the gate. The best by Sharpe ratio, {best.candidate[:12]} on "
-            f"'{best.signal}', fails: {failed}."
+            f"'{best.signal}', fails: {failing}."
         )
         if not best.checks.get(f"{best.statistic}_at_bar", True):
             lines.append("Its results are not distinguishable from luck at the contract's bars.")
