@@ -27,6 +27,9 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   far the furthest is, in robust standard deviations: within `data.OUTLIER_MADS` (40), where fat tails reach,
   the advice is a real move to confirm; beyond it, a real jump or a mistyped value, which distance cannot tell
   apart. The thresholds and which values are flagged are unchanged.
+
+## [1.0.6] - 2026-12-11
+
 ### Fixed
 
 - **`data.carried_forward` flags scattered exact zeros** (census round 1.1c): besides a run of three, or two zeros

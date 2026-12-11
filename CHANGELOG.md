@@ -69,13 +69,14 @@ All notable changes to this project are documented here. The format follows
   returns are named; a -100% loss is named as a total loss, and a fat-tailed move as a real move to confirm; a
   refusal names the column that is not numeric; `fix` warns when `on=` flags no cell. See Quant Toolbox's
   changelog.
-- quant-baseline 4.2.5: a quant-lab project generated from the 1.0.5 pack (4.2.4, never published) failed its own
-  `ruff format --check` on two blank lines in `data.py`; `pytemplate pack check --lifecycle` caught it.
 - **The selection gate refuses a look-ahead it counted** (found by the census at 25 funds). An untagged
   `run_backtest` at lag 0 is not refused, and it counts as a study's trial; it could then pass the gate. Each
   candidate now has a `lag_at_least_contract` check, so a call traded sooner than the contract's `min_lag` counts
   and never passes. A failed gate's statements name the best candidate's failed checks, `gate_bars` shows the
   CSCV `blocks`, and a spent holdout's message reads "The holdout of study 's1' was spent".
+
+## [1.0.6] - 2026-12-11
+
 ### Fixed
 
 Found by the census's third 25 funds (round 1.1c; the findings are on main, in `examples/mock-funds/census/findings-11c/`).
@@ -96,6 +97,13 @@ Found by the census's third 25 funds (round 1.1c; the findings are on main, in `
   `periods_per_year` setting these applications do not have. Packs quant-apps.
 - **fund-dashboard refuses a return below -100%** (P-4): percent points read as fractions drew -1115% and
   `check` said ok.
+- quant-baseline 4.2.5: a quant-lab project generated from the 1.0.5 pack (4.2.4, never published) failed its own
+  `ruff format --check` on two blank lines in `data.py`; `pytemplate pack check --lifecycle` caught it.
+
+### Changed
+
+- Quant Toolbox and every served tool are at 1.0.6 (decision 0039). The packs install 1.0.6 by default:
+  `quant-apps` 2.5.4, `quant-baseline` 4.2.6, `agent-tool` 1.1.5.
 
 ## [1.0.5] - 2026-12-10
 
