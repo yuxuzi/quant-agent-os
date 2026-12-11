@@ -5,7 +5,7 @@ harness. 1.1 also carries what [1.0.4](release-1.0.4.md) leaves for it, and it s
 owner's written decision, from 1.0.4's measurements, that the mapping holds. This plan does not authorize a
 release.
 
-## Where 1.1 stands (2026-12-10)
+## Where 1.1 stands (2026-12-11)
 
 1.0.4 is released (tag `v1.0.4`, 2026-12-09) and merged back into main. The owner took decisions 1–5 below as
 recommended on 2026-12-08. On 2026-12-10 the owner made 1.1 a **milestone release**, tested at 50 mock funds:
@@ -18,20 +18,23 @@ in [1.0.5](release-1.0.5.md); the rest are folded into the steps below.
 target (#152, #154 through #157); H3 studies, `selection_report`, and PBO, with the study loop of H5 (#153);
 C10 (#155); C1 and C2 (#156); the census round at 25 funds (#160); `qf.check` (#165) and `qf.fix` (#166); the
 tutorials for both loops (#167); [1.0.5](release-1.0.5.md), merged back (#173); the legacy loop (#172);
-step 1, `qf` fixed where the census found it wrong.
+step 1, `qf` fixed where the census found it wrong. On 2026-12-11 the census grew to 75 funds with seven more
+habits, and round 1.1c ran at them ([findings](../../examples/mock-funds/census/findings-11c/)); its fixes to
+released code go first, in [1.0.6](release-1.0.6.md); step 4 (loop 2's L-7, L-8, L-15) is done with it. Its common features
+are step 2b, [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need).
 
 **What is left, in order, one pull request each:**
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
 | 2 | Steps 4 and 5 of the [quality plan](quant-toolbox-quality-frame.md): `qf.Rules` in TOML, `qf.run`, pandera; new checks for an early end, blanks after a delisting, a stale last row, a late start, and a duplicated column (T-2, T-3, T-4, T-12, T-16); the tutorial chapter, the API lock, decision 0040 | worker | A saved rules file round-trips and `qf.run` gives the same findings as the notebook calls; each planted habit of the 50 funds named |
+| 2b | [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need): identifier changes, missing values written as 0, splits on returns, summary rows and percent text, stale runs cell by cell | worker, then review | `test_census_11c_*.py` flipped where fixed; the API lock and changelog |
 | 3 | Loop 1: H2 (`check_dataset`, the mapping's `quality` key) and the onboarding skill of H5; the mapping's date-format key and a weights table (R-4, R-5) | worker, then review | H2's acceptance evidence above; juniper and trevose served through a mapping; the agent-efficiency delta reported |
-| 4 | Loop 2 findings: a failing gate quotes its first call's error (L-7); the holdout refusal points at the failed call, not an empty report (L-8); the holdout's call carries its study (L-15) | worker | `test_census_11b_loop.py` flipped where fixed |
 | 5 | Open findings: the census's ranked gaps (autocorrelation C-1/C-6, warnings and cost reaching the gate D-12/A-5, related studies E-2/E-3, revisions B-21), a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
 | 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
 | 7 | C6 again, with a mapping and loop 1, from a clean environment | fund-round | Time and corrections recorded |
 | 8 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe; whether a -100% return is accepted as data | owner | Written decisions |
-| 9 | Release candidate: the census at 50 funds rerun (criterion C11); 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs, mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
+| 9 | Release candidate: the census at 75 funds rerun (criterion C11); 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs, mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
 
 ## What a harness means here
 
@@ -259,3 +262,23 @@ authorization.
   report says so plainly, with the years of data a given Sharpe ratio would need.
 - **Mistaking the report for advice.** Results carry the evidence kinds they have always carried, and a
   study's report says it is research, not a recommendation to trade.
+
+## Quant Toolbox at 1.1: what 75 funds need
+
+Census round 1.1c ([findings](../../examples/mock-funds/census/findings-11c/)) found the same five data habits
+missing from every layer: the released tools, `qf`, the applications, and loop 2. Each layer works around them
+on its own today, or not at all. They belong in Quant Toolbox once, so the platform, `qf`, and the generated
+applications agree. Each is a new public name, so each goes in 1.1 with the API lock and a changelog entry.
+
+| Feature | Findings it closes | Shape |
+| --- | --- | --- |
+| Identifier changes | R-15, R-16, T-5, D-7, D-8, P-10, P-11, P-16 (all four groups) | `data.successors` (old id to new id, with the date), read by the loaders, risk's history rule, and the signals' delisting rule; `qf.check` names two columns that never overlap and meet within a few periods (`id_change`); a mapping key names them |
+| Missing values written as 0 | T-6, T-13, R-8 to R-11, P-13, P-14, D-6 | `qf.check`'s `zeros_for_missing` (the rounding-aware rule 1.0.6 gives `carried_forward`), and a lossy `qf.fix` `zeros_to_missing` |
+| Unadjusted splits | T-3, T-4, T-12, D-4, P-8, P-9, P-19 | `split_like` on returns (one bar near a split ratio's return); a semantic `qf.fix` `adjust_split` that sets the bar to its adjusted return, never `scale`, which gives -102% |
+| Summary rows and percent text | T-8 to T-10, R-1, R-4, R-18, P-1, P-2, P-5 | Structural `qf.fix` `drop_summary_rows`; `load_table(..., percent_text=True)` and the mapping's `unit = "percent"` reading `"0.53%"`; fund-dashboard's `returns_unit` |
+| Stale runs, cell by cell | T-2, T-11, D-5, P-12 | `qf.fix` `stale_to_missing` blanks the run on its asset only (`drop_flagged_rows` drops 17 whole dates at ambleforth); a run of 4 named at quarterly frequency |
+
+Order: identifier changes first (four groups, and the only habit that moves a backtest silently by -30%), then
+missing-as-zero and splits (silent figure errors), then the rest. Each step flips its `_today` tests in
+`tests/mock_funds/test_census_11c_*.py`. This is step 2b of the table above, after `qf.Rules` (step 2), since
+the new checks and fixes must be expressible in a saved rules file.

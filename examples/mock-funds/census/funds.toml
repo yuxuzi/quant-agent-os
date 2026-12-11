@@ -617,3 +617,313 @@ assets = 9
 vol = 0.02
 quirks = ["cash_asset", "duplicate_column"]
 accent = "#0c4a6e"
+
+# Round 1.1c: 25 more funds (75 in all) with seven new habits: stale_run, split_unadjusted,
+# ticker_change, zero_for_missing, month_start_dates, percent_text, summary_row.
+
+[[fund]]
+slug = "ambleforth"
+name = "Ambleforth Catastrophe Bond Fund"
+kind = "Catastrophe bonds and insurance-linked notes"
+currency = "USD"
+frequency = "W"
+years = 6
+assets = 24
+vol = 0.05
+quirks = ["stale_run", "jumps"]
+accent = "#1e3a8a"
+
+[[fund]]
+slug = "brantwick"
+name = "Brantwick Music Royalties"
+kind = "Music royalty catalogues"
+currency = "USD"
+frequency = "Q"
+years = 10
+assets = 12
+vol = 0.08
+quirks = ["percent_text", "smoothed"]
+accent = "#6d28d9"
+
+[[fund]]
+slug = "carrowmore"
+name = "Carrowmore Litigation Finance"
+kind = "Litigation finance, single cases"
+currency = "GBP"
+frequency = "M"
+years = 8
+assets = 18
+vol = 0.12
+quirks = ["month_start_dates", "jumps", "stale_run"]
+accent = "#b45309"
+
+[[fund]]
+slug = "deverell"
+name = "Deverell Japan Small Caps"
+kind = "Japanese small-cap equity, long only"
+currency = "JPY"
+frequency = "D"
+years = 6
+assets = 60
+vol = 0.19
+quirks = ["split_unadjusted", "exchange_holidays"]
+signal = true
+accent = "#be123c"
+
+[[fund]]
+slug = "edgecote"
+name = "Edgecote Carbon Credits"
+kind = "Compliance carbon allowances across four markets"
+currency = "EUR"
+frequency = "D"
+years = 5
+assets = 8
+vol = 0.32
+quirks = ["fat_tails", "summary_row"]
+accent = "#15803d"
+
+[[fund]]
+slug = "fallowfield"
+name = "Fallowfield Farmland"
+kind = "Farmland, appraised quarterly"
+currency = "USD"
+frequency = "Q"
+years = 15
+assets = 10
+vol = 0.06
+quirks = ["smoothed", "summary_row", "percent_text"]
+accent = "#a16207"
+
+[[fund]]
+slug = "glenmorris"
+name = "Glenmorris Crypto Basis"
+kind = "Crypto futures basis trade, every calendar day"
+currency = "USD"
+frequency = "D365"
+years = 3
+assets = 14
+vol = 0.25
+quirks = ["zero_for_missing", "fat_tails"]
+signal = true
+accent = "#0f766e"
+
+[[fund]]
+slug = "hollinsclough"
+name = "Hollinsclough Infrastructure Debt"
+kind = "Senior infrastructure loans"
+currency = "EUR"
+frequency = "M"
+years = 9
+assets = 30
+vol = 0.04
+quirks = ["stale_run", "month_start_dates"]
+accent = "#334155"
+
+[[fund]]
+slug = "ickworth"
+name = "Ickworth US Large Cap Momentum"
+kind = "US large-cap momentum, 150 names"
+currency = "USD"
+frequency = "D"
+years = 7
+assets = 150
+vol = 0.16
+quirks = ["split_unadjusted", "ticker_change"]
+signal = true
+accent = "#1d4ed8"
+
+[[fund]]
+slug = "kilnsey"
+name = "Kilnsey Timberland"
+kind = "Timberland, appraised"
+currency = "USD"
+frequency = "Q"
+years = 12
+assets = 6
+vol = 0.05
+quirks = ["smoothed", "month_start_dates"]
+accent = "#365314"
+
+[[fund]]
+slug = "lindridge"
+name = "Lindridge Trade Finance"
+kind = "Short-dated trade receivables"
+currency = "USD"
+frequency = "W"
+years = 5
+assets = 40
+vol = 0.02
+quirks = ["zero_for_missing", "early_end"]
+accent = "#78350f"
+
+[[fund]]
+slug = "merriott"
+name = "Merriott Aircraft Leasing"
+kind = "Aircraft lease portfolios"
+currency = "USD"
+frequency = "M"
+years = 10
+assets = 15
+vol = 0.09
+quirks = ["crash", "summary_row"]
+accent = "#475569"
+
+[[fund]]
+slug = "norbury"
+name = "Norbury Volatility Arbitrage"
+kind = "Index volatility arbitrage with options"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 22
+vol = 0.11
+quirks = ["positive_skew", "zero_for_missing"]
+accent = "#9d174d"
+
+[[fund]]
+slug = "ottercombe"
+name = "Ottercombe Risk Parity"
+kind = "Risk parity across four asset classes"
+currency = "USD"
+frequency = "D"
+years = 10
+assets = 12
+vol = 0.10
+quirks = ["leverage", "percent_text"]
+accent = "#0e7490"
+
+[[fund]]
+slug = "pennard"
+name = "Pennard Dividend Capture"
+kind = "European dividend capture"
+currency = "EUR"
+frequency = "D"
+years = 6
+assets = 80
+vol = 0.13
+quirks = ["split_unadjusted", "gaps"]
+signal = true
+accent = "#c2410c"
+
+[[fund]]
+slug = "rushmere"
+name = "Rushmere Emerging Market FX Carry"
+kind = "Emerging-market currency carry"
+currency = "USD"
+frequency = "W"
+years = 8
+assets = 20
+vol = 0.09
+quirks = ["ticker_change", "crash"]
+accent = "#4d7c0f"
+
+[[fund]]
+slug = "stainmore"
+name = "Stainmore Commodity Curve"
+kind = "Commodity calendar spreads"
+currency = "USD"
+frequency = "D"
+years = 6
+assets = 26
+vol = 0.12
+quirks = ["stale_run", "ticker_change"]
+signal = true
+accent = "#92400e"
+
+[[fund]]
+slug = "treborough"
+name = "Treborough Municipal Bonds"
+kind = "US municipal bonds, tax exempt"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 45
+vol = 0.04
+quirks = ["stale_run", "zero_for_missing"]
+accent = "#1e40af"
+
+[[fund]]
+slug = "undercliffe"
+name = "Undercliffe CLO Equity"
+kind = "CLO equity tranches"
+currency = "USD"
+frequency = "M"
+years = 8
+assets = 20
+vol = 0.18
+quirks = ["crash", "percent_text", "month_start_dates"]
+accent = "#7f1d1d"
+
+[[fund]]
+slug = "wolvercote"
+name = "Wolvercote Student Housing"
+kind = "Student housing REIT shares"
+currency = "GBP"
+frequency = "D"
+years = 6
+assets = 16
+vol = 0.17
+quirks = ["summary_row", "split_unadjusted"]
+accent = "#5b21b6"
+
+[[fund]]
+slug = "yarcombe"
+name = "Yarcombe Closed-End Discount"
+kind = "Closed-end fund discount capture"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 50
+vol = 0.12
+quirks = ["ticker_change", "late_asset"]
+signal = true
+accent = "#3f6212"
+
+[[fund]]
+slug = "zeals"
+name = "Zeals Venture Secondaries"
+kind = "Venture capital secondaries"
+currency = "USD"
+frequency = "Q"
+years = 12
+assets = 20
+vol = 0.22
+quirks = ["smoothed", "stale_run", "summary_row"]
+accent = "#86198f"
+
+[[fund]]
+slug = "abbotsbury"
+name = "Abbotsbury Fixed Income Relative Value"
+kind = "Government bond relative value, leveraged"
+currency = "USD"
+frequency = "D"
+years = 7
+assets = 32
+vol = 0.05
+quirks = ["leverage", "long_short", "zero_for_missing"]
+accent = "#0369a1"
+
+[[fund]]
+slug = "beckhampton"
+name = "Beckhampton Sports Media Rights"
+kind = "Sports media rights income"
+currency = "GBP"
+frequency = "M"
+years = 7
+assets = 9
+vol = 0.10
+quirks = ["percent_text", "summary_row", "month_start_dates"]
+accent = "#be185d"
+
+[[fund]]
+slug = "cotterstock"
+name = "Cotterstock Global Macro"
+kind = "Discretionary global macro"
+currency = "USD"
+frequency = "D"
+years = 8
+assets = 35
+vol = 0.12
+quirks = ["ticker_change", "split_unadjusted", "stale_run"]
+signal = true
+accent = "#1f2937"

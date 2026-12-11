@@ -1,4 +1,4 @@
-"""examples/mock-funds/census: 50 funds' files served and called as a client would, offline.
+"""examples/mock-funds/census: 75 funds' files served and called as a client would, offline.
 
 Each assertion is a census finding kept true: a figure that matches the generator's numpy-only
 known answer, or a data habit the platform must name rather than hide.
@@ -27,11 +27,23 @@ OUTPUT_LIMIT = 100_000  # bytes: a client's context, not the analytics tools' 50
 # Habits added with the census's second 25 funds; what the platform does with them is recorded in
 # findings-11/ (round 1.1b), so the exact-answer tests below leave those funds out.
 ROUND_B = {"day_first_dates", "outlier", "delisting", "duplicate_column"}
+# Round 1.1c's habits (the third 25 funds), recorded in findings-11c/.
+ROUND_C = {
+    "stale_run",
+    "split_unadjusted",
+    "ticker_change",
+    "zero_for_missing",
+    "month_start_dates",
+    "percent_text",
+    "summary_row",
+}
 
 
 def _plain(*habits: str) -> list[str]:
-    """Funds with none of the given habits and none of round 1.1b's."""
-    return sorted(s for s, spec in FUNDS.items() if not (ROUND_B | set(habits)) & set(spec.quirks))
+    """Funds with none of the given habits and none of rounds 1.1b's and 1.1c's."""
+    return sorted(
+        s for s, spec in FUNDS.items() if not (ROUND_B | ROUND_C | set(habits)) & set(spec.quirks)
+    )
 
 
 @pytest.fixture(scope="module")
@@ -54,9 +66,9 @@ def _known(estate: Path, slug: str) -> dict[str, Any]:
     return loaded
 
 
-def test_the_census_has_50_distinct_funds_and_imports_no_platform_in_its_generator() -> None:
-    assert len(FUNDS) == 50
-    assert len({spec.kind for spec in FUNDS.values()}) == 50
+def test_the_census_has_75_distinct_funds_and_imports_no_platform_in_its_generator() -> None:
+    assert len(FUNDS) == 75
+    assert len({spec.kind for spec in FUNDS.values()}) == 75
     assert not PLATFORM.search((ROOT / "census_build.py").read_text())
 
 
@@ -66,7 +78,7 @@ def test_the_estate_is_deterministic_and_small(tmp_path: Path, estate: Path) -> 
         estate / "kittering" / "known_answers.json"
     ).read_text()
     size = sum(path.stat().st_size for path in estate.rglob("*.csv"))
-    assert size < 55_000_000
+    assert size < 85_000_000
 
 
 @pytest.mark.parametrize("slug", _plain())

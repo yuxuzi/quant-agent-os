@@ -59,6 +59,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Studies say why a gate fails when every backtest failed** (census round 1.1b, L-7, L-8, L-15): the selection
+  report's failed checks name `a_candidate_has_a_series`, and a statement quotes the first failed call's error;
+  `qaos study holdout` on a study whose backtests all failed quotes that error instead of pointing at a report
+  with no candidates; the holdout's own call carries its study in the run ledger.
+
 - **Quant Toolbox's `qf` on the census's data** (1.1 plan, step 1; findings T-7, T-10, T-13 to T-15, T-18, T-25,
   T-27): `qf.check` reads day-first text dates day first, and `sort_dates` sorts by those dates; daily percent
   returns are named; a -100% loss is named as a total loss, and a fat-tailed move as a real move to confirm; a

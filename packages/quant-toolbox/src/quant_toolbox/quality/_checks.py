@@ -315,6 +315,13 @@ def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
                     f"the furthest is {furthest:.0f} robust standard deviations out, within what "
                     "fat tails reach: check each is a real move (a crash, a default, a deal)."
                 )
+            split = [row for row in rows if _split_ratio(1.0 + float(values[row]), config)]
+            if split and subject.kind == "returns":
+                advice += (
+                    f" {len(split)} of them, the first on {subject.dates[split[0]]} "
+                    f"({values[split[0]]:+.1%}), are the size of a split (a 2-for-1 split left "
+                    "unadjusted reads as -50%): check the corporate actions."
+                )
             findings.append(
                 Finding(
                     f"{name} has {len(rows)} value(s) more than {config.outlier_mads:g} median "

@@ -373,7 +373,7 @@ def test_a_crash_after_the_receipt_still_spends_the_holdout(
     register_study(store, _contract())
     candidate = candidate_hash(_backtest(RunRecorder(store), "planted"))
 
-    def crash(*_: object) -> None:
+    def crash(*_: object, **__: object) -> None:
         raise RuntimeError("the machine went down")
 
     monkeypatch.setattr(RunRecorder, "call", crash)

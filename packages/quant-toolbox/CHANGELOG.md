@@ -13,6 +13,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`qf.check` says what a misfiled column is** (census round 1.1c, T-3, T-8, T-9): percent text such as `"0.53%"` is named with how to convert it, never with advice that leaves no column; a non-date index label such as `Total` is named as a summary row to drop; an outlying return the size of a split (-50% for 2-for-1) says to check the corporate actions; a frame with no columns is refused, not passed.
 - **`quality.frame` on the census's 50 funds** (findings T-7, T-10, T-13 to T-15, T-18, T-25, T-27 of round 1.1b).
   `check` read text dates such as ``31/01/2026`` with pandas' month-first guess, so 754 of a day-first file's
   2087 dates were wrong and reported as unordered; text dates written day first or month first are now read as

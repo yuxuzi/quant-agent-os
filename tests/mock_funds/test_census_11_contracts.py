@@ -258,7 +258,8 @@ def test_a_tagged_call_outside_the_contract_signals_is_refused_and_fails_the_gat
     assert "does not name the signal" in (record.error or "")
     report = bench.report("s1")
     assert (report.trials.n, report.trials.raw_calls, report.trials.failed_calls) == (0, 1, 1)
-    assert report.gate == "fail" and report.failed_checks == []  # no check names the refusal
+    assert report.gate == "fail" and report.failed_checks == ["a_candidate_has_a_series"]
+    assert any("does not name the signal" in line for line in report.statements)
 
 
 # E4 oakhanger: persistence across a reopened SQLite store.

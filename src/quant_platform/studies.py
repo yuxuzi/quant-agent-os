@@ -85,6 +85,19 @@ def _candidate_arguments(store: RunStore, study: Study, candidate: str) -> dict[
     ]
     hashes = {candidate_hash(record) for record in matches}
     if not matches:
+        failed = [
+            record
+            for record in calls
+            if record.tool == "run_backtest"
+            and record.status != "ok"
+            and record.study == study.study_id
+        ]
+        if failed:
+            raise StudyError(
+                f"No backtest tagged with study '{study.study_id}' succeeded, so it has no "
+                f"candidate to open the holdout on; {len(failed)} failed, the first with: "
+                f"{failed[0].error}"
+            )
         raise StudyError(
             f"No successful backtest tagged with study '{study.study_id}' has candidate "
             f"{candidate}; take a hash from its selection_report."
@@ -153,7 +166,7 @@ def open_holdout(
         },
         trace_id=f"holdout:{study_id}",
     )
-    record = recorder.call(executor, step)
+    record = recorder.call(executor, step, study=study_id)
     output = record.output or {}
     summary = output.get("summary") or {}
     inference = output.get("sharpe_inference") or {}
