@@ -109,12 +109,18 @@ def _day(pd: Any, value: object, columns: int = 0) -> dt.date:
     try:
         return pd.Timestamp(value).date()  # type: ignore[no-any-return]
     except (TypeError, ValueError) as problem:
-        hint = (
-            " If this is one column with an asset per row (weights filed as a column), turn it "
-            "into a dated row: frame.T, with the date as its index."
-            if columns == 1
-            else ""
-        )
+        if columns == 1:
+            hint = (
+                " If this is one column with an asset per row (weights filed as a column), turn "
+                "it into a dated row: frame.T, with the date as its index."
+            )
+        elif isinstance(value, str) and value.strip().isalpha():
+            hint = (
+                f" If it is a summary row (a total, an average), drop it first: "
+                f"frame.drop(index=[{value!r}])."
+            )
+        else:
+            hint = ""
         raise QualityError(
             f"the index must hold dates; {value!r} is not one ({problem}).{hint}"
         ) from problem
@@ -147,9 +153,18 @@ def _numbers(frame: Any, name: str, verb: str) -> Any:
     except (TypeError, ValueError) as problem:
         bad = next((column for column in frame.columns if not _is_numeric(frame[column])), None)
         which = f"column {bad!r}" if bad is not None else "a column"
+        texts = [] if bad is None else [v for v in frame[bad] if isinstance(v, str)]
+        if texts and all(text.strip().endswith("%") for text in texts):
+            advice = (
+                f"it holds percent text such as {texts[0]!r}; convert it to fractions first, such "
+                f"as frame[{bad!r}].str.rstrip('%').astype(float) / 100."
+            )
+        elif frame.select_dtypes("number").shape[1]:
+            advice = "pass the numeric columns, such as frame.select_dtypes('number')."
+        else:
+            advice = "no column is numeric; convert the values to numbers first."
         raise QualityError(
-            f"{name}: {verb} reads numbers, but {which} is not numeric ({problem}); pass the "
-            "numeric columns, such as frame.select_dtypes('number')."
+            f"{name}: {verb} reads numbers, but {which} is not numeric ({problem}); {advice}"
         ) from problem
 
 

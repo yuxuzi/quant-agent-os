@@ -250,3 +250,46 @@ except ImportError as problem:
 
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "MissingExtraError"
+
+
+def test_percent_text_is_named_with_how_to_convert_it() -> None:
+    """Census round 1.1c, T-8: a NAV file of "0.53%" text was refused with advice that left nothing."""
+    pd = pandas()
+    frame = pd.DataFrame(
+        {"fund": ["1.4183%", "-0.9087%"], "benchmark": ["1.2755%", "-1.0966%"]},
+        index=pd.Index(["2024-01-31", "2024-02-29"], name="date"),
+    )
+    with pytest.raises(QualityError, match="percent text such as '1.4183%'") as refused:
+        qf.check(frame)
+    assert ".str.rstrip('%').astype(float) / 100" in str(refused.value)
+    assert "select_dtypes" not in str(refused.value)
+
+
+def test_no_numeric_column_is_said_plainly() -> None:
+    pd = pandas()
+    frame = pd.DataFrame({"a": ["x", "y"]}, index=pd.Index(["2024-01-31", "2024-02-29"]))
+    with pytest.raises(QualityError, match="no column is numeric"):
+        qf.check(frame)
+
+
+def test_a_summary_row_is_named_with_how_to_drop_it() -> None:
+    """Census round 1.1c, T-9: an Excel "Total" row ends the file."""
+    pd = pandas()
+    frame = pd.DataFrame(
+        {"fund": [0.01, -0.02, -0.01], "benchmark": [0.0, 0.01, 0.01]},
+        index=pd.Index(["2024-01-31", "2024-02-29", "Total"], name="date"),
+    )
+    with pytest.raises(QualityError, match=r"frame.drop\(index=\['Total'\]\)"):
+        qf.check(frame)
+
+
+def test_an_outlier_the_size_of_a_split_says_so() -> None:
+    """Census round 1.1c, T-3: an unadjusted 2-for-1 split reads as a -50% return."""
+    pd = pandas()
+    rng = np.random.default_rng(7)
+    index = pd.bdate_range("2024-01-01", periods=120)
+    frame = pd.DataFrame(rng.normal(0.0, 0.01, (120, 2)), index=index, columns=["A", "B"])
+    frame.iloc[60, 1] = -0.5112
+    (finding,) = [item for item in qf.check(frame, "outliers").report.findings]
+    assert finding.column == "B" and "the size of a split" in finding.message
+    assert "(-51.1%)" in finding.message
