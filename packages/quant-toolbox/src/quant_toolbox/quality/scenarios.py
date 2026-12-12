@@ -207,6 +207,25 @@ def _unadjusted_split(config: QualityConfig) -> QualityReport:
     return run_checks(subject, config=config)
 
 
+def _renamed_asset(config: QualityConfig) -> QualityReport:
+    returns = _returns(21)
+    cut = ROWS // 2
+    values = np.column_stack([returns, returns[:, 0]])  # ASSET01 under its old id, then its new one
+    values[cut + 1 :, 0] = np.nan  # ASSET01 ends on row cut
+    values[: cut + 1, 3] = np.nan  # ASSET01N starts the row after
+    subject = Subject("renamed_asset", business_days(ROWS), (*ASSETS, "ASSET01N"), values)
+    return run_checks(subject, config=config)
+
+
+def _scattered_zeros(config: QualityConfig) -> QualityReport:
+    returns = _returns(22)
+    hits = np.random.default_rng(23).random(ROWS) < 0.05
+    returns[hits, 1] = 0.0  # ASSET02 is filed 0 where the value is missing
+    returns[60, :] = 0.0  # a market closure: every asset is flat that day, which is real
+    subject = Subject("scattered_zeros", business_days(ROWS), ASSETS, returns)
+    return run_checks(subject, config=config)
+
+
 def _over_leveraged_book(config: QualityConfig) -> QualityReport:
     weights = _weights(18)
     weights[100, :] = 0.9  # gross 3.6 and net 3.6 on one date
@@ -457,6 +476,18 @@ _add(
     "ASSET01 is filed twice: its repeat is named ASSET01.1, as pandas renames a repeated header.",
     {("duplicate_column", "ASSET01.1")},
     _duplicate_column,
+)
+_add(
+    "renamed_asset",
+    "ASSET01 ends on one date and ASSET01N starts the next: one asset under two identifiers.",
+    {("id_change", "ASSET01")},
+    _renamed_asset,
+)
+_add(
+    "scattered_zeros",
+    "ASSET02 has about 5% zero returns that are missing values filed as 0; a closure is not.",
+    {("zeros_for_missing", "ASSET02")},
+    _scattered_zeros,
 )
 _add(
     "negative_price",

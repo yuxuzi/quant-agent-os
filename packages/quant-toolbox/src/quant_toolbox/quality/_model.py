@@ -30,7 +30,9 @@ class QualityConfig:
     """The thresholds every check uses. Flat keys, so `data.load_config` reads them from TOML."""
 
     outlier_mads: float = 10.0  # a value this many median absolute deviations from the median
-    stale_run: int = 5  # this many unchanged prices, or exact zero returns, in a row
+    # Unchanged prices, or exact zero returns, in a row: this is the daily value. Weekly data needs
+    # one less, monthly and quarterly two less (see `_checks._stale_threshold`).
+    stale_run: int = 5
     late_periods: float = float(STALE_PERIODS)  # a last date this many periods before the as-of
     percent_like: float = 0.2  # a typical absolute return above this looks like a percentage
     coverage_drop: float = 0.5  # a date with fewer values than this share of the median count
@@ -46,11 +48,17 @@ class QualityConfig:
     return_basis: str = "simple"  # "log" when returns are log changes of the prices
     # Last, so positional arguments to the fields above keep their meaning.
     max_turnover: float = math.inf  # sum of absolute weight changes in one period (TOML: inf)
+    # How many periods apart two columns may be and still be one asset under a new id (`id_change`).
+    id_change_gap: int = 3
 
     def __post_init__(self) -> None:
         if math.isnan(self.max_turnover) or self.max_turnover < 0:
             raise QualityError(
                 f"max_turnover is a limit of zero or more (inf for none), not {self.max_turnover}."
+            )
+        if self.id_change_gap < 0:
+            raise QualityError(
+                f"id_change_gap is a count of periods, zero or more, not {self.id_change_gap}."
             )
         if self.return_basis not in RETURN_BASES:
             raise QualityError(

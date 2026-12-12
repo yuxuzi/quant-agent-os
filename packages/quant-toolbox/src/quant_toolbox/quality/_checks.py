@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 import statistics
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -17,6 +18,7 @@ from dataclasses import replace
 import numpy as np
 
 from quant_toolbox._types import FloatArray
+from quant_toolbox._zeros import SCATTERED_SHARE, rounding_zeros
 from quant_toolbox.data import (
     OUTLIER_MADS,
     CalendarError,
@@ -233,7 +235,22 @@ def _column_sessions(subject: Subject, name: str) -> set[dt.date]:
         raise QualityError(f"{name}'s calendar does not cover the dates: {problem}") from None
 
 
+def _stale_threshold(config: QualityConfig, periods_per_year: int | None) -> int:
+    """The run of unchanged values that is stale at this frequency.
+
+    ``config.stale_run`` is the daily value. Weekly data needs one fewer (4 at the default), monthly
+    and quarterly two fewer (3): a month or a quarter has far fewer periods, so a shorter run is
+    as long a silence. With no frequency, the daily value holds.
+    """
+    if periods_per_year is None or periods_per_year > 52:
+        return config.stale_run
+    if periods_per_year > 12:
+        return max(1, config.stale_run - 1)
+    return max(1, config.stale_run - 2)
+
+
 def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
+    threshold = _stale_threshold(config, subject.periods_per_year)
     findings = []
     for name in subject.columns:
         values = subject.column(name)
@@ -250,7 +267,7 @@ def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
         else:
             zeros = [bool(np.isfinite(value) and value == 0.0) for value in values]
             runs = _runs(zeros)
-        long_runs = [run for run in runs if run[1] >= config.stale_run]
+        long_runs = [run for run in runs if run[1] >= threshold]
         if not long_runs:
             continue
         start, _ = long_runs[0]
@@ -267,6 +284,50 @@ def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
                 "prices were carried forward."
             )
         findings.append(Finding(text, column=name, dates=tuple(first_run), count=longest))
+    return findings
+
+
+CLOSURE_SHARE = 0.25  # zeros on a date when this share of the columns (and two) are zero together
+
+
+def _zeros_for_missing(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """Exact zero returns that rounding does not explain: a missing value written as 0.
+
+    A zero on a date when at least a quarter of the columns, and at least two, are zero together is
+    a market closure, which is real data. So is a run of zeros as long as a stale run, which
+    `stale_values` names. The rest is flagged as `carried_forward` flags scattered zeros: more than
+    `SCATTERED_SHARE` of the column's values, and more than three times what rounding would give.
+    """
+    if not subject.columns:
+        return []
+    values = {name: subject.column(name) for name in subject.columns}
+    zero = {name: np.isfinite(values[name]) & (values[name] == 0.0) for name in subject.columns}
+    together = np.column_stack([zero[name] for name in subject.columns]).sum(axis=1)
+    closed = together >= max(2, math.ceil(CLOSURE_SHARE * len(subject.columns)))
+    threshold = _stale_threshold(config, subject.periods_per_year)
+    findings = []
+    for name in subject.columns:
+        stale = np.zeros(len(subject.dates), dtype=bool)
+        for start, length in _runs(zero[name]):
+            if length >= threshold:
+                stale[start : start + length] = True
+        scattered = zero[name] & ~closed & ~stale
+        count = int(scattered.sum())
+        finite = [float(value) for value in values[name] if np.isfinite(value)]
+        if count < 2 or count <= SCATTERED_SHARE * len(finite):
+            continue
+        if count <= 3.0 * rounding_zeros(finite) + 2.0:
+            continue
+        rows = [int(row) for row in np.flatnonzero(scattered)]
+        findings.append(
+            Finding(
+                f"{name} has {count} exact zeros on dates when the other assets are not zero, the "
+                f"first on {subject.dates[rows[0]]}: a missing value written as 0? Blank them.",
+                column=name,
+                dates=tuple(subject.dates[row] for row in rows),
+                count=count,
+            )
+        )
     return findings
 
 
@@ -397,7 +458,80 @@ def _nonpositive_prices(subject: Subject, config: QualityConfig) -> list[Finding
     return findings
 
 
+RETURN_SPLITS = (2, 3, 4, 5, 10)  # the split ratios a return's growth, 1 + r, is tested against
+
+
+def split_factor(growth: float, config: QualityConfig) -> tuple[int, bool] | None:
+    """The split that a one-period growth factor (1 + r) is the size of, or None.
+
+    (k, False) is a k-for-1 split left unadjusted, whose growth is 1/k; (k, True) is a 1-for-k
+    reverse split, whose growth is k. Each is within ``split_tolerance`` of the ratio, relatively.
+    """
+    for ratio in RETURN_SPLITS:
+        if abs(growth - 1.0 / ratio) <= config.split_tolerance / ratio:
+            return ratio, False
+        if abs(growth - ratio) <= config.split_tolerance * ratio:
+            return ratio, True
+    return None
+
+
+def _outlying(values: FloatArray, config: QualityConfig) -> np.ndarray:
+    """The rows more than ``outlier_mads`` median absolute deviations from the column's median."""
+    far = np.zeros(values.shape, dtype=bool)
+    finite = np.isfinite(values)
+    if int(finite.sum()) < MIN_OUTLIER_VALUES:
+        return far
+    centre = float(np.median(values[finite]))
+    mad = float(np.median(np.abs(values[finite] - centre)))
+    if mad == 0.0:
+        return far
+    score = np.zeros_like(values)
+    score[finite] = np.abs(values[finite] - centre) / mad
+    return np.asarray(score > config.outlier_mads, dtype=bool)
+
+
+def _split_returns(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """A return whose growth is a split's size, and an outlier against its column.
+
+    A split left unadjusted shows as a return of about -50% (a 2-for-1), or about +900% (a 1-for-10
+    reverse split). The bar is named with its ratio, so a fix can adjust it.
+    """
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        rows: list[int] = []
+        sizes: list[tuple[int, bool]] = []
+        for row in np.flatnonzero(_outlying(values, config)):
+            found = split_factor(1.0 + float(values[row]), config)
+            if found is not None:
+                rows.append(int(row))
+                sizes.append(found)
+        if not rows:
+            continue
+        ratio, reverse = sizes[0]
+        first = float(values[rows[0]])
+        size = (
+            f"a 1-for-{ratio} reverse split"
+            if reverse
+            else f"the size of an unadjusted {ratio}-for-1 split"
+        )
+        shown = f"{first:+.1%}" if abs(first) < 5.0 else f"{first:+.0%}"
+        more = f"; {len(rows)} such bars in all" if len(rows) > 1 else ""
+        findings.append(
+            Finding(
+                f"{name} on {subject.dates[rows[0]]}: {shown}, {size}{more}; check the corporate "
+                "actions and adjust the bar.",
+                column=name,
+                dates=tuple(subject.dates[row] for row in rows),
+                count=len(rows),
+            )
+        )
+    return findings
+
+
 def _split_like(subject: Subject, config: QualityConfig) -> list[Finding]:
+    if subject.kind == "returns":
+        return _split_returns(subject, config)
     findings = []
     for name in subject.columns:
         values = subject.column(name)
@@ -710,9 +844,12 @@ def _early_end(subject: Subject, config: QualityConfig) -> list[Finding]:
     if not edges:
         return []
     last_day = max(subject.dates)
+    renamed = {old for old, _, _, _ in _id_pairs(subject, config)}  # `id_change` names these
     findings = []
     for name, (_, last) in edges.items():
         if name in subject.lifetimes or last >= last_day:  # a declared end is `late`'s business
+            continue
+        if name in renamed:
             continue
         if max(end for other, (_, end) in edges.items() if other != name) <= last:
             continue
@@ -748,9 +885,12 @@ def _late_start(subject: Subject, config: QualityConfig) -> list[Finding]:
     if not edges:
         return []
     first_day = min(subject.dates)
+    renamed = {new for _, new, _, _ in _id_pairs(subject, config)}  # `id_change` names these
     findings = []
     for name, (first, _) in edges.items():
         if name in subject.lifetimes or first <= first_day:  # a declared start: `late`'s business
+            continue
+        if name in renamed:
             continue
         if min(start for other, (start, _) in edges.items() if other != name) >= first:
             continue
@@ -795,6 +935,78 @@ def _duplicate_column(subject: Subject, config: QualityConfig) -> list[Finding]:
                 Finding(f"{later} repeats {base} cell for cell: a column filed twice", column=later)
             )
     return findings
+
+
+ID_OVERLAP = 3  # periods two columns may share, with equal values, and still be one asset
+SAME_VALUE = 1e-12  # the tolerance `data.join_successors` joins equal values within
+
+
+def id_change_message(old: str, new: str, last: dt.date, first: dt.date) -> str:
+    """The `id_change` finding's sentence; `id_change_pair` reads the pair back from it."""
+    return (
+        f"{old} ends {last} and {new} starts {first}: one asset whose identifier changed? "
+        "Join them with qf.fix(..., 'join_ids')."
+    )
+
+
+_ID_CHANGE_SENTENCE = re.compile(
+    r"(?P<old>.+?) ends \d{4}-\d{2}-\d{2} and (?P<new>.+?) starts \d{4}-\d{2}-\d{2}: one asset "
+    r"whose identifier changed\? Join them with qf\.fix\(\.\.\., 'join_ids'\)\."
+)
+
+
+def id_change_pair(message: str) -> tuple[str, str] | None:
+    """The (old, new) ids an `id_change` finding names, or None when the text is not one."""
+    match = _ID_CHANGE_SENTENCE.fullmatch(message)
+    return None if match is None else (match.group("old"), match.group("new"))
+
+
+def _agree(subject: Subject, old: str, new: str, start: dt.date, end: dt.date) -> bool:
+    """Whether two columns agree on every date from ``start`` to ``end`` where both have a value."""
+    rows = [row for row, day in enumerate(subject.dates) if start <= day <= end]
+    first, second = subject.column(old)[rows], subject.column(new)[rows]
+    both = np.isfinite(first) & np.isfinite(second)
+    return bool(np.all(np.abs(first[both] - second[both]) <= SAME_VALUE))
+
+
+def _id_pairs(subject: Subject, config: QualityConfig) -> list[tuple[str, str, dt.date, dt.date]]:
+    """Columns that are one asset under two ids: (old, new, the old's last date, the new's first).
+
+    The old column ends and the new one starts within ``id_change_gap`` periods of it, or they
+    overlap by at most `ID_OVERLAP` periods where both have equal values. A column pairs at most
+    once as an old and once as a new, the closest starts first. A column with a declared lifetime
+    is left out: its start and end are `late`'s business.
+    """
+    edges = {name: span for name, span in _edges(subject).items() if name not in subject.lifetimes}
+    index = {day: number for number, day in enumerate(sorted(set(subject.dates)))}
+    candidates = []
+    for old, (old_first, old_last) in edges.items():
+        for new, (new_first, new_last) in edges.items():
+            if new == old or not (old_first < new_first and old_last < new_last):
+                continue
+            lag = index[new_first] - index[old_last]  # 1 for the next period; 0 or less overlaps
+            if not 1 - ID_OVERLAP <= lag <= config.id_change_gap:
+                continue
+            if lag <= 0 and not _agree(subject, old, new, new_first, old_last):
+                continue
+            candidates.append((abs(lag - 1), old, new, old_last, new_first))
+    pairs: list[tuple[str, str, dt.date, dt.date]] = []
+    olds: set[str] = set()
+    news: set[str] = set()
+    for _, old, new, last, first in sorted(candidates):
+        if old not in olds and new not in news:
+            olds.add(old)
+            news.add(new)
+            pairs.append((old, new, last, first))
+    return pairs
+
+
+def _id_change(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """One asset under two ids: a column ends where another starts, with little or no overlap."""
+    return [
+        Finding(id_change_message(old, new, last, first), column=old, dates=(last,), count=1)
+        for old, new, last, first in _id_pairs(subject, config)
+    ]
 
 
 CHECKS: dict[str, Check] = {
@@ -854,6 +1066,13 @@ CHECKS: dict[str, Check] = {
             description="A run of unchanged prices, or of exact zero returns.",
         ),
         Check(
+            "zeros_for_missing",
+            Severity.WARNING,
+            _zeros_for_missing,
+            ("returns",),
+            description="Exact zero returns beyond rounding and market closures: missing as 0.",
+        ),
+        Check(
             "outliers",
             Severity.WARNING,
             _outliers,
@@ -883,8 +1102,8 @@ CHECKS: dict[str, Check] = {
             "split_like",
             Severity.WARNING,
             _split_like,
-            ("prices",),
-            description="Price jumps by a factor near a split ratio.",
+            ("prices", "returns"),
+            description="A price, or a return, that is the size of a split ratio.",
         ),
         Check(
             "price_jumps",
@@ -954,6 +1173,12 @@ CHECKS: dict[str, Check] = {
             Severity.ERROR,
             _duplicate_column,
             description="A column equal, cell for cell, to another (or named like X.1 for X).",
+        ),
+        Check(
+            "id_change",
+            Severity.WARNING,
+            _id_change,
+            description="Two columns that are one asset under two ids: one ends as another starts.",
         ),
     )
 }

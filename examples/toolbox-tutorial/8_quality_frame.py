@@ -26,8 +26,16 @@ DATA = Path(__file__).resolve().parents[1] / "analytics-tutorials" / "data"
 
 
 def show(table: pd.DataFrame) -> None:
-    """Print a table whole, as a notebook would display it."""
-    print(table.to_string())
+    """Print a table whole, as a notebook would display it, with text columns left-aligned."""
+    widths = {
+        name: max(len(str(value)) for value in table[name])
+        for name in table.columns
+        if pd.api.types.is_string_dtype(table[name]) and len(table)
+    }
+    formatters = {
+        name: (lambda value, w=width: f"{value!s:<{w}}") for name, width in widths.items()
+    }
+    print(table.to_string(formatters=formatters, justify="left"))
 
 
 # %%
@@ -99,6 +107,24 @@ after = qf.check(units.frame, periods_per_year=252)
 print(f"\nafter: {len(after.findings)} findings")
 show(after.findings[["check", "column", "message"]])
 print(f"fix classes: {qf.FIXES}")
+
+
+# %%
+# 8b. Two fixes that need the report. join_ids joins an asset's two ids (a ticker change), and
+# adjust_split sets a split bar to its split-adjusted return. Both are semantic: allow them.
+index = pd.bdate_range("2024-01-01", periods=60)
+renamed = pd.DataFrame(
+    np.random.default_rng(5).normal(0.0, 0.01, (60, 2)), index=index, columns=["ABC001", "ABC001N"]
+)
+renamed.iloc[30:, 0] = np.nan  # ABC001 ends
+renamed.iloc[:30, 1] = np.nan  # ABC001N starts
+renamed.iloc[45, 1] = -0.5115  # a 2-for-1 split, filed unadjusted
+renamed.attrs["name"] = "renamed"
+found = qf.check(renamed, "id_change", "split_like")
+show(found.findings[["check", "column", "message"]])
+joined = qf.fix(renamed, "join_ids", "adjust_split", on=found, allow=("semantic",))
+print(f"\ncolumns: {list(joined.frame.columns)}; bar {joined.frame.iloc[45, 0]:.4f}")
+show(joined.changes)
 
 
 # %%

@@ -211,7 +211,7 @@ def test_beckhampton_percent_text_nav_is_refused_and_says_it_is_percent_text(
     assert first.returncode == 1
     assert _last_line(first.stderr).endswith(
         "'1.4183%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), "
-        "or add a loader for the file."
+        "add a loader for the file, or, in Python, read it with load_csv(path, percent_text=True)."
     )
     assert "Traceback" not in first.stderr
 

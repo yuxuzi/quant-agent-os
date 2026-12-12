@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Quant Toolbox 1.1 step 2b: identifier changes, zeros written for missing values, splits on returns, summary rows and percent text, and stale runs by frequency** (`qf` checks and fixes; [plan](docs/plans/release-1.1.md)).
 - **A Quant Toolbox quality report shows the data it checked**: `qf.check` prints an overview line and the first and last rows (flagged cells coloured in a notebook) before its findings.
 - **Quant Toolbox saves data-quality rules as TOML** (`qf.Rules`, `qf.run`; [decision 0040](docs/decisions/0040-quality-rules-in-toml.md)): a notebook's checks and fixes run from a file the job reads, with a firm's own functions supplied by name.
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
