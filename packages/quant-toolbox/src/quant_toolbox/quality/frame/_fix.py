@@ -12,6 +12,7 @@ from __future__ import annotations
 import html
 import math
 import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +20,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from quant_toolbox._optional import require
+from quant_toolbox.data import TableError, merge_identifiers
+from quant_toolbox.quality._checks import id_change_pair
 from quant_toolbox.quality._model import QualityError
 from quant_toolbox.quality.frame._check import FrameReport, _dates, _numbers
 
@@ -30,6 +33,7 @@ FIXES: dict[str, str] = {
     "percent_to_decimal": "semantic",
     "flip_sign": "semantic",
     "scale": "semantic",
+    "join_ids": "semantic",
     "ffill": "lossy",
     "clip": "lossy",
     "drop_flagged_rows": "lossy",
@@ -39,6 +43,7 @@ _OPTIONS: dict[str, tuple[str, ...]] = {
     "scale": ("factor",),
     "ffill": ("limit",),
     "clip": ("lower", "upper"),
+    "join_ids": ("successors",),
 }
 _CHANGE_COLUMNS = ["fix", "date", "column", "before", "after", "dropped"]
 _HTML_LIMIT = 20
@@ -92,6 +97,8 @@ def _check_options(fixes: tuple[str, ...], options: dict[str, Any]) -> dict[str,
         if limit < 1:
             raise QualityError(f"limit must be 1 or more, not {limit}.")
         checked["limit"] = int(limit)
+    if "join_ids" in fixes and "successors" in options:
+        checked["successors"] = _successors(options["successors"])
     if "clip" in fixes:
         if "lower" not in options and "upper" not in options:
             raise QualityError("clip needs lower=, upper=, or both.")
@@ -103,6 +110,45 @@ def _check_options(fixes: tuple[str, ...], options: dict[str, Any]) -> dict[str,
                 f"clip's lower ({checked['lower']}) is above its upper ({checked['upper']})."
             )
     return checked
+
+
+def _successors(value: Any) -> tuple[tuple[str, str], ...]:
+    """``successors`` as (old id, new id) pairs; a mapping of old to new text, nothing else."""
+    if not isinstance(value, Mapping) or not all(
+        isinstance(old, str) and isinstance(new, str) for old, new in value.items()
+    ):
+        raise QualityError(
+            f"successors is a dict of old id to new id, both text, such as "
+            f"{{'OLD001': 'OLD001N'}}, not {value!r}."
+        )
+    return tuple((str(old), str(new)) for old, new in value.items())
+
+
+def _join_pairs(checked: dict[str, Any], on: FrameReport | None) -> list[tuple[str, str]]:
+    """The (old, new) id pairs join_ids joins: the successors given, else the on= report's."""
+    if "successors" in checked:
+        return list(checked["successors"])
+    if on is not None and not isinstance(on, FrameReport):
+        raise QualityError(f"on must be the FrameReport from qf.check, not {type(on).__name__}.")
+    if on is None:
+        raise QualityError(
+            "join_ids needs successors= (a dict of old id to new id) or on=, the qf.check report "
+            "whose id_change findings name the pairs."
+        )
+    pairs: list[tuple[str, str]] = []
+    for item in on.report.findings:
+        if item.check == "id_change":
+            pair = id_change_pair(item.message)
+            if pair is None:
+                raise QualityError(f"cannot read the id pair in {item.message!r}.")
+            pairs.append(pair)
+    if not pairs:
+        warnings.warn(
+            "on= names no id_change pair, so join_ids changes nothing; pass successors= to name "
+            "the pairs.",
+            stacklevel=3,
+        )
+    return pairs
 
 
 def _mask_array(pd: Any, frame: Any, on: Any) -> NDArray[np.bool_]:
@@ -126,13 +172,18 @@ def _mask_array(pd: Any, frame: Any, on: Any) -> NDArray[np.bool_]:
 
 @dataclass
 class _Working:
-    """The frame being fixed: its values, its index labels, and where each row came from."""
+    """The frame being fixed: its values, its index labels, and where each row and column came from.
+
+    ``origin`` is each current column's position in the input frame, so a report's flags (which
+    are laid out as the input) line up with columns a join has removed or kept.
+    """
 
     values: NDArray[np.float64]
     labels: Any
     rows: NDArray[np.intp]
     columns: Any
     days: NDArray[Any]  # each row's date, as `check` reads it, for sorting
+    origin: NDArray[np.intp]
 
 
 def _differs(before: NDArray[np.float64], after: NDArray[np.float64]) -> NDArray[np.bool_]:
@@ -190,6 +241,26 @@ def _cell_fix(
     changed = selected & _differs(old, new)
     _log_cells(changes, fix, work, changed, old, new)
     work.values = np.where(changed, new, old)
+
+
+def _join(
+    pd: Any, work: _Working, pairs: list[tuple[str, str]], changes: list[dict[str, Any]]
+) -> None:
+    """Move each old id's values into its new id, drop the old columns, and log the moved cells."""
+    names = [str(column) for column in work.columns]
+    try:
+        kept, merged = merge_identifiers(
+            names, _dates(pd, work.labels, len(names)), work.values, pairs
+        )
+    except TableError as problem:
+        raise QualityError(str(problem)) from problem
+    positions = [names.index(name) for name in kept]
+    before = work.values[:, positions]
+    moved = np.isnan(before) & np.isfinite(merged)
+    work.columns = [work.columns[position] for position in positions]
+    _log_cells(changes, "join_ids", work, moved, before, merged)
+    work.values = merged
+    work.origin = work.origin[positions]
 
 
 def _drop_rows(
@@ -319,6 +390,7 @@ def fix(
                 "does; check the report has the findings the fix is meant for.",
                 stacklevel=2,
             )
+    join_pairs = _join_pairs(checked, on) if "join_ids" in fixes else []
     values = _numbers(frame, str(frame.attrs.get("name", "frame")), "fix")
     days = (
         np.array(_dates(pd, frame.index, frame.shape[1]), dtype=object)
@@ -332,6 +404,7 @@ def fix(
         rows=np.arange(len(frame.index)),
         columns=frame.columns,
         days=days,
+        origin=np.arange(frame.shape[1]),
     )
     changes: list[dict[str, Any]] = []
     moved = 0
@@ -344,11 +417,17 @@ def fix(
         elif name == "drop_flagged_rows":
             assert marks is not None  # on was required above
             dropped += _drop_rows(work, name, marks[work.rows].any(axis=1), changes)
+        elif name == "join_ids":
+            _join(pd, work, join_pairs, changes)
         else:
-            selected = np.ones(work.values.shape, dtype=bool) if marks is None else marks[work.rows]
+            selected = (
+                np.ones(work.values.shape, dtype=bool)
+                if marks is None
+                else marks[np.ix_(work.rows, work.origin)]
+            )
             _cell_fix(pd, name, work, checked, selected, changes)
 
-    result = pd.DataFrame(work.values, index=work.labels, columns=frame.columns)
+    result = pd.DataFrame(work.values, index=work.labels, columns=work.columns)
     result.attrs = dict(frame.attrs)
     return Fixed(
         frame=result,

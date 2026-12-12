@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 import statistics
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -696,9 +697,12 @@ def _early_end(subject: Subject, config: QualityConfig) -> list[Finding]:
     if not edges:
         return []
     last_day = max(subject.dates)
+    renamed = {old for old, _, _, _ in _id_pairs(subject, config)}  # `id_change` names these
     findings = []
     for name, (_, last) in edges.items():
         if name in subject.lifetimes or last >= last_day:  # a declared end is `late`'s business
+            continue
+        if name in renamed:
             continue
         if max(end for other, (_, end) in edges.items() if other != name) <= last:
             continue
@@ -734,9 +738,12 @@ def _late_start(subject: Subject, config: QualityConfig) -> list[Finding]:
     if not edges:
         return []
     first_day = min(subject.dates)
+    renamed = {new for _, new, _, _ in _id_pairs(subject, config)}  # `id_change` names these
     findings = []
     for name, (first, _) in edges.items():
         if name in subject.lifetimes or first <= first_day:  # a declared start: `late`'s business
+            continue
+        if name in renamed:
             continue
         if min(start for other, (start, _) in edges.items() if other != name) >= first:
             continue
@@ -781,6 +788,78 @@ def _duplicate_column(subject: Subject, config: QualityConfig) -> list[Finding]:
                 Finding(f"{later} repeats {base} cell for cell: a column filed twice", column=later)
             )
     return findings
+
+
+ID_OVERLAP = 3  # periods two columns may share, with equal values, and still be one asset
+SAME_VALUE = 1e-12  # the tolerance `data.join_successors` joins equal values within
+
+
+def id_change_message(old: str, new: str, last: dt.date, first: dt.date) -> str:
+    """The `id_change` finding's sentence; `id_change_pair` reads the pair back from it."""
+    return (
+        f"{old} ends {last} and {new} starts {first}: one asset whose identifier changed? "
+        "Join them with qf.fix(..., 'join_ids')."
+    )
+
+
+_ID_CHANGE_SENTENCE = re.compile(
+    r"(?P<old>.+?) ends \d{4}-\d{2}-\d{2} and (?P<new>.+?) starts \d{4}-\d{2}-\d{2}: one asset "
+    r"whose identifier changed\? Join them with qf\.fix\(\.\.\., 'join_ids'\)\."
+)
+
+
+def id_change_pair(message: str) -> tuple[str, str] | None:
+    """The (old, new) ids an `id_change` finding names, or None when the text is not one."""
+    match = _ID_CHANGE_SENTENCE.fullmatch(message)
+    return None if match is None else (match.group("old"), match.group("new"))
+
+
+def _agree(subject: Subject, old: str, new: str, start: dt.date, end: dt.date) -> bool:
+    """Whether two columns agree on every date from ``start`` to ``end`` where both have a value."""
+    rows = [row for row, day in enumerate(subject.dates) if start <= day <= end]
+    first, second = subject.column(old)[rows], subject.column(new)[rows]
+    both = np.isfinite(first) & np.isfinite(second)
+    return bool(np.all(np.abs(first[both] - second[both]) <= SAME_VALUE))
+
+
+def _id_pairs(subject: Subject, config: QualityConfig) -> list[tuple[str, str, dt.date, dt.date]]:
+    """Columns that are one asset under two ids: (old, new, the old's last date, the new's first).
+
+    The old column ends and the new one starts within ``id_change_gap`` periods of it, or they
+    overlap by at most `ID_OVERLAP` periods where both have equal values. A column pairs at most
+    once as an old and once as a new, the closest starts first. A column with a declared lifetime
+    is left out: its start and end are `late`'s business.
+    """
+    edges = {name: span for name, span in _edges(subject).items() if name not in subject.lifetimes}
+    index = {day: number for number, day in enumerate(sorted(set(subject.dates)))}
+    candidates = []
+    for old, (old_first, old_last) in edges.items():
+        for new, (new_first, new_last) in edges.items():
+            if new == old or not (old_first < new_first and old_last < new_last):
+                continue
+            lag = index[new_first] - index[old_last]  # 1 for the next period; 0 or less overlaps
+            if not 1 - ID_OVERLAP <= lag <= config.id_change_gap:
+                continue
+            if lag <= 0 and not _agree(subject, old, new, new_first, old_last):
+                continue
+            candidates.append((abs(lag - 1), old, new, old_last, new_first))
+    pairs: list[tuple[str, str, dt.date, dt.date]] = []
+    olds: set[str] = set()
+    news: set[str] = set()
+    for _, old, new, last, first in sorted(candidates):
+        if old not in olds and new not in news:
+            olds.add(old)
+            news.add(new)
+            pairs.append((old, new, last, first))
+    return pairs
+
+
+def _id_change(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """One asset under two ids: a column ends where another starts, with little or no overlap."""
+    return [
+        Finding(id_change_message(old, new, last, first), column=old, dates=(last,), count=1)
+        for old, new, last, first in _id_pairs(subject, config)
+    ]
 
 
 CHECKS: dict[str, Check] = {
@@ -940,6 +1019,12 @@ CHECKS: dict[str, Check] = {
             Severity.ERROR,
             _duplicate_column,
             description="A column equal, cell for cell, to another (or named like X.1 for X).",
+        ),
+        Check(
+            "id_change",
+            Severity.WARNING,
+            _id_change,
+            description="Two columns that are one asset under two ids: one ends as another starts.",
         ),
     )
 }

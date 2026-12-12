@@ -207,6 +207,16 @@ def _unadjusted_split(config: QualityConfig) -> QualityReport:
     return run_checks(subject, config=config)
 
 
+def _renamed_asset(config: QualityConfig) -> QualityReport:
+    returns = _returns(21)
+    cut = ROWS // 2
+    values = np.column_stack([returns, returns[:, 0]])  # ASSET01 under its old id, then its new one
+    values[cut + 1 :, 0] = np.nan  # ASSET01 ends on row cut
+    values[: cut + 1, 3] = np.nan  # ASSET01N starts the row after
+    subject = Subject("renamed_asset", business_days(ROWS), (*ASSETS, "ASSET01N"), values)
+    return run_checks(subject, config=config)
+
+
 def _over_leveraged_book(config: QualityConfig) -> QualityReport:
     weights = _weights(18)
     weights[100, :] = 0.9  # gross 3.6 and net 3.6 on one date
@@ -457,6 +467,12 @@ _add(
     "ASSET01 is filed twice: its repeat is named ASSET01.1, as pandas renames a repeated header.",
     {("duplicate_column", "ASSET01.1")},
     _duplicate_column,
+)
+_add(
+    "renamed_asset",
+    "ASSET01 ends on one date and ASSET01N starts the next: one asset under two identifiers.",
+    {("id_change", "ASSET01")},
+    _renamed_asset,
 )
 _add(
     "negative_price",

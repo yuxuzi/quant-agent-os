@@ -163,23 +163,28 @@ def test_split_like_finds_nothing_on_returns_today(out: Path, slug: str) -> None
 
 
 @pytest.mark.parametrize("slug", sorted(TICKER_PAIRS))
-def test_ticker_change_is_named_as_an_early_end_and_a_late_start(out: Path, slug: str) -> None:
-    # The old identifier ends and the new one starts: early_end and late_start name them (step 2).
+def test_ticker_change_is_named_as_one_asset_under_two_ids(out: Path, slug: str) -> None:
+    # Fixed (T-5, 1.1 step 2b): the old id ends where the new one starts, so `id_change` names the
+    # pair on the old id. The pair leaves no early_end on the old id and no late_start on the new
+    # one. (Yarcombe's old id also starts late, a planted late_asset: that late_start is its own.)
     old, new = TICKER_PAIRS[slug]
     data = load(out, slug, "returns")
     assert int(data[old].isna().sum()) > 0 and int(data[new].isna().sum()) > 0
     result = qf.check(data)
-    assert "early_end" in {row["check"] for row in findings_on(result, old)}
-    assert "late_start" in {row["check"] for row in findings_on(result, new)}
+    assert "id_change" in {row["check"] for row in findings_on(result, old)}
+    assert "early_end" not in {row["check"] for row in findings_on(result, old)}
+    assert "late_start" not in {row["check"] for row in findings_on(result, new)}
+    named = next(row for row in findings_on(result, old) if row["check"] == "id_change")["message"]
+    assert f"{old} ends " in named and f"{new} starts " in named
 
 
-def test_ticker_change_on_rushmere_is_named_beside_the_crash(out: Path) -> None:
-    # Rushmere's ticker change (RUS019 to RUS019N): RUS019 ends and RUS019N starts. The crash the
-    # fund also carries (four periods from 2024-03-29) is still the only outlier on RUS019N.
+def test_ticker_change_on_rushmere_names_the_pair_beside_the_crash(out: Path) -> None:
+    # Rushmere's ticker change (RUS019 to RUS019N): the pair is named as one asset. The crash the
+    # fund also carries (four periods from 2024-03-29) is still the only finding on RUS019N.
     result = qf.check(load(out, "rushmere", "returns"))
-    assert {row["check"] for row in findings_on(result, "RUS019")} == {"early_end"}
+    assert {row["check"] for row in findings_on(result, "RUS019")} == {"id_change"}
     rows = findings_on(result, "RUS019N")
-    assert {row["check"] for row in rows} == {"late_start", "outliers"}
+    assert {row["check"] for row in rows} == {"outliers"}
     outliers = [row for row in rows if row["check"] == "outliers"]
     days = [str(day) for day in outliers[0]["dates"]]
     assert days[0] == "2024-03-29" and days[-1] == "2024-04-19" and len(days) == 4
@@ -355,8 +360,9 @@ EXPECTED_BY_QUIRK = {
     "missing_values": {"gaps", "early_end", "late_asset", "delisting", "stale_asset"},
     # A ticker change ends one identifier and starts another; a blank at the edge of a gap-prone
     # fund is a gap too, so `gaps` explains an edge blank that early_end or late_start names.
-    "early_end": {"early_end", "delisting", "stale_asset", "ticker_change", "gaps"},
-    "late_start": {"late_asset", "ticker_change", "gaps"},
+    "early_end": {"early_end", "delisting", "stale_asset", "gaps"},
+    "late_start": {"late_asset", "gaps"},
+    "id_change": {"ticker_change"},
     "duplicate_column": {"duplicate_column"},
 }
 

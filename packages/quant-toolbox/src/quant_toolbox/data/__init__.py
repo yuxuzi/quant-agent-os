@@ -71,6 +71,7 @@ from quant_toolbox.data._frequency import (
     period_noun,
     periods_behind,
 )
+from quant_toolbox.data._successors import Successor, join_successors, merge_identifiers
 from quant_toolbox.data._synthetic import demo_book, demo_panel, demo_returns, random_walk_panel
 from quant_toolbox.data._tables import (
     Loader,
@@ -115,6 +116,7 @@ __all__ = [
     "SessionCalendar",
     "SqlDataset",
     "SqlError",
+    "Successor",
     "Table",
     "TableError",
     "ZeroRuns",
@@ -133,11 +135,13 @@ __all__ = [
     "either",
     "fetch_rows",
     "infer_frequency",
+    "join_successors",
     "joint",
     "load_config",
     "load_cross_section",
     "load_csv",
     "load_table",
+    "merge_identifiers",
     "meta_path",
     "parse_date",
     "parse_dates",
