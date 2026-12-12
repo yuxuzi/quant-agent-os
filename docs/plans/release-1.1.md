@@ -8,7 +8,7 @@ release.
 ## Where 1.1 stands (2026-12-11)
 
 1.0.4 is released (tag `v1.0.4`, 2026-12-09) and merged back into main. The owner took decisions 1–5 below as
-recommended on 2026-12-08. On 2026-12-10 the owner made 1.1 a **milestone release**, tested at 50 mock funds:
+recommended on 2026-12-08, and decision 6 on 2026-12-12. On 2026-12-10 the owner made 1.1 a **milestone release**, tested at 50 mock funds:
 the census grew from 25 to 50 funds with four new data habits, and round 1.1b ran the released tools, Quant
 Toolbox, the generated applications, and loop 2 at them
 ([findings](../../examples/mock-funds/census/findings-11b/)). Its fixes that change no public name go first,
@@ -272,7 +272,8 @@ authorization.
    action, and no new consequential tool permission or approval flow is introduced.
 6. **`qaos connect claude-desktop --write` writes outside the project.** It is the first command to change a
    file in the user's application data. Recommend allowing it: the user runs it and names `--write`, it
-   changes only its own entry, and it keeps a backup. The alternative is printing only, as now.
+   changes only its own entry, and it keeps a backup. The alternative is printing only, as now. The owner
+   accepted the recommendation on 2026-12-12.
 
 ## Out of scope
 
