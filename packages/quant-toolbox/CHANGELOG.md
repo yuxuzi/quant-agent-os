@@ -36,6 +36,15 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   far the furthest is, in robust standard deviations: within `data.OUTLIER_MADS` (40), where fat tails reach,
   the advice is a real move to confirm; beyond it, a real jump or a mistyped value, which distance cannot tell
   apart. The thresholds and which values are flagged are unchanged.
+- **`data.percent_like` names levels as levels** (census round 1.1d, R-1): a positive series with a median above 0.5 and a first-order autocorrelation above 0.9 is a NAV or a price, and the warning says so and to convert it with `pct_change`, not that it looks like percentages.
+- **`data.unusual_returns` names a split** (census 1.1d, R-6, P-14): a return whose growth, 1 + r, is within 3% of a split ratio's 1/k or k (k in 2, 3, 4, 5, 10), a rise as well as a drop, is named as the size of an unadjusted k-for-1 split (or 1-for-k reverse split), not as a percent among fractions. The classifier is `quality`'s, in a private module.
+- **`data.carried_forward` leaves out market closures** (census 1.1d, R-7): exact zeros on dates when at least a quarter of the assets (and two) are zero together are not counted or run, as `quality`'s `zeros_for_missing` does; a run of zeros as long as a stale run (5) is still counted, so a real stale run beside a closure is not lost.
+- **`data.return_notes` names one asset under a chain of ids once** (census 1.1d, P-15): the ids `quality`'s id-change rule pairs are named as `XYZ039 -> XYZ039N -> XYZ039NN: one asset whose identifier changed`, not as separate late-start and early-end notes.
+- **`load_csv` names accounting parentheses** (census 1.1d, P-5): `(0.6432)` with no percent sign is refused with "write it as -0.6432".
+- **`load_csv` refuses Excel serial dates by name** (census 1.1d, P-8): a date column of integers from 20000 to 80000 is refused with the serial numbers named, and the ISO format asked for, before the one-row-per-asset advice.
+- **`load_csv` names a title above the header, and a footnote below the data** (census 1.1d, P-12): the title's line and the header's line are named, and a last line of one text cell is named as a footnote.
+- **`load_csv` names a repeated date with both lines** (census 1.1d, P-13): "2026-06-30 appears twice (lines 41 and 42): a restatement? keep the row that is right and remove the other." `Table` gives the same advice for a repeated date it is given.
+- **The frequency advice names no config key** (census 1.1d, P-16): "State the frequency (periods per year)" replaces "Set periods_per_year in config.toml", since some applications do not have that key; each application adds its own setting in its own message.
 
 ## [1.0.6] - 2026-12-11
 
