@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-12
+
+### Added
+
+- **Quant Toolbox's data quality on pandas** (`from quant_toolbox.quality import frame as qf`; its
+  [changelog](packages/quant-toolbox/CHANGELOG.md) has each name): `qf.check` and `qf.fix` with every change
+  listed, reports that show the data they checked (first and last rows, flagged cells), saved rules in TOML
+  run by `qf.run` ([decision 0040](docs/decisions/0040-quality-rules-in-toml.md)), and checks and fixes for
+  what 100 census funds file: identifier changes (`id_change`, `join_ids`, `data.join_successors`), zeros
+  written for missing values, unadjusted splits on returns, summary rows, percent text and accounting
+  parentheses, restated rows, stale runs by frequency, early ends, late starts, and repeated columns.
+  Chapter 8 of the [toolbox tutorial](docs/tutorials/toolbox/README.md) walks through them.
+
 ### Fixed
 
 Found by the census's round 1.1d (the findings are in `examples/mock-funds/census/findings-11d/`).
@@ -13,6 +26,11 @@ Found by the census's round 1.1d (the findings are in `examples/mock-funds/censu
 - **Data messages name the fault** (R-2, R-3, R-4, R-5, R-11): accounting parentheses such as `(0.53%)` are named as a negative, with the fraction to write; a title or footer line is named as one; a repeated date names the date and both its lines; a column of text says it holds text; dates that are Excel serial numbers are named, with an example, in `list_datasets` and in the refusal.
 - **Analytics name identifier changes and one bad cell** (R-8, R-9, R-10): an id that starts where another ends within three periods is named as an identifier change, in the left-out note and the delisting warning (the -30% convention is unchanged); one cell far outside a small series is named as a typo, not as percentages.
 - **Applications refuse levels and say when a unit is ambiguous** (P-1, P-11, P-16): performance-report and fund-dashboard refuse a NAV file before charting, instead of crashing; a file read as fractions with percent-sized values gets a data note naming the reading; quant-baseline no longer advises a `periods_per_year` setting its config refuses. Packs quant-apps 2.5.6 (which also carries 2.5.5's strict-mypy typing of alpha-research and strategy-backtest's data.py, published from main after 1.0.6) and quant-baseline 4.2.7.
+
+### Changed
+
+- Quant Toolbox and every served tool are at 1.0.7 (decision 0039). The packs install 1.0.7 by default:
+  `quant-apps` 2.5.6, `quant-baseline` 4.2.7, `agent-tool` 1.1.6.
 
 ## [1.0.6] - 2026-12-11
 

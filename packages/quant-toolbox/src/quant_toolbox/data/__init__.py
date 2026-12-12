@@ -50,7 +50,11 @@ from quant_toolbox.data._calendar import (
     set_default_calendar,
     using_calendar,
 )
-from quant_toolbox.data._carried import CarriedForward, ZeroRuns, carried_forward
+from quant_toolbox.data._carried import (
+    CarriedForward,
+    ZeroRuns,
+    carried_forward,
+)
 from quant_toolbox.data._checks import (
     MIN_OBSERVATIONS,
     OUTLIER,
@@ -71,6 +75,7 @@ from quant_toolbox.data._frequency import (
     period_noun,
     periods_behind,
 )
+from quant_toolbox.data._successors import Successor, join_successors, merge_identifiers
 from quant_toolbox.data._synthetic import demo_book, demo_panel, demo_returns, random_walk_panel
 from quant_toolbox.data._tables import (
     Loader,
@@ -84,6 +89,7 @@ from quant_toolbox.data._tables import (
     meta_path,
     parse_date,
     parse_dates,
+    percent_value,
     read_meta,
     save_table,
 )
@@ -115,6 +121,7 @@ __all__ = [
     "SessionCalendar",
     "SqlDataset",
     "SqlError",
+    "Successor",
     "Table",
     "TableError",
     "ZeroRuns",
@@ -133,16 +140,19 @@ __all__ = [
     "either",
     "fetch_rows",
     "infer_frequency",
+    "join_successors",
     "joint",
     "load_config",
     "load_cross_section",
     "load_csv",
     "load_table",
+    "merge_identifiers",
     "meta_path",
     "parse_date",
     "parse_dates",
     "percent_like",
     "percent_threshold",
+    "percent_value",
     "period_noun",
     "periods_behind",
     "pivot_long",
