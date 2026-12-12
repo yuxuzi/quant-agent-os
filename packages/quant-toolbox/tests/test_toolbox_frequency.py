@@ -77,7 +77,7 @@ def test_a_stated_count_that_disagrees_names_the_likely_count() -> None:
         TableError, match=r"periods_per_year is 252.*median \d+ days apart"
     ) as found:
         check_frequency(_period_ends(24, 1), 252)
-    assert "Set periods_per_year = 12 (monthly)" in str(found.value)
+    assert "State the frequency (periods per year, 12 for monthly)." in str(found.value)
 
 
 def test_dates_matching_no_frequency_are_refused() -> None:

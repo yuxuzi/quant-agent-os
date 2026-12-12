@@ -70,7 +70,7 @@ def infer_frequency(dates: list[dt.date]) -> Frequency:
     if len(dates) < 2:
         raise TableError(
             "The returns have fewer than two dates, so their frequency cannot be inferred. "
-            "Set periods_per_year in config.toml."
+            "State the frequency (periods per year)."
         )
     spacing = median_spacing(dates)
     if spacing <= 0:
@@ -79,8 +79,8 @@ def infer_frequency(dates: list[dt.date]) -> Frequency:
     if count is None:
         raise TableError(
             f"The dates are a median {spacing:g} days apart, which matches no frequency "
-            "(daily, weekly, monthly, quarterly, or annual). Set periods_per_year in "
-            "config.toml to the periods a year."
+            "(daily, weekly, monthly, quarterly, or annual). State the frequency (periods per "
+            "year)."
         )
     if count == 252 and _calendar_days(dates):
         return Frequency(CALENDAR_DAILY_NAME, CALENDAR_DAILY)
@@ -105,9 +105,9 @@ def check_frequency(dates: list[dt.date], periods_per_year: int) -> Frequency:
         return Frequency(NAMES.get(periods_per_year, ""), periods_per_year)
     fit = _nearest(spacing)
     likely = (
-        f"Set periods_per_year = {fit} ({NAMES[fit]}), or auto to infer it."
+        f"State the frequency (periods per year, {fit} for {NAMES[fit]})."
         if fit
-        else "Set periods_per_year to the periods a year, or auto to infer it."
+        else "State the frequency (periods per year)."
     )
     raise TableError(
         f"periods_per_year is {periods_per_year}, about "

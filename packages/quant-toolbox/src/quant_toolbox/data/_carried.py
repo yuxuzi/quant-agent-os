@@ -6,6 +6,7 @@ These are facts, not warnings: the caller words them. The figures are never chan
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -13,6 +14,13 @@ from quant_toolbox._zeros import SCATTERED_SHARE, rounding_zeros
 
 RUN = 3  # this many exact zero returns in a row suggest a carried-forward price
 SHARE = 0.05  # or more than this share of a window, if there are at least two of them
+# A date on which this share of the assets (and at least two) are exactly zero together is a market
+# closure, not carried-forward prices: it is left out of the counts and runs (census R-7). The same
+# share `quality`'s zeros-for-missing check uses.
+CLOSURE_SHARE = 0.25
+# A run of exact zeros this long is stale whatever the other assets do, as `quality`'s stale_run
+# is: a closure's zeros are left out only when they are shorter than this (census 1.1d, R-7).
+STALE_RUN = 5
 
 
 @dataclass(frozen=True)
@@ -46,6 +54,34 @@ def _zero_runs(values: Sequence[float]) -> tuple[int, int]:
     return count, longest
 
 
+def _closures(columns: Sequence[Sequence[float]]) -> list[bool]:
+    """Per row, whether at least `CLOSURE_SHARE` of the columns (and two) are exactly zero together.
+
+    Empty unless the columns share one length, since a row is then the same date in each.
+    """
+    if not columns or any(len(values) != len(columns[0]) for values in columns):
+        return []
+    need = max(2, math.ceil(CLOSURE_SHARE * len(columns)))
+    return [
+        sum(1 for values in columns if values[row] == 0.0) >= need for row in range(len(columns[0]))
+    ]
+
+
+def _closure_zeros(values: Sequence[float], shut: Sequence[bool]) -> list[float]:
+    """``values`` with the exact zeros on closure rows blanked, except in a stale run of zeros."""
+    long_run = [False] * len(values)
+    start = 0
+    for end in range(len(values) + 1):
+        if end == len(values) or values[end] != 0.0:
+            if end - start >= STALE_RUN:
+                long_run[start:end] = [True] * (end - start)
+            start = end + 1
+    return [
+        math.nan if closed and value == 0.0 and not kept else value
+        for value, closed, kept in zip(values, shut, long_run, strict=True)
+    ]
+
+
 def carried_forward(
     assets: Mapping[str, Sequence[float]], dates: Sequence[dt.date] | None = None
 ) -> CarriedForward:
@@ -59,8 +95,10 @@ def carried_forward(
     return) are given.
     """
     flagged: list[ZeroRuns] = []
+    closures = _closures(list(assets.values()))
     for asset, values in assets.items():
-        count, longest = _zero_runs(values)
+        shut = closures or [False] * len(values)
+        count, longest = _zero_runs(_closure_zeros(values, shut))
         scattered = count >= 2 and (
             count > SHARE * len(values)
             or (
