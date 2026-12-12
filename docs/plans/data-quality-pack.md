@@ -39,9 +39,15 @@ acme-data-quality/
   README.md  AGENTS.md  CLAUDE.md  LIMITATIONS.md
   config.toml                 # the sources, their shapes, and the comparison pairs
   rules/<source>.toml         # one saved qf.Rules per source (checks, options, severities, fixes)
-  data/sample/                # synthetic files with planted habits, committed; the tests use them
-  data/raw/                   # the firm's inputs (git-ignored); never written to
-  data/clean/<source>/        # fixed versions: each one's data, change list, and note
+  data/                       # every version of every source (git-ignored, but data/sample/)
+    sample/                   # synthetic files with planted habits, committed; the tests use them
+    <source>/
+      current.json            # the version downstream code reads, and who set it when
+      <delivery>/             # one file as it arrived (a date, or a name the user gives)
+        versions.json         # the index: number, parent, fingerprint, note, author, rules
+        original.csv          # version 0, read-only, byte for byte as received
+        v1.csv  v1.changes.csv  v1.plan.json
+        v2.csv  ...
   reports/                    # HTML and JSON outputs (git-ignored)
   notebooks/
     01_explore.py             # percent-format notebooks ("# %%"), which open as notebooks in
@@ -84,18 +90,20 @@ for a scheduler's machine.
 [project]
 frequency = "daily"            # the default; a source may override it
 reports = "reports"
-clean = "data/clean"
+data = "data"
+keep = 10                      # versions kept per delivery by `prune`; the original always stays
+promote = "never"              # or "clean": `run` makes a fixed version with no error current
 
 [[source]]
 name = "prices_bbg"
-path = "data/raw/bbg_close.csv"
+inbox = "/shared/vendors/bbg/close_*.csv"   # where deliveries land; read, never written
 shape = "auto"                 # auto | wide | long; long names its columns below
 kind = "prices"                # returns | prices | weights
 rules = "rules/prices_bbg.toml"
 
 [[source]]
 name = "prices_ref"
-path = "data/raw/refinitiv.csv"
+inbox = "/shared/vendors/refinitiv/close_*.csv"
 shape = "long"
 date = "date"
 id = "ric"
@@ -113,7 +121,37 @@ rtol = 1e-4
 ```
 
 `config.py` reads it with `quant_toolbox.data.load_config` into frozen dataclasses. An unknown
-key, a source with no file, or a comparison naming no source is refused with the line to change.
+key, an inbox that matches no file, or a comparison naming no source is refused with the line to change.
+
+### The data folder: every version, nothing overwritten
+
+`data/` holds every version of every source the project has seen. It is built on
+`quant_toolbox.cleaning.Versions`, which already keeps an original read-only, writes each fixed
+version beside it with its plan and its change list, fingerprints each one, and locks a commit so
+two runs never write the same number. The project adds three things around it:
+
+- **Deliveries.** `Versions` holds one original per folder. A source that arrives every day gets a
+  folder per delivery, `data/<source>/<delivery>/`, named by the file's date or by
+  `--as DELIVERY`. Ingesting the same bytes twice is a no-op (the fingerprint matches); a
+  different file under a delivery that exists is refused.
+- **What each version was made with.** Besides `Versions`' number, parent, fingerprint, note,
+  and author, each version records the rules file's sha256, the Quant Toolbox version, and the
+  command that made it. Any version can then be explained and remade.
+- **A current pointer.** `data/<source>/current.json` names the delivery and version that
+  downstream code and `run` read, and who set it when. Nothing reads "the latest file in a
+  folder". `fix` makes a new version but does not make it current unless `--promote` says so,
+  or `config.toml`'s `promote = "clean"` lets `run` promote a version with no error finding.
+  It is a JSON file, not a symbolic link, so it works on Windows.
+
+Versions are compared with the same tool as vendors: `diff SOURCE A B` runs `qf.compare` on two
+versions and shows the cells a fix changed, alongside the change list that `Versions` recorded.
+A rollback is `promote` to an earlier version. Nothing is deleted except by `prune`, which keeps
+the original, the current version, and the last `keep` versions of each delivery, and lists what
+it would remove before `--yes`.
+
+Versions are CSV text today, as `Versions` writes them. Parquet versions for large sources are a
+later step and a change in Quant Toolbox, not in the project. `data/` is git-ignored except
+`data/sample/`: data stays out of the repository, and its history is the index files.
 
 ### Reading a source: two stages, both existing
 
@@ -138,17 +176,21 @@ config, unreadable file). A scheduler can then act on the code alone.
 | `sources` | Lists each source: shape found, rows, columns, first and last date, frequency | nothing |
 | `explore SOURCE` | `qf.explore`: describe, missing by date, repeats, frequency | `--html` optional |
 | `check SOURCE` | Runs the source's rules' checks; prints the report (overview, head and tail, findings) | `--html`, `--json` |
-| `fix SOURCE` | Runs the rules' fixes on the checked frame; `--dry-run` prints the change list only; a lossy fix needs `--allow lossy` as well as the rules' `allow` | a new version in `data/clean/<source>/`: data, `changes.csv`, note |
+| `ingest SOURCE [FILE]` | Keeps a delivered file as version 0 of a new delivery (`--as DELIVERY`), read-only; with no file, every file in the source's `inbox` not yet ingested; the same bytes again is a no-op | `data/<source>/<delivery>/original.*` |
+| `fix SOURCE` | Runs the rules' fixes on the current version (or `--version N`); `--dry-run` prints the change list only; a lossy fix needs `--allow lossy` as well as the rules' `allow`; `--promote` makes the result current | the next version, its change list, and its record |
+| `promote SOURCE N` | Makes version N (of `--delivery`, default the latest) current; a rollback is a promote to an earlier one | `current.json` |
+| `diff SOURCE A B` | `qf.compare` between two versions, with the recorded change list beside it | `--html` optional |
+| `prune SOURCE` | Lists the versions beyond `keep`, then removes them with `--yes`; never the original or the current one | deletes files |
 | `rules init SOURCE` | Writes a starter rules file: every check that fires on the data, with the fix that answers it commented out | `rules/<source>.toml` (refuses to overwrite without `--force`) |
 | `rules show SOURCE` | Prints the rules as the run will read them | nothing |
 | `compare LEFT RIGHT` | `qf.compare` with the pair's settings; `--normalize` applies the causes found | `--html`, `--json` |
-| `history SOURCE` | The versions in the clean folder, with notes | nothing |
+| `history SOURCE` | Every delivery and version: number, parent, note, author, changes, rules, and which is current | nothing |
 | `run` | Every source's check, then every pair's comparison; the nightly job | `reports/index.html` with one page per source and pair, and `reports/summary.json` |
 | `notebook [NAME]` | Writes `notebooks/<name>.ipynb` from the percent notebook (all with no name) | `.ipynb` files |
 | `sample` | Rebuilds `data/sample/` from its seed | sample files |
 
-`fix` never writes into `data/raw/`; the original stays as received. Commands that only read never
-write anything.
+An original is never written to after `ingest`, and no version is overwritten. Commands that
+only read never write anything.
 
 ### The HTML report
 
@@ -208,7 +250,8 @@ All run offline, on `data/sample/`, in a few seconds:
 | `test_rules` | Each rules file round-trips, and `qf.run` with it equals the notebook's calls |
 | `test_pipeline` | Known answers: the sample's planted problems are each found once, and the fixed frame equals the generator's truth |
 | `test_reports` | Each page has its sections; `summary.json` holds no data values |
-| `test_cli` | Each command's exit code on the clean sample, the planted sample, and a broken config; `fix` never touches `data/raw/` |
+| `test_cli` | Each command's exit code on the clean sample, the planted sample, and a broken config |
+| `test_versions` | `ingest` twice is one version; a fix makes the next version and leaves the original's bytes and mode; `current.json` moves only on `promote`; `diff` of a version against its parent equals its change list; `prune` keeps the original and the current version |
 | `test_notebooks` | Each percent notebook runs to the end on the sample; each `.ipynb` written is valid JSON with the same cells |
 | `test_compare` | The sample's two vendors: the planted scale, lag, and rename are named as causes, and the five planted breaks are found |
 
@@ -221,7 +264,7 @@ All run offline, on `data/sample/`, in a few seconds:
 | Components | `compare` (default on), `data-database` (one read-only query through `quant_toolbox.data.sql`), `agent-tools` (the project's commands as read-only MCP tools, as the other packs' component does) |
 | Questions | description, author, email, Python version, license, default frequency, the first source's shape and kind |
 | Dependencies | `quant-toolbox[pandas,charts,interactive,excel,pandera]` pinned to the release, `pyarrow`, and `typer` (as the other profiles); the `notebook` group (`jupyterlab`, `ipykernel`, `jupytext`), installed by default; `sqlalchemy` only with its component |
-| Security posture | Reads local files (or one read-only query); writes only under `data/clean/` and `reports/`; no network, no credentials in the project |
+| Security posture | Reads local files (or one read-only query); reads deliveries from each source's `inbox` without changing them; writes only under `data/` and `reports/`; no network, no credentials in the project |
 
 The alternative is a `data-quality` profile in the existing `quant-apps` pack, which needs no new
 mirror repository or hub listing (see the decisions below).
@@ -230,7 +273,7 @@ mirror repository or hub listing (see the decisions below).
 
 | # | Step | Done when |
 | --- | --- | --- |
-| K1 | The pack and profile: config, sources (both stages), check, fix with versions, rules init and show, history, sources, the HTML and JSON reports, sample data with a seed, and the tests above but notebooks and compare | Rendered offline, the project passes its lifecycle on every supported Python; `tests/factory` renders it once and runs the lifecycle, as for the other packs; the generated project's strict mypy runs in the repo's tests, not only after a tag (the gap 1.0.6 found) |
+| K1 | The pack and profile: config, sources (both stages), the data folder (`ingest`, `fix`, `promote`, `history`, `prune`), check, rules init and show, sources, the HTML and JSON reports, sample data with a seed, and the tests above but notebooks and compare | Rendered offline, the project passes its lifecycle on every supported Python; `tests/factory` renders it once and runs the lifecycle, as for the other packs; the generated project's strict mypy runs in the repo's tests, not only after a tag (the gap 1.0.6 found) |
 | K2 | Notebooks: the three percent notebooks, `notebook.py`, `test_notebooks` | Each notebook runs on the sample; each `.ipynb` opens in Jupyter (checked once by hand, recorded) |
 | K3 | The `compare` component | Needs the comparison plan's C1 to C3; `test_compare` passes |
 | K4 | `run`, the index page, `summary.json`, and an example of a nightly schedule in the README (cron and a CI job, as text; the pack adds no workflow file) | Exit codes and the summary match on the clean, planted, and broken samples |
@@ -252,6 +295,7 @@ K1 can start once 1.1 step 2b is merged; K3 waits for the comparison plan's C3.
    `pandera` and `interactive` extras). Before K1, each is tried on real input and its wheels are
    checked for every supported Python (3.11 to 3.15); a package without a 3.15 wheel moves to the
    optional group, and the owner is told.
-4. **Writing fixed data.** Recommended: `fix` writes versions beside the raw data and never
-   replaces it, as `cleaning`'s versions folder does. The alternative is an `--in-place` flag;
-   recommended against.
+4. **Which version is current.** Recommended: `fix` never moves `current.json` by itself; a user
+   promotes, or `run` promotes a version with no error finding when `promote = "clean"`. The
+   alternative is that every fix becomes current, which lets a bad rule reach downstream code
+   unseen.
