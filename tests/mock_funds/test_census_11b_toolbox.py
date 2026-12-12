@@ -109,39 +109,44 @@ def test_gaps_are_named_as_missing_values(census: Path, slug: str) -> None:
 
 
 @pytest.mark.parametrize("slug", ["fenwick", "rosscarbery", "upwood"])
-def test_early_end_blanks_are_not_counted_today(census: Path, slug: str) -> None:
-    """missing_values counts blanks between first and last value only; the blanks after an
-    asset's end are never named, so an early end is silent."""
+def test_early_end_blanks_are_named(census: Path, slug: str) -> None:
+    """The blanks after an asset's last value are named by early_end, one finding per column
+    that ends early, counting its trailing blank dates (T-2, fixed in 1.1 step 2)."""
     frame = raw(census, slug)
     report = qf.check(frame)
-    counts = named_blanks(report)
     ended = [column for column in frame.columns if trailing_blanks(frame, column) > 0]
     assert ended
     for column in ended:
-        assert counts.get(column, 0) == interior_blanks(frame, column)
-        assert trailing_blanks(frame, column) > 0
+        hits = findings(report, "early_end", column)
+        assert len(hits) == 1
+        assert hits[0]["count"] == trailing_blanks(frame, column)
 
 
 @pytest.mark.parametrize("slug", ["northam", "inglewood"])
-def test_stale_last_asset_is_silent_today(census: Path, slug: str) -> None:
-    """The last asset's final period is blank; no built-in check names one trailing blank."""
+def test_stale_last_asset_is_named(census: Path, slug: str) -> None:
+    """The last asset's final period is blank: early_end names the one trailing blank as a
+    possibly late report (T-3, fixed in 1.1 step 2)."""
     frame = raw(census, slug)
     last = frame.columns[-1]
     assert frame[last].isna().iloc[-1]
-    report = qf.check(frame)
-    assert findings(report, column=last) == []
+    hits = findings(qf.check(frame), "early_end", last)
+    assert len(hits) == 1
+    assert "its last period is blank: reported late?" in hits[0]["message"]
 
 
 @pytest.mark.parametrize("slug", ["brackenridge", "elmstead", "inglewood", "oakhanger"])
-def test_late_asset_is_silent_today(census: Path, slug: str) -> None:
-    """A late asset (blank before its start) is not named by the default checks."""
+def test_late_asset_is_named_as_a_late_start(census: Path, slug: str) -> None:
+    """A late asset (blank before its start) is named by late_start (T-4, fixed in 1.1 step 2).
+    The as-of `late` check still needs an as-of date, so it stays silent here."""
     frame = raw(census, slug)
     late = [c for c in frame.columns if frame[c].first_valid_index() != frame.index[0]]
     assert late
     report = qf.check(frame)
     assert findings(report, "late") == []
     for column in late:
-        assert findings(report, column=column) == []
+        hits = findings(report, "late_start", column)
+        assert len(hits) == 1
+        assert "starts" in hits[0]["message"]
 
 
 def test_late_periods_option_does_not_name_the_late_asset_today(census: Path) -> None:
@@ -222,8 +227,9 @@ def test_dates_that_read_both_ways_are_refused(census: Path) -> None:
 
 
 @pytest.mark.parametrize("slug", ["langridge", "zetland"])
-def test_duplicate_column_is_silent_today(census: Path, slug: str) -> None:
-    """The returns file repeats its first asset at the end (pandas renames it NAME.1)."""
+def test_duplicate_column_is_named(census: Path, slug: str) -> None:
+    """The returns file repeats its first asset at the end (pandas renames it NAME.1), and
+    duplicate_column names the repeat (T-12, fixed in 1.1 step 2)."""
     frame = raw(census, slug)
     duplicate = frame.columns[-1]
     assert duplicate.endswith(".1")
@@ -233,8 +239,9 @@ def test_duplicate_column_is_silent_today(census: Path, slug: str) -> None:
         frame[original].to_numpy(dtype=float),
         equal_nan=True,
     )
-    report = qf.check(frame)
-    assert findings(report, column=duplicate) == []
+    hits = findings(qf.check(frame), "duplicate_column", duplicate)
+    assert len(hits) == 1
+    assert f"repeats {original} cell for cell" in hits[0]["message"]
 
 
 @pytest.mark.parametrize("slug", ["yelverton", "zennor"])
@@ -265,11 +272,16 @@ def test_delisting_loss_is_named_as_a_total_loss(census: Path, slug: str) -> Non
 
 
 @pytest.mark.parametrize("slug", ["kelsall", "moorcroft"])
-def test_delisted_blanks_after_the_loss_are_silent_today(census: Path, slug: str) -> None:
+def test_delisted_blanks_after_the_loss_are_named(census: Path, slug: str) -> None:
+    """The blanks after a total loss are named by early_end as a delisting, not as missing data
+    (T-16, fixed in 1.1 step 2)."""
     frame = raw(census, slug)
     column = frame.columns[-1]
     assert trailing_blanks(frame, column) > 0
-    assert named_blanks(qf.check(frame)).get(column, 0) == interior_blanks(frame, column)
+    hits = findings(qf.check(frame), "early_end", column)
+    assert len(hits) == 1
+    assert hits[0]["count"] == trailing_blanks(frame, column)
+    assert "(a delisting)" in hits[0]["message"]
 
 
 # --- 2. False alarms -----------------------------------------------------------------------

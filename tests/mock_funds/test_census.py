@@ -1,4 +1,4 @@
-"""examples/mock-funds/census: 75 funds' files served and called as a client would, offline.
+"""examples/mock-funds/census: 100 funds' files served and called as a client would, offline.
 
 Each assertion is a census finding kept true: a figure that matches the generator's numpy-only
 known answer, or a data habit the platform must name rather than hide.
@@ -37,12 +37,26 @@ ROUND_C = {
     "percent_text",
     "summary_row",
 }
+# Round 1.1d's habits (the fourth 25 funds), recorded in findings-11d/.
+ROUND_D = {
+    "ticker_chain",
+    "ticker_overlap",
+    "reverse_split",
+    "holiday_zeros",
+    "nav_levels",
+    "paren_negatives",
+    "excel_serial_dates",
+    "header_notes",
+    "restated_row",
+}
 
 
 def _plain(*habits: str) -> list[str]:
-    """Funds with none of the given habits and none of rounds 1.1b's and 1.1c's."""
+    """Funds with none of the given habits and none of rounds 1.1b's, 1.1c's, and 1.1d's."""
     return sorted(
-        s for s, spec in FUNDS.items() if not (ROUND_B | ROUND_C | set(habits)) & set(spec.quirks)
+        s
+        for s, spec in FUNDS.items()
+        if not (ROUND_B | ROUND_C | ROUND_D | set(habits)) & set(spec.quirks)
     )
 
 
@@ -66,9 +80,9 @@ def _known(estate: Path, slug: str) -> dict[str, Any]:
     return loaded
 
 
-def test_the_census_has_75_distinct_funds_and_imports_no_platform_in_its_generator() -> None:
-    assert len(FUNDS) == 75
-    assert len({spec.kind for spec in FUNDS.values()}) == 75
+def test_the_census_has_100_distinct_funds_and_imports_no_platform_in_its_generator() -> None:
+    assert len(FUNDS) == 100
+    assert len({spec.kind for spec in FUNDS.values()}) == 100
     assert not PLATFORM.search((ROOT / "census_build.py").read_text())
 
 
@@ -78,7 +92,7 @@ def test_the_estate_is_deterministic_and_small(tmp_path: Path, estate: Path) -> 
         estate / "kittering" / "known_answers.json"
     ).read_text()
     size = sum(path.stat().st_size for path in estate.rglob("*.csv"))
-    assert size < 85_000_000
+    assert size < 115_000_000
 
 
 @pytest.mark.parametrize("slug", _plain())
