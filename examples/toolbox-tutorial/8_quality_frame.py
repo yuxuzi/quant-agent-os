@@ -102,6 +102,24 @@ print(f"fix classes: {qf.FIXES}")
 
 
 # %%
+# 8b. Two fixes that need the report. join_ids joins an asset's two ids (a ticker change), and
+# adjust_split sets a split bar to its split-adjusted return. Both are semantic: allow them.
+index = pd.bdate_range("2024-01-01", periods=60)
+renamed = pd.DataFrame(
+    np.random.default_rng(5).normal(0.0, 0.01, (60, 2)), index=index, columns=["ABC001", "ABC001N"]
+)
+renamed.iloc[30:, 0] = np.nan  # ABC001 ends
+renamed.iloc[:30, 1] = np.nan  # ABC001N starts
+renamed.iloc[45, 1] = -0.5115  # a 2-for-1 split, filed unadjusted
+renamed.attrs["name"] = "renamed"
+found = qf.check(renamed, "id_change", "split_like")
+show(found.findings[["check", "column", "message"]])
+joined = qf.fix(renamed, "join_ids", "adjust_split", on=found, allow=("semantic",))
+print(f"\ncolumns: {list(joined.frame.columns)}; bar {joined.frame.iloc[45, 0]:.4f}")
+show(joined.changes)
+
+
+# %%
 # 9. Save the rules: what you decided here, as data a scheduled job can run. The file names checks
 # and fixes; big_moves is a function of yours, supplied by name when the job runs.
 rules = (
