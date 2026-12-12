@@ -8,6 +8,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **Notifier redacts configured secrets from every outbound notice field**, including subject, summary, facts, links, and deduplication key.
+- **Risk-share helpers use one missing-return convention:** NaN returns count as zero, as documented for historical simulation; infinite values are refused by name/API rather than overflowing covariance calculations. Empty exposures are documented as a valid empty book, distinguishable by `positions == 0`.
 - **`cleaning` plans name the table they were made for** (code review): `check --plan` and each `vN.plan.json` write `{"format": 1, "source", "fingerprint", "steps"}`, and `python -m quant_toolbox.cleaning fix --plan` refuses a plan whose fingerprint is not the table it would change (another file, or the original once `v1` exists) or that names none, saying to run `check --plan` again. `load_plan` still reads an older plan, a bare list of steps.
 - **A malformed `cleaning` plan is refused by name** (code review): `Fix` checks its fields' types, its params' names (`kind` and the read options) and values, and its decision; `load_plan` names the step. `"params": null` was a traceback; now `fix` exits 2 with the reason.
 - **A refused `cleaning fix` writes nothing** (code review): the plan is read and tried before the versions folder is made, so a first `fix` that needs a choice leaves no folder behind.

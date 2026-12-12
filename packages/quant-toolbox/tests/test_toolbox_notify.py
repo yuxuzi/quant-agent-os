@@ -175,6 +175,29 @@ def test_a_notice_is_sent_to_every_channel_in_order() -> None:
     assert deliveries[0].sent and first.sent[0].subject == "Disk low"
 
 
+def test_configured_secrets_are_redacted_from_every_outbound_notice_field() -> None:
+    channel = MemoryChannel()
+    item = notice(
+        "token-abc123",
+        summary="Secret abc123",
+        source="job-abc123",
+        facts=(("abc123", "value abc123"),),
+        link="https://example.test/abc123",
+        key="dedup-abc123",
+    )
+
+    Notifier([channel], secrets=["abc123"]).notify(item)
+
+    sent = channel.sent[0]
+    assert sent.subject == "token-***"
+    assert sent.summary == "Secret ***"
+    assert sent.source == "job-***"
+    assert sent.facts == (("***", "value ***"),)
+    assert sent.link == "https://example.test/***"
+    assert sent.key == "dedup-***"
+    assert item.subject == "token-abc123"  # redaction does not mutate the caller's Notice
+
+
 def test_a_failing_channel_is_recorded_redacted_and_never_raised() -> None:
     channel = MemoryChannel("hook", fail_with=RuntimeError("token abc123 was rejected"))
 
