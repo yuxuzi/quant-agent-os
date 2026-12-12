@@ -10,7 +10,7 @@ rules: numpy is the only required dependency
 ([decision 0035](../decisions/0035-what-1.0-promises.md)). Like `qf.check`, it never changes the
 data it reads.
 
-Status (2026-12-12): proposed.
+Status (2026-12-12): accepted; the owner took the decisions below. Not started.
 
 ## Why
 
@@ -191,12 +191,10 @@ lists are shortened to their first and last. `c.style()` colours the breaking ce
 C1 to C4 are one worker each, in order; C5 is one census round. They change only Quant Toolbox, so they can ship in a 1.0.x release, as the toolbox's 1.0.x releases have added
 names before ([decision 0039](../decisions/0039-tool-versions-follow-the-release.md)).
 
-## Decisions for the owner
+## Decisions (taken by the owner on 2026-12-12, as recommended)
 
-1. **Which release.** Recommended: 1.0.7, if C1 to C5 pass the census round before the release
-   candidate; otherwise C1 to C4 in 1.0.7 and C5 after.
-2. **Applying causes.** Recommended: `normalize=True` applies only scale, sign, and lag, and only at
-   95% of a column's cells; offsets and restatements are only named. The alternative is to apply
-   nothing and only name causes.
-3. **Probable renames.** Recommended: named, never applied. The alternative is to apply a rename
-   that agrees on every overlapping date.
+1. **Release:** 1.0.8, with the [data-quality pack](data-quality-pack.md). 1.0.7 ships 1.1 step 2,
+   step 2b, and round 1.1d's fixes. C5's census round runs before 1.0.8's release candidate.
+2. **Applying causes:** `normalize=True` applies only scale, sign, and lag, and only where one
+   explains at least 95% of a column's cells; offsets and restatements are only named.
+3. **Probable renames:** named, never applied.

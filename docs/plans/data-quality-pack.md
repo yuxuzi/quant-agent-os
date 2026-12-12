@@ -15,7 +15,7 @@ format, strict mypy, pytest) on every supported Python. It depends on the [panda
 plan](quant-toolbox-quality-frame.md) (`qf.check`, `qf.fix`, `qf.Rules`, `qf.run`), on 1.1 step 2b's
 features, and on [the comparison plan](quant-toolbox-compare.md) for its `compare` component.
 
-Status (2026-12-12): proposed.
+Status (2026-12-12): accepted; the owner took the decisions below. Not started.
 
 ## Why a pack, and not a command inside Quant Toolbox
 
@@ -282,20 +282,16 @@ mirror repository or hub listing (see the decisions below).
 
 K1 can start once 1.1 step 2b is merged; K3 waits for the comparison plan's C3.
 
-## Decisions for the owner
+## Decisions (taken by the owner on 2026-12-12, as recommended)
 
-1. **A new pack or a profile.** Recommended: a new pack, `quant-data`, as asked. It versions on its
-   own and has its own hub listing, at the cost of one more public mirror repository. The
-   alternative is a `data-quality` profile in `quant-apps`, which needs no new repository.
-2. **Which release.** Recommended: 1.0.8 for the comparison plan and K1 to K4, after 1.0.7 ships
-   1.1 step 2, step 2b, and round 1.1d's fixes. K5 runs before 1.0.8's release candidate.
-3. **Jupyter in the project.** Asked for: installed by default, in a `notebook` dependency group
-   that `uv sync` installs and a scheduler's machine can leave out. These are new dependencies of
-   a generated project (`jupyterlab`, `ipykernel`, `jupytext`, `pyarrow`, and the toolbox's
-   `pandera` and `interactive` extras). Before K1, each is tried on real input and its wheels are
-   checked for every supported Python (3.11 to 3.15); a package without a 3.15 wheel moves to the
-   optional group, and the owner is told.
-4. **Which version is current.** Recommended: `fix` never moves `current.json` by itself; a user
-   promotes, or `run` promotes a version with no error finding when `promote = "clean"`. The
-   alternative is that every fix becomes current, which lets a bad rule reach downstream code
-   unseen.
+1. **A new pack, `quant-data`,** with its own version, mirror repository, and hub listing. Creating
+   the public repository and the listing (K6) still waits for the owner's go-ahead at release time.
+2. **Release:** 1.0.8, with the [comparison plan](quant-toolbox-compare.md); K5 runs before 1.0.8's
+   release candidate.
+3. **Jupyter installed by default,** in a `notebook` dependency group that a scheduler's machine can
+   leave out. Before K1, each new dependency of the generated project (`jupyterlab`, `ipykernel`,
+   `jupytext`, `pyarrow`, the toolbox's `pandera` and `interactive` extras) is tried on real input
+   and its wheels checked for Python 3.11 to 3.15; one without a 3.15 wheel moves to an optional
+   group, and the owner is told.
+4. **The current version moves only on `promote`,** or in `run` with `promote = "clean"`; a fix never
+   makes itself current.
