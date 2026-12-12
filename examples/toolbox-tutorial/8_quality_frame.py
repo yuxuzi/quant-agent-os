@@ -32,7 +32,9 @@ def show(table: pd.DataFrame) -> None:
         for name in table.columns
         if pd.api.types.is_string_dtype(table[name]) and len(table)
     }
-    formatters = {name: (lambda value, w=width: f"{value!s:<{w}}") for name, width in widths.items()}
+    formatters = {
+        name: (lambda value, w=width: f"{value!s:<{w}}") for name, width in widths.items()
+    }
     print(table.to_string(formatters=formatters, justify="left"))
 
 
