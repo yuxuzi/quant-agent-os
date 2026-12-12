@@ -316,12 +316,11 @@ def _number(cell: str, path: Path, line: int, percent_text: bool = False) -> flo
     except ValueError:
         if percent_text and (fraction := percent_value(text)) is not None:
             return fraction
-        if percent_value(text) is not None:
-            hint = "; it is percent text: pass percent_text=True to read it as fractions"
-        elif text.endswith("%"):
+        if text.endswith("%") or percent_value(text) is not None:
+            # An application's user edits the file or adds a loader; Python reads it as it is.
             hint = (
-                "; it is percent text: write it as a number (1.5 for 1.5%), or add a loader for "
-                "the file"
+                "; it is percent text: write it as a number (1.5 for 1.5%), add a loader for the "
+                "file, or, in Python, read it with load_csv(path, percent_text=True)"
             )
         else:
             hint = ""

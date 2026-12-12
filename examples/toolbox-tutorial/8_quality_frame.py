@@ -26,8 +26,14 @@ DATA = Path(__file__).resolve().parents[1] / "analytics-tutorials" / "data"
 
 
 def show(table: pd.DataFrame) -> None:
-    """Print a table whole, as a notebook would display it."""
-    print(table.to_string())
+    """Print a table whole, as a notebook would display it, with text columns left-aligned."""
+    widths = {
+        name: max(len(str(value)) for value in table[name])
+        for name in table.columns
+        if pd.api.types.is_string_dtype(table[name]) and len(table)
+    }
+    formatters = {name: (lambda value, w=width: f"{value!s:<{w}}") for name, width in widths.items()}
+    print(table.to_string(formatters=formatters, justify="left"))
 
 
 # %%
