@@ -17,12 +17,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from quant_toolbox._optional import require
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality._checks import CHECKS
 from quant_toolbox.quality._model import KINDS, Kind, QualityError
 from quant_toolbox.quality.frame._check import FrameReport, _is_schema, _split_options
 from quant_toolbox.quality.frame._check import check as check_frame
-from quant_toolbox.quality.frame._fix import _CLASSES, _OPTIONS, FIXES, Fixed
+from quant_toolbox.quality.frame._fix import _CLASSES, _OPTIONS, _TEXT_FIXES, FIXES, Fixed
 from quant_toolbox.quality.frame._fix import fix as fix_frame
 from quant_toolbox.quality.pandera import schema_check
 
@@ -262,6 +263,10 @@ class Run:
 def run(frame: Any, rules: Rules, *, functions: Mapping[str, Any] | None = None) -> Run:
     """Apply ``rules`` to ``frame``: `check` for the findings, then `fix` on that report.
 
+    The rules' leading text fixes (``drop_summary_rows``, ``percent_text``) run first, since `check`
+    reads dates and numbers and would refuse the frame as it arrives; the findings are then those
+    of the frame they leave, and the change table lists the text fixes' changes too.
+
     ``functions`` supplies, by the name the rules give it, each firm's own check: a callable that
     takes the frame and returns a boolean DataFrame, or a pandera schema. A check the rules name
     that is neither built in nor supplied is refused, naming it, and so is a supplied function the
@@ -312,26 +317,57 @@ def run(frame: Any, rules: Rules, *, functions: Mapping[str, Any] | None = None)
             items.append(schema_check(function, id=step.id))
         else:
             items.append(_named(function, step.id))
+    lead = _leading_text(rules.fix_steps)
+    staged = fix_frame(frame, *lead, allow=rules.allowed) if lead else None
+    source = staged.frame if staged is not None else frame
     report = check_frame(
-        frame,
+        source,
         *items,
         kind=rules.kind,
         severity=dict(rules.levels) or None,
         **options,
     )
     fixed: Fixed | None = None
-    if rules.fix_steps:
+    rest = rules.fix_steps[len(lead) :]
+    if rest:
         fix_options: dict[str, Any] = {}
-        for step in rules.fix_steps:
+        for step in rest:
             fix_options.update(step.options)
         fixed = fix_frame(
-            frame,
-            *(step.id for step in rules.fix_steps),
+            source,
+            *(step.id for step in rest),
             on=report,
             allow=rules.allowed,
             **fix_options,
         )
+    if staged is not None:
+        fixed = _after(staged, fixed)
     return Run(report=report, fixed=fixed, frame=fixed.frame if fixed is not None else frame)
+
+
+def _leading_text(steps: tuple[_Step, ...]) -> tuple[str, ...]:
+    """The ids of the text fixes that open the steps; a text fix later in them is left to `fix`."""
+    lead: list[str] = []
+    for step in steps:
+        if step.id not in _TEXT_FIXES:
+            break
+        lead.append(step.id)
+    return tuple(lead)
+
+
+def _after(first: Fixed, second: Fixed | None) -> Fixed:
+    """``first`` and then ``second`` as one `Fixed`: the last frame, and both sets of changes."""
+    if second is None:
+        return first
+    pd = require("pandas", purpose="qf.run")
+    changes = [table for table in (first.changes, second.changes) if len(table)]
+    return Fixed(
+        frame=second.frame,
+        changes=pd.concat(changes, ignore_index=True) if changes else second.changes,
+        applied=(*first.applied, *second.applied),
+        moved=first.moved + second.moved,
+        dropped=first.dropped + second.dropped,
+    )
 
 
 def _named(function: Any, check_id: str) -> Any:

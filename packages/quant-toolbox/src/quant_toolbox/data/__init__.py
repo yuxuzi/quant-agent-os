@@ -91,6 +91,7 @@ from quant_toolbox.data._tables import (
     meta_path,
     parse_date,
     parse_dates,
+    percent_value,
     read_meta,
     save_table,
 )
@@ -154,6 +155,7 @@ __all__ = [
     "parse_dates",
     "percent_like",
     "percent_threshold",
+    "percent_value",
     "period_noun",
     "periods_behind",
     "pivot_long",

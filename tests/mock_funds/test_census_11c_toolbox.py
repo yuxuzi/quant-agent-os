@@ -298,12 +298,34 @@ def test_summary_row_is_refused_by_name_with_how_to_drop_it(out: Path, slug: str
 
 
 @pytest.mark.parametrize("slug", ("merriott", "zeals"))
-def test_fix_keeps_the_summary_row_as_a_return_today(out: Path, slug: str) -> None:
+def test_drop_summary_rows_removes_the_total_row(out: Path, slug: str) -> None:
+    # Fixed (T-10, 1.1 step 2b): drop_summary_rows drops the Total row before any date is read, so
+    # the total is no longer a return; drop_repeated_rows keeps it, as before.
     nav = load(out, slug, "nav")
-    fixed = qf.fix(nav, "drop_repeated_rows")
-    assert "Total" in fixed.frame.index
+    fixed = qf.fix(nav, "drop_summary_rows")
+    assert "Total" not in fixed.frame.index
+    assert fixed.dropped == 1
     body = nav.drop(index="Total")
+    assert list(fixed.frame.index) == list(body.index)
     assert float(nav.loc["Total", "fund"]) == pytest.approx(float(body["fund"].sum()))
+    assert "Total" in qf.fix(nav, "drop_repeated_rows").frame.index
+
+
+@pytest.mark.parametrize("slug", NAV_PERCENT)
+def test_percent_text_fix_reads_each_percent_cell_as_a_fraction(out: Path, slug: str) -> None:
+    # Fixed (T-8, 1.1 step 2b): percent_text turns each "1.2454%" (and accounting "(0.53%)") into
+    # its fraction, and the change table lists each one.
+    nav = load(out, slug, "nav")
+    percent_cells = int(
+        nav.map(lambda value: isinstance(value, str) and value.endswith("%")).sum().sum()
+    )
+    fixed = qf.fix(nav, "percent_text")
+    assert len(fixed.changes) == percent_cells
+    first = nav.index[0]
+    column = nav.columns[0]
+    assert float(fixed.frame.loc[first, column]) == pytest.approx(
+        float(str(nav.loc[first, column]).rstrip("%")) / 100.0
+    )
 
 
 # Fixes.

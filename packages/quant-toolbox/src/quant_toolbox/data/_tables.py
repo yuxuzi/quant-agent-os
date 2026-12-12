@@ -102,8 +102,12 @@ def load_table(path: Path, loaders: Mapping[str, Loader] | None = None) -> Table
     )
 
 
-def load_csv(path: Path) -> Table:
-    """Read a header ``date,NAME1,NAME2,...`` and one row per date."""
+def load_csv(path: Path, *, percent_text: bool = False) -> Table:
+    """Read a header ``date,NAME1,NAME2,...`` and one row per date.
+
+    With ``percent_text``, a cell such as ``0.53%`` reads as 0.0053 and an accounting negative such
+    as ``(0.53%)`` as -0.0053; without it, such a cell is refused and the refusal says so.
+    """
     with path.open(newline="", encoding="utf-8-sig") as handle:
         rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
     if len(rows) < 2 or len(rows[0]) < 2:
@@ -113,7 +117,7 @@ def load_csv(path: Path) -> Table:
     for number, row in enumerate(rows[1:], 2):
         if len(row) != len(rows[0]):
             raise TableError(f"{path}, line {number}: expected {len(rows[0])} cells.")
-        values.append([_number(cell, path, number) for cell in row[1:]])
+        values.append([_number(cell, path, number, percent_text) for cell in row[1:]])
     labels = [row[0] for row in rows[1:]]
     try:
         dates = parse_dates(labels)
@@ -289,19 +293,38 @@ def _looks_like_date(text: str) -> bool:
     return bool(re.fullmatch(r"\s*\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\s*", text))
 
 
-def _number(cell: str, path: Path, line: int) -> float:
+_PERCENT_TEXT = re.compile(r"\s*(\()?\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*%\s*(\))?\s*")
+
+
+def percent_value(text: str) -> float | None:
+    """The fraction that percent text reads as: ``0.53%`` is 0.0053, and an accounting ``(0.53%)``
+    is -0.0053 (a negative in parentheses is negative, whatever sign is inside). None for any other
+    text."""
+    match = _PERCENT_TEXT.fullmatch(text)
+    if match is None or (match.group(1) is None) != (match.group(3) is None):
+        return None
+    value = float(match.group(2)) / 100.0
+    return -abs(value) if match.group(1) else value
+
+
+def _number(cell: str, path: Path, line: int, percent_text: bool = False) -> float:
     text = cell.strip()
     if text == "":
         return math.nan
     try:
         return float(text)
     except ValueError:
-        hint = (
-            "; it is percent text: write it as a number (1.5 for 1.5%), or add a loader for the "
-            "file"
-            if text.endswith("%")
-            else ""
-        )
+        if percent_text and (fraction := percent_value(text)) is not None:
+            return fraction
+        if percent_value(text) is not None:
+            hint = "; it is percent text: pass percent_text=True to read it as fractions"
+        elif text.endswith("%"):
+            hint = (
+                "; it is percent text: write it as a number (1.5 for 1.5%), or add a loader for "
+                "the file"
+            )
+        else:
+            hint = ""
         raise TableError(f"{path}, line {line}: {text!r} is not a number{hint}.") from None
 
 
