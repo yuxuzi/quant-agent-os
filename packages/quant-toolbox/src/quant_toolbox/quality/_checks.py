@@ -17,6 +17,8 @@ from dataclasses import replace
 
 import numpy as np
 
+from quant_toolbox._ids import SAME_VALUE, id_pairs
+from quant_toolbox._splits import split_factor as _split_factor
 from quant_toolbox._types import FloatArray
 from quant_toolbox._zeros import SCATTERED_SHARE, rounding_zeros
 from quant_toolbox.data import (
@@ -458,21 +460,13 @@ def _nonpositive_prices(subject: Subject, config: QualityConfig) -> list[Finding
     return findings
 
 
-RETURN_SPLITS = (2, 3, 4, 5, 10)  # the split ratios a return's growth, 1 + r, is tested against
-
-
 def split_factor(growth: float, config: QualityConfig) -> tuple[int, bool] | None:
     """The split that a one-period growth factor (1 + r) is the size of, or None.
 
     (k, False) is a k-for-1 split left unadjusted, whose growth is 1/k; (k, True) is a 1-for-k
     reverse split, whose growth is k. Each is within ``split_tolerance`` of the ratio, relatively.
     """
-    for ratio in RETURN_SPLITS:
-        if abs(growth - 1.0 / ratio) <= config.split_tolerance / ratio:
-            return ratio, False
-        if abs(growth - ratio) <= config.split_tolerance * ratio:
-            return ratio, True
-    return None
+    return _split_factor(growth, config.split_tolerance)
 
 
 def _outlying(values: FloatArray, config: QualityConfig) -> np.ndarray:
@@ -937,10 +931,6 @@ def _duplicate_column(subject: Subject, config: QualityConfig) -> list[Finding]:
     return findings
 
 
-ID_OVERLAP = 3  # periods two columns may share, with equal values, and still be one asset
-SAME_VALUE = 1e-12  # the tolerance `data.join_successors` joins equal values within
-
-
 def id_change_message(old: str, new: str, last: dt.date, first: dt.date) -> str:
     """The `id_change` finding's sentence; `id_change_pair` reads the pair back from it."""
     return (
@@ -972,33 +962,21 @@ def _agree(subject: Subject, old: str, new: str, start: dt.date, end: dt.date) -
 def _id_pairs(subject: Subject, config: QualityConfig) -> list[tuple[str, str, dt.date, dt.date]]:
     """Columns that are one asset under two ids: (old, new, the old's last date, the new's first).
 
-    The old column ends and the new one starts within ``id_change_gap`` periods of it, or they
-    overlap by at most `ID_OVERLAP` periods where both have equal values. A column pairs at most
-    once as an old and once as a new, the closest starts first. A column with a declared lifetime
+    The rule is `_ids.id_pairs`'s, counted in the dates' periods. A column with a declared lifetime
     is left out: its start and end are `late`'s business.
     """
     edges = {name: span for name, span in _edges(subject).items() if name not in subject.lifetimes}
-    index = {day: number for number, day in enumerate(sorted(set(subject.dates)))}
-    candidates = []
-    for old, (old_first, old_last) in edges.items():
-        for new, (new_first, new_last) in edges.items():
-            if new == old or not (old_first < new_first and old_last < new_last):
-                continue
-            lag = index[new_first] - index[old_last]  # 1 for the next period; 0 or less overlaps
-            if not 1 - ID_OVERLAP <= lag <= config.id_change_gap:
-                continue
-            if lag <= 0 and not _agree(subject, old, new, new_first, old_last):
-                continue
-            candidates.append((abs(lag - 1), old, new, old_last, new_first))
-    pairs: list[tuple[str, str, dt.date, dt.date]] = []
-    olds: set[str] = set()
-    news: set[str] = set()
-    for _, old, new, last, first in sorted(candidates):
-        if old not in olds and new not in news:
-            olds.add(old)
-            news.add(new)
-            pairs.append((old, new, last, first))
-    return pairs
+    days = sorted(set(subject.dates))
+    index = {day: number for number, day in enumerate(days)}
+    spans = {name: (index[first], index[last]) for name, (first, last) in edges.items()}
+
+    def agree(old: str, new: str, start: int, end: int) -> bool:
+        return _agree(subject, old, new, days[start], days[end])
+
+    return [
+        (old, new, days[last], days[first])
+        for old, new, last, first in id_pairs(spans, config.id_change_gap, agree)
+    ]
 
 
 def _id_change(subject: Subject, config: QualityConfig) -> list[Finding]:

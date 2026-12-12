@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import math
 import statistics
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 
+from quant_toolbox._ids import ID_GAP, SAME_VALUE, id_pairs
+from quant_toolbox._splits import split_factor
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data._calendar import (
     CalendarError,
@@ -33,8 +35,13 @@ NORMAL_MAD = 1.4826  # standard deviations per median absolute deviation, for a 
 # appraised funds in the census show 0.48 to 0.63, and market returns about 0.
 SMOOTHED = 0.4
 MIN_SMOOTHING = 24
-# Price ratios of common splits and reverse splits; a return of ratio - 1 may be one.
-SPLIT_RATIOS = (0.5, 1 / 3, 0.25, 0.2, 0.1, 2.0, 3.0)
+# A return whose growth, 1 + r, is within this share of a split ratio's 1/k or k is that split
+# (census round 1.1d, R-6): the same classifier `quality` uses, at its tighter tolerance.
+SPLIT_TOLERANCE = 0.03
+# A positive series whose median is above this, and whose first-order autocorrelation is above
+# LEVEL_AUTOCORRELATION, is a level (a NAV or a price) rather than percent units (census R-1).
+LEVEL_MEDIAN = 0.5
+LEVEL_AUTOCORRELATION = 0.9
 
 
 def short_sample(name: str, count: int, minimum: int = MIN_OBSERVATIONS) -> list[str]:
@@ -72,16 +79,35 @@ def percent_like(
     (about 0.085 daily). A ``periods_per_year`` below 1 is a ValueError.
     """
     threshold = percent_threshold(periods_per_year)
-    finite = [abs(float(value)) for value in values if np.isfinite(value)]
-    if not finite:
+    ordered = [float(value) for value in values if np.isfinite(value)]
+    if not ordered:
         return []
-    typical = statistics.median(finite)
+    typical = statistics.median(abs(value) for value in ordered)
     if typical <= threshold:
         return []
+    if (
+        typical > LEVEL_MEDIAN
+        and min(ordered) > 0.0
+        and _autocorrelation(ordered) > (LEVEL_AUTOCORRELATION)
+    ):
+        return [
+            f"The values of {name} look like levels (a NAV or a price, near {typical:g}), not "
+            "returns; convert them with pct_change, since the tools expect fractions."
+        ]
     return [
         f"Returns of {name} look like percentages (typical size {typical:g}); the tools expect "
         "fractions, 0.01 for 1%, and these results would be wrong if so."
     ]
+
+
+def _autocorrelation(values: list[float]) -> float:
+    """The first-order autocorrelation of ``values`` in order, or 0 when it cannot be measured."""
+    if len(values) < 3:
+        return 0.0
+    earlier, later = np.asarray(values[:-1]), np.asarray(values[1:])
+    if np.std(earlier) == 0.0 or np.std(later) == 0.0:
+        return 0.0
+    return float(np.corrcoef(earlier, later)[0, 1])
 
 
 def unusual_returns(
@@ -124,23 +150,27 @@ def unusual_returns(
         far = np.flatnonzero(score > mads)
         if far.size:
             worst = int(far[np.argmax(score[far])])
-            split = [
-                int(row)
-                for row in far
-                if any(abs(1.0 + series[row] - ratio) <= 0.05 * ratio for ratio in SPLIT_RATIOS)
-            ]
-            also = (
-                f"; {series[split[0]]:.2%}{where(split[0])} is the size of a split (a 2-for-1 "
-                "split left unadjusted reads as -50%): check the corporate actions"
-                if split
-                else ""
-            )
-            notes.append(
+            count = (
                 f"{name} has {far.size} return(s) more than {mads:g} robust standard deviations "
-                f"from its median, the largest {series[worst]:.2%}{where(worst)}: check each is "
-                "real and not mistyped (a value 100 times too large is a percent among "
-                f"fractions){also}."
+                "from its median"
             )
+            split = [
+                (int(row), found)
+                for row in far
+                if (found := split_factor(1.0 + float(series[row]), SPLIT_TOLERANCE)) is not None
+            ]
+            if split:
+                row, (ratio, _reverse) = split[0]
+                notes.append(
+                    f"{count}; {series[row]:.2%}{where(row)} is the size of an unadjusted "
+                    f"{ratio}-for-1 split (or 1-for-{ratio} reverse split): check the corporate "
+                    "actions."
+                )
+            else:
+                notes.append(
+                    f"{count}, the largest {series[worst]:.2%}{where(worst)}: check each is real "
+                    "and not mistyped (a value 100 times too large is a percent among fractions)."
+                )
     pairs = rest[:-1] & rest[1:]
     if int(pairs.sum()) >= MIN_SMOOTHING:
         earlier, later = series[:-1][pairs], series[1:][pairs]
@@ -166,6 +196,13 @@ def return_notes(table: Table, outlier: float = OUTLIER, *, calendar: object = N
     Without either, no calendar is checked, since plain weekdays would flag every holiday.
     """
     notes = []
+    spans: dict[str, tuple[int, int]] = {}
+    for name in table.columns:
+        known = np.flatnonzero(np.isfinite(table.column(name)))
+        if known.size:
+            spans[name] = (int(known[0]), int(known[-1]))
+    chains = _id_chains(table, spans)
+    chained = {name for chain in chains for name in chain}
     for name in table.columns:
         values = table.column(name)
         known = np.flatnonzero(np.isfinite(values))
@@ -184,12 +221,15 @@ def return_notes(table: Table, outlier: float = OUTLIER, *, calendar: object = N
                 f"{name} has {large} moves beyond {outlier:.0%} in one bar. Check they are real, "
                 "and that returns_unit is right."
             )
+        if name in chained:
+            continue  # its start or end is the chain's one note, below
         if known[0] > 0:
             notes.append(
                 f"{name} starts {table.dates[int(known[0])]}, after the file's first date."
             )
         if known[-1] < len(values) - 1:
             notes.append(f"{name} ends {table.dates[int(known[-1])]}, before the as-of date.")
+    notes.extend(f"{' -> '.join(chain)}: one asset whose identifier changed." for chain in chains)
     chosen = as_calendar(calendar) if calendar is not None else configured_calendar()
     if chosen is None:
         return notes
@@ -210,3 +250,29 @@ def return_notes(table: Table, outlier: float = OUTLIER, *, calendar: object = N
             f"{len(missing)} session(s) of {chosen.name} have no row, the first {missing[0]}."
         )
     return notes
+
+
+def _id_chains(table: Table, spans: Mapping[str, tuple[int, int]]) -> list[list[str]]:
+    """Each run of ids that one asset carries, in order: a column that ends where another starts.
+
+    The pairing is `quality`'s rule (`_ids.id_pairs`), counted in the table's rows. A column that
+    is one id of a chain is named once for the chain, not once for each id.
+    """
+
+    def agree(old: str, new: str, start: int, end: int) -> bool:
+        first = table.column(old)[start : end + 1]
+        second = table.column(new)[start : end + 1]
+        both = np.isfinite(first) & np.isfinite(second)
+        return bool(np.all(np.abs(first[both] - second[both]) <= SAME_VALUE))
+
+    pairs = id_pairs(spans, ID_GAP, agree)
+    nxt = {old: new for old, new, _, _ in pairs}
+    earlier = {new for _, new, _, _ in pairs}
+    chains = []
+    for name in table.columns:
+        if name in nxt and name not in earlier:
+            chain = [name]
+            while chain[-1] in nxt:
+                chain.append(nxt[chain[-1]])
+            chains.append(chain)
+    return chains
