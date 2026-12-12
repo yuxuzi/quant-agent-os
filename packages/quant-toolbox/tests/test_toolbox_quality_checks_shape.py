@@ -277,3 +277,27 @@ def test_the_shape_checks_have_no_threshold_to_configure() -> None:
         subject(values, ["A", "B"]), checks=["early_end"], config=QualityConfig(outlier_mads=99.0)
     )
     assert loose.findings == strict.findings
+
+
+# --- a panel whose columns have their own lives ------------------------------------------------
+
+
+def test_staggered_starts_and_ends_across_a_panel_are_its_shape_not_findings() -> None:
+    values = returns_with_noise(60, 6)
+    for column in range(1, 4):  # three of six contracts list late and expire early, in turn
+        values[: 10 * column, column] = np.nan
+        values[60 - 5 * column :, column] = np.nan
+    names = [f"C{column}" for column in range(6)]
+    found = run_checks(subject(values, names), checks=["early_end", "late_start"]).findings
+
+    assert not found
+
+
+def test_two_late_columns_in_six_are_still_named() -> None:
+    values = returns_with_noise(60, 6)
+    values[:20, 4] = np.nan
+    values[:30, 5] = np.nan
+    names = [f"C{column}" for column in range(6)]
+    found = run_checks(subject(values, names), checks=["late_start"]).findings
+
+    assert [finding.column for finding in found] == ["C4", "C5"]

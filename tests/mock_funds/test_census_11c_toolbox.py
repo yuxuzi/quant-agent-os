@@ -15,7 +15,8 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from quant_toolbox.data import SCATTERED_SHARE, infer_frequency, parse_dates  # noqa: E402
+from quant_toolbox._zeros import SCATTERED_SHARE  # noqa: E402
+from quant_toolbox.data import infer_frequency, parse_dates  # noqa: E402
 from quant_toolbox.quality import QualityError  # noqa: E402
 from quant_toolbox.quality import frame as qf  # noqa: E402
 

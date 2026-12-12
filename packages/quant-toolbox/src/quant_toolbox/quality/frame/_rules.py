@@ -259,6 +259,14 @@ class Run:
     fixed: Fixed | None
     frame: Any
 
+    def __str__(self) -> str:
+        return str(self.report) + ("\n\n" + self.fixed.headline() if self.fixed else "")
+
+    def _repr_html_(self) -> str:
+        """The report of the input, with its data, then the fixes."""
+        fixes = "\n" + self.fixed._repr_html_() if self.fixed is not None else ""
+        return self.report._repr_html_() + fixes
+
 
 def run(frame: Any, rules: Rules, *, functions: Mapping[str, Any] | None = None) -> Run:
     """Apply ``rules`` to ``frame``: `check` for the findings, then `fix` on that report.

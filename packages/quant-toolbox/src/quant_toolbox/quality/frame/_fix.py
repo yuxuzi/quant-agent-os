@@ -445,8 +445,8 @@ class Fixed:
     moved: int
     dropped: int
 
-    def _repr_html_(self) -> str:
-        """The headline and the first changes as an HTML table, for a notebook to display."""
+    def headline(self) -> str:
+        """One line: the cells changed and the rows dropped or moved, by which fixes."""
         changes = self.changes
         cells = int((~changes["dropped"].astype(bool)).sum()) if len(changes) else 0
         headline = f"{_plural(cells, 'cell')} changed"
@@ -454,7 +454,12 @@ class Fixed:
             headline += f", {_plural(self.dropped, 'row')} dropped"
         if self.moved:
             headline += f", {_plural(self.moved, 'row')} moved"
-        headline += f" by {', '.join(self.applied)}"
+        return headline + f" by {', '.join(self.applied)}"
+
+    def _repr_html_(self) -> str:
+        """The headline and the first changes as an HTML table, for a notebook to display."""
+        changes = self.changes
+        headline = self.headline()
         if len(changes):
             table = changes.head(_HTML_LIMIT).to_html(index=False)
         else:
