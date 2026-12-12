@@ -669,6 +669,120 @@ def _price_return_mismatch(subject: Subject, config: QualityConfig) -> list[Find
     return findings
 
 
+# A last return this low is a total loss: the blanks after it are a delisting, not missing data.
+DELISTING_RETURN = -0.99
+DUPLICATE_MIN_CELLS = 10  # fewer shared cells and two equal columns may match by chance
+
+
+def _periods(count: int) -> str:
+    return f"{count} period" + ("" if count == 1 else "s")
+
+
+def _edges(subject: Subject) -> dict[str, tuple[dt.date, dt.date]]:
+    """Each column's first and last date with a finite value; an all-blank column is left out."""
+    edges: dict[str, tuple[dt.date, dt.date]] = {}
+    for name in subject.columns:
+        finite = np.isfinite(subject.column(name))
+        if not finite.any():
+            continue
+        days = [day for day, ok in zip(subject.dates, finite, strict=True) if ok]
+        edges[name] = (min(days), max(days))
+    return edges
+
+
+def _early_end(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """A column whose last value is before the last date while another column still has values."""
+    edges = _edges(subject)
+    if not edges:
+        return []
+    last_day = max(subject.dates)
+    findings = []
+    for name, (_, last) in edges.items():
+        if name in subject.lifetimes or last >= last_day:  # a declared end is `late`'s business
+            continue
+        if max(end for other, (_, end) in edges.items() if other != name) <= last:
+            continue
+        blanks = sorted({day for day in subject.dates if last < day <= last_day})
+        count = len(blanks)
+        if count <= subject.late_periods.get(name, -1.0):  # a publisher allowed this late
+            continue
+        column = subject.column(name)
+        last_value = next(
+            value
+            for day, value in zip(subject.dates, column, strict=True)
+            if day == last and np.isfinite(value)
+        )
+        if subject.kind == "returns" and last_value <= DELISTING_RETURN:
+            message = (
+                f"{name} ends {last}, {_periods(count)} before the last date, after a -100% return "
+                "(a delisting); the blanks after it are not missing data."
+            )
+        elif count == 1:
+            message = f"{name} ends {last}; its last period is blank: reported late?"
+        else:
+            message = (
+                f"{name} ends {last}, {_periods(count)} before the last date: an exit, a default, "
+                "or a delisting?"
+            )
+        findings.append(Finding(message, column=name, dates=tuple(blanks), count=count))
+    return findings
+
+
+def _late_start(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """A column whose first value is after the first date while another column has values."""
+    edges = _edges(subject)
+    if not edges:
+        return []
+    first_day = min(subject.dates)
+    findings = []
+    for name, (first, _) in edges.items():
+        if name in subject.lifetimes or first <= first_day:  # a declared start: `late`'s business
+            continue
+        if min(start for other, (start, _) in edges.items() if other != name) >= first:
+            continue
+        blanks = sorted({day for day in subject.dates if first_day <= day < first})
+        count = len(blanks)
+        findings.append(
+            Finding(
+                f"{name} starts {first}, {_periods(count)} after the first date: a late listing, "
+                "or an identifier that changed?",
+                column=name,
+                dates=tuple(blanks),
+                count=count,
+            )
+        )
+    return findings
+
+
+def _duplicate_column(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """A column equal, cell for cell, to an earlier one with the same blanks.
+
+    Columns are grouped by their blanks and values, so the comparison is linear in the columns.
+    A repeat that pandas renamed ``X.1`` is named even with few shared cells.
+    """
+    groups: dict[tuple[bytes, bytes], list[str]] = {}
+    columns: dict[str, FloatArray] = {}
+    for name in subject.columns:
+        values = subject.column(name)
+        finite = np.isfinite(values)
+        if not finite.any():
+            continue
+        columns[name] = values
+        key = (finite.tobytes(), (values[finite] + 0.0).tobytes())
+        groups.setdefault(key, []).append(name)
+    findings = []
+    for members in groups.values():
+        for later in members[1:]:
+            named = later.endswith(".1") and later[:-2] in members
+            if not named and int(np.isfinite(columns[later]).sum()) < DUPLICATE_MIN_CELLS:
+                continue
+            base = later[:-2] if named else members[0]
+            findings.append(
+                Finding(f"{later} repeats {base} cell for cell: a column filed twice", column=later)
+            )
+    return findings
+
+
 CHECKS: dict[str, Check] = {
     check.id: check
     for check in (
@@ -808,6 +922,24 @@ CHECKS: dict[str, Check] = {
             ("returns",),
             description="Returns that differ from the change in the prices they come from.",
             needs=("prices",),
+        ),
+        Check(
+            "early_end",
+            Severity.WARNING,
+            _early_end,
+            description="A column that ends before the last date while another still has values.",
+        ),
+        Check(
+            "late_start",
+            Severity.WARNING,
+            _late_start,
+            description="A column that starts after the first date while another has values.",
+        ),
+        Check(
+            "duplicate_column",
+            Severity.ERROR,
+            _duplicate_column,
+            description="A column equal, cell for cell, to another (or named like X.1 for X).",
         ),
     )
 }

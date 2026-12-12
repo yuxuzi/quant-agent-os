@@ -163,25 +163,25 @@ def test_split_like_finds_nothing_on_returns_today(out: Path, slug: str) -> None
 
 
 @pytest.mark.parametrize("slug", sorted(TICKER_PAIRS))
-def test_ticker_change_is_silent_today(out: Path, slug: str) -> None:
+def test_ticker_change_is_named_as_an_early_end_and_a_late_start(out: Path, slug: str) -> None:
+    # The old identifier ends and the new one starts: early_end and late_start name them (step 2).
     old, new = TICKER_PAIRS[slug]
     data = load(out, slug, "returns")
     assert int(data[old].isna().sum()) > 0 and int(data[new].isna().sum()) > 0
     result = qf.check(data)
-    assert not findings_on(result, old)
-    assert not findings_on(result, new)
+    assert "early_end" in {row["check"] for row in findings_on(result, old)}
+    assert "late_start" in {row["check"] for row in findings_on(result, new)}
 
 
-def test_ticker_change_on_rushmere_shows_only_the_crash_today(out: Path) -> None:
-    # Rushmere's ticker change (RUS019 to RUS019N) is silent; the only finding on either id is
-    # the crash the fund also carries (four periods from 2024-03-29), shared by every asset.
+def test_ticker_change_on_rushmere_is_named_beside_the_crash(out: Path) -> None:
+    # Rushmere's ticker change (RUS019 to RUS019N): RUS019 ends and RUS019N starts. The crash the
+    # fund also carries (four periods from 2024-03-29) is still the only outlier on RUS019N.
     result = qf.check(load(out, "rushmere", "returns"))
-    assert not findings_on(
-        result, "RUS019"
-    )  # blank after the change, so the crash does not reach it
+    assert {row["check"] for row in findings_on(result, "RUS019")} == {"early_end"}
     rows = findings_on(result, "RUS019N")
-    assert {row["check"] for row in rows} == {"outliers"}
-    days = [str(day) for day in rows[0]["dates"]]
+    assert {row["check"] for row in rows} == {"late_start", "outliers"}
+    outliers = [row for row in rows if row["check"] == "outliers"]
+    days = [str(day) for day in outliers[0]["dates"]]
     assert days[0] == "2024-03-29" and days[-1] == "2024-04-19" and len(days) == 4
 
 
@@ -353,6 +353,11 @@ EXPECTED_BY_QUIRK = {
     "outliers": {"fat_tails", "jumps", "crash", "split_unadjusted", "outlier"},
     "stale_values": {"stale_run"},
     "missing_values": {"gaps", "early_end", "late_asset", "delisting", "stale_asset"},
+    # A ticker change ends one identifier and starts another; a blank at the edge of a gap-prone
+    # fund is a gap too, so `gaps` explains an edge blank that early_end or late_start names.
+    "early_end": {"early_end", "delisting", "stale_asset", "ticker_change", "gaps"},
+    "late_start": {"late_asset", "ticker_change", "gaps"},
+    "duplicate_column": {"duplicate_column"},
 }
 
 
