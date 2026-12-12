@@ -33,26 +33,26 @@ counts what still differs.
 ```python
 from quant_toolbox.quality import frame as qf
 
-ours = pd.read_parquet("bloomberg_close.parquet")   # wide: dates x tickers ("AAPL US Equity")
-theirs = pd.read_csv("refinitiv_close.csv")          # long: date, ric, close, volume
+ours = pd.read_parquet("bloomberg_close.parquet")  # wide: dates x tickers ("AAPL US Equity")
+theirs = pd.read_csv("refinitiv_close.csv")  # long: date, ric, close, volume
 
-qf.shape(theirs)        # Shape(kind="long", date="date", id="ric", values=("close", "volume"))
-theirs_close = qf.to_wide(theirs, value="close")     # dates x rics; refuses a repeated (date, ric)
+qf.shape(theirs)  # Shape(kind="long", date="date", id="ric", values=("close", "volume"))
+theirs_close = qf.to_wide(theirs, value="close")  # dates x rics; refuses a repeated (date, ric)
 
 c = qf.compare(ours, theirs_close, ids=qf.ids.strip_suffix(" US Equity"), atol=1e-6, rtol=1e-4)
-c                       # headline, overview of both sides, the causes found, the worst columns
-c.structure             # columns and dates on one side only; dtypes; frequencies; the overlap
-c.causes                # systematic differences: scale x100, sign, lag of 1 period, offset, renames
-c.columns               # one row per column: overlap, equal, differ, missing on each side, max diff
-c.rows                  # one row per date: the same counts
-c.breaks                # long: date, column, left, right, diff, rel_diff, kind
-c.left, c.right         # the two frames aligned on the overlap (same index and columns)
-c.diff                  # right - left on the overlap
-c.mask                  # True where a cell breaks
-c.style()               # the left frame with breaking cells coloured, the right value in a tooltip
-c.to_notice()           # as a quality report does, for a scheduled job
+c  # headline, overview of both sides, the causes found, the worst columns
+c.structure  # columns and dates on one side only; dtypes; frequencies; the overlap
+c.causes  # systematic differences: scale x100, sign, lag of 1 period, offset, renames
+c.columns  # one row per column: overlap, equal, differ, missing on each side, max diff
+c.rows  # one row per date: the same counts
+c.breaks  # long: date, column, left, right, diff, rel_diff, kind
+c.left, c.right  # the two frames aligned on the overlap (same index and columns)
+c.diff  # right - left on the overlap
+c.mask  # True where a cell breaks
+c.style()  # the left frame with breaking cells coloured, the right value in a tooltip
+c.to_notice()  # as a quality report does, for a scheduled job
 
-qf.compare(ours, theirs_close, normalize=True)       # apply the causes found, then compare again
+qf.compare(ours, theirs_close, normalize=True)  # apply the causes found, then compare again
 ```
 
 ## Design
