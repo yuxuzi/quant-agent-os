@@ -65,9 +65,9 @@ class FrameReport:
     count, and message. ``mask`` is a boolean DataFrame with the input's index and columns, True
     on each flagged (date, column) cell. A finding with no column flags whole rows, one with no
     dates flags a whole column. ``data`` is a copy of the checked frame's first and last
-    `PREVIEW_ROWS` rows (all of them when it is short), and ``overview`` one line on its size, dates,
-    blanks, and flagged cells: printing the report or displaying it in a notebook shows both, so the
-    findings are read against the data.
+    `PREVIEW_ROWS` rows (all of them when it is short), and ``overview`` one line on its size,
+    dates, blanks, and flagged cells: printing the report or displaying it in a notebook shows
+    both, so the findings are read against the data.
     """
 
     report: QualityReport
@@ -137,7 +137,7 @@ class FrameReport:
         return "\n".join(sections)
 
     def _repr_html_(self) -> str:
-        """The headline, the data's first and last rows (flagged cells coloured), and the findings."""
+        """The headline, the data's first and last rows (flagged cells coloured), the findings."""
         sections = [f"<p><strong>{html.escape(self.headline())}</strong></p>"]
         if self.overview:
             sections.append(f"<p>{html.escape(self.overview)}</p>")
