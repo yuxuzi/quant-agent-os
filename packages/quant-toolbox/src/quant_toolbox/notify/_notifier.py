@@ -7,7 +7,7 @@ import json
 import logging
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
@@ -84,6 +84,7 @@ class Notifier:
 
     def notify(self, notice: Notice) -> list[Delivery]:
         """Send ``notice`` to each channel and return one delivery per channel, in order."""
+        notice = self._redact_notice(notice)
         if notice.severity < self.minimum:
             return [Delivery(channel.name, "below_minimum") for channel in self.channels]
         now = self._clock()
@@ -108,6 +109,21 @@ class Notifier:
         except OSError as error:  # the notices went out; only the muting is lost
             _log.warning("Cannot save the notifier state %s: %s", self.state, error)
         return deliveries
+
+    def _redact_notice(self, notice: Notice) -> Notice:
+        """Remove configured secret values from every text field before it leaves this process."""
+        return replace(
+            notice,
+            subject=redact(notice.subject, self._secrets),
+            summary=redact(notice.summary, self._secrets),
+            source=redact(notice.source, self._secrets),
+            facts=tuple(
+                (redact(label, self._secrets), redact(value, self._secrets))
+                for label, value in notice.facts
+            ),
+            link=redact(notice.link, self._secrets),
+            key=redact(notice.key, self._secrets),
+        )
 
     @contextmanager
     def guard(self, source: str, *, heartbeat: Path | None = None) -> Iterator[None]:
@@ -152,6 +168,7 @@ class Notifier:
 
     def _report(self, notice: Notice) -> None:
         """Notify, and log when no channel accepted the notice; never raise."""
+        notice = self._redact_notice(notice)
         try:
             deliveries = self.notify(notice)
         except Exception as error:  # a guard must not replace the job's own outcome
