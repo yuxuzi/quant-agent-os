@@ -149,8 +149,8 @@ def test_the_outlier_is_refused_with_a_loss_message_today(built: Path, slug: str
     assert float(stored.loc[day, column]) < -1  # the file holds the 100x value
     assert record.status == "error"
     assert "must be above -1 (a loss of more than 100%)" in (record.error or "")
-    # The advice is to write fractions, which these returns already are.
-    assert "give them as fractions, 0.01 for 1%" in (record.error or "")
+    # 1.0.7 (R-10): one far-off cell is named as a typo, not the series as percentages.
+    assert "that one value is far outside the rest of the series: a typo" in (record.error or "")
 
 
 def test_dovercourt_gate_fails_quoting_its_first_failed_call(built: Path) -> None:
@@ -165,7 +165,7 @@ def test_dovercourt_gate_fails_quoting_its_first_failed_call(built: Path) -> Non
         "counted 0 distinct trials from 6 calls, 6 of them failed" in s for s in report.statements
     )
     (cause,) = [s for s in report.statements if "6 counted calls failed, the first" in s]
-    assert "'DOV030' has -1.5709 on 2024-05-30" in cause and "100 times too large" in cause
+    assert "'DOV030' has -1.5709 on 2024-05-30" in cause and "a typo" in cause
 
 
 def test_dovercourt_holdout_refusal_quotes_the_failed_backtest(built: Path) -> None:
