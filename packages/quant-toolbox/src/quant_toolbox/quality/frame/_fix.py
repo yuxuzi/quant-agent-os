@@ -42,6 +42,7 @@ FIXES: dict[str, str] = {
     "clip": "lossy",
     "drop_flagged_rows": "lossy",
     "zeros_to_missing": "lossy",
+    "stale_to_missing": "lossy",
 }
 # Fixes that read the frame as text, before any cell is read as a number: they come first.
 _TEXT_FIXES = frozenset({"drop_summary_rows", "percent_text"})
@@ -53,11 +54,13 @@ _CELL_FIXES = frozenset({"percent_to_decimal", "flip_sign", "scale", "ffill", "c
 _NAMED_FIXES: dict[str, tuple[str, ...]] = {
     "zeros_to_missing": ("zeros_for_missing",),
     "adjust_split": ("split_like",),
+    "stale_to_missing": ("stale_values",),
 }
 _NEEDS_REPORT: dict[str, str] = {
     "drop_flagged_rows": "the qf.check report whose rows to drop",
     "zeros_to_missing": "the qf.check report whose flagged zeros become blank",
     "adjust_split": "the qf.check report whose split bars are adjusted",
+    "stale_to_missing": "the qf.check report whose stale runs become blank",
 }
 _DEFAULT_CONFIG = QualityConfig()  # the split test a check runs with, unless its config says more
 _OPTIONS: dict[str, tuple[str, ...]] = {
@@ -273,6 +276,9 @@ def _cell_fix(
         new = -old
     elif fix == "scale":
         new = old * options["factor"]
+    elif fix == "stale_to_missing":
+        # A stale run's cells on their own asset: they are blanked, never the whole date.
+        new = np.full(old.shape, np.nan)
     elif fix == "zeros_to_missing":
         new = np.where(old == 0.0, np.nan, old)
     elif fix == "adjust_split":

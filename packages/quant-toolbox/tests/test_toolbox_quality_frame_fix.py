@@ -295,6 +295,7 @@ def test_fix_names_are_exported() -> None:
         "adjust_split",
         "drop_summary_rows",
         "percent_text",
+        "stale_to_missing",
     }
     assert qf.FIXES["ffill"] == "lossy"
     assert qf.FIXES["sort_dates"] == "structural"

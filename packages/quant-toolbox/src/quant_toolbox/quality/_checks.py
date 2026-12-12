@@ -234,7 +234,22 @@ def _column_sessions(subject: Subject, name: str) -> set[dt.date]:
         raise QualityError(f"{name}'s calendar does not cover the dates: {problem}") from None
 
 
+def _stale_threshold(config: QualityConfig, periods_per_year: int | None) -> int:
+    """The run of unchanged values that is stale at this frequency.
+
+    ``config.stale_run`` is the daily value. Weekly data needs one fewer (4 at the default), monthly
+    and quarterly two fewer (3): a month or a quarter has far fewer periods, so a shorter run is
+    as long a silence. With no frequency, the daily value holds.
+    """
+    if periods_per_year is None or periods_per_year > 52:
+        return config.stale_run
+    if periods_per_year > 12:
+        return max(1, config.stale_run - 1)
+    return max(1, config.stale_run - 2)
+
+
 def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
+    threshold = _stale_threshold(config, subject.periods_per_year)
     findings = []
     for name in subject.columns:
         values = subject.column(name)
@@ -251,7 +266,7 @@ def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
         else:
             zeros = [bool(np.isfinite(value) and value == 0.0) for value in values]
             runs = _runs(zeros)
-        long_runs = [run for run in runs if run[1] >= config.stale_run]
+        long_runs = [run for run in runs if run[1] >= threshold]
         if not long_runs:
             continue
         start, _ = long_runs[0]
@@ -288,11 +303,12 @@ def _zeros_for_missing(subject: Subject, config: QualityConfig) -> list[Finding]
     zero = {name: np.isfinite(values[name]) & (values[name] == 0.0) for name in subject.columns}
     together = np.column_stack([zero[name] for name in subject.columns]).sum(axis=1)
     closed = together >= max(2, math.ceil(CLOSURE_SHARE * len(subject.columns)))
+    threshold = _stale_threshold(config, subject.periods_per_year)
     findings = []
     for name in subject.columns:
         stale = np.zeros(len(subject.dates), dtype=bool)
         for start, length in _runs(zero[name]):
-            if length >= config.stale_run:
+            if length >= threshold:
                 stale[start : start + length] = True
         scattered = zero[name] & ~closed & ~stale
         count = int(scattered.sum())

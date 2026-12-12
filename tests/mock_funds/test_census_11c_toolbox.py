@@ -123,14 +123,15 @@ def test_stale_run_is_named_as_stale_values_on_the_first_asset(out: Path, slug: 
 
 
 @pytest.mark.parametrize("slug", sorted(SHORT_STALE))
-def test_a_four_period_stale_run_is_silent_today(out: Path, slug: str) -> None:
-    # carrowmore (monthly) and zeals (quarterly) each have a run of 4 exact zeros on the first
-    # asset. The check starts naming a run at 5, so a year of carried prices is not named.
+def test_a_four_period_stale_run_is_named_at_monthly_and_quarterly(out: Path, slug: str) -> None:
+    # Fixed (T-2, 1.1 step 2b): carrowmore (monthly) and zeals (quarterly) each have a run of 4
+    # exact zeros on the first asset. A monthly or quarterly run of 3 is stale now, so 4 is named.
     data = load(out, slug, "returns")
     column = SHORT_STALE[slug]
     assert int((data[column] == 0.0).sum()) == 4
     result = qf.check(data)
-    assert not [row for row in findings_on(result, column) if row["check"] == "stale_values"]
+    [row] = [row for row in findings_on(result, column) if row["check"] == "stale_values"]
+    assert row["count"] == 4
 
 
 # Split unadjusted: one -50% bar, filed unadjusted.
@@ -331,16 +332,19 @@ def test_percent_text_fix_reads_each_percent_cell_as_a_fraction(out: Path, slug:
 # Fixes.
 
 
-def test_drop_flagged_rows_on_a_stale_run_drops_whole_dates_today(out: Path) -> None:
+def test_stale_to_missing_blanks_the_run_on_its_asset_only(out: Path) -> None:
+    # Fixed (T-11, 1.1 step 2b): the stale run is 15 dates on one asset. stale_to_missing blanks
+    # those 15 cells on AMB000 and changes no other cell or date; drop_flagged_rows would drop 17
+    # whole dates, with 408 changed cells.
     data = load(out, "ambleforth", "returns")
     report = qf.check(data)
-    fixed = qf.fix(data, "drop_flagged_rows", on=report, allow=("lossy",))
-    flagged_dates = int(report.mask.to_numpy().any(axis=1).sum())
-    assert fixed.dropped == flagged_dates
-    assert len(fixed.frame) == len(data) - flagged_dates
-    # The stale run is 15 dates on one asset, yet every flagged date drops all 24 assets.
-    dropped = fixed.changes[fixed.changes["dropped"].astype(bool)]
-    assert len(dropped) == flagged_dates * data.shape[1]
+    fixed = qf.fix(data, "stale_to_missing", on=report, allow=("lossy",))
+    assert fixed.dropped == 0 and len(fixed.frame) == len(data)
+    assert set(fixed.changes["column"]) == {"AMB000"}
+    assert len(fixed.changes) == STALE_FUNDS["ambleforth"]
+    assert int(fixed.frame["AMB000"].isna().sum()) == int(data["AMB000"].isna().sum()) + 15
+    other = [column for column in data.columns if column != "AMB000"]
+    assert fixed.frame[other].equals(data[other])
 
 
 def test_adjust_split_gives_the_split_adjusted_return(out: Path) -> None:
