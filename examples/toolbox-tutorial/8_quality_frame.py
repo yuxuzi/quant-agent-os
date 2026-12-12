@@ -40,6 +40,8 @@ def show(table: pd.DataFrame) -> None:
 
 # %%
 # 1. A year of three sleeves' daily returns, with five problems planted in a copy.
+# A file with title lines above its header, or a footer below its data, is read with
+# pd.read_csv(path, skiprows=N, skipfooter=M, engine="python"): qf reads the frame it is given.
 book = pd.read_csv(DATA / "book_assets.csv", index_col="date", parse_dates=True)
 sleeves = book.loc["2024", ["us_large", "treasuries", "gold"]].copy()
 sleeves.iloc[40, 0] *= 100  # one day keyed in percent

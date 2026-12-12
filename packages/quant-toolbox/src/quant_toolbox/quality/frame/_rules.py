@@ -23,11 +23,19 @@ from quant_toolbox.quality._checks import CHECKS
 from quant_toolbox.quality._model import KINDS, Kind, QualityError
 from quant_toolbox.quality.frame._check import FrameReport, _is_schema, _split_options
 from quant_toolbox.quality.frame._check import check as check_frame
-from quant_toolbox.quality.frame._fix import _CLASSES, _OPTIONS, _TEXT_FIXES, FIXES, Fixed
-from quant_toolbox.quality.frame._fix import fix as fix_frame
+from quant_toolbox.quality.frame._fix import (
+    _CLASSES,
+    _OPTIONS,
+    _TEXT_FIXES,
+    FIXES,
+    Fixed,
+    _apply,
+    _successors,
+)
 from quant_toolbox.quality.pandera import schema_check
 
-Value = str | int | float | bool | tuple[str | int | float | bool, ...]
+# A list is a tuple of scalars; join_ids' successors is a tuple of (old, new) pairs, sorted.
+Value = str | int | float | bool | tuple[Any, ...]
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a check id: a TOML bare key and a Python name
 _TOP_KEYS = ("kind", "allow", "checks", "severity", "fixes")
 _SEVERITIES = {level.label: level for level in Severity}
@@ -78,6 +86,9 @@ def _pairs(options: Mapping[str, Any], where: str) -> tuple[tuple[str, Value], .
     for name, value in options.items():
         if not _IDENTIFIER.fullmatch(name):
             raise QualityError(f"{where}: option {name!r} is not a plain name.")
+        if name == "successors":  # already checked and sorted by `Rules.fix`
+            pairs.append((name, value))
+            continue
         pairs.append((name, _value(value, f"{where}: {name}")))
     return tuple(pairs)
 
@@ -94,7 +105,10 @@ def _merge(existing: tuple[_Step, ...], new: tuple[tuple[str, Value], ...], owne
 
 
 def _toml(value: Value) -> str:
-    """A rule value as TOML text."""
+    """A rule value as TOML text; successors (a tuple of pairs) as an inline table."""
+    if isinstance(value, tuple) and value and all(isinstance(item, tuple) for item in value):
+        pairs = ", ".join(f"{_toml(old)} = {_toml(new)}" for old, new in value)
+        return "{ " + pairs + " }"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, str):
@@ -167,6 +181,8 @@ class Rules:
                 f"fix {fix_id!r} has no option {', '.join(refused)}; its options are "
                 f"{', '.join(accepted) or 'none'}."
             )
+        if "successors" in options:  # a dict of old to new id, saved as sorted pairs
+            options = {**options, "successors": tuple(sorted(_successors(options["successors"])))}
         pairs = _pairs(options, f"fix {fix_id!r}")
         _merge(self.fix_steps, pairs, fix_id)
         return replace(self, fix_steps=(*self.fix_steps, _Step(fix_id, pairs)))
@@ -326,7 +342,7 @@ def run(frame: Any, rules: Rules, *, functions: Mapping[str, Any] | None = None)
         else:
             items.append(_named(function, step.id))
     lead = _leading_text(rules.fix_steps)
-    staged = fix_frame(frame, *lead, allow=rules.allowed) if lead else None
+    staged = _apply(frame, lead, on=None, allow=rules.allowed, options={}) if lead else None
     source = staged.frame if staged is not None else frame
     report = check_frame(
         source,
@@ -340,13 +356,14 @@ def run(frame: Any, rules: Rules, *, functions: Mapping[str, Any] | None = None)
     if rest:
         fix_options: dict[str, Any] = {}
         for step in rest:
-            fix_options.update(step.options)
-        fixed = fix_frame(
+            for name, value in step.options:
+                fix_options[name] = dict(value) if name == "successors" else value  # type: ignore[arg-type]
+        fixed = _apply(
             source,
-            *(step.id for step in rest),
+            tuple(step.id for step in rest),
             on=report,
             allow=rules.allowed,
-            **fix_options,
+            options=fix_options,
         )
     if staged is not None:
         fixed = _after(staged, fixed)

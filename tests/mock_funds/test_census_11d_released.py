@@ -236,30 +236,33 @@ NAV_LEVELS = ["barnack", "ilmington"]
 
 
 @pytest.mark.parametrize("slug", NAV_LEVELS)
-def test_nav_levels_are_read_as_returns_with_absurd_figures_today(
+def test_nav_levels_are_named_as_levels_not_percentages_with_absurd_figures(
     results: dict[str, dict[str, Observation]], estate: Path, slug: str
 ) -> None:
-    """Gap: status ok, and the annualized return is 1e20 or more, with a warning that calls the
-    levels percentages, not levels."""
+    """Gap: status ok, and the annualized return is 1e20 or more. Release 1.0.7 (R-1): the warning
+    now says the values look like levels (a NAV or a price), not percentages."""
     item = results[slug]["analyze_performance"]
     assert item.status == "ok", item.error
     assert item.figures["annualized_return"] > 1e6
     assert (
         _relative(item.figures["annualized_return"], _known(estate, slug)["annualized_return"]) > 1
     )
-    assert _warnings_with(item.warnings, "look like percentages", f"{slug}_nav.fund")
-    assert not _warnings_with(item.warnings, "level")
+    assert _warnings_with(item.warnings, "look like levels (a NAV or a price", f"{slug}_nav.fund")
+    assert _warnings_with(item.warnings, "convert them with pct_change")
+    assert not _warnings_with(item.warnings, "look like percentages", f"{slug}_nav.fund")
 
 
-def test_nav_levels_after_header_is_fixed_by_hand_are_still_read_as_returns_today(
+def test_nav_levels_after_header_is_fixed_by_hand_are_named_as_levels(
     estate: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    """Gap: quenington's levels, once its header is cleaned, give an annualized return of 3e8."""
+    """Quenington's levels, once its header is cleaned, still give an annualized return of 3e8
+    (status ok). Release 1.0.7 (R-1): the warning names them as levels, not percentages."""
     folder = _copy_with_nav(estate, "quenington", tmp_path_factory, _drop_title_and_source)
     record = _perf(folder, "quenington_nav")
     assert record.status == "ok", record.error
     assert record.output["metrics"]["annualized_return"] > 1e6
-    assert _warnings_with(record.output["warnings"], "look like percentages")
+    assert _warnings_with(record.output["warnings"], "look like levels")
+    assert not _warnings_with(record.output["warnings"], "look like percentages")
 
 
 # 2. paren_negatives: accounting parentheses in percent text, "(0.5300%)".
@@ -464,16 +467,18 @@ def test_repeated_date_kept_first_is_a_silent_wrong_figure_today(
     ("slug", "asset", "size"),
     [("chedworth", "CHE002", "888.97%"), ("wendens", "WEN002", "906.89%")],
 )
-def test_reverse_split_is_named_as_an_outlier_not_a_split_today(
+def test_reverse_split_is_named_as_a_reverse_split(
     results: dict[str, dict[str, Observation]], slug: str, asset: str, size: str
 ) -> None:
-    """Gap: the risk warning names the asset and the +900% bar as an outlier. It never says
-    split, so the user cannot tell a reverse split from a fat finger."""
+    """Release 1.0.7 (R-6): the risk warning names the asset and the +900% bar as the size of a
+    1-for-10 reverse split, not as a percent among fractions."""
     item = results[slug]["analyze_risk"]
     assert item.status == "ok", item.error
-    named = _warnings_with(item.warnings, asset, size, "more than 40 robust standard deviations")
+    named = _warnings_with(
+        item.warnings, asset, size, "more than 40 robust standard deviations", "1-for-10 reverse"
+    )
     assert named
-    assert not any("split" in w.lower() for w in item.warnings)
+    assert not any("percent among fractions" in w for w in item.warnings)
 
 
 @pytest.mark.parametrize("slug", ["chedworth", "wendens"])
@@ -492,36 +497,38 @@ def test_reverse_split_alone_moves_the_risk_volatility_by_a_fifth_today(
 # 7. holiday_zeros: Tokyo's fixed holidays return exactly 0.0; these zeros are true.
 
 
-@pytest.mark.parametrize(("slug", "count"), [("chedworth", 12), ("kersey", 15)])
-def test_holiday_zeros_are_named_as_carried_forward_prices_today(
-    results: dict[str, dict[str, Observation]], slug: str, count: int
+@pytest.mark.parametrize("slug", ["chedworth", "kersey"])
+def test_holiday_zeros_are_not_named_as_carried_forward_prices(
+    results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
-    """Bug: the true holiday zeros of the first third of the assets are called carried-forward
-    prices, in every one of the 12 (or 15) Tokyo assets, a false alarm."""
+    """Release 1.0.7 (R-7): the true holiday zeros, on dates when the Tokyo assets are all zero
+    together, are a market closure and are no longer called carried-forward prices."""
     item = results[slug]["analyze_risk"]
     assert item.status == "ok", item.error
-    assert _warnings_with(item.warnings, f"suggest carried-forward prices in {count} assets")
+    assert not _warnings_with(item.warnings, "carried-forward prices")
+    assert not _warnings_with(item.warnings, "exact zero")
 
 
-def test_holiday_zeros_alone_keep_the_risk_figure_exact_but_still_warn_today(
+def test_holiday_zeros_alone_keep_the_risk_figure_exact_and_are_not_warned_about(
     estate: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    """Holds on the figure (exact); the warning beside it is the false alarm."""
+    """The figure stays exact (holds). Release 1.0.7 (R-7): the false alarm beside it is gone."""
     folder, known = _isolated("chedworth", ("holiday_zeros",), tmp_path_factory)
     record = _risk(folder, "chedworth")
     assert record.status == "ok", record.error
     assert _relative(record.output["volatility"], known["portfolio_volatility"]) < EXACT
-    assert _warnings_with(record.output["warnings"], "carried-forward prices")
+    assert not _warnings_with(record.output["warnings"], "carried-forward prices")
 
 
-def test_holiday_zeros_are_named_as_stale_beside_the_real_stale_run_at_shilstone_today(
+def test_holiday_zeros_leave_the_real_stale_run_at_shilstone_named(
     results: dict[str, dict[str, Observation]],
 ) -> None:
-    """Bug: shilstone's first asset has a real stale run of 78 periods, and the same warning
-    counts its 132 zeros with the holiday zeros as stale."""
+    """Release 1.0.7 (R-7): shilstone's first asset has a real stale run of 78 periods. The
+    warning used to count its 132 zeros, holiday zeros included; now the 54 holiday zeros that
+    sit in short runs are left out, and the 78 of the stale run are counted."""
     item = results["shilstone"]["analyze_risk"]
     assert item.status == "ok", item.error
-    assert _warnings_with(item.warnings, "SHI000 (132 of 1566 exact zero, longest run 78)")
+    assert _warnings_with(item.warnings, "SHI000 (75 of 1566 exact zero, longest run 78)")
 
 
 # 8. ticker habits: an identifier change puts the newest id in the weights file, and the older

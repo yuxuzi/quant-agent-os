@@ -53,7 +53,9 @@ class Table:
         if len(set(self.columns)) != len(self.columns):
             raise TableError("Column names must be unique.")
         for earlier, later in zip(self.dates, self.dates[1:], strict=False):
-            if later <= earlier:
+            if later == earlier:
+                raise TableError(_repeated(later))
+            if later < earlier:
                 raise TableError(f"Dates must be unique and ascending: {later} follows {earlier}.")
 
     def column(self, name: str) -> FloatArray:
@@ -87,6 +89,15 @@ class Table:
 Loader = Callable[[Path], Table]
 
 
+def _repeated(day: dt.date, lines: tuple[int, int] | None = None) -> str:
+    """The refusal for a date on two rows: which rows, if known, and which one to keep."""
+    where = f" (lines {lines[0]} and {lines[1]})" if lines is not None else ""
+    return (
+        f"Dates must be unique and ascending: {day} appears twice{where}: a restatement? keep the "
+        "row that is right and remove the other."
+    )
+
+
 def load_table(path: Path, loaders: Mapping[str, Loader] | None = None) -> Table:
     """Load ``path``: by a firm's loader for its suffix if there is one, otherwise as CSV."""
     if not path.is_file():
@@ -110,6 +121,7 @@ def load_csv(path: Path, *, percent_text: bool = False) -> Table:
     """
     with path.open(newline="", encoding="utf-8-sig") as handle:
         rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
+    _refuse_title_or_footnote(path, rows)
     if len(rows) < 2 or len(rows[0]) < 2:
         raise TableError(f"{path} needs a header with a date column and at least one row.")
     columns = [name.strip() for name in rows[0][1:]]
@@ -119,6 +131,12 @@ def load_csv(path: Path, *, percent_text: bool = False) -> Table:
             raise TableError(f"{path}, line {number}: expected {len(rows[0])} cells.")
         values.append([_number(cell, path, number, percent_text) for cell in row[1:]])
     labels = [row[0] for row in rows[1:]]
+    serial = _serial_date(labels)
+    if serial is not None:
+        raise TableError(
+            f"{path}: the dates look like Excel serial numbers ({serial[0]} is {serial[1]}); write "
+            "them as ISO dates (YYYY-MM-DD)."
+        )
     try:
         dates = parse_dates(labels)
     except TableError as error:
@@ -130,7 +148,49 @@ def load_csv(path: Path, *, percent_text: bool = False) -> Table:
                 "load_cross_section(path, on=<its date>), or turn it so each asset is a column."
             ) from error
         raise
+    first_line: dict[dt.date, int] = {}
+    for line, day in enumerate(dates, 2):
+        if day in first_line:
+            raise TableError(f"{path}: {_repeated(day, (first_line[day], line))}")
+        first_line[day] = line
     return Table(dates, columns, np.array(values, dtype=np.float64))
+
+
+# Column names a date column has, for finding a header below a title line.
+_DATE_COLUMN_NAMES = frozenset(
+    {"date", "dates", "as of", "as-of", "asof", "month", "period", "day", "time", "timestamp"}
+)
+# Excel's serial day numbers for dates from about 1954 to 2119: how an unformatted column reads.
+_SERIAL_RANGE = (20000, 80000)
+
+
+def _refuse_title_or_footnote(path: Path, rows: list[list[str]]) -> None:
+    """Refuse a title line above the header, or a footnote below the data, by name.
+
+    A title is a first line of one text cell with a header (a date column name and more cells)
+    below it; a footnote is a last line of one text cell, such as ``Source: ...``.
+    """
+    if len(rows) >= 2 and len(rows[0]) == 1 and rows[0][0].strip() and not _is_number(rows[0][0]):
+        for number, row in enumerate(rows[1:], 2):
+            if len(row) >= 2 and row[0].strip().lower() in _DATE_COLUMN_NAMES:
+                raise TableError(
+                    f"{path}: line 1, {rows[0][0].strip()!r}, looks like a title above the header "
+                    f"on line {number}; remove the lines above the header."
+                )
+    if len(rows) >= 3 and len(rows[-1]) == 1:
+        text = rows[-1][0].strip()
+        if text and not _is_number(text) and not _looks_like_date(text):
+            raise TableError(f"{path}: the last line, {text!r}, looks like a footnote; remove it.")
+
+
+def _serial_date(labels: list[str]) -> tuple[int, dt.date] | None:
+    """The first label and its date, when every date label is an Excel serial number, else None."""
+    if not labels or not all(label.strip().isdigit() for label in labels):
+        return None
+    serials = [int(label) for label in labels]
+    if not all(_SERIAL_RANGE[0] <= serial <= _SERIAL_RANGE[1] for serial in serials):
+        return None
+    return serials[0], dt.date(1899, 12, 30) + dt.timedelta(days=serials[0])
 
 
 def load_cross_section(path: Path, on: dt.date, column: str | None = None) -> Table:
@@ -293,6 +353,7 @@ def _looks_like_date(text: str) -> bool:
     return bool(re.fullmatch(r"\s*\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\s*", text))
 
 
+_ACCOUNTING_NEGATIVE = re.compile(r"\(\s*((?:\d+\.?\d*|\.\d+))\s*\)")
 _PERCENT_TEXT = re.compile(r"\s*(\()?\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*%\s*(\))?\s*")
 
 
@@ -316,12 +377,15 @@ def _number(cell: str, path: Path, line: int, percent_text: bool = False) -> flo
     except ValueError:
         if percent_text and (fraction := percent_value(text)) is not None:
             return fraction
+        accounting = _ACCOUNTING_NEGATIVE.fullmatch(text)
         if text.endswith("%") or percent_value(text) is not None:
             # An application's user edits the file or adds a loader; Python reads it as it is.
             hint = (
                 "; it is percent text: write it as a number (1.5 for 1.5%), add a loader for the "
                 "file, or, in Python, read it with load_csv(path, percent_text=True)"
             )
+        elif accounting is not None:
+            hint = f"; accounting parentheses for a negative: write it as -{accounting.group(1)}"
         else:
             hint = ""
         raise TableError(f"{path}, line {line}: {text!r} is not a number{hint}.") from None

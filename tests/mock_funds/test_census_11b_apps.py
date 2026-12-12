@@ -288,7 +288,7 @@ def test_hartsdown_outlier_is_named_in_the_book_report(
     text = next(tmp_path.glob("reports/*/report.md")).read_text()
     notes = text.split("## Data notes", 1)[1].split("## ", 1)[0] if "## Data notes" in text else ""
     assert "HAR040 has 1 return(s) more than 40 robust standard deviations" in notes
-    assert "the largest -49.51% on" in notes
+    assert "-49.51% on 2024-11-26 is the size of an unadjusted 2-for-1 split" in notes
     assert "HAR040 |" in text
 
 
