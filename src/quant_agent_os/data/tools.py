@@ -7,7 +7,12 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from quant_agent_os import __version__
-from quant_agent_os.data.datasets import DatasetError, DatasetInfo, DatasetStore
+from quant_agent_os.data.datasets import (
+    DatasetError,
+    DatasetInfo,
+    DatasetStore,
+    excel_serial_example,
+)
 from quant_agent_os.evidence import Evidence
 from quant_agent_os.tools import Permission, ResourceSpec, ToolSpec, tool
 
@@ -51,10 +56,14 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
         if params.prefix:
             ids = [dataset_id for dataset_id in ids if dataset_id.startswith(params.prefix)]
         unreadable: list[tuple[str, str]] = []
+        serial: list[tuple[str, str]] = []
         if params.dataset_id:
-            infos = [store.get(params.dataset_id).info()]
+            dataset = store.get(params.dataset_id)
+            infos = [dataset.info()]
+            example = excel_serial_example(dataset.index)
+            serial = [(dataset.id, example)] if example else []
         else:
-            infos, unreadable = _readable(store, ids)
+            infos, unreadable, serial = _readable(store, ids)
             infos = [
                 info.model_copy(update={"columns": info.columns[:LISTED_COLUMNS]}) for info in infos
             ]
@@ -71,6 +80,11 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
                     f"{len(unreadable) - UNREADABLE_NAMED} more datasets cannot be read; pass "
                     "dataset_id for one dataset's error."
                 )
+        warnings += [
+            f"Dataset '{dataset_id}' has dates that look like Excel serial numbers ({example}); "
+            "write them as ISO dates (YYYY-MM-DD)."
+            for dataset_id, example in serial
+        ]
         shortened = [info.id for info in infos if len(info.columns) < info.column_count]
         if shortened:
             warnings.append(
@@ -88,20 +102,28 @@ def dataset_tools(store: DatasetStore) -> list[ToolSpec[Any, Any]]:
 
 def _readable(
     store: DatasetStore, ids: list[str]
-) -> tuple[list[DatasetInfo], list[tuple[str, str]]]:
-    """Each readable dataset's description, and each unreadable one's id and error.
+) -> tuple[list[DatasetInfo], list[tuple[str, str]], list[tuple[str, str]]]:
+    """Each readable dataset's description, each unreadable one's id and error, and each
+    dataset whose dates are Excel serial numbers, with an example.
 
     One malformed file must not hide every other dataset: a listing names it instead, and a
     tool that reads it refuses with the same error.
     """
     infos: list[DatasetInfo] = []
     unreadable: list[tuple[str, str]] = []
+    serial: list[tuple[str, str]] = []
     for dataset_id in ids:
         try:
-            infos.append(store.get(dataset_id).info())
+            dataset = store.get(dataset_id)
+            info = dataset.info()
         except (DatasetError, OSError) as error:
             unreadable.append((dataset_id, str(error)))
-    return infos, unreadable
+            continue
+        infos.append(info)
+        example = excel_serial_example(dataset.index)
+        if example:
+            serial.append((dataset_id, example))
+    return infos, unreadable, serial
 
 
 def dataset_resources() -> list[ResourceSpec]:
