@@ -280,16 +280,16 @@ def test_dunsford_percent_text_is_refused_with_the_percent_advice_in_both_report
         assert done.returncode == 1
         assert _last_line(done.stderr).endswith(
             "'0.6089%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), "
-            "or add a loader for the file."
+            "add a loader for the file, or, in Python, read it with "
+            "load_csv(path, percent_text=True)."
         )
 
 
-def test_dunsford_accounting_negatives_are_refused_without_a_hint_today(
+def test_dunsford_accounting_negatives_are_named_as_parentheses(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: once the % is stripped, '(0.6432)' (a negative in parentheses) is refused
-    with the bare 'is not a number' and no advice. The percent hint is only for a trailing %.
-    Release 1.0.7: _number in data/_tables.py could name the parentheses."""
+    """Fixed in 1.0.7 (T-17): once the % is stripped, '(0.6432)' (a negative in parentheses) is
+    refused with the advice that names accounting parentheses and the number to write."""
     body = [line for line in _body(census, "dunsford") if not line.startswith("Total")]
     text = "\n".join(["date,fund,benchmark"] + [line.replace("%", "") for line in body])
     (tmp_path / "dun_no_pct.csv").write_text(text + "\n")
@@ -298,8 +298,9 @@ def test_dunsford_accounting_negatives_are_refused_without_a_hint_today(
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 1
-    assert _last_line(done.stderr).endswith("'(0.6432)' is not a number.")
-    assert "parenthes" not in _last_line(done.stderr).lower()
+    assert _last_line(done.stderr).endswith(
+        "'(0.6432)' is not a number; accounting parentheses for a negative: write it as -0.6432."
+    )
     assert "Traceback" not in done.stderr
 
 
@@ -356,12 +357,11 @@ def _eyam_iso(census: Path, scale: float = 1.0) -> list[str]:
     return rows
 
 
-def test_eyam_serial_dates_are_misdiagnosed_as_one_row_per_asset_today(
+def test_eyam_serial_dates_are_named_as_excel_serials(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Bug, medium: the dates are Excel serials (42704 is 2016-11-30), and the refusal says the
-    file has 'one row per asset rather than one per date' and tells the user to use
-    load_cross_section. Both are wrong: the file has one row per date. Release 1.0.7."""
+    """Fixed in 1.0.7 (T-15): the dates are Excel serials (42704 is 2016-11-30), and the refusal
+    names them as such, not as one row per asset."""
     _copy(census, "eyam", "nav", tmp_path)
     _perf_config(tmp_path, "eyam_nav.csv", PR_BENCH)
 
@@ -369,8 +369,8 @@ def test_eyam_serial_dates_are_misdiagnosed_as_one_row_per_asset_today(
 
     assert done.returncode == 1
     line = _last_line(done.stderr)
-    assert "the first column holds '42704', not a date" in line
-    assert "has one row per asset rather than one per date" in line
+    assert "the dates look like Excel serial numbers (42704 is 2016-11-30)" in line
+    assert "one row per asset" not in line
     assert "Traceback" not in done.stderr
 
 
@@ -425,12 +425,11 @@ def test_eyam_percent_points_within_one_are_read_as_fractions_with_a_unit_note(
 # Orford: title lines, and a restated row
 
 
-def test_orford_title_lines_are_refused_with_a_header_message_today(
+def test_orford_title_lines_are_named_by_the_refusal(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: the NAV file has two title lines above its header. The refusal says it 'needs
-    a header with a date column', which the header has; it does not name the title line. Release
-    1.0.7: load_csv in data/_tables.py could name the first line that is not the header."""
+    """Fixed in 1.0.7 (T-16 and the header refusal): the NAV file has two title lines above its
+    header, and the refusal names the first title line and the header line."""
     _copy(census, "orford", "nav", tmp_path)
     _perf_config(tmp_path, "orford_nav.csv", PR_BENCH)
 
@@ -438,17 +437,19 @@ def test_orford_title_lines_are_refused_with_a_header_message_today(
 
     assert done.returncode == 1
     line = _last_line(done.stderr)
-    assert line.endswith("orford_nav.csv needs a header with a date column and at least one row.")
-    assert "Orford Merger Arbitrage" not in done.stderr
+    assert line.endswith(
+        "orford_nav.csv: line 1, 'Orford Merger Arbitrage', looks like a title above the header "
+        "on line 3; remove the lines above the header."
+    )
     assert "Traceback" not in done.stderr
 
 
-def test_orford_restated_row_is_refused_by_date_without_advice_today(
+def test_orford_restated_row_is_refused_with_the_advice_to_keep_one(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, low: with the title lines removed, the repeated 2023-06-01 row (the wrong value, then
-    the administrator's restatement) is refused as 'not ascending'. The line names the date but
-    not which row to keep. Release 1.0.7: the message in the dates check could say so."""
+    """Fixed in 1.0.7 (T-20): with the title lines removed, the repeated 2023-06-01 row (the wrong
+    value, then the administrator's restatement) is refused by date, and the line says which row
+    to keep."""
     text = "\n".join(_body(census, "orford"))
     (tmp_path / "orford_clean_header.csv").write_text("date,fund,benchmark\n" + text + "\n")
     _perf_config(tmp_path, "orford_clean_header.csv", PR_BENCH)
@@ -456,22 +457,19 @@ def test_orford_restated_row_is_refused_by_date_without_advice_today(
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 1
-    assert _last_line(done.stderr) == (
-        "Dates must be unique and ascending: 2023-06-01 follows 2023-06-01."
-    )
+    assert "Dates must be unique and ascending: 2023-06-01 appears twice" in _last_line(done.stderr)
+    assert "keep the row that is right and remove the other." in _last_line(done.stderr)
     assert "Traceback" not in done.stderr
 
 
 # Wendens: a reverse split and a ticker change, read through the returns file
 
 
-def test_wendens_reverse_split_is_advised_as_a_percent_not_a_split_today(
+def test_wendens_reverse_split_is_named_as_a_split(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: 1.0.6's P-8 names a split only for a drop ('is the size of a split (a 2-for-1
-    split left unadjusted reads as -50%)'). The 1-for-10 reverse split on WEN002 (+906.89% on
-    2022-12-15) gets the percent-among-fractions advice instead. Release 1.0.7: the split rule in
-    the report's data notes could cover a rise too. The per-book figures are still computed."""
+    """Fixed in 1.0.7 (R-6): the 1-for-10 reverse split on WEN002 (+906.89% on 2022-12-15) is named
+    as a split, not as a percent among fractions. The per-book figures are still computed."""
     _copy(census, "wendens", "returns", tmp_path)
     _perf_config(tmp_path, "wendens_returns.csv")
 
@@ -480,9 +478,9 @@ def test_wendens_reverse_split_is_advised_as_a_percent_not_a_split_today(
     assert done.returncode == 0, done.stderr
     notes = _notes(tmp_path)
     assert "WEN002 has 1 return(s) more than 40 robust standard deviations" in notes
-    assert "the largest 906.89% on 2022-12-15" in notes
-    assert "a value 100 times too large is a percent among fractions" in notes
-    assert "split" not in notes.lower()
+    assert "906.89% on 2022-12-15 is the size of an unadjusted 10-for-1 split" in notes
+    assert "check the corporate actions" in notes
+    assert "a percent among fractions" not in notes
 
 
 @pytest.mark.parametrize("slug", SIX)
@@ -506,13 +504,12 @@ def test_risk_monitor_exposures_match_known_answers_on_every_fund(
 # Zelston: a ticker chain of two changes, and zeros written for blanks
 
 
-def test_zelston_ticker_chain_reads_as_four_ids_today(
+def test_zelston_ticker_chain_reads_as_one_asset(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: ZEL039 changes to ZEL039N and then to ZEL039NN. The notes give four lines,
-    two ends and two starts, and never say one asset is behind them. The weights name ZEL039NN.
-    Release 1.0.7: the ticker-change note in the report could group a chain. (The zeros written
-    for blanks are glenmorris's 1.1c finding, unchanged, and are not repeated here.)"""
+    """Fixed in 1.0.7 (P-15): ZEL039 changes to ZEL039N and then to ZEL039NN, and the notes name
+    the chain as one asset. The weights name ZEL039NN. (The zeros written for blanks are
+    glenmorris's 1.1c finding, unchanged, and are not repeated here.)"""
     _copy(census, "zelston", "returns", tmp_path)
     _perf_config(tmp_path, "zelston_returns.csv")
 
@@ -520,10 +517,8 @@ def test_zelston_ticker_chain_reads_as_four_ids_today(
 
     assert done.returncode == 0, done.stderr
     notes = _notes(tmp_path)
-    assert "ZEL039 ends 2023-04-24, before the as-of date." in notes
-    assert "ZEL039N starts 2023-04-25, after the file's first date." in notes
-    assert "ZEL039N ends 2025-02-10, before the as-of date." in notes
-    assert "ZEL039NN starts 2025-02-11, after the file's first date." in notes
+    assert "ZEL039 -\\> ZEL039N -\\> ZEL039NN: one asset whose identifier changed." in notes
+    assert "ZEL039 ends 2023-04-24" not in notes
     assert "ticker" not in notes.lower() and "same" not in notes.lower()
 
 

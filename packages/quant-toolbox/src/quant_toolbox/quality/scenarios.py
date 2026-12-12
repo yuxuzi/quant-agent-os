@@ -182,6 +182,15 @@ def _universe_coverage_drop(config: QualityConfig) -> QualityReport:
     return run_checks(subject, config=config)
 
 
+def _duplicate_column(config: QualityConfig) -> QualityReport:
+    returns = _returns(17)
+    repeated = np.column_stack(
+        [returns, returns[:, 0]]
+    )  # ASSET01 filed twice, as pandas renames it
+    subject = Subject("duplicate_column", business_days(ROWS), (*ASSETS, "ASSET01.1"), repeated)
+    return run_checks(subject, config=config)
+
+
 def _negative_price(config: QualityConfig) -> QualityReport:
     prices = _prices_from(_returns(16))
     prices[60, 1] = -1.5  # a negative price in the feed
@@ -195,6 +204,25 @@ def _unadjusted_split(config: QualityConfig) -> QualityReport:
     prices = _prices_from(returns)
     prices[120:, 0] /= 2.0  # a two-for-one split that the feed did not adjust
     subject = Subject("unadjusted_split", business_days(ROWS), ASSETS, prices, kind="prices")
+    return run_checks(subject, config=config)
+
+
+def _renamed_asset(config: QualityConfig) -> QualityReport:
+    returns = _returns(21)
+    cut = ROWS // 2
+    values = np.column_stack([returns, returns[:, 0]])  # ASSET01 under its old id, then its new one
+    values[cut + 1 :, 0] = np.nan  # ASSET01 ends on row cut
+    values[: cut + 1, 3] = np.nan  # ASSET01N starts the row after
+    subject = Subject("renamed_asset", business_days(ROWS), (*ASSETS, "ASSET01N"), values)
+    return run_checks(subject, config=config)
+
+
+def _scattered_zeros(config: QualityConfig) -> QualityReport:
+    returns = _returns(22)
+    hits = np.random.default_rng(23).random(ROWS) < 0.05
+    returns[hits, 1] = 0.0  # ASSET02 is filed 0 where the value is missing
+    returns[60, :] = 0.0  # a market closure: every asset is flat that day, which is real
+    subject = Subject("scattered_zeros", business_days(ROWS), ASSETS, returns)
     return run_checks(subject, config=config)
 
 
@@ -398,7 +426,7 @@ _add(
 _add(
     "late_feed",
     "ASSET02's last value is 30 sessions before the as-of date.",
-    {("late", "ASSET02")},
+    {("late", "ASSET02"), ("early_end", "ASSET02")},
     _late_feed,
 )
 _add(
@@ -439,9 +467,27 @@ _add(
 )
 _add(
     "universe_coverage_drop",
-    "The first ten dates have one asset of three with data.",
-    {("coverage_drop", "")},
+    "The first ten dates have one asset of three with data; ASSET02 and ASSET03 start late.",
+    {("coverage_drop", ""), ("late_start", "ASSET02"), ("late_start", "ASSET03")},
     _universe_coverage_drop,
+)
+_add(
+    "duplicate_column",
+    "ASSET01 is filed twice: its repeat is named ASSET01.1, as pandas renames a repeated header.",
+    {("duplicate_column", "ASSET01.1")},
+    _duplicate_column,
+)
+_add(
+    "renamed_asset",
+    "ASSET01 ends on one date and ASSET01N starts the next: one asset under two identifiers.",
+    {("id_change", "ASSET01")},
+    _renamed_asset,
+)
+_add(
+    "scattered_zeros",
+    "ASSET02 has about 5% zero returns that are missing values filed as 0; a closure is not.",
+    {("zeros_for_missing", "ASSET02")},
+    _scattered_zeros,
 )
 _add(
     "negative_price",
@@ -523,7 +569,7 @@ _add(
 _add(
     "slow_publisher",
     "ASSET02 and ASSET03 stop 30 sessions early; only ASSET02 is allowed 35 periods.",
-    {("late", "ASSET03")},
+    {("late", "ASSET03"), ("early_end", "ASSET03")},
     _slow_publisher,
 )
 _add(

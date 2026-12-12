@@ -32,6 +32,20 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.0.7
+
+Every served tool takes 1.0.7. No schema or permission changed, and nothing was removed or renamed; the
+changes are messages and warnings for data habits census round 1.1d found at 100 funds:
+
+- A cell in accounting parentheses, a title or footnote line, a repeated date (with both its lines), a text
+  column in a holdings file, and Excel serial dates are each named, with the fix, instead of a generic
+  refusal.
+- A NAV file of levels is named as levels, not percentages; an outlying return the size of a forward or a
+  reverse split names its ratio; exact zeros on a market closure are not called carried-forward prices.
+- `analyze_risk`, `analyze_signal`, and `run_backtest` say "an identifier change?" when one id ends where
+  another starts (the delisting convention itself waits for 1.1's mapping key), and one far-off cell is named
+  as an outlier rather than the whole series as percentages.
+
 ## 1.0.6
 
 Every served tool takes 1.0.6. No schema or permission changed, and nothing was removed or renamed; the

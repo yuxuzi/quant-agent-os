@@ -35,7 +35,10 @@ from quant_toolbox.testing import assert_channel_contract  # noqa: E402
 AS_OF = dt.date(2026, 6, 4)  # the business date the generated feed reaches
 WEBHOOK = "https://discord.example.test/api/webhooks/corvane/fake-token"
 FUND_CONFIG = load_config(job.CONFIG, QualityConfig)
-NAIVE_ALARMS = 87  # the toolbox defaults on the same subjects; 126 before the follow-up
+# The toolbox defaults on the same subjects; 126 before the follow-up, 87 before 1.1 step 2 named
+# the spin-off's new listing (late_start) and the acquired company's end (early_end), each on its
+# prices and its returns.
+NAIVE_ALARMS = 91
 SWF_BREACHES = 10  # the planted SMA_SWF_C cap breaches (known_answers.json)
 EXCLUDED_DAYS = tuple(
     dt.date.fromisoformat(day) for day in ("2026-03-12", "2026-03-13", "2026-03-16", "2026-03-17")
