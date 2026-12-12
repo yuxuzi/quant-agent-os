@@ -3,8 +3,9 @@
 The built-in checks run in the numpy engine (`run_checks`), on the same `Subject` as before, so
 their findings are the same whatever the frame. A callable returns a boolean DataFrame of the same
 shape (True where it flags a value), and a pandera schema is wrapped by `schema_check`. The result
-is a `FrameReport`: the numpy `QualityReport`, the findings as a DataFrame, and a mask of the
-flagged cells that a notebook can slice or style.
+is a `FrameReport`: the numpy `QualityReport`, the findings as a DataFrame, a mask of the
+flagged cells that a notebook can slice or style, and the checked data's first and last rows, so a
+report shows what it was about.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from typing import Any
 import numpy as np
 
 from quant_toolbox._optional import require
-from quant_toolbox.data import TableError, infer_frequency, parse_dates
+from quant_toolbox.data import TableError, infer_frequency, parse_dates, percent_value
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality._checks import CHECKS, run_checks
 from quant_toolbox.quality._model import (
@@ -38,6 +39,8 @@ from quant_toolbox.quality.pandera import schema_check
 _PURPOSE = "a quality check on a DataFrame"
 _FLAG = "background-color: #f8d7da"
 _FINDING_COLUMNS = ["check", "severity", "column", "dates", "count", "message"]
+PREVIEW_ROWS = 5  # rows shown from each end of the checked frame in a report
+_PREVIEW_COLUMNS = 8  # columns a text report prints before eliding the middle ones
 _SUBJECT_OPTIONS = (
     "calendar",
     "as_of",
@@ -61,12 +64,17 @@ class FrameReport:
     ``findings`` has one row per finding: check, severity (its label), column, dates (a list),
     count, and message. ``mask`` is a boolean DataFrame with the input's index and columns, True
     on each flagged (date, column) cell. A finding with no column flags whole rows, one with no
-    dates flags a whole column.
+    dates flags a whole column. ``data`` is a copy of the checked frame's first and last
+    `PREVIEW_ROWS` rows (all of them when it is short), and ``overview`` one line on its size,
+    dates, blanks, and flagged cells: printing the report or displaying it in a notebook shows
+    both, so the findings are read against the data.
     """
 
     report: QualityReport
     findings: Any
     mask: Any
+    data: Any = None
+    overview: str = ""
 
     def style(self, frame: Any) -> Any:
         """``frame.style`` with each flagged cell's background coloured, and nothing else styled.
@@ -81,19 +89,81 @@ class FrameReport:
         colours = np.where(flags, _FLAG, "")
         return frame.style.apply(lambda _: colours, axis=None)
 
-    def _repr_html_(self) -> str:
-        """The headline and the findings as an HTML table, for a notebook to display."""
+    def headline(self) -> str:
+        """One line: the frame's name and what the checks found."""
         name = self.report.name
+        checked = len(self.report.checked)
         if self.report.findings:
-            headline = (
-                f"{name}: {len(self.report.findings)} finding(s) from "
-                f"{len(self.report.checked)} checks"
-            )
-            table = self.findings.to_html(index=False)
+            return f"{name}: {len(self.report.findings)} finding(s) from {checked} checks"
+        return f"{name}: passed {checked} checks"
+
+    def _preview_mask(self) -> Any:
+        """The rows of ``mask`` that ``data`` shows: all of them, or the first and last few."""
+        rows = len(self.mask)
+        if self.data is None or len(self.data) == rows:
+            return self.mask
+        return self.mask.iloc[np.r_[0:PREVIEW_ROWS, rows - PREVIEW_ROWS : rows]]
+
+    def _shown_findings(self) -> Any:
+        """``findings`` for display: a long list of dates shortened to its first and last."""
+        shown = self.findings.copy()
+        shown["dates"] = [_span(dates) for dates in shown["dates"]]
+        return shown
+
+    def _elided(self) -> bool:
+        return self.data is not None and len(self.data) < len(self.mask)
+
+    def __str__(self) -> str:
+        sections = [self.headline()]
+        if self.overview:
+            sections.append(self.overview)
+        if self.data is not None:
+            lines = self.data.to_string(
+                max_cols=_PREVIEW_COLUMNS, float_format=lambda value: f"{value:.6g}", na_rep=""
+            ).splitlines()
+            if self._elided():
+                header = len(lines) - len(self.data)
+                lines.insert(header + PREVIEW_ROWS, "...")
+            sections += ["", *lines]
+        if self.report.findings:
+            shown = self._shown_findings()
+            message = max((len(str(text)) for text in shown["message"]), default=0)
+            sections += [
+                "",
+                shown.to_string(
+                    index=False, formatters={"message": lambda text: f"{text:<{message}}"}
+                ),
+            ]
+        return "\n".join(sections)
+
+    def _repr_html_(self) -> str:
+        """The headline, the data's first and last rows (flagged cells coloured), the findings."""
+        sections = [f"<p><strong>{html.escape(self.headline())}</strong></p>"]
+        if self.overview:
+            sections.append(f"<p>{html.escape(self.overview)}</p>")
+        if self.data is not None:
+            if self._elided():
+                sections.append(
+                    f"<p>First and last {PREVIEW_ROWS} of {len(self.mask)} rows; "
+                    "flagged cells coloured:</p>"
+                )
+            sections.append(self._data_html())
+        if self.report.findings:
+            sections.append(self._shown_findings().to_html(index=False))
         else:
-            headline = f"{name}: passed {len(self.report.checked)} checks"
-            table = "<p>Nothing found.</p>"
-        return f"<p><strong>{html.escape(headline)}</strong></p>\n{table}"
+            sections.append("<p>Nothing found.</p>")
+        return "\n".join(sections)
+
+    def _data_html(self) -> str:
+        def number(value: float) -> str:
+            return f"{value:.6g}"
+
+        try:
+            colours = np.where(np.asarray(self._preview_mask(), dtype=bool), _FLAG, "")
+            styled = self.data.style.apply(lambda _: colours, axis=None).format(number, na_rep="")
+            return str(styled.to_html())
+        except ImportError:  # a Styler needs jinja2; without it the table is plain
+            return str(self.data.to_html(float_format=number, na_rep=""))
 
 
 def _day(pd: Any, value: object, columns: int = 0) -> dt.date:
@@ -126,13 +196,47 @@ def _day(pd: Any, value: object, columns: int = 0) -> dt.date:
         ) from problem
 
 
+EXCEL_SERIALS = (20000, 80000)  # Excel serial dates from 1954 to 2119 (census 1.1d, T-15)
+_EPOCH_WINDOW = (0, 1_000_000_000)  # 1970-01-01 00:00:00 to 00:00:01, in nanoseconds
+
+
+def _excel_serials(pd: Any, index: Any) -> None:
+    """Refuse an index of Excel serial dates that pandas read as integers or nanoseconds.
+
+    pandas reads an integer 42704 as 42704 nanoseconds after 1970, so every row lands on the same
+    day. An index of integers, or of datetimes within a second of 1970, whose integers are all in
+    `EXCEL_SERIALS` is refused, with the conversion that reads them.
+    """
+    values = list(index)
+    if not values or isinstance(values[0], (bool, np.bool_)):
+        return
+    if all(isinstance(value, (int, np.integer)) for value in values):
+        integers = [int(value) for value in values]
+    elif all(isinstance(value, pd.Timestamp) for value in values):
+        integers = [value.value for value in values]
+        if not all(_EPOCH_WINDOW[0] <= value < _EPOCH_WINDOW[1] for value in integers):
+            return
+    else:
+        return
+    low, high = EXCEL_SERIALS
+    if all(low <= value <= high for value in integers):
+        raise QualityError(
+            f"the index holds {len(integers)} integers from {min(integers)} to {max(integers)}, "
+            "which pandas reads as nanoseconds after 1970, not dates: these are Excel serial "
+            "dates. Convert them with frame.index = pd.to_datetime(frame.index, unit='D', "
+            "origin='1899-12-30') first."
+        )
+
+
 def _dates(pd: Any, index: Any, columns: int = 0) -> list[dt.date]:
     """The frame's index as dates; ``columns`` is the frame's width, as `_day` takes it.
 
     Text written day first or month first (31/01/2026, 01-31-2026) is read in whichever order reads
     every value, as `parse_dates` does, never by pandas' month-first guess; when both orders read
-    every value the index is refused. Anything else is read as pandas reads one value.
+    every value the index is refused. Anything else is read as pandas reads one value. Excel
+    serial dates are refused (`_excel_serials`).
     """
+    _excel_serials(pd, index)
     values = list(index)
     texts = [value for value in values if isinstance(value, str)]
     if texts and len(texts) == len(values) and all(map(_DAY_OR_MONTH_FIRST.fullmatch, texts)):
@@ -154,10 +258,21 @@ def _numbers(frame: Any, name: str, verb: str) -> Any:
         bad = next((column for column in frame.columns if not _is_numeric(frame[column])), None)
         which = f"column {bad!r}" if bad is not None else "a column"
         texts = [] if bad is None else [v for v in frame[bad] if isinstance(v, str)]
+        percent = [text for text in texts if percent_value(text) is not None]
         if texts and all(text.strip().endswith("%") for text in texts):
             advice = (
                 f"it holds percent text such as {texts[0]!r}; convert it to fractions first, such "
                 f"as frame[{bad!r}].str.rstrip('%').astype(float) / 100."
+            )
+        elif percent:
+            parentheses = (
+                " in parentheses (an accounting negative)"
+                if any("(" in text for text in percent)
+                else ""
+            )
+            advice = (
+                f"it holds percent text{parentheses}, such as {percent[0]!r}; run "
+                "qf.fix(frame, 'percent_text') first, which turns each into its fraction."
             )
         elif frame.select_dtypes("number").shape[1]:
             advice = "pass the numeric columns, such as frame.select_dtypes('number')."
@@ -362,8 +477,42 @@ def check(
         base.checked + tuple(custom_ids),
         base.skipped,
     )
+    mask = _flag_mask(report, dates, frame, pd)
     return FrameReport(
         report=report,
         findings=_findings_frame(pd, report),
-        mask=_flag_mask(report, dates, frame, pd),
+        mask=mask,
+        data=_preview(frame),
+        overview=_overview(frame, values, dates, mask),
     )
+
+
+def _span(dates: Any) -> str:
+    """A finding's dates as text: all of them when few, else the first and the last."""
+    days = [str(day) for day in dates or ()]
+    if len(days) <= 3:
+        return ", ".join(days)
+    return f"{days[0]} ... {days[-1]}"
+
+
+def _preview(frame: Any) -> Any:
+    """A copy of ``frame``'s first and last `PREVIEW_ROWS` rows, or all of it when it is short."""
+    rows = len(frame)
+    if rows <= 2 * PREVIEW_ROWS:
+        return frame.copy()
+    return frame.iloc[np.r_[0:PREVIEW_ROWS, rows - PREVIEW_ROWS : rows]].copy()
+
+
+def _overview(frame: Any, values: Any, dates: list[dt.date], mask: Any) -> str:
+    """One line on the checked data: its size, its dates, its blanks, and the flagged cells."""
+    rows, columns = frame.shape
+    parts = [f"{rows} rows x {columns} columns"]
+    if dates:
+        parts.append(f"{min(dates).isoformat()} to {max(dates).isoformat()}")
+    cells = rows * columns
+    if cells:
+        blank = int(np.isnan(np.asarray(values, dtype=float)).sum())
+        parts.append(f"{blank / cells:.1%} of cells blank" if blank else "no blank cells")
+        flagged = int(np.asarray(mask, dtype=bool).sum())
+        parts.append(f"{flagged} cell(s) flagged" if flagged else "no cell flagged")
+    return ", ".join(parts)

@@ -208,6 +208,50 @@ def test_the_html_names_the_check_and_gives_a_headline() -> None:
     assert "fund: 1 finding(s) from" in page
 
 
+def test_the_report_shows_the_data_first_and_last_rows_with_an_overview() -> None:
+    data = prices(30)
+    report = qf.check(data, "missing_values", "price_jumps", kind="prices")
+    text = str(report)
+
+    assert report.overview.startswith("30 rows x 3 columns, 2024-01-01 to 2024-02-09")
+    assert "1.1% of cells blank" in report.overview
+    assert list(report.data.index) == list(data.index[:5]) + list(data.index[-5:])
+    assert "2024-01-01" in text and "2024-02-09" in text and "2024-01-15" not in text
+    assert "\n...\n" in text
+    assert text.index("ASSET01") < text.index("missing_values")
+
+
+def test_a_short_frame_is_shown_whole_and_the_input_is_not_shared() -> None:
+    data = prices(8)
+    report = qf.check(data, "missing_values")
+
+    assert len(report.data) == len(data)
+    assert "\n...\n" not in str(report)
+    report.data.iloc[0, 0] = -1.0
+    assert data.iloc[0, 0] == 100.0
+
+
+def test_long_date_lists_are_shortened_for_display_but_kept_in_findings() -> None:
+    pd = pandas()
+    data = prices(40)
+    data.iloc[10:, 2] = np.nan  # ASSET03 ends early: 30 trailing blanks
+    report = qf.check(data, "early_end", kind="prices")
+    row = report.findings.iloc[0]
+
+    assert len(row["dates"]) == 30
+    assert f"{row['dates'][0]} ... {row['dates'][-1]}" in str(report)
+    assert isinstance(report.findings, pd.DataFrame)
+
+
+def test_the_html_shows_the_data_with_flagged_cells_coloured() -> None:
+    pytest.importorskip("jinja2")
+    page = qf.check(prices(30), "price_jumps", kind="prices")._repr_html_()
+
+    assert "First and last 5 of 30 rows" in page
+    assert "#f8d7da" in page
+    assert page.index("ASSET02") < page.index("price_jumps")
+
+
 def test_the_input_frame_is_unchanged() -> None:
     pd = pandas()
     data = prices()

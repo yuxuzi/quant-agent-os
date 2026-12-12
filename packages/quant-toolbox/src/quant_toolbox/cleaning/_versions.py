@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from quant_toolbox.cleaning._check import Fix
+from quant_toolbox.cleaning._check import Fix, plan_json
 from quant_toolbox.cleaning._fix import Change, fix
 from quant_toolbox.cleaning._table import CleaningError, RawTable, load
 
@@ -164,14 +164,15 @@ class Versions:
         if not versions:
             raise CleaningError(f"{self.folder} keeps no versions yet; call start first.")
         parent = versions[-1].number if base is None else base
-        fixed, changes = fix(self.read(parent), plan)
+        before = self.read(parent)
+        fixed, changes = fix(before, plan)
         number = versions[-1].number + 1
         stem = f"v{number}"
         # vN is not in the index yet, so any vN file is one an interrupted commit left behind.
         _write_unindexed(self.folder / f"{stem}.csv", fixed.to_csv())
         _write_unindexed(
             self.folder / f"{stem}.plan.json",
-            json.dumps([asdict(step) for step in plan], indent=2) + "\n",
+            plan_json(plan, before.source, before.fingerprint()),
         )
         _write_unindexed(self.folder / f"{stem}.changes.csv", _changes_csv(changes))
         version = Version(

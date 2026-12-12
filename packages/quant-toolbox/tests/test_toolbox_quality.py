@@ -673,9 +673,11 @@ def test_a_turnover_limit_is_zero_or_more(limit: float) -> None:
 
 
 def test_max_turnover_comes_after_the_fields_released_before_it() -> None:
+    # Each field added later goes after max_turnover, so every earlier positional argument keeps
+    # its meaning: id_change_gap (1.1) is the last field, and max_turnover the one before it.
     names = [field.name for field in dataclasses.fields(QualityConfig)]
 
-    assert names[-1] == "max_turnover"
+    assert names[-2:] == ["max_turnover", "id_change_gap"]
 
 
 def test_a_missing_weight_counts_as_zero_turnover() -> None:

@@ -927,3 +927,310 @@ vol = 0.12
 quirks = ["ticker_change", "split_unadjusted", "stale_run"]
 signal = true
 accent = "#1f2937"
+
+[[fund]]
+slug = "aldwincle"
+name = "Aldwincle European Equity Long/Short"
+kind = "European equity long/short, sector neutral"
+currency = "EUR"
+frequency = "D"
+years = 6
+assets = 40
+vol = 0.11
+quirks = ["ticker_chain", "gaps", "long_short"]
+signal = true
+accent = "#7c2d12"
+
+[[fund]]
+slug = "barnack"
+name = "Barnack Direct Lending"
+kind = "Senior secured direct lending, NAV per unit"
+currency = "GBP"
+frequency = "M"
+years = 8
+assets = 14
+vol = 0.05
+quirks = ["nav_levels", "smoothed"]
+accent = "#365314"
+
+[[fund]]
+slug = "chedworth"
+name = "Chedworth Japan Small Cap"
+kind = "Japanese small capitalisation equity"
+currency = "JPY"
+frequency = "D"
+years = 7
+assets = 36
+vol = 0.19
+quirks = ["reverse_split", "holiday_zeros"]
+accent = "#9f1239"
+
+[[fund]]
+slug = "dunsford"
+name = "Dunsford Insurance-Linked Securities"
+kind = "Catastrophe bonds and collateralised reinsurance"
+currency = "USD"
+frequency = "W"
+years = 6
+assets = 18
+vol = 0.07
+quirks = ["paren_negatives", "summary_row", "jumps"]
+accent = "#0e7490"
+
+[[fund]]
+slug = "eyam"
+name = "Eyam Agricultural Land"
+kind = "Farmland and agricultural real assets"
+currency = "GBP"
+frequency = "M"
+years = 10
+assets = 8
+vol = 0.06
+quirks = ["excel_serial_dates", "percent_units"]
+accent = "#4d7c0f"
+
+[[fund]]
+slug = "fotheringhay"
+name = "Fotheringhay US Systematic Equity"
+kind = "US equity statistical arbitrage"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 48
+vol = 0.09
+quirks = ["ticker_overlap", "zero_for_missing"]
+signal = true
+accent = "#1e3a8a"
+
+[[fund]]
+slug = "grinton"
+name = "Grinton Infrastructure Debt"
+kind = "Infrastructure project finance debt"
+currency = "EUR"
+frequency = "M"
+years = 9
+assets = 12
+vol = 0.04
+quirks = ["header_notes", "percent_text"]
+accent = "#78350f"
+
+[[fund]]
+slug = "hartington"
+name = "Hartington Volatility Arbitrage"
+kind = "Listed options volatility arbitrage"
+currency = "USD"
+frequency = "D"
+years = 6
+assets = 24
+vol = 0.08
+quirks = ["restated_row", "fat_tails"]
+accent = "#581c87"
+
+[[fund]]
+slug = "ilmington"
+name = "Ilmington Core Plus Real Estate"
+kind = "Core plus European real estate, quarterly valuations"
+currency = "EUR"
+frequency = "Q"
+years = 12
+assets = 10
+vol = 0.08
+quirks = ["nav_levels", "late_asset"]
+accent = "#57534e"
+
+[[fund]]
+slug = "kersey"
+name = "Kersey Asia Multi-Market Equity"
+kind = "Pan-Asian equity across six exchanges"
+currency = "USD"
+frequency = "D"
+years = 7
+assets = 45
+vol = 0.16
+quirks = ["holiday_zeros", "ticker_change"]
+signal = true
+accent = "#b91c1c"
+
+[[fund]]
+slug = "lavenham"
+name = "Lavenham Music Royalties"
+kind = "Music publishing and recorded royalties"
+currency = "GBP"
+frequency = "M"
+years = 8
+assets = 11
+vol = 0.09
+quirks = ["paren_negatives", "month_start_dates"]
+accent = "#a21caf"
+
+[[fund]]
+slug = "minstead"
+name = "Minstead Biotech Event Driven"
+kind = "Biotechnology catalysts and trial readouts"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 30
+vol = 0.28
+quirks = ["reverse_split", "split_unadjusted", "jumps"]
+accent = "#047857"
+
+[[fund]]
+slug = "nunney"
+name = "Nunney Trade Finance"
+kind = "Short tenor trade receivables"
+currency = "USD"
+frequency = "W"
+years = 6
+assets = 16
+vol = 0.03
+quirks = ["excel_serial_dates", "repeated_date"]
+accent = "#854d0e"
+
+[[fund]]
+slug = "orford"
+name = "Orford Merger Arbitrage"
+kind = "Announced merger spreads, global"
+currency = "USD"
+frequency = "D"
+years = 7
+assets = 28
+vol = 0.06
+quirks = ["header_notes", "restated_row"]
+accent = "#334155"
+
+[[fund]]
+slug = "polperro"
+name = "Polperro Digital Assets"
+kind = "Liquid digital assets, traded every day"
+currency = "USD"
+frequency = "D365"
+years = 4
+assets = 20
+vol = 0.65
+quirks = ["ticker_chain", "outlier", "fat_tails"]
+signal = true
+accent = "#ea580c"
+
+[[fund]]
+slug = "quenington"
+name = "Quenington Timberland"
+kind = "Managed forestry and timber"
+currency = "NZD"
+frequency = "Q"
+years = 11
+assets = 7
+vol = 0.07
+quirks = ["nav_levels", "header_notes"]
+accent = "#166534"
+
+[[fund]]
+slug = "ravenglass"
+name = "Ravenglass Emerging Market Debt"
+kind = "Hard and local currency sovereign debt"
+currency = "USD"
+frequency = "D"
+years = 8
+assets = 34
+vol = 0.10
+quirks = ["ticker_overlap", "delisting"]
+accent = "#9a3412"
+
+[[fund]]
+slug = "shilstone"
+name = "Shilstone Japan Activist"
+kind = "Japanese governance activism"
+currency = "JPY"
+frequency = "D"
+years = 6
+assets = 22
+vol = 0.17
+quirks = ["holiday_zeros", "stale_run"]
+accent = "#be123c"
+
+[[fund]]
+slug = "tideswell"
+name = "Tideswell Litigation Finance"
+kind = "Commercial litigation funding"
+currency = "GBP"
+frequency = "M"
+years = 9
+assets = 10
+vol = 0.12
+quirks = ["restated_row", "paren_negatives"]
+accent = "#3f3f46"
+
+[[fund]]
+slug = "uffington"
+name = "Uffington Convertible Arbitrage"
+kind = "Convertible bonds hedged with equity"
+currency = "USD"
+frequency = "D"
+years = 7
+assets = 38
+vol = 0.07
+quirks = ["excel_serial_dates", "gaps"]
+accent = "#0f766e"
+
+[[fund]]
+slug = "wendens"
+name = "Wendens US Small Cap Value"
+kind = "US small capitalisation value equity"
+currency = "USD"
+frequency = "D"
+years = 8
+assets = 42
+vol = 0.21
+quirks = ["reverse_split", "ticker_change"]
+signal = true
+accent = "#1d4ed8"
+
+[[fund]]
+slug = "yoxford"
+name = "Yoxford Aircraft Leasing"
+kind = "Commercial aircraft operating leases"
+currency = "USD"
+frequency = "Q"
+years = 10
+assets = 9
+vol = 0.09
+quirks = ["paren_negatives", "summary_row", "text_column"]
+accent = "#525252"
+
+[[fund]]
+slug = "zelston"
+name = "Zelston Global Equity Quality"
+kind = "Global quality equity, long only"
+currency = "USD"
+frequency = "D"
+years = 6
+assets = 40
+vol = 0.14
+quirks = ["ticker_chain", "zero_for_missing"]
+accent = "#0c4a6e"
+
+[[fund]]
+slug = "alfriston"
+name = "Alfriston Managed Futures"
+kind = "Trend following across futures markets"
+currency = "USD"
+frequency = "W"
+years = 9
+assets = 26
+vol = 0.15
+quirks = ["header_notes", "percent_units"]
+signal = true
+accent = "#92400e"
+
+[[fund]]
+slug = "buckden"
+name = "Buckden Credit Long/Short"
+kind = "High yield and investment grade credit long/short"
+currency = "EUR"
+frequency = "D"
+years = 7
+assets = 33
+vol = 0.08
+quirks = ["ticker_overlap", "restated_row", "early_end"]
+signal = true
+accent = "#6b21a8"

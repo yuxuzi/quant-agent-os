@@ -211,7 +211,7 @@ def test_beckhampton_percent_text_nav_is_refused_and_says_it_is_percent_text(
     assert first.returncode == 1
     assert _last_line(first.stderr).endswith(
         "'1.4183%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), "
-        "or add a loader for the file."
+        "add a loader for the file, or, in Python, read it with load_csv(path, percent_text=True)."
     )
     assert "Traceback" not in first.stderr
 
@@ -397,9 +397,9 @@ def test_ickworth_split_is_named_as_a_split_to_check(
     assert done.returncode == 0, done.stderr
     notes = _notes(tmp_path)
     assert "ICK001 has 1 return(s) more than 40 robust standard deviations" in notes
-    assert "the largest -50.35% on 2023-06-12" in notes
+    assert "-50.35% on 2023-06-12" in notes
     assert (
-        "is the size of a split (a 2-for-1 split left unadjusted reads as -50%): "
+        "is the size of an unadjusted 2-for-1 split (or 1-for-2 reverse split): "
         "check the corporate actions" in notes
     )
 
@@ -416,9 +416,9 @@ def test_cotterstock_split_is_named_as_a_split_to_check(
     assert done.returncode == 0, done.stderr
     notes = _notes(tmp_path)
     assert "COT001 has 1 return(s) more than 40 robust standard deviations" in notes
-    assert "the largest -49.74% on 2022-12-09" in notes
+    assert "-49.74% on 2022-12-09" in notes
     assert (
-        "is the size of a split (a 2-for-1 split left unadjusted reads as -50%): "
+        "is the size of an unadjusted 2-for-1 split (or 1-for-2 reverse split): "
         "check the corporate actions" in notes
     )
 
@@ -435,8 +435,7 @@ def test_ickworth_ticker_change_reads_as_one_asset_ending_and_another_starting_t
 
     assert done.returncode == 0, done.stderr
     notes = _notes(tmp_path)
-    assert "ICK149 ends 2024-02-09, before the as-of date." in notes
-    assert "ICK149N starts 2024-02-12, after the file's first date." in notes
+    assert "ICK149 -\\> ICK149N: one asset whose identifier changed." in notes
     assert "ticker" not in notes.lower() and "same" not in notes.lower()
 
 
@@ -451,8 +450,7 @@ def test_cotterstock_ticker_change_reads_as_one_asset_ending_and_another_startin
 
     assert done.returncode == 0, done.stderr
     notes = _notes(tmp_path)
-    assert "COT034 ends 2023-09-18, before the as-of date." in notes
-    assert "COT034N starts 2023-09-19, after the file's first date." in notes
+    assert "COT034 -\\> COT034N: one asset whose identifier changed." in notes
     assert "ticker" not in notes.lower() and "same" not in notes.lower()
 
 

@@ -80,7 +80,9 @@ def volatility_contributions(
 ) -> VolatilityBreakdown:
     """Decompose portfolio volatility into Euler contributions; None where volatility is zero.
 
-    Volatility that is only rounding left over from an exact hedge counts as zero (`FLAT`).
+    Missing asset returns count as zero, matching the book's historical-simulation convention.
+    Infinite returns are refused. Volatility that is only rounding left over from an exact hedge
+    counts as zero (`FLAT`).
     """
     check_periods(periods_per_year)
     names = list(weights)
@@ -106,6 +108,10 @@ def volatility_contributions(
             "each asset's returns over at least two periods."
         )
     returns = np.column_stack(columns)
+    for name, column in zip(names, columns, strict=True):
+        if np.isinf(column).any():
+            raise ValueError(f"Returns for {name!r} must not contain infinite values.")
+    returns = np.nan_to_num(returns, nan=0.0)
     covariance = np.atleast_2d(np.cov(returns, rowvar=False, ddof=1)) * periods_per_year
     # A column that never moves has zero variance and zero covariance; the rounding in
     # np.cov would otherwise leave a volatility of about 1e-17 with percent contributions.

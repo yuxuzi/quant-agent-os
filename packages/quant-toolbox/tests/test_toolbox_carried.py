@@ -9,7 +9,10 @@ from quant_toolbox.data import carried_forward
 
 
 def test_a_run_of_three_exact_zeros_flags_the_asset() -> None:
-    found = carried_forward({"A": [0.01, 0.0, 0.0, 0.0, 0.02], "B": [0.01, -0.02, 0.03, 0.0, 0.01]})
+    # Day 4 is not a closure: B is not zero there, so A's zero on it is a run, not a closure.
+    found = carried_forward(
+        {"A": [0.01, 0.0, 0.0, 0.0, 0.02], "B": [0.01, -0.02, 0.03, 0.001, 0.01]}
+    )
 
     assert [
         (item.asset, item.zero_returns, item.window, item.longest_run) for item in found.assets

@@ -46,7 +46,7 @@ def run(out: Path) -> Outcome:
     ]
     notifier = notify.Notifier(channels, secrets=[password], clock=lambda: T0)
 
-    # the caller redacts what it puts in the message, as the notifier only redacts errors and guards
+    # the notifier redacts configured secret values from notices at the outbound boundary
     raw_summary = f"Load failed: login with password={password} refused by warehouse"
     safe = notify.Notice(
         "Nightly load failed",
@@ -76,25 +76,16 @@ def run(out: Path) -> Outcome:
         notify.redact(f"x {password} y", [password]) == "x *** y",
     )
 
-    leaky = notify.Notice("Leaky", f"raw {password}", notify.Severity.ERROR, created=T0)
-    leak = notify.Notifier([notify.MemoryChannel("m")], secrets=[password], clock=lambda: T0)
-    leak.notify(leaky)
+    raw = notify.Notice("Raw", f"raw {password}", notify.Severity.ERROR, created=T0)
+    leak_channel = notify.MemoryChannel("m")
+    leak = notify.Notifier([leak_channel], secrets=[password], clock=lambda: T0)
+    leak.notify(raw)
+    delivered = leak_channel.sent[0]
     o.true(
-        "a plain notify() sends its text as written (secrets= covers errors and guard(); "
-        "owner decision pending)",
-        password
-        in json.dumps(
-            [n.to_dict() for n in leak.channels[0].sent]
-            if hasattr(leak.channels[0], "sent")
-            else []
-        )
-        and password in notify.render_text(leaky),
-    )
-    o.finding(
-        "Notifier(secrets=[pw]).notify(Notice(summary contains pw)) sends the password unredacted "
-        "to every channel: `secrets` only scrubs send errors and guard() notices "
-        "(_notifier.py notify/guard). "
-        "Callers must redact their own text, which this scenario does before building the Notice."
+        "plain notify() redacts configured secrets from outbound notice text",
+        password not in json.dumps(delivered.to_dict())
+        and "***" in delivered.summary
+        and password not in notify.render_text(delivered),
     )
 
     def failing() -> None:

@@ -35,10 +35,13 @@ ASSETS = {
 }
 WEIGHTS = {"A": 0.5, "B": 0.3, "C": 0.2}
 POLICY = PermissionPolicy(granted=PermissionPolicy().granted | {Permission.READ_LOCAL_DATA})
+# Zeros on the closure (2024-03-07) are true, so the counts leave them out (census round 1.1d,
+# R-7): A's run of three still counts, since two of its zeros fall on open days, and B's two zeros
+# are still a share above 5%, since one of them falls on an open day.
 EXPECTED = [
-    "Exact zero returns suggest carried-forward prices in 1 asset: A (4 of 8 exact zero, longest "
+    "Exact zero returns suggest carried-forward prices in 1 asset: A (3 of 8 exact zero, longest "
     "run 3). The figures use the returns as given.",
-    "1 asset has scattered exact zero returns, which a computed return almost never is: B (2 of 8)."
+    "1 asset has scattered exact zero returns, which a computed return almost never is: B (1 of 8)."
     " They may be missing values written as 0; the figures use the returns as given.",
     "1 weekday(s) have an exact zero return for every asset (2024-03-07): a market closure carried "
     "forward, or no new prices. The figures count them as trading days.",

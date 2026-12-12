@@ -101,7 +101,7 @@ flagship: 2064 rows, columns ['flagship', 'benchmark'], values (2064, 2)
 guess that `0.47%` means 0.0047:
 
 ```text
-calder_returns.csv refused: …/calder_returns.csv, line 2: '0.47%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), or add a loader for the file.
+calder_returns.csv refused: …/calder_returns.csv, line 2: '0.47%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), add a loader for the file, or, in Python, read it with load_csv(path, percent_text=True).
 ```
 
 **Clean by a plan.** `cleaning.check` reads the file as text and reports every problem at once.
@@ -158,7 +158,7 @@ report = run_checks(
 ```
 
 ```text
-quality: 9 checks run, 5 findings
+quality: 15 checks run, 5 findings
   [late] flagship's last value is 2025-11-28, 45 daily period(s) before the as-of date 2026-01-30.
   [late] benchmark's last value is 2025-11-28, 45 daily period(s) before the as-of date 2026-01-30.
   [missing_values] benchmark has 1 missing value(s) between its first and last value, the first on 2019-02-26.
@@ -177,7 +177,7 @@ All three planted problems are found, with dates. The feed is also late against 
 - Pass `reference=` a second source of the same figures, and `source_mismatch` compares them.
 - `kind="prices"` turns on the price checks, including splits that look like crashes.
   `kind="weights"` with `target_sum=1.0` checks that a book adds up.
-- `quality.CHECKS` lists all twenty checks, and `QualityConfig` sets their thresholds.
+- `quality.CHECKS` lists all twenty-five checks, and `QualityConfig` sets their thresholds.
 
 ## 2. Performance, and whether to believe it
 
@@ -646,7 +646,7 @@ with notifier.guard("nightly flagship", heartbeat=beat):  # a critical notice if
 ```text
 [ERROR] Data quality: 2 problem(s) in flagship
 
-2 finding(s) from 9 checks.
+2 finding(s) from 15 checks.
 
 error late: flagship's last value is 2025-11-28, 5 daily period(s) before the as-of date 2025-12-05.
 error late: benchmark's last value is 2025-11-28, 5 daily period(s) before the as-of date 2025-12-05.
@@ -715,15 +715,18 @@ report.style(sleeves)  # in a notebook: the table, with the flagged cells colour
 ```
 
 ```text
-5 findings from 8 checks
-0  duplicate_dates    error                  1                                               sleeves has 1 date(s) on more than one row, the first 2024-10-07; keep one row per date.
-1  unordered_dates    error                  1                                                   sleeves's dates run backwards 1 time(s), first at 2024-03-25; sort the rows by date.
-2   missing_values  warning  treasuries      1                                           treasuries has 1 missing value(s) between its first and last value, the first on 2024-07-29.
-3     stale_values  warning        gold      6                                          gold has 6 zero returns in a row, from 2024-05-20; check whether prices were carried forward.
-4         outliers  warning    us_large      1  us_large has 1 value(s) more than 10 median absolute deviations from its median, the first on 2024-02-26; the furthest is 88 robust standard deviations out, further than fat tails usually reach: check whether each is a real move (a jump: a default, a trial readout, a deal) or a mistyped value (a percent among fractions).
+6 findings from 14 checks
+0  duplicate_dates  error                1      sleeves has 1 date(s) on more than one row, the firs
+1  unordered_dates  error                1      sleeves's dates run backwards 1 time(s), first at 20
+2  missing_values   warning  treasuries  1      treasuries has 1 missing value(s) between its first
+3  stale_values     warning  gold        6      gold has 6 zero returns in a row, from 2024-05-20; c
+4  outliers         warning  us_large    1      us_large has 1 value(s) more than 10 median absolute
+5  split_like       warning  us_large    1      us_large on 2024-02-26: -67.6%, the size of an unadj
 ```
 
-All five planted problems are found, with dates. **Your own check is a plain function** that
+All five planted problems are found, with dates. The day keyed in percent is found twice: as an
+outlier, and as `split_like`, since -67.6% is the size of an unadjusted 3-for-1 split. Only the
+corporate actions can tell the two apart, so both are named. **Your own check is a plain function** that
 returns a boolean frame of the same shape, True where a value is suspect. Its findings land in the
 same table:
 
