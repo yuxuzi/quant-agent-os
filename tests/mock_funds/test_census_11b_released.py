@@ -155,7 +155,9 @@ def test_outlier_is_refused_by_signal_naming_its_asset_and_date(
     assert item.status == "error"
     assert f"'{slug}_returns' must be above -1" in (item.error or "")
     assert f"'{asset}' has {value} on {day}" in (item.error or "")
-    assert "give them as fractions, 0.01 for 1%" in (item.error or "")  # the percent case
+    # One cell far outside the rest of the series: named as a typo, not as percentages (1.0.7).
+    assert "that one value is far outside the rest of the series: a typo" in (item.error or "")
+    assert "give them as fractions" not in (item.error or "")
 
 
 def test_outlier_at_redhill_is_named_in_risk_only_as_a_missing_series_today(

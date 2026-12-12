@@ -150,6 +150,47 @@ def test_percent_returns_are_converted_and_impossible_returns_refused(tmp_path: 
         load_returns(path, Settings())
 
 
+def test_levels_are_refused_before_any_chart_is_drawn(tmp_path: Path) -> None:
+    """A NAV file (100, 101.3, ...) is refused with the advice, not read as absurd returns."""
+    start = dt.date(2024, 1, 1)
+    lines = ["date,NAV"] + [
+        f"{start + dt.timedelta(days=step)},{100 * 1.01**step:.4f}" for step in range(60)
+    ]
+    path = _write_csv(tmp_path / "nav.csv", "\n".join(lines) + "\n")
+
+    with pytest.raises(TableError) as caught:
+        load_returns(path, Settings())
+
+    message = str(caught.value)
+    assert "these look like levels (NAV 100, 101.3, ...), not returns" in message
+    assert "convert with pct_change." in message
+
+
+def test_returns_of_ordinary_size_are_not_mistaken_for_levels(tmp_path: Path) -> None:
+    start = dt.date(2024, 1, 1)
+    lines = ["date,Fund"] + [
+        f"{start + dt.timedelta(days=step)},{0.01 * (-1) ** step}" for step in range(60)
+    ]
+    path = _write_csv(tmp_path / "returns.csv", "\n".join(lines) + "\n")
+
+    assert load_returns(path, Settings()).values.shape == (60, 1)
+
+
+def test_a_file_of_percent_sized_values_read_as_fractions_says_the_unit_is_ambiguous() -> None:
+    context = build_context(_table(Fund=[0.3, -0.5, 0.4]), Settings())
+
+    notes = [note for note in context.data_notes if "unit is ambiguous" in note]
+    assert len(notes) == 1
+    assert "read as fractions (1 = 100%)" in notes[0]
+    assert 'returns_unit = "percent"' in notes[0]
+
+
+def test_fraction_sized_returns_get_no_unit_note() -> None:
+    context = build_context(_table(Fund=[0.01, -0.02, 0.015]), Settings())
+
+    assert not any("unit is ambiguous" in note for note in context.data_notes)
+
+
 # Settings
 
 

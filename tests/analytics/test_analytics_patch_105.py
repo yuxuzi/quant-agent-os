@@ -95,7 +95,9 @@ def test_panel_names_the_asset_and_the_date_of_the_bad_return(tmp_path: Path) ->
     message = str(caught.value)
     assert "Returns in 'ret' must be above -1 (a loss of more than 100%): " in message
     assert "'BBB' has -3.5 on 2024-01-05; " in message
-    assert "looks like percentages" in message
+    # One cell far outside the rest of the series, not the whole series as percentages (1.0.7).
+    assert "that one value is far outside the rest of the series: a typo" in message
+    assert "looks like percentages" not in message
 
 
 # Item 2: a left-out asset that ended in a total loss says so, with its date.

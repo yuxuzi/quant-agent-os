@@ -269,17 +269,15 @@ def test_nav_levels_after_header_is_fixed_by_hand_are_named_as_levels(
 
 
 @pytest.mark.parametrize("slug", ["lavenham", "tideswell"])
-def test_paren_negatives_are_refused_not_misread_and_do_not_say_percent_today(
+def test_paren_negatives_are_refused_and_written_out_as_negatives(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
-    """Refused, not misread (holds). Gap: the message says 'is not a number' and never names
-    percent text or parentheses, unlike the percent message at the positive-percent funds."""
+    """Refused, not misread (holds). Fixed in 1.0.7: the message says accounting parentheses are
+    for a negative and writes the value as a negative fraction."""
     item = results[slug]["analyze_performance"]
     assert item.status == "error"
     assert f"Dataset '{slug}_nav' line 2, column 'fund': '(" in (item.error or "")
-    assert "is not a number or a missing value." in (item.error or "")
-    assert "percent" not in (item.error or "")
-    assert "parenthes" not in (item.error or "")
+    assert "accounting parentheses are for a negative: write it as -0." in (item.error or "")
 
 
 def test_paren_negatives_at_a_percent_text_fund_name_percent_text_today(
@@ -296,26 +294,29 @@ def test_paren_negatives_at_a_percent_text_fund_name_percent_text_today(
 
 
 @pytest.mark.parametrize("slug", ["eyam", "uffington"])
-def test_serial_date_nav_is_listed_with_no_frequency_and_no_warning_today(
+def test_serial_date_nav_is_listed_with_a_serial_dates_warning(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
-    """Gap: list_datasets lists the NAV with no periods per year and no warning that its dates
-    are unreadable."""
+    """Fixed in 1.0.7: list_datasets still lists the NAV with no periods per year, and its warning
+    says the dates look like Excel serial numbers, with an example."""
     listed = results[slug]["list_datasets"]
     assert f"{slug}_nav" in listed.figures
     assert listed.figures[f"{slug}_nav"] is None
-    assert not _warnings_with(listed.warnings, f"{slug}_nav")
+    (warning,) = _warnings_with(listed.warnings, f"Dataset '{slug}_nav'")
+    assert "has dates that look like Excel serial numbers (" in warning
+    assert re.search(r"\(\d{5} = \d{4}-\d{2}-\d{2}\); write them as ISO dates", warning)
 
 
 @pytest.mark.parametrize("slug", ["eyam", "uffington"])
-def test_serial_date_nav_analysis_says_no_frequency_not_serial_dates_today(
+def test_serial_date_nav_analysis_names_the_serial_numbers(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
-    """Gap: the refusal says the dates show no frequency; it never names the serial numbers."""
+    """Fixed in 1.0.7: the refusal names the serial numbers, with the first date they read as."""
     item = results[slug]["analyze_performance"]
     assert item.status == "error"
-    assert "The dates do not show a frequency; pass periods_per_year" in (item.error or "")
-    assert not re.search(r"\b4[0-9]{4}\b", item.error or "")
+    assert "The dates look like Excel serial numbers (" in (item.error or "")
+    assert re.search(r"\(\d{5} = \d{4}-\d{2}-\d{2}\); write them as ISO dates", item.error or "")
+    assert "do not show a frequency" not in (item.error or "")
 
 
 def test_serial_date_tear_sheet_names_the_value_today(
@@ -361,28 +362,32 @@ def test_serial_dates_fixed_but_percent_units_are_refused_with_the_fix_today(
 
 
 @pytest.mark.parametrize("slug", ["grinton", "orford", "quenington", "alfriston"])
-def test_header_notes_are_refused_at_line_2_with_a_cell_count_today(
+def test_header_notes_line_2_is_named_as_a_title_above_the_header(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
-    """Gap: the refusal names line 2 and 'has 2 cells, not 1'. It does not say that line is a
-    title above the header, or name the header."""
+    """Fixed in 1.0.7: line 2 is named as a title above the header, with its text."""
     item = results[slug]["analyze_performance"]
     assert item.status == "error"
-    assert f"Dataset '{slug}_nav' line 2 has 2 cells, not 1." in (item.error or "")
-    assert "title" not in (item.error or "").lower()
-    assert "header" not in (item.error or "").lower()
+    assert re.search(
+        rf"Dataset '{slug}_nav' line 2, '[^']+', looks like a title above the header; "
+        r"remove the lines above the header\.",
+        item.error or "",
+    )
 
 
-def test_header_notes_source_line_is_refused_at_a_row_number_today(
+def test_header_notes_source_line_is_named_as_a_footer(
     estate: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    """Gap: with the title lines removed, the Source footer is refused as 'line N has 1 cells,
-    not 3', a row number the user must find; the message does not name the footer."""
+    """Fixed in 1.0.7: with the title lines removed, the Source footer is named as a footer below
+    the data, with its text, not as a row number."""
     folder = _copy_with_nav(estate, "orford", tmp_path_factory, _drop_title_only)
     record = _perf(folder, "orford_nav")
     assert record.status == "error"
-    assert re.search(r"Dataset 'orford_nav' line \d+ has 1 cells, not 3\.", record.error or "")
-    assert "Source" not in (record.error or "")
+    assert re.search(
+        r"Dataset 'orford_nav' line \d+, 'Source[^']*', looks like a footer below the data; "
+        r"remove the lines below the data\.",
+        record.error or "",
+    )
 
 
 def test_header_notes_removed_by_hand_name_percent_text_at_grinton_today(
@@ -417,28 +422,30 @@ def test_header_notes_removed_and_percent_fixed_by_hand_give_grinton_known_answe
 
 
 @pytest.mark.parametrize("slug", ["hartington", "buckden"])
-def test_repeated_date_nav_is_refused_without_naming_the_date_today(
+def test_repeated_date_nav_names_the_date_and_both_lines(
     results: dict[str, dict[str, Observation]], slug: str
 ) -> None:
-    """Gap: the refusal says the index repeats; it names no date and no line, so the user cannot
-    see which row is the restatement."""
+    """Fixed in 1.0.7: the refusal names the repeated date and both of its lines, and says a
+    restatement may be the row to keep."""
     item = results[slug]["analyze_performance"]
     assert item.status == "error"
-    assert item.error is not None
-    assert "repeats index values; it needs one row per date" in item.error
-    assert not re.search(r"\d{4}-\d{2}-\d{2}", item.error)
-    assert "line" not in item.error
+    assert re.search(
+        r"repeats index values: \d{4}-\d{2}-\d{2} is on lines \d+ and \d+; a restatement\? "
+        r"keep the row that is right and remove the other\.",
+        item.error or "",
+    )
 
 
-def test_repeated_date_with_header_fixed_by_hand_is_refused_with_no_date_today(
+def test_repeated_date_with_header_fixed_by_hand_names_the_date_and_lines(
     estate: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    """Gap: orford's restated row, once its header is cleaned, is refused the same way."""
+    """Fixed in 1.0.7: orford's restated row, once its header is cleaned, names 2023-06-01 and
+    both of its lines."""
     folder = _copy_with_nav(estate, "orford", tmp_path_factory, _drop_title_and_source)
     record = _perf(folder, "orford_nav")
     assert record.status == "error"
-    assert "repeats index values; it needs one row per date" in (record.error or "")
-    assert not re.search(r"\d{4}-\d{2}-\d{2}", record.error or "")
+    assert "repeats index values: 2023-06-01 is on lines" in (record.error or "")
+    assert "a restatement? keep the row that is right" in (record.error or "")
 
 
 def test_repeated_date_kept_first_is_a_silent_wrong_figure_today(
@@ -546,17 +553,19 @@ def test_holiday_zeros_leave_the_real_stale_run_at_shilstone_named(
         ("ravenglass", "RAV032N"),
     ],
 )
-def test_newest_id_is_left_out_of_risk_with_its_weight_named_today(
+def test_newest_id_left_out_names_its_weight_and_any_identifier_change(
     results: dict[str, dict[str, Observation]], slug: str, newest: str
 ) -> None:
-    """Gap: the weight of the newest id is dropped from the book, and the warning names the id
-    and its weight, but never says that a ticker changed or was joined to the old id."""
+    """Fixed in 1.0.7: the warning names the newest id and its weight, and, where the id starts
+    where another ends, says that is an identifier change. Overlapping ids get no such hint."""
     item = results[slug]["analyze_risk"]
     assert item.status == "ok", item.error
-    assert _warnings_with(item.warnings, "Left out", newest, "is not in the risk figures")
-    assert not any(
-        word in w.lower() for w in item.warnings for word in ("ticker", "renamed", "identifier")
-    )
+    (warning,) = _warnings_with(item.warnings, "Left out", newest, "is not in the risk figures")
+    if slug in {"aldwincle", "zelston", "kersey", "wendens"}:
+        assert f"({newest} starts where " in warning
+        assert "an identifier change? risk leaves its weight out)" in warning
+    else:
+        assert "identifier change" not in warning
 
 
 def test_ticker_chain_alone_understates_the_book_today(
@@ -584,30 +593,36 @@ def test_ticker_overlap_alone_drops_the_new_id_today(
     assert _warnings_with(record.output["warnings"], "Left out", "FOT046N")
 
 
-def test_ticker_chain_old_ids_are_called_delisted_and_lose_30_percent_today(
+def test_ticker_chain_old_ids_are_named_as_an_identifier_change_not_only_delisted(
     results: dict[str, dict[str, Observation]],
 ) -> None:
-    """Gap, high: aldwincle's old ids (ALD039, ALD039N) are blank after their change, so the
-    signal and backtest treat them as delisted, each with a -30% loss. The warning does not say
-    that a ticker changed."""
+    """Fixed in 1.0.7, high: aldwincle's old ids are still treated as delisted, each with the
+    -30% convention (unchanged in 1.0.7), and each now has a warning that the end is where the
+    new id starts, an identifier change, so the loss may be wrong."""
     for call in ("analyze_signal", "run_backtest"):
         item = results["aldwincle"][call]
         assert item.status == "ok", item.error
         named = _warnings_with(item.warnings, "Returns stop before the last date", "ALD039N")
         assert named, call
         assert "delisted and earns -30% once" in named[0]
-        assert not any("ticker" in w.lower() for w in item.warnings)
+        assert _warnings_with(
+            item.warnings,
+            "ALD039 ends where ALD039N starts: an identifier change, not a delisting?",
+            "its -30% delisting loss may be wrong",
+        ), call
 
 
-def test_one_outlier_cell_refuses_the_whole_risk_book_today(
+def test_one_outlier_cell_is_named_as_a_typo_not_as_percentages(
     results: dict[str, dict[str, Observation]],
 ) -> None:
-    """Gap, low: polperro's one 100x cell (POL010, period 732) refuses the whole risk call with
-    the cell named, but the message says 'the series looks like percentages'."""
+    """Fixed in 1.0.7: polperro's one 100x cell (POL010, period 732) is named as one value far
+    outside the rest, a typo, not as the whole series in percentages. The risk book is still
+    refused, since a figure from it would be wrong."""
     item = results["polperro"]["analyze_risk"]
     assert item.status == "error"
     assert "'POL010' has -1.53644 at period 732" in (item.error or "")
-    assert "the series looks like percentages" in (item.error or "")
+    assert "that one value is far outside the rest of the series: a typo" in (item.error or "")
+    assert "looks like percentages" not in (item.error or "")
 
 
 # 9. Holds: zero_for_missing, percent text, percent units.
@@ -648,14 +663,17 @@ def test_fund_return_matches_the_known_answers_exactly_holds(
 # 11. text_column: the holdings file carries a sector name per asset.
 
 
-def test_text_column_holdings_are_not_listed_and_called_not_a_number_today(
+def test_text_column_holdings_are_not_listed_and_named_as_text(
     results: dict[str, dict[str, Observation]],
 ) -> None:
-    """Gap, low: yoxford's holdings file (a sector text column) is not listed, and the reason is
-    'is not a number', which is wrong for a sector name."""
+    """Fixed in 1.0.7: yoxford's holdings file (a sector text column) is still not listed, and
+    the reason says the column holds text, not that the value is not a number."""
     listed = results["yoxford"]["list_datasets"]
     assert "yoxford_holdings" not in listed.figures
     named = _warnings_with(
-        listed.warnings, "yoxford_holdings", "column 'sector'", "'Energy' is not a number"
+        listed.warnings,
+        "yoxford_holdings",
+        "column 'sector' holds text ('Energy'); the file needs numbers only, so move text columns "
+        "to their own file.",
     )
     assert named

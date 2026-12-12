@@ -110,7 +110,7 @@ def test_every_fund_lists_its_datasets_and_infers_its_frequency(
     ("slug", "dataset", "error"),
     [
         ("yarrowby", "yarrowby_nav", "repeats index values"),
-        ("zennor", "zennor_holdings", "'Energy' is not a number"),
+        ("zennor", "zennor_holdings", "holds text ('Energy')"),
     ],
 )
 def test_an_unreadable_file_is_named_and_the_rest_still_serve(

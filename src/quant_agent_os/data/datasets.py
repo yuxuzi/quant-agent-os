@@ -25,9 +25,10 @@ import re
 import statistics
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import cached_property
 from itertools import pairwise
 from pathlib import Path
@@ -283,11 +284,7 @@ def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = No
             f"Dataset '{dataset_id}' needs a unique, non-empty name per column "
             f"({'; '.join(found)})."
         )
-    for number, row in enumerate(body, start=2):
-        if len(row) != len(header):
-            raise DatasetError(
-                f"Dataset '{dataset_id}' line {number} has {len(row)} cells, not {len(header)}."
-            )
+    _check_widths(dataset_id, header, body)
     position = _index_position(dataset_id, header, body, index_column)
     names = [name for at, name in enumerate(header) if at != position]
     columns: dict[str, list[float]] = {name: [] for name in names}
@@ -296,15 +293,8 @@ def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = No
         for name, cell in zip(names, cells, strict=True):
             value = _value(cell)
             if value is None:
-                raise DatasetError(
-                    f"Dataset '{dataset_id}' line {number}, column '{name}': '{cell}' is not a "
-                    "number or a missing value"
-                    + (
-                        "; it is percent text: write it as a fraction (0.015 for 1.5%)."
-                        if cell.strip().endswith("%")
-                        else "."
-                    )
-                )
+                texts = sum(bool(re.search(r"[A-Za-z]", row[header.index(name)])) for row in body)
+                raise DatasetError(_bad_cell(dataset_id, number, name, cell, texts * 2 > len(body)))
             columns[name].append(value)
     if not columns:
         raise DatasetError(f"Dataset '{dataset_id}' has no numeric column.")
@@ -651,11 +641,98 @@ def _index_position(
     return 0 if named or compact or not all(_value(cell) is not None for cell in first) else None
 
 
+def _check_widths(dataset_id: str, header: list[str], body: list[list[str]]) -> None:
+    """Refuse the first row whose cell count is not the header's, naming a title or a footer.
+
+    The data's own width is the one most rows have. A short row above the first row of that width
+    is a title, and a one-cell row below the last is a footer; either is named as one.
+    """
+    data_width = Counter(len(row) for row in body).most_common(1)[0][0]
+    fitting = [at for at, row in enumerate(body) if len(row) == data_width]
+    for at, row in enumerate(body):
+        if len(row) == len(header):
+            continue
+        number, text = at + 2, ",".join(row).strip()
+        if fitting and at < fitting[0]:
+            raise DatasetError(
+                f"Dataset '{dataset_id}' line {number}, '{text}', looks like a title above the "
+                "header; remove the lines above the header."
+            )
+        if fitting and at > fitting[-1] and len(row) == 1 and re.search(r"[A-Za-z]", text):
+            raise DatasetError(
+                f"Dataset '{dataset_id}' line {number}, '{text}', looks like a footer below the "
+                "data; remove the lines below the data."
+            )
+        raise DatasetError(
+            f"Dataset '{dataset_id}' line {number} has {len(row)} cells, not {len(header)}."
+        )
+
+
+def _accounting_negative(cell: str) -> str | None:
+    """Return the negative a parenthesised number such as ``(0.53%)`` or ``(0.6432)`` means."""
+    match = re.fullmatch(r"\(\s*(\d+(?:\.\d+)?)\s*(%?)\s*\)", cell.strip())
+    if match is None:
+        return None
+    value = float(match.group(1)) / (100 if match.group(2) else 1)
+    return f"-{value:.10g}"
+
+
+def _bad_cell(dataset_id: str, number: int, name: str, cell: str, text_column: bool) -> str:
+    """Say what a cell that is neither a number nor a missing value most likely is.
+
+    ``text_column`` is true when most of the column's cells are text, such as a sector name, so
+    the column is a text column rather than one bad cell in a numeric one.
+    """
+    where = f"Dataset '{dataset_id}' line {number}, column '{name}'"
+    negative = _accounting_negative(cell)
+    if negative is not None:
+        return (
+            f"{where}: '{cell}' is not a number or a missing value; accounting parentheses are "
+            f"for a negative: write it as {negative}."
+        )
+    if cell.strip().endswith("%"):
+        return (
+            f"{where}: '{cell}' is not a number or a missing value; it is percent text: write it "
+            "as a fraction (0.015 for 1.5%)."
+        )
+    if text_column:
+        return (
+            f"{where} holds text ('{cell.strip()}'); the file needs numbers only, so move text "
+            "columns to their own file."
+        )
+    return f"{where}: '{cell}' is not a number or a missing value."
+
+
+def excel_serial_example(index: list[str] | None) -> str | None:
+    """Return "46356 = 2026-11-30" when every label is an Excel serial day, else None.
+
+    Serial days are whole numbers from 20000 to 80000 (1954 to 2119): five digits, so they never
+    read as the compact dates (six or eight digits) the parser takes.
+    """
+    if not index or not all(
+        label.isascii() and label.isdigit() and 20_000 <= int(label) <= 80_000 for label in index
+    ):
+        return None
+    day = date(1899, 12, 30) + timedelta(days=int(index[0]))
+    return f"{index[0]} = {day.isoformat()}"
+
+
 def _check_index(dataset_id: str, index: list[str], dates: list[date] | None) -> None:
     if not all(index):
         line = index.index("") + 2
         raise DatasetError(f"Dataset '{dataset_id}' line {line} has no index value.")
     if len(set(index)) != len(index):
+        lines: dict[str, list[int]] = {}
+        for number, value in enumerate(index, start=2):
+            lines.setdefault(value, []).append(number)
+        value, found = next((v, n) for v, n in lines.items() if len(n) > 1)
+        if parse_date(value) is not None:
+            named = ", ".join(str(number) for number in found[:-1]) + f" and {found[-1]}"
+            others = "the other" if len(found) == 2 else "the others"
+            raise DatasetError(
+                f"Dataset '{dataset_id}' repeats index values: {value} is on lines {named}; a "
+                f"restatement? keep the row that is right and remove {others}."
+            )
         raise DatasetError(
             f"Dataset '{dataset_id}' repeats index values; it needs one row per date with one "
             "column per series."

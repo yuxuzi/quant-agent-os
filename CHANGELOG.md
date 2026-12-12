@@ -62,6 +62,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+Found by the census's round 1.1d (the findings are in `examples/mock-funds/census/findings-11d/`).
+
+- **Data messages name the fault** (R-2, R-3, R-4, R-5, R-11): accounting parentheses such as `(0.53%)` are named as a negative, with the fraction to write; a title or footer line is named as one; a repeated date names the date and both its lines; a column of text says it holds text; dates that are Excel serial numbers are named, with an example, in `list_datasets` and in the refusal.
+- **Analytics name identifier changes and one bad cell** (R-8, R-9, R-10): an id that starts where another ends within three periods is named as an identifier change, in the left-out note and the delisting warning (the -30% convention is unchanged); one cell far outside a small series is named as a typo, not as percentages.
+- **Applications refuse levels and say when a unit is ambiguous** (P-1, P-11, P-16): performance-report and fund-dashboard refuse a NAV file before charting, instead of crashing; a file read as fractions with percent-sized values gets a data note naming the reading; quant-baseline no longer advises a `periods_per_year` setting its config refuses. Packs quant-apps 2.5.6 (which also carries 2.5.5's strict-mypy typing of alpha-research and strategy-backtest's data.py, published from main after 1.0.6) and quant-baseline 4.2.7.
+
 - quant-apps 2.5.5: a strategy-backtest project generated from the 1.0.6 pack (2.5.4, never published) failed its
   own strict `mypy` on a name reused for two types in `data.py`; `pytemplate pack check --lifecycle` caught it.
 - **Studies say why a gate fails when every backtest failed** (census round 1.1b, L-7, L-8, L-15): the selection

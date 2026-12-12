@@ -78,7 +78,54 @@ def load_returns(path: Path, settings: Settings, *, reference: bool = False) -> 
         setting = 'unit = "percent" under [reference]' if reference else 'returns_unit = "percent"'
         hint = "" if unit == "percent" else f"; set {setting}"
         raise TableError(f"{path.name} has a return below -100%{hint}.")
+    levels = levels_column(table)
+    if levels is not None:
+        raise TableError(
+            f"{path.name}: column '{levels}': these look like levels (NAV 100, 101.3, ...), not "
+            "returns; convert with pct_change."
+        )
     return table
+
+
+def levels_column(table: Table) -> str | None:
+    """Return the first column that reads as levels (a NAV or a price), not returns, or None.
+
+    Levels sit well above zero and rise smoothly: a median above 0.5 with first-order
+    autocorrelation above 0.9. Returns of that size would be a fund losing or gaining most of
+    its value every period, so the file is refused before any chart is drawn from it.
+    """
+    for name in table.columns:
+        values = np.asarray(table.column(name), dtype=np.float64)
+        finite = values[np.isfinite(values)]
+        if finite.size < 3 or float(np.median(finite)) <= 0.5:
+            continue
+        centred = finite - finite.mean()
+        spread = float(np.dot(centred, centred))
+        if spread > 0 and float(np.dot(centred[:-1], centred[1:])) / spread > 0.9:
+            return name
+    return None
+
+
+def unit_note(table: Table, unit: str) -> list[str]:
+    """A data note when a file read as fractions has percent-sized values.
+
+    A fund's return of more than 10% in a typical period is implausible as a fraction, so such a
+    file is likely percent points, which would make every figure 100 times too large. The note
+    says which reading was used, so the reader can check it. Under the percent reading it is
+    silent: a low-volatility fund in percent points is normal.
+    """
+    if unit == "percent":
+        return []
+    finite = table.values[np.isfinite(table.values)]
+    if finite.size == 0:
+        return []
+    typical = float(np.median(np.abs(finite)))
+    if typical <= 0.1:
+        return []
+    return [
+        f"The typical size is {typical:.2f} a period, so the unit is ambiguous: read as fractions "
+        '(1 = 100%). If they are percent points (1.5 = 1.5%), set returns_unit = "percent".'
+    ]
 
 
 def build_context(table: Table, settings: Settings, as_of: dt.date | None = None) -> Context:
@@ -116,6 +163,7 @@ def build_context(table: Table, settings: Settings, as_of: dt.date | None = None
     else:
         benchmarks = {book: settings.benchmark for book in books} if settings.benchmark else {}
     notes = check_data(chosen.select(books))
+    notes += unit_note(chosen.select(books), settings.returns_unit)
     unset = [book for book in books if book not in benchmarks]
     if isinstance(settings.benchmark, dict) and unset:
         notes.append(
