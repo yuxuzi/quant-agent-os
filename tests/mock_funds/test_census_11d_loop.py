@@ -206,19 +206,18 @@ def test_wendens_reverse_split_flips_the_gate_to_fail_today(
     assert "split" not in " ".join(as_built.statements).lower()
 
 
-def test_wendens_reverse_split_is_named_as_an_outlier_not_a_split_today(
+def test_wendens_reverse_split_is_named_as_a_split_in_every_text(
     studies: dict[str, Study],
 ) -> None:
-    """The outlier text names WEN002 at +906.89%; it calls the bar a 100-times-too-large value."""
+    """Fixed in 1.0.7 (R-6): the outlier text names WEN002 at +906.89% as a 1-for-10 split."""
     bench, records = studies["wendens"].bench, studies["wendens"].records
     texts = _texts(records[bench.planted], bench)
     outlier = [t for t in texts.split(". ") if "robust standard deviations" in t]
 
     assert len(outlier) == 1
     assert "WEN002 has 1 return(s) more than 40 robust standard deviations" in outlier[0]
-    assert "the largest 906.89% on 2022-12-15" in outlier[0]
-    assert "a value 100 times too large is a percent among fractions" in outlier[0]
-    assert "split" not in texts.lower()
+    assert "906.89% on 2022-12-15 is the size of an unadjusted 10-for-1 split" in outlier[0]
+    assert "a percent among fractions" not in outlier[0]
 
 
 def test_aldwincle_ticker_chain_reads_as_two_delistings_and_moves_the_sharpe_today(

@@ -8,6 +8,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`qf.fix` `keep_last_repeat` (structural): keep the restatement.** For a date on more than one row, it keeps the last row and drops the earlier ones, listing each dropped cell. The `duplicate_dates` advice names it; `drop_repeated_rows` keeps its meaning (exact repeats only). Census 1.1d, T-20.
+- **`Rules.fix("join_ids", successors={"OLD": "NEW"})` is saved** as an inline table of sorted pairs in the TOML and reads back equal; other mappings are refused by name. Census 1.1d, T-24.
+- **`quant_toolbox._zeros.closure_rows`: one closure rule** for `data.carried_forward`, `zeros_for_missing`, and `stale_to_missing`: a date is a market closure when every asset is exactly zero, or when at least three and a quarter of them are (census 1.1d, T-8).
+- **`data.carried_forward` and `zeros_for_missing` leave out closure zeros** (census 1.1d, T-8): a run of zeros wholly on closures (a holiday) is not carried forward; `stale_to_missing` keeps a zero on a closure date.
 - **`data.Successor` and `data.join_successors`: an asset that changed its id is one column.** `Successor(old, new, on)` names the change; `join_successors` moves each old column's values into its new column, joins chains into their last id, and refuses a clash (naming the first date and both ids), a name that is not a column, or a loop. `data.merge_identifiers` is the same on arrays.
 - **`qf.check` `id_change` (WARNING) and `qf.fix` `join_ids` (semantic): one asset under two ids.** `id_change` names two columns where one ends and the other starts within `QualityConfig.id_change_gap` periods (3 by default), or overlaps by at most 3 periods with equal values, and says to join them; `join_ids` joins them, from `successors={"OLD": "NEW"}` or the report's pairs. `early_end` and `late_start` stay silent for a column in such a pair.
 - **`qf.check` `zeros_for_missing` (WARNING) and `qf.fix` `zeros_to_missing` (lossy): zeros that are missing values.** `zeros_for_missing` names exact zero returns that rounding does not explain, leaving out market closures (a quarter of the columns, and two, zero together) and stale runs; `zeros_to_missing` blanks the zeros the report names, and needs `on=`.
@@ -22,6 +26,15 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`outliers` names a return below -100% as a typo** (census 1.1d, T-11): "cannot lose more than 100%: a typo, such as a value 100 times too large?"; "a total loss" is reserved for exactly -100% (within 1e-9).
+- **`qf.check` and `qf.fix` refuse Excel serial dates by name** (census 1.1d, T-15): an index of integers, or of datetimes within a second of 1970, from 20000 to 80000 is refused with `pd.to_datetime(frame.index, unit='D', origin='1899-12-30')`.
+- **`qf.check` names percent text in parentheses** (census 1.1d, T-17): the refusal of a non-numeric column says so and points to `qf.fix(frame, 'percent_text')`.
+- **`percent_units` names levels as levels** (census 1.1d, T-14): a NAV or a price reads "looks like levels ... convert with frame.pct_change()", not as a percent. A score is named as percent units with how to leave the check out (T-13).
+- **`id_change` advice is the call that runs** (census 1.1d, T-3): `qf.fix(frame, "join_ids", on=report, allow=("semantic",))`.
+- **`id_change` joins a signal's ticker change after its warm-up** (census 1.1d, T-4): the leading rows blank in every column are not a gap, so trailing-return signals join.
+- **`stale_to_missing` keeps a zero on a market closure** (census 1.1d, T-8).
+- **A warning from `qf.run` points at the caller's line** (census 1.1d, T-27): `run` passes its caller's stack level through.
+- **`duplicate_dates` advice names `keep_last_repeat`** (census 1.1d, T-20).
 - **`qf.check` says what a misfiled column is** (census round 1.1c, T-3, T-8, T-9): percent text such as `"0.53%"` is named with how to convert it, never with advice that leaves no column; a non-date index label such as `Total` is named as a summary row to drop; an outlying return the size of a split (-50% for 2-for-1) says to check the corporate actions; a frame with no columns is refused, not passed.
 - **`quality.frame` on the census's 50 funds** (findings T-7, T-10, T-13 to T-15, T-18, T-25, T-27 of round 1.1b).
   `check` read text dates such as ``31/01/2026`` with pandas' month-first guess, so 754 of a day-first file's

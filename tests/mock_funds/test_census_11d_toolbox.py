@@ -206,15 +206,15 @@ def test_ticker_change_with_a_reverse_split_joins_and_adjusts_to_the_truth(
     assert largest_gap(fixed.rename(columns={"WEN041N": "WEN041"}), expected) < 1e-9
 
 
-def test_join_advice_omits_allow_and_the_call_it_gives_is_refused_today(out: Path) -> None:
-    # Bug, low: the id_change message says to join with qf.fix(..., 'join_ids'); that call
-    # is refused, since join_ids is semantic and needs allow=('semantic',).
+def test_join_advice_names_the_call_that_runs(out: Path) -> None:
+    # Fixed in 1.0.7 (T-3): the id_change message gives join_ids with allow=('semantic',), and
+    # that call joins the two ids.
     raw = load(out, "aldwincle")
     report = qf.check(raw)
     [advice] = [m for m in messages(report, "id_change") if m.startswith("ALD039 ends")]
-    assert "Join them with qf.fix(..., 'join_ids')" in advice
-    with pytest.raises(QualityError, match="off until allowed"):
-        qf.fix(raw, "join_ids", on=report)
+    assert 'qf.fix(frame, "join_ids", on=report, allow=("semantic",))' in advice
+    joined = qf.fix(raw, "join_ids", on=report, allow=("semantic",)).frame
+    assert "ALD039NN" in joined.columns and "ALD039" not in joined.columns  # the chain's last id
 
 
 @pytest.mark.parametrize(
@@ -225,21 +225,18 @@ def test_join_advice_omits_allow_and_the_call_it_gives_is_refused_today(out: Pat
         ("buckden", "BUC031", "BUC031N"),
     ],
 )
-def test_signal_ticker_change_is_two_findings_today(
+def test_signal_ticker_change_joins_after_the_warm_up(
     out: Path, slug: str, old: str, new: str
 ) -> None:
-    # Gap, medium: on a signal file the trailing window leaves the new id blank for ~60 periods,
-    # so the gap is beyond id_change_gap and the change reads as an exit plus a late listing.
+    # Fixed in 1.0.7 (T-4): on a signal file, the leading rows blank in every column are a
+    # warm-up, not a gap, so the ticker change is one id_change and no exit or late listing.
     report = qf.check(load(out, slug, "signal"))
-    assert not messages(report, "id_change", old)
     assert any(
-        row["check"] == "early_end" and row["column"] == old
-        for row in report.findings.to_dict("records")
+        m.startswith(f"{old} ends") and f"{new} starts" in m for m in messages(report, "id_change")
     )
-    assert any(
-        row["check"] == "late_start" and row["column"] == new
-        for row in report.findings.to_dict("records")
-    )
+    rows = report.findings.to_dict("records")
+    assert not any(row["check"] == "early_end" and row["column"] == old for row in rows)
+    assert not any(row["check"] == "late_start" and row["column"] == new for row in rows)
 
 
 # Reverse and unadjusted splits.
@@ -288,11 +285,11 @@ def test_holiday_zeros_are_not_called_missing(out: Path, slug: str) -> None:
     assert not messages(qf.check(raw), "zeros_for_missing")
 
 
-def test_holiday_zeros_inside_a_stale_run_are_blanked_today(
+def test_holiday_zeros_inside_a_stale_run_are_kept(
     out: Path, clean: Callable[[str, tuple[str, ...]], Path]
 ) -> None:
-    # Bug, low: shilstone's stale run (78 zeros, one asset) holds 3 true holiday zeros; the
-    # stale_to_missing fix blanks them with the rest.
+    # Fixed in 1.0.7 (T-8): shilstone's stale run (78 zeros, one asset) holds 3 true holiday
+    # zeros, on market closures. stale_to_missing blanks the 75 others and keeps those 3.
     raw = load(out, "shilstone")
     report = qf.check(raw)
     assert messages(report, "stale_values", "SHI000") == [
@@ -301,8 +298,10 @@ def test_holiday_zeros_inside_a_stale_run_are_blanked_today(
     ]
     fixed = qf.fix(raw, "stale_to_missing", on=report, allow=("lossy",)).frame
     expected = truth(clean, "shilstone", ("stale_run",))
-    assert int(fixed["SHI000"].isna().sum()) == 78
-    assert int((fixed["SHI000"].isna() & (expected["SHI000"] == 0)).sum()) == 3
+    assert int(fixed["SHI000"].isna().sum()) == 75
+    holidays = ["2023-01-02", "2023-01-03", "2023-02-23"]  # the true zeros, on closure dates
+    assert all(float(fixed.loc[day, "SHI000"]) == 0.0 for day in holidays)
+    assert int((fixed["SHI000"].isna() & (expected["SHI000"] == 0)).sum()) == 0
     assert differences(fixed.drop(columns="SHI000"), expected.drop(columns="SHI000")) == 0
 
 
@@ -346,7 +345,7 @@ def test_stale_run_is_named_and_blanked_with_nothing_else_moved(
     report = qf.check(raw)
     assert len(messages(report, "stale_values", "SHI000")) == 1
     fixed = qf.fix(raw, "stale_to_missing", on=report, allow=("lossy",)).frame
-    assert int(fixed["SHI000"].isna().sum()) == 78
+    assert int(fixed["SHI000"].isna().sum()) == 75  # the 3 closure zeros are kept
     assert (
         differences(
             fixed.drop(columns="SHI000"),
@@ -359,14 +358,18 @@ def test_stale_run_is_named_and_blanked_with_nothing_else_moved(
 # Outliers, total losses, and percent units.
 
 
-def test_a_return_below_minus_one_is_named_a_total_loss_today(
+def test_a_return_below_minus_one_is_named_a_mistyped_value(
     out: Path, clean: Callable[[str, tuple[str, ...]], Path]
 ) -> None:
-    # Bug, high: polperro's POL010 on 2024-11-30 is -153.6%, a 100x fat finger of -1.54%. A simple
-    # return cannot fall below -100%, yet the check says "a total loss ... end the series there".
+    # Fixed in 1.0.7 (T-11): polperro's POL010 on 2024-11-30 is -153.6%, a 100x fat finger of
+    # -1.54%. A simple return cannot fall below -100%, so it is named a typo, not a total loss.
     raw = load(out, "polperro")
-    [message] = [m for m in messages(qf.check(raw), "outliers", "POL010") if "total loss" in m]
-    assert "loses 154% on 2024-11-30, a total loss" in message
+    [message] = [
+        m for m in messages(qf.check(raw), "outliers", "POL010") if "cannot lose more" in m
+    ]
+    assert "POL010 returns -153.6% on 2024-11-30: cannot lose more than 100%" in message
+    assert "a typo" in message
+    assert not any("total loss" in m for m in messages(qf.check(raw), "outliers", "POL010"))
     assert float(raw.loc["2024-11-30", "POL010"]) < -1.0
     assert float(truth(clean, "polperro", ("outlier",)).loc["2024-11-30", "POL010"]) > -0.5
 
@@ -399,36 +402,35 @@ def test_signal_scores_are_named_as_percent_units_today(out: Path, slug: str) ->
     assert all("returns look like percentages" in m for m in named)
 
 
-def test_nav_levels_are_named_as_percent_units_today(out: Path) -> None:
-    # Bug, medium: barnack's NAV holds levels (100.9, 100.8), not returns, and the check names
-    # them as percentages with the advice to divide by 100. percent_to_decimal then gives
-    # 1.009, which is a level, not a return.
+def test_nav_levels_are_named_as_levels_not_percent_units(out: Path) -> None:
+    # Fixed in 1.0.7 (T-14): barnack's NAV holds levels (100.9, 100.8), not returns. The check
+    # names them as levels, with the advice to convert with pct_change, not to divide by 100.
     nav = load(out, "barnack", "nav")
     named = messages(qf.check(nav), "percent_units")
-    assert len(named) == 2 and all("typical size 11" in m for m in named)
-    fixed = qf.fix(nav, "percent_to_decimal", allow=("semantic",)).frame
-    assert float(fixed.iloc[0, 0]) > 1.0
+    assert len(named) == 2 and all("looks like levels" in m for m in named)
+    assert all("frame.pct_change()" in m and "percentages" not in m for m in named)
 
 
 @pytest.mark.parametrize("slug", ["ilmington", "quenington"])
-def test_nav_levels_on_other_funds_are_named_as_percent_units_today(out: Path, slug: str) -> None:
-    # Bug, medium: the same misnaming on ilmington (quarterly) and quenington (its NAV file has a
-    # title and a Source line; the Source line is removed first).
+def test_nav_levels_on_other_funds_are_named_as_levels(out: Path, slug: str) -> None:
+    # Fixed in 1.0.7 (T-14): the same reading on ilmington (quarterly) and quenington (its NAV
+    # file has a title and a Source line; the Source line is removed first).
     nav = pd.read_csv(out / slug / f"{slug}_nav.csv", index_col=0, skiprows=2).iloc[:-1]
-    assert any("typical size" in m for m in messages(qf.check(nav), "percent_units"))
+    assert any("looks like levels" in m for m in messages(qf.check(nav), "percent_units"))
 
 
 # Excel dates, header notes, restated rows, percent text, summary rows.
 
 
 @pytest.mark.parametrize("slug", ["eyam", "nunney", "uffington"])
-def test_excel_serial_dates_are_read_as_1970_dates_today(out: Path, slug: str) -> None:
-    # Bug, medium: the NAV dates are Excel serials (42704). pandas reads an integer index as
-    # nanoseconds since 1970, so every row lands on 1970-01-01 and the check reports a repeat.
+def test_excel_serial_dates_are_refused_by_name(out: Path, slug: str) -> None:
+    # Fixed in 1.0.7 (T-15): the NAV dates are Excel serials (42704). pandas reads an integer
+    # index as nanoseconds since 1970, so the check refuses them and names the conversion.
     nav = load(out, slug, "nav")
     assert nav.index.dtype.kind in "iu"
-    [repeat] = [m for m in messages(qf.check(nav), "duplicate_dates")]
-    assert "the first 1970-01-01" in repeat
+    with pytest.raises(QualityError, match="Excel serial") as caught:
+        qf.check(nav)
+    assert "origin='1899-12-30'" in str(caught.value)
 
 
 def test_excel_serial_dates_convert_to_the_right_dates(out: Path) -> None:
@@ -488,17 +490,16 @@ def test_percent_text_and_summary_row_are_repaired_by_the_fixes(
 
 
 @pytest.mark.parametrize("slug", ["dunsford", "yoxford", "lavenham", "tideswell"])
-def test_parenthesised_percent_text_is_refused_with_generic_advice_today(
-    out: Path, slug: str
-) -> None:
-    # Gap, medium: a refusal of "(0.7406%)" says only "no column is numeric; convert the values to
-    # numbers first". It does not name percent text, parentheses, or the percent_text fix.
+def test_parenthesised_percent_text_is_refused_and_names_the_fix(out: Path, slug: str) -> None:
+    # Fixed in 1.0.7 (T-17): a refusal of "(0.7406%)" names percent text and parentheses, and
+    # points to qf.fix(frame, 'percent_text').
     nav = load(out, slug, "nav")
     with pytest.raises(QualityError) as caught:
         qf.check(nav)
     message = str(caught.value)
     assert "not numeric" in message
-    assert "percent_text" not in message and "parenthes" not in message.lower()
+    assert "percent text in parentheses" in message
+    assert "qf.fix(frame, 'percent_text')" in message
 
 
 def test_grinton_percent_text_after_skiprows_is_repaired(out: Path) -> None:
@@ -509,13 +510,14 @@ def test_grinton_percent_text_after_skiprows_is_repaired(out: Path) -> None:
 
 
 @pytest.mark.parametrize("slug", ["hartington", "buckden"])
-def test_restated_row_is_named_but_not_repaired_today(out: Path, slug: str) -> None:
-    # Gap, medium: the check names the repeated date, but its advice ("keep one row per date") has
-    # no fix behind it. drop_repeated_rows drops only exact repeats, so the wrong row stays.
+def test_restated_row_is_named_and_the_last_row_is_kept(out: Path, slug: str) -> None:
+    # Fixed in 1.0.7 (T-20): the check names the repeated date, and its advice names
+    # keep_last_repeat, which keeps the restatement (the last row) of each date.
     nav = load(out, slug, "nav")
-    assert messages(qf.check(nav), "duplicate_dates")
-    fixed = qf.fix(nav, "drop_repeated_rows").frame
-    assert int(fixed.index.duplicated().sum()) == 1
+    [advice] = messages(qf.check(nav), "duplicate_dates")
+    assert "keep_last_repeat" in advice
+    fixed = qf.fix(nav, "keep_last_repeat").frame
+    assert int(fixed.index.duplicated().sum()) == 0
 
 
 def test_restated_row_after_the_text_fix_is_still_a_repeat(out: Path) -> None:
@@ -566,11 +568,12 @@ def test_saved_rules_run_equals_the_notebook_calls(out: Path, tmp_path: Path, sl
     assert result.fixed is not None and result.fixed.headline() == notebook.headline()
 
 
-def test_explicit_successors_cannot_be_saved_in_a_rules_file_today() -> None:
-    # Gap, medium: join_ids takes successors= as a dict, but a rule holds only scalars and lists,
-    # so an explicit old-to-new pair cannot be written to a rules file.
-    with pytest.raises(QualityError, match="must be a str, int, float, bool"):
-        qf.Rules().fix("join_ids", successors={"ALD039": "ALD039N"})
+def test_explicit_successors_can_be_saved_in_a_rules_file(tmp_path: Path) -> None:
+    # Fixed in 1.0.7 (T-24): join_ids takes successors= as a dict, and a rules file holds it as an
+    # inline table of sorted pairs that reads back equal.
+    rules = qf.Rules().fix("join_ids", successors={"ALD039": "ALD039N"})
+    rules.to_toml(tmp_path / "rules.toml")
+    assert qf.Rules.from_toml(tmp_path / "rules.toml") == rules
 
 
 # Timing.
