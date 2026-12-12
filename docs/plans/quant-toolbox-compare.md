@@ -172,6 +172,9 @@ lists are shortened to their first and last. `c.style()` colours the breaking ce
   agent-efficiency measurement.
 - The performance-report application's `reconcile` calling `qf.compare` (the pack bumps its
   version).
+- A generated project around it: the [data-quality pack](data-quality-pack.md) gives a firm the
+  commands, notebooks, reports, and tests to run `qf.check`, `qf.fix`, and `qf.compare` on its
+  own sources.
 - Keys other than date and id (holdings by account, asset, and date): `compare(..., keys=[...])`
   for any table. The wide case comes first because it is the census's case.
 
