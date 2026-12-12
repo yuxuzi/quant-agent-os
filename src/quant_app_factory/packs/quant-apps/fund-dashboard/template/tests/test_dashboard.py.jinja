@@ -73,6 +73,24 @@ def test_returns_after_the_as_of_date_are_not_used(tmp_path: Path) -> None:
     assert view.periods_per_year == 252
 
 
+def test_levels_are_refused_before_the_page_is_built(tmp_path: Path) -> None:
+    days = business_days(60, dt.date(2024, 1, 2))
+    values = np.array([[100 * 1.01**step] for step in range(60)])
+    save_table(tmp_path / "nav.csv", Table(days, ["Fund"], values), made_by="test")
+
+    with pytest.raises(TableError, match=r"nav\.csv: column 'Fund': these look like levels"):
+        open_view(Settings(returns="nav.csv"), tmp_path)
+
+
+def test_a_file_of_percent_sized_values_says_the_unit_is_ambiguous(tmp_path: Path) -> None:
+    values = np.where(np.arange(30) % 2 == 0, 0.3, -0.25).reshape(-1, 1)
+    save_table(tmp_path / "returns.csv", Table(DAYS, ["Fund"], values), made_by="test")
+
+    view = open_view(Settings(returns="returns.csv"), tmp_path)
+
+    assert any("unit is ambiguous" in note and "read as fractions" in note for note in view.notes)
+
+
 def test_the_benchmark_column_is_compared_against_not_shown_as_a_book(tmp_path: Path) -> None:
     values = np.full((30, 2), 0.001)
     save_table(tmp_path / "returns.csv", Table(DAYS, ["Fund", "Index"], values), made_by="test")

@@ -77,9 +77,13 @@ def _checked(panel: Panel, path: Path) -> Panel:
     try:
         check_frequency(panel.dates, config.PERIODS_PER_YEAR)
     except TableError as error:
+        # The toolbox's advice names a setting this application does not have; keep the fact.
+        fact = str(error).split(" Set periods_per_year")[0]
         raise DataError(
-            f"{path}: {error} This application runs on {config.PERIODS_PER_YEAR} bars a year "
+            f"{path}: {fact} This application runs on {config.PERIODS_PER_YEAR} bars a year "
             "(PERIODS_PER_YEAR in config.py), so its lookbacks and annualized figures would be "
-            "wrong for these prices; change it there, or resample the prices."
+            "wrong for these prices. config.toml takes its data, signal, lag, study, and backtest "
+            "settings, but no periods setting; change PERIODS_PER_YEAR there, or resample the "
+            "prices."
         ) from None
     return panel

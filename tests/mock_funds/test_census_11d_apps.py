@@ -155,25 +155,30 @@ def _perf_config(work: Path, returns: str, extra: str = "") -> None:
 # Barnack: NAV levels, read as returns, crash the report and the dashboard
 
 
-def test_barnack_nav_levels_crash_the_report_today(
+def test_barnack_nav_levels_are_refused_before_the_report_is_drawn(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Bug, high: 'a traceback instead of a message is a bug'. The NAV file holds levels
-    (100.9142, 101.8415, ...), so the report reads them as returns and the chart step overflows."""
+    """Fixed in 1.0.7, high: the NAV file holds levels (100.9142, 101.8415, ...). It is refused
+    before any chart, with the advice to convert with pct_change, and no traceback."""
     _copy(census, "barnack", "nav", tmp_path)
     _perf_config(tmp_path, "barnack_nav.csv", PR_BENCH)
 
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 1
-    assert "OverflowError: cannot convert float infinity to integer" in done.stderr
+    line = _last_line(done.stderr)
+    assert (
+        "these look like levels (NAV 100, 101.3, ...), not returns; convert with pct_change."
+        in line
+    )
+    assert "Traceback" not in done.stderr
     assert not list(tmp_path.glob("reports/*/report.md"))
 
 
-def test_barnack_nav_levels_crash_the_dashboard_build_today(
+def test_barnack_nav_levels_are_refused_before_the_dashboard_is_built(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Bug, high: the same overflow in the dashboard's build, with no page written."""
+    """Fixed in 1.0.7, high: the same levels refused by the dashboard's build, with no page."""
     _copy(census, "barnack", "nav", tmp_path)
     (tmp_path / "config.toml").write_text(
         f'returns = "barnack_nav.csv"\n{PR_BENCH}', encoding="utf-8"
@@ -182,7 +187,8 @@ def test_barnack_nav_levels_crash_the_dashboard_build_today(
     done = _run(apps["fund-dashboard"], tmp_path, "build")
 
     assert done.returncode == 1
-    assert "OverflowError: cannot convert float infinity to integer" in done.stderr
+    assert "these look like levels (NAV 100, 101.3, ...), not returns" in _last_line(done.stderr)
+    assert "Traceback" not in done.stderr
     assert not (tmp_path / "dashboard" / "index.html").exists()
 
 
@@ -214,12 +220,11 @@ def test_monthly_and_weekly_prices_are_refused_naming_a_constant_not_a_setting_t
     assert "unknown keys periods_per_year" in _last_line(again.stderr)
 
 
-def test_quant_lab_names_a_periods_setting_its_config_refuses_today(
+def test_quant_lab_names_what_its_config_takes_instead_of_a_periods_setting(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Bug, medium: quant-lab's refusal says 'Set periods_per_year = 12 (monthly)', but its
-    config.toml refuses that key. 1.0.6's P-17 fixed this message for strategy-backtest only;
-    the same advice still comes back here. Release 1.0.7: the message changes, no name does."""
+    """Fixed in 1.0.7, medium: quant-lab's refusal no longer advises a periods_per_year setting.
+    It names PERIODS_PER_YEAR in config.py, and says what the config takes instead."""
     _prices(census, "barnack", tmp_path)
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
 
@@ -227,7 +232,9 @@ def test_quant_lab_names_a_periods_setting_its_config_refuses_today(
 
     assert done.returncode == 1
     line = _last_line(done.stderr)
-    assert "Set periods_per_year = 12 (monthly), or auto to infer it." in line
+    assert "Set periods_per_year" not in line
+    assert "PERIODS_PER_YEAR in config.py" in line
+    assert "config.toml takes its data, signal, lag, study, and backtest settings" in line
     assert "Traceback" not in done.stderr
 
     (tmp_path / "config.toml").write_text(
@@ -395,13 +402,12 @@ def test_eyam_percent_points_are_refused_when_a_loss_passes_minus_one_percent(
     assert _last_line(done.stderr).endswith('set returns_unit = "percent".')
 
 
-def test_eyam_percent_points_all_within_one_percent_are_read_as_fractions_silently_today(
+def test_eyam_percent_points_within_one_are_read_as_fractions_with_a_unit_note(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, high: the file's values are percent points, all inside -1 to 1 (scaled by 0.4 here),
-    so the refusal never fires. The report reads them as fractions and prints an annual return of
-    about 90% and a volatility of about 140%, with no note. Release 1.0.7: the unit check could
-    name a file whose values are all percent-sized."""
+    """Fixed in 1.0.7, high: the file's values are percent points, all inside -1 to 1 (scaled by
+    0.4 here), so the refusal does not fire and the figures are still read as fractions (about 90%
+    a year). The data notes now say the unit is ambiguous and which reading was used."""
     (tmp_path / "eyam_small.csv").write_text("\n".join(_eyam_iso(census, 0.4)) + "\n")
     _perf_config(tmp_path, "eyam_small.csv", PR_BENCH)
 
@@ -411,7 +417,9 @@ def test_eyam_percent_points_all_within_one_percent_are_read_as_fractions_silent
     row = _fund_row(tmp_path)
     assert row["Ann. return"] > 0.8
     assert row["Ann. vol"] > 1.0
-    assert "percent" not in _notes(tmp_path).lower()
+    notes = _notes(tmp_path)
+    assert "the unit is ambiguous" in notes
+    assert "read as fractions (1 = 100%)" in notes
 
 
 # Orford: title lines, and a restated row
