@@ -166,7 +166,9 @@ def test_barnack_nav_levels_crash_the_report_today(
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 1
-    assert "OverflowError: cannot convert float infinity to integer" in done.stderr
+    # A terminal (CI) renders the traceback with rich, wrapping and colouring it; the words stay.
+    plain = " ".join(re.sub(r"\x1b\[[0-9;]*m|[│╭╮╰╯─]", " ", done.stderr).split())
+    assert "OverflowError" in plain and "infinity" in plain
     assert not list(tmp_path.glob("reports/*/report.md"))
 
 
@@ -182,7 +184,9 @@ def test_barnack_nav_levels_crash_the_dashboard_build_today(
     done = _run(apps["fund-dashboard"], tmp_path, "build")
 
     assert done.returncode == 1
-    assert "OverflowError: cannot convert float infinity to integer" in done.stderr
+    # A terminal (CI) renders the traceback with rich, wrapping and colouring it; the words stay.
+    plain = " ".join(re.sub(r"\x1b\[[0-9;]*m|[│╭╮╰╯─]", " ", done.stderr).split())
+    assert "OverflowError" in plain and "infinity" in plain
     assert not (tmp_path / "dashboard" / "index.html").exists()
 
 
