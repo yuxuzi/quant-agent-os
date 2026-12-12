@@ -7,8 +7,9 @@
 #
 #     uv run python examples/toolbox-tutorial/8_quality_frame.py
 #
-# It writes nothing, and ignores the folder argument the other chapters take. It needs the
-# `pandas` extra, which the tutorial's setup installs.
+# It takes no folder argument. Its only output is the saved rules in toolbox-tutorial-out/quality
+# (section 9), written from the repository root. It needs the `pandas` extra, which the tutorial's
+# setup installs.
 
 # %%
 from __future__ import annotations
@@ -98,3 +99,30 @@ after = qf.check(units.frame, periods_per_year=252)
 print(f"\nafter: {len(after.findings)} findings")
 show(after.findings[["check", "column", "message"]])
 print(f"fix classes: {qf.FIXES}")
+
+
+# %%
+# 9. Save the rules: what you decided here, as data a scheduled job can run. The file names checks
+# and fixes; big_moves is a function of yours, supplied by name when the job runs.
+rules = (
+    qf.Rules(kind="returns")
+    .check("outliers", outlier_mads=8)
+    .check("early_end")
+    .check("missing_values")
+    .check("big_moves")
+    .severity(outliers="error")
+    .fix("sort_dates")
+    .fix("drop_repeated_rows")
+    .fix("ffill", limit=2)
+    .allow("lossy")
+)
+OUT = Path("toolbox-tutorial-out") / "quality"
+OUT.mkdir(parents=True, exist_ok=True)
+rules.to_toml(OUT / "quality.toml")
+print((OUT / "quality.toml").read_text(encoding="utf-8"))
+same = qf.Rules.from_toml(OUT / "quality.toml")
+print(f"read back equal: {same == rules}")
+saved = qf.run(sleeves, same, functions={"big_moves": big_moves})
+print(f"\n{len(saved.report.findings)} findings; the fixed frame has {len(saved.frame)} rows")
+show(saved.report.findings[["check", "severity", "column", "count", "message"]])
+print(f"changed cells: {0 if saved.fixed is None else len(saved.fixed.changes)}")

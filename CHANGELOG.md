@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Quant Toolbox saves data-quality rules as TOML** (`qf.Rules`, `qf.run`; [decision 0040](docs/decisions/0040-quality-rules-in-toml.md)): a notebook's checks and fixes run from a file the job reads, with a firm's own functions supplied by name.
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the
