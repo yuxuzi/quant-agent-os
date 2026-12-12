@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+Found by the census's round 1.1d (the findings are in `examples/mock-funds/census/findings-11d/`).
+
+- **Data messages name the fault** (R-2, R-3, R-4, R-5, R-11): accounting parentheses such as `(0.53%)` are named as a negative, with the fraction to write; a title or footer line is named as one; a repeated date names the date and both its lines; a column of text says it holds text; dates that are Excel serial numbers are named, with an example, in `list_datasets` and in the refusal.
+- **Analytics name identifier changes and one bad cell** (R-8, R-9, R-10): an id that starts where another ends within three periods is named as an identifier change, in the left-out note and the delisting warning (the -30% convention is unchanged); one cell far outside a small series is named as a typo, not as percentages.
+- **Applications refuse levels and say when a unit is ambiguous** (P-1, P-11, P-16): performance-report and fund-dashboard refuse a NAV file before charting, instead of crashing; a file read as fractions with percent-sized values gets a data note naming the reading; quant-baseline no longer advises a `periods_per_year` setting its config refuses. Packs quant-apps 2.5.6 (which also carries 2.5.5's strict-mypy typing of alpha-research and strategy-backtest's data.py, published from main after 1.0.6) and quant-baseline 4.2.7.
+
 ## [1.0.6] - 2026-12-11
 
 ### Fixed

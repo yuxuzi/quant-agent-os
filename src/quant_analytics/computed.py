@@ -118,8 +118,9 @@ def _return_cause(value: float, values: Sequence[float]) -> str:
     """Say what a bad simple return most likely is, given the series it sits in.
 
     Exactly -1 is a total loss, and the tools need the series to end before it. Below -1 in a
-    series of typical size above 0.2 (or at least 1.5 in size) reads as percentages or a value
-    100 times too large; any other is named as an unexplained value.
+    series of typical size above 0.2 reads as percentages. Below -1 in a series of typical size
+    0.2 or less, a value at least 1.5 in size is one cell far outside the rest, named as such;
+    any other is named as an unexplained value.
     """
     if not math.isfinite(value):
         return "the value is not a finite number"
@@ -130,11 +131,13 @@ def _return_cause(value: float, values: Sequence[float]) -> str:
         )
     finite = [abs(v) for v in values if math.isfinite(v)]
     typical = statistics.median(finite) if finite else 0.0
-    if typical > 0.2 or abs(value) >= 1.5:
+    if typical > 0.2:
         return (
             "the series looks like percentages, or the value is mistyped (100 times too large); "
             "give them as fractions, 0.01 for 1%"
         )
+    if abs(value) >= 1.5:
+        return "that one value is far outside the rest of the series: a typo"
     return "the tools take simple returns above -1, so check this value"
 
 

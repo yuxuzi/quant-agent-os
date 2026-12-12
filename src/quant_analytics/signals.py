@@ -126,6 +126,30 @@ def _stopped(panel: Panel) -> list[str]:
     ]
 
 
+def _identifier_changes(panel: Panel, stopped: list[str], delisting_return: float) -> list[str]:
+    """Warn about each stopped instrument that ends where another one starts, within 3 periods.
+
+    Such a pair is one asset under two identifiers, so the delisting loss may be wrong. The
+    convention is unchanged: the warning only says so.
+    """
+    valid = np.isfinite(panel.returns)
+    first = np.argmax(valid, axis=0)
+    last = panel.returns.shape[0] - 1 - np.argmax(valid[::-1], axis=0)
+    warnings: list[str] = []
+    for name in stopped:
+        at = list(panel.instruments).index(name)
+        for other_at, other in enumerate(panel.instruments):
+            if other == name or not valid[:, other_at].any():
+                continue
+            if 1 <= first[other_at] - last[at] <= 3:
+                warnings.append(
+                    f"{name} ends where {other} starts: an identifier change, not a delisting? "
+                    f"its {delisting_return:.0%} delisting loss may be wrong."
+                )
+                break
+    return warnings
+
+
 def _common_warnings(panel: Panel, lag: int, delisting_return: float) -> list[str]:
     warnings: list[str] = []
     finite = panel.returns[np.isfinite(panel.returns)]
@@ -150,6 +174,7 @@ def _common_warnings(panel: Panel, lag: int, delisting_return: float) -> list[st
             f"is treated as delisted and earns {delisting_return:.0%} once. Pass "
             "delisting_return 0 if they are not delistings."
         )
+        warnings += _identifier_changes(panel, stopped, delisting_return)
     return warnings
 
 

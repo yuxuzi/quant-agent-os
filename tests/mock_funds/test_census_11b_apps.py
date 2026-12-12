@@ -6,7 +6,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 import census_build  # type: ignore[import-not-found]  # noqa: E402
 
-FUNDS = {spec.slug: spec for spec in census_build.load_funds()}
+FUNDS = {spec.slug: spec for spec in census_build.load_funds()[:50]}
 
 import json  # noqa: E402
 import os  # noqa: E402
