@@ -581,7 +581,8 @@ def _apply(
             dropped += _drop_rows(work, name, _restated_rows(pd, work), changes)
         elif name == "drop_flagged_rows":
             assert marks is not None  # on was required above
-            dropped += _drop_rows(work, name, marks[work.rows].any(axis=1), changes)
+            flagged = np.asarray(marks[work.rows].any(axis=1), dtype=bool)
+            dropped += _drop_rows(work, name, flagged, changes)
         elif name in _NAMED_FIXES:
             assert on is not None  # the report was required above
             selected = _cells(_named_mask(pd, frame, on, _NAMED_FIXES[name]), work)
