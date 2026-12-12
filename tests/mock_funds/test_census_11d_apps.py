@@ -277,7 +277,8 @@ def test_dunsford_percent_text_is_refused_with_the_percent_advice_in_both_report
         assert done.returncode == 1
         assert _last_line(done.stderr).endswith(
             "'0.6089%' is not a number; it is percent text: write it as a number (1.5 for 1.5%), "
-            "or add a loader for the file."
+            "add a loader for the file, or, in Python, read it with "
+            "load_csv(path, percent_text=True)."
         )
 
 
