@@ -35,12 +35,14 @@ ASSETS = {
 }
 WEIGHTS = {"A": 0.5, "B": 0.3, "C": 0.2}
 POLICY = PermissionPolicy(granted=PermissionPolicy().granted | {Permission.READ_LOCAL_DATA})
-# Zeros on a closure (2024-03-07) leave the counts (census round 1.1d, T-8). A's run of three
-# zeros (Wed to Thu, the closure) still counts: it includes zeros on two dates that are not
-# closures. Its three non-closure zeros are also scattered, of 8.
+# Zeros on the closure (2024-03-07) are true, so the counts leave them out (census round 1.1d,
+# R-7): A's run of three still counts, since two of its zeros fall on open days, and B's two zeros
+# are still a share above 5%, since one of them falls on an open day.
 EXPECTED = [
     "Exact zero returns suggest carried-forward prices in 1 asset: A (3 of 8 exact zero, longest "
     "run 3). The figures use the returns as given.",
+    "1 asset has scattered exact zero returns, which a computed return almost never is: B (1 of 8)."
+    " They may be missing values written as 0; the figures use the returns as given.",
     "1 weekday(s) have an exact zero return for every asset (2024-03-07): a market closure carried "
     "forward, or no new prices. The figures count them as trading days.",
 ]
@@ -51,7 +53,7 @@ def test_runs_shares_and_a_closure_are_named_with_their_counts() -> None:
 
 
 def test_without_dates_the_closure_is_not_checked_but_the_runs_are() -> None:
-    assert carried_forward_warnings(ASSETS, None) == EXPECTED[:1]
+    assert carried_forward_warnings(ASSETS, None) == EXPECTED[:2]
 
 
 def test_a_lone_zero_and_weekend_zeros_are_not_warned_about() -> None:
@@ -88,7 +90,7 @@ def test_the_figures_are_the_same_with_the_warnings_as_without_them() -> None:
     assert record.output is not None
     assert record.output["volatility"] == pytest.approx(expected.volatility)
     warnings = record.output["warnings"]
-    assert EXPECTED[0] in warnings and EXPECTED[1] not in warnings  # no dates: no closure note
+    assert EXPECTED[0] in warnings and EXPECTED[2] not in warnings  # no dates: no closure note
 
 
 def _store(tmp_path: Path, text: str) -> DirectoryDatasetStore:
