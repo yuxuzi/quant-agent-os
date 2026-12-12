@@ -223,9 +223,12 @@
     "Fixed": "dataclass(frame: Any, changes: Any, applied: tuple[str, ...], moved: int, dropped: int)",
     "FrameReport": "dataclass(report: QualityReport, findings: Any, mask: Any)",
     "Profile": "dataclass(name: str, rows: int, columns: int, summary: Any, missing_by_date: Any, duplicates: Any, frequency: str, dates_sorted: bool, info: str)",
+    "Rules": "dataclass(kind: Kind, check_steps: tuple[_Step, ...], levels: tuple[tuple[str, Severity], ...], fix_steps: tuple[_Step, ...], allowed: tuple[str, ...])",
+    "Run": "dataclass(report: FrameReport, fixed: Fixed | None, frame: Any)",
     "check": "def(frame: 'Any', *checks: 'Any', kind: 'Kind' = 'returns', config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None, **options: 'Any') -> 'FrameReport'",
     "explore": "def(data: 'Any', *, name: 'str' = 'data') -> 'Profile'",
-    "fix": "def(frame: 'Any', *fixes: 'str', on: 'FrameReport | None' = None, allow: 'tuple[str, ...]' = (), **options: 'Any') -> 'Fixed'"
+    "fix": "def(frame: 'Any', *fixes: 'str', on: 'FrameReport | None' = None, allow: 'tuple[str, ...]' = (), **options: 'Any') -> 'Fixed'",
+    "run": "def(frame: 'Any', rules: 'Rules', *, functions: 'Mapping[str, Any] | None' = None) -> 'Run'"
   },
   "quant_toolbox.report": {
     "Block": "union: CalloutBlock | ChartBlock | GroupBlock | TableBlock | TextBlock",
