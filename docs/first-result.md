@@ -7,7 +7,7 @@ once the packages were downloaded.
 ## 1. Install and add the file
 
 ```bash
-uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.6"
+uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.7"
 qaos init
 qaos data add returns.csv          # the id is the file's name: returns
 qaos data list
@@ -39,7 +39,7 @@ with open_platform() as platform:
 ```
 
 ```bash
-uv run --no-project --with "quant-agent-os[analytics] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.6" python first_result.py
+uv run --no-project --with "quant-agent-os[analytics] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.7" python first_result.py
 ```
 
 A warning that there is no knowledge store is expected: the research tools need `qaos ingest`, and
