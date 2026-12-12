@@ -177,6 +177,8 @@ def _percent_units(subject: Subject, config: QualityConfig) -> list[Finding]:
 NORMAL_MAD = 1.4826  # standard deviations per median absolute deviation, for a normal series
 LEVERAGE_TOLERANCE = 1e-12  # float noise allowed above a leverage limit
 MIN_OUTLIER_VALUES = 10  # fewer finite values than this and a column's MAD is not used
+SHARED_EDGE_COLUMNS = 3  # this many columns starting late (or ending early) together, and
+SHARED_EDGE_SHARE = 1 / 3  # this share of the frame, is a panel's shape, not one asset's problem
 
 
 def _grid(subject: Subject) -> FloatArray:
@@ -690,6 +692,18 @@ def _edges(subject: Subject) -> dict[str, tuple[dt.date, dt.date]]:
     return edges
 
 
+def _exceptions(findings: list[Finding], subject: Subject) -> list[Finding]:
+    """``findings``, unless so many columns share the edge that it is the frame's shape.
+
+    Futures contracts start and expire in turn, and a panel of managers often has a last month
+    some have not reported yet. When at least `SHARED_EDGE_COLUMNS` columns, and at least
+    `SHARED_EDGE_SHARE` of the frame, start late (or end early), that is how the data is made, not
+    one asset's problem: `lifetimes` and `late_periods` check such a panel column by column.
+    """
+    shared = len(findings) >= max(SHARED_EDGE_COLUMNS, SHARED_EDGE_SHARE * len(subject.columns))
+    return [] if shared else findings
+
+
 def _early_end(subject: Subject, config: QualityConfig) -> list[Finding]:
     """A column whose last value is before the last date while another column still has values."""
     edges = _edges(subject)
@@ -725,7 +739,7 @@ def _early_end(subject: Subject, config: QualityConfig) -> list[Finding]:
                 "or a delisting?"
             )
         findings.append(Finding(message, column=name, dates=tuple(blanks), count=count))
-    return findings
+    return _exceptions(findings, subject)
 
 
 def _late_start(subject: Subject, config: QualityConfig) -> list[Finding]:
@@ -751,7 +765,7 @@ def _late_start(subject: Subject, config: QualityConfig) -> list[Finding]:
                 count=count,
             )
         )
-    return findings
+    return _exceptions(findings, subject)
 
 
 def _duplicate_column(subject: Subject, config: QualityConfig) -> list[Finding]:
