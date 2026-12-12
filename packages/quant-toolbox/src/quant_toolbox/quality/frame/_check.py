@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 
 from quant_toolbox._optional import require
-from quant_toolbox.data import TableError, infer_frequency, parse_dates
+from quant_toolbox.data import TableError, infer_frequency, parse_dates, percent_value
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality._checks import CHECKS, run_checks
 from quant_toolbox.quality._model import (
@@ -196,13 +196,47 @@ def _day(pd: Any, value: object, columns: int = 0) -> dt.date:
         ) from problem
 
 
+EXCEL_SERIALS = (20000, 80000)  # Excel serial dates from 1954 to 2119 (census 1.1d, T-15)
+_EPOCH_WINDOW = (0, 1_000_000_000)  # 1970-01-01 00:00:00 to 00:00:01, in nanoseconds
+
+
+def _excel_serials(pd: Any, index: Any) -> None:
+    """Refuse an index of Excel serial dates that pandas read as integers or nanoseconds.
+
+    pandas reads an integer 42704 as 42704 nanoseconds after 1970, so every row lands on the same
+    day. An index of integers, or of datetimes within a second of 1970, whose integers are all in
+    `EXCEL_SERIALS` is refused, with the conversion that reads them.
+    """
+    values = list(index)
+    if not values or isinstance(values[0], (bool, np.bool_)):
+        return
+    if all(isinstance(value, (int, np.integer)) for value in values):
+        integers = [int(value) for value in values]
+    elif all(isinstance(value, pd.Timestamp) for value in values):
+        integers = [value.value for value in values]
+        if not all(_EPOCH_WINDOW[0] <= value < _EPOCH_WINDOW[1] for value in integers):
+            return
+    else:
+        return
+    low, high = EXCEL_SERIALS
+    if all(low <= value <= high for value in integers):
+        raise QualityError(
+            f"the index holds {len(integers)} integers from {min(integers)} to {max(integers)}, "
+            "which pandas reads as nanoseconds after 1970, not dates: these are Excel serial "
+            "dates. Convert them with frame.index = pd.to_datetime(frame.index, unit='D', "
+            "origin='1899-12-30') first."
+        )
+
+
 def _dates(pd: Any, index: Any, columns: int = 0) -> list[dt.date]:
     """The frame's index as dates; ``columns`` is the frame's width, as `_day` takes it.
 
     Text written day first or month first (31/01/2026, 01-31-2026) is read in whichever order reads
     every value, as `parse_dates` does, never by pandas' month-first guess; when both orders read
-    every value the index is refused. Anything else is read as pandas reads one value.
+    every value the index is refused. Anything else is read as pandas reads one value. Excel
+    serial dates are refused (`_excel_serials`).
     """
+    _excel_serials(pd, index)
     values = list(index)
     texts = [value for value in values if isinstance(value, str)]
     if texts and len(texts) == len(values) and all(map(_DAY_OR_MONTH_FIRST.fullmatch, texts)):
@@ -224,10 +258,21 @@ def _numbers(frame: Any, name: str, verb: str) -> Any:
         bad = next((column for column in frame.columns if not _is_numeric(frame[column])), None)
         which = f"column {bad!r}" if bad is not None else "a column"
         texts = [] if bad is None else [v for v in frame[bad] if isinstance(v, str)]
+        percent = [text for text in texts if percent_value(text) is not None]
         if texts and all(text.strip().endswith("%") for text in texts):
             advice = (
                 f"it holds percent text such as {texts[0]!r}; convert it to fractions first, such "
                 f"as frame[{bad!r}].str.rstrip('%').astype(float) / 100."
+            )
+        elif percent:
+            parentheses = (
+                " in parentheses (an accounting negative)"
+                if any("(" in text for text in percent)
+                else ""
+            )
+            advice = (
+                f"it holds percent text{parentheses}, such as {percent[0]!r}; run "
+                "qf.fix(frame, 'percent_text') first, which turns each into its fraction."
             )
         elif frame.select_dtypes("number").shape[1]:
             advice = "pass the numeric columns, such as frame.select_dtypes('number')."
