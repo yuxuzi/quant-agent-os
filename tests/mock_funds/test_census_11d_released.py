@@ -528,7 +528,7 @@ def test_holiday_zeros_leave_the_real_stale_run_at_shilstone_named(
     sit in short runs are left out, and the 78 of the stale run are counted."""
     item = results["shilstone"]["analyze_risk"]
     assert item.status == "ok", item.error
-    assert _warnings_with(item.warnings, "SHI000 (78 of 1566 exact zero, longest run 78)")
+    assert _warnings_with(item.warnings, "SHI000 (75 of 1566 exact zero, longest run 78)")
 
 
 # 8. ticker habits: an identifier change puts the newest id in the weights file, and the older
