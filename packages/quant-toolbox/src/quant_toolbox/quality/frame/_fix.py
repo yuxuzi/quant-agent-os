@@ -21,6 +21,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from quant_toolbox._optional import require
+from quant_toolbox._zeros import closure_rows
 from quant_toolbox.data import TableError, merge_identifiers, percent_value
 from quant_toolbox.quality._checks import id_change_pair, split_factor
 from quant_toolbox.quality._model import QualityConfig, QualityError
@@ -277,8 +278,10 @@ def _cell_fix(
     elif fix == "scale":
         new = old * options["factor"]
     elif fix == "stale_to_missing":
-        # A stale run's cells on their own asset: they are blanked, never the whole date.
-        new = np.full(old.shape, np.nan)
+        # A stale run's cells on their own asset are blanked, never the whole date; a zero on a
+        # market closure (`_zeros.closure_rows`) is real data, so it stays (T-8).
+        shut = closure_rows(old == 0.0)
+        new = np.where(shut[:, None] & (old == 0.0), old, np.nan)
     elif fix == "zeros_to_missing":
         new = np.where(old == 0.0, np.nan, old)
     elif fix == "adjust_split":

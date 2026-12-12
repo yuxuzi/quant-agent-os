@@ -202,9 +202,12 @@ def test_split_is_named_as_a_split_to_check_against_corporate_actions(
 
     outlier = [t for t in texts if "robust standard deviations from its median" in t]
     assert len(outlier) == 1
-    assert re.search(r"the largest -(4[89]|5\d)\.\d\d% on 20\d\d-\d\d-\d\d", outlier[0])
+    assert re.search(
+        r"-(4[89]|5\d)\.\d\d% on 20\d\d-\d\d-\d\d is the size of an unadjusted 2-for-1 split",
+        outlier[0],
+    )
     assert (
-        "is the size of a split (a 2-for-1 split left unadjusted reads as -50%): "
+        "is the size of an unadjusted 2-for-1 split (or 1-for-2 reverse split): "
         "check the corporate actions" in " ".join(texts)
     )
 

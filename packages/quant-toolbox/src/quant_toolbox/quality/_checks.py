@@ -20,7 +20,7 @@ import numpy as np
 from quant_toolbox._ids import SAME_VALUE, id_pairs
 from quant_toolbox._splits import split_factor as _split_factor
 from quant_toolbox._types import FloatArray
-from quant_toolbox._zeros import SCATTERED_SHARE, rounding_zeros
+from quant_toolbox._zeros import SCATTERED_SHARE, closure_rows, rounding_zeros
 from quant_toolbox.data import (
     OUTLIER_MADS,
     CalendarError,
@@ -289,14 +289,11 @@ def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
     return findings
 
 
-CLOSURE_SHARE = 0.25  # zeros on a date when this share of the columns (and two) are zero together
-
-
 def _zeros_for_missing(subject: Subject, config: QualityConfig) -> list[Finding]:
     """Exact zero returns that rounding does not explain: a missing value written as 0.
 
-    A zero on a date when at least a quarter of the columns, and at least two, are zero together is
-    a market closure, which is real data. So is a run of zeros as long as a stale run, which
+    A zero on a date that is a market closure (`_zeros.closure_rows`: every asset zero, or a
+    quarter of at least three) is real data. So is a run of zeros as long as a stale run, which
     `stale_values` names. The rest is flagged as `carried_forward` flags scattered zeros: more than
     `SCATTERED_SHARE` of the column's values, and more than three times what rounding would give.
     """
@@ -304,8 +301,7 @@ def _zeros_for_missing(subject: Subject, config: QualityConfig) -> list[Finding]
         return []
     values = {name: subject.column(name) for name in subject.columns}
     zero = {name: np.isfinite(values[name]) & (values[name] == 0.0) for name in subject.columns}
-    together = np.column_stack([zero[name] for name in subject.columns]).sum(axis=1)
-    closed = together >= max(2, math.ceil(CLOSURE_SHARE * len(subject.columns)))
+    closed = closure_rows(np.column_stack([zero[name] for name in subject.columns]))
     threshold = _stale_threshold(config, subject.periods_per_year)
     findings = []
     for name in subject.columns:

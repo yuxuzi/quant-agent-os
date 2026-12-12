@@ -93,8 +93,8 @@ def _repeated(day: dt.date, lines: tuple[int, int] | None = None) -> str:
     """The refusal for a date on two rows: which rows, if known, and which one to keep."""
     where = f" (lines {lines[0]} and {lines[1]})" if lines is not None else ""
     return (
-        f"{day} appears twice{where}: a restatement? keep the row that is right and remove the "
-        "other."
+        f"Dates must be unique and ascending: {day} appears twice{where}: a restatement? keep the "
+        "row that is right and remove the other."
     )
 
 

@@ -190,7 +190,10 @@ def test_outlier_at_hartsdown_is_named_in_every_call(
         item = observed["hartsdown"][call]
         assert item.status == "ok", (call, item.error)
         (named,) = [w for w in item.warnings if w.startswith("HAR040 has 1 return(s) more than")]
-        assert "the largest -49.51% on" in named, (call, named)
+        assert "-49.51% on 2024-11-26 is the size of an unadjusted 2-for-1 split" in named, (
+            call,
+            named,
+        )
 
 
 def test_outlier_at_hartsdown_moves_risk_volatility_away_from_the_fund_figure_today(

@@ -44,7 +44,6 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - **`load_csv` refuses Excel serial dates by name** (census 1.1d, P-8): a date column of integers from 20000 to 80000 is refused with the serial numbers named, and the ISO format asked for, before the one-row-per-asset advice.
 - **`load_csv` names a title above the header, and a footnote below the data** (census 1.1d, P-12): the title's line and the header's line are named, and a last line of one text cell is named as a footnote.
 - **`load_csv` names a repeated date with both lines** (census 1.1d, P-13): "2026-06-30 appears twice (lines 41 and 42): a restatement? keep the row that is right and remove the other." `Table` gives the same advice for a repeated date it is given.
-- **The frequency advice names no config key** (census 1.1d, P-16): "State the frequency (periods per year)" replaces "Set periods_per_year in config.toml", since some applications do not have that key; each application adds its own setting in its own message.
 
 ## [1.0.6] - 2026-12-11
 

@@ -220,12 +220,11 @@ def test_a_repeated_date_names_both_lines_and_says_which_to_keep(tmp_path: Path)
     )
 
 
-# P-16: the frequency advice names no config key.
+# P-16: the frequency advice names the config key; an application that does not have it strips it.
 
 
-def test_a_series_too_short_to_infer_asks_for_the_frequency_not_a_config_key() -> None:
+def test_a_series_too_short_to_infer_names_the_config_key_applications_strip() -> None:
     with pytest.raises(TableError) as found:
         infer_frequency([dt.date(2024, 1, 31)])
 
-    assert "State the frequency (periods per year)." in str(found.value)
-    assert "config.toml" not in str(found.value)
+    assert "Set periods_per_year in config.toml." in str(found.value)
