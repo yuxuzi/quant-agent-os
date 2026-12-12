@@ -151,12 +151,18 @@ def test_split_bar_is_named_as_split_sized(out: Path, slug: str) -> None:
 
 
 @pytest.mark.parametrize("slug", SPLIT_FUNDS)
-def test_split_like_finds_nothing_on_returns_today(out: Path, slug: str) -> None:
-    # The default kind is "returns", where a split is a price-level ratio the returns do not show.
-    result = qf.check(load(out, slug, "returns"), "split_like")
-    assert result.findings.empty
-    assert result.report.checked == ()
-    assert "split_like" in result.report.skipped
+def test_split_like_names_the_split_bar_on_returns(out: Path, slug: str) -> None:
+    # Fixed (T-3, T-4, 1.1 step 2b): split_like runs on returns, so the bar that is the size of
+    # an unadjusted 2-for-1 split is named as one, not only as an outlier; the check is not skipped.
+    data = load(out, slug, "returns")
+    column = f"{slug[:3].upper()}001"
+    bar = int(np.nanargmin(data[column].to_numpy(dtype=float)))
+    result = qf.check(data, "split_like")
+    assert "split_like" in result.report.checked
+    [row] = findings_on(result, column)
+    assert row["check"] == "split_like"
+    assert str(data.index[bar]) in [str(day) for day in row["dates"]]
+    assert "the size of an unadjusted 2-for-1 split" in row["message"]
 
 
 # Ticker change: the old id blank after 60% of the history, the new id blank before.
@@ -315,16 +321,18 @@ def test_drop_flagged_rows_on_a_stale_run_drops_whole_dates_today(out: Path) -> 
     assert len(dropped) == flagged_dates * data.shape[1]
 
 
-def test_scale_on_a_split_bar_gives_the_wrong_return_today(out: Path) -> None:
-    # No fix adjusts a split. scale on the flagged bar gives 2 x (-0.51), not (1 + r) x 2 - 1.
+def test_adjust_split_gives_the_split_adjusted_return(out: Path) -> None:
+    # Fixed (T-12, 1.1 step 2b): adjust_split sets the bar to (1 + r) x 2 - 1, the adjusted return.
+    # scale, which gave 2 x (-0.51) = -1.02, is unchanged and still not the fix for a split.
     data = load(out, "deverell", "returns")
     report = qf.check(data)
-    fixed = qf.fix(data, "scale", factor=2.0, on=report, allow=("semantic",))
+    fixed = qf.fix(data, "adjust_split", on=report, allow=("semantic",))
     before = float(data.loc["2023-12-13", "DEV001"])
     after = float(fixed.frame.loc["2023-12-13", "DEV001"])
     assert before == pytest.approx(-0.512, abs=0.001)
-    assert after == pytest.approx(2.0 * before)
-    assert after < -0.9
+    assert after == pytest.approx(-0.0230, abs=0.001)
+    assert list(fixed.changes["column"]) == ["DEV001"]
+    assert set(fixed.changes["fix"]) == {"adjust_split"}
 
 
 def test_zeros_to_missing_blanks_the_flagged_zeros_and_nothing_else(out: Path) -> None:
@@ -381,6 +389,7 @@ EXPECTED_BY_QUIRK = {
     # A ticker change ends one identifier and starts another; a blank at the edge of a gap-prone
     # fund is a gap too, so `gaps` explains an edge blank that early_end or late_start names.
     "zeros_for_missing": {"zero_for_missing", "stale_run"},
+    "split_like": {"split_unadjusted", "jumps"},  # a jump of about -50% is the size of a split
     "early_end": {"early_end", "delisting", "stale_asset", "gaps"},
     "late_start": {"late_asset", "gaps"},
     "id_change": {"ticker_change"},

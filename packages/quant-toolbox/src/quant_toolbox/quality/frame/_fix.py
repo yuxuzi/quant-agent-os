@@ -22,8 +22,8 @@ from numpy.typing import NDArray
 
 from quant_toolbox._optional import require
 from quant_toolbox.data import TableError, merge_identifiers
-from quant_toolbox.quality._checks import id_change_pair
-from quant_toolbox.quality._model import QualityError
+from quant_toolbox.quality._checks import id_change_pair, split_factor
+from quant_toolbox.quality._model import QualityConfig, QualityError
 from quant_toolbox.quality.frame._check import FrameReport, _dates, _numbers
 
 _PURPOSE = "a fix on a DataFrame"
@@ -35,6 +35,7 @@ FIXES: dict[str, str] = {
     "flip_sign": "semantic",
     "scale": "semantic",
     "join_ids": "semantic",
+    "adjust_split": "semantic",
     "ffill": "lossy",
     "clip": "lossy",
     "drop_flagged_rows": "lossy",
@@ -43,11 +44,16 @@ FIXES: dict[str, str] = {
 _CELL_FIXES = frozenset({"percent_to_decimal", "flip_sign", "scale", "ffill", "clip"})
 # Fixes that act only on the cells one check names (the report's findings of that check), so they
 # need the report, and a flag from another check never moves them.
-_NAMED_FIXES: dict[str, tuple[str, ...]] = {"zeros_to_missing": ("zeros_for_missing",)}
+_NAMED_FIXES: dict[str, tuple[str, ...]] = {
+    "zeros_to_missing": ("zeros_for_missing",),
+    "adjust_split": ("split_like",),
+}
 _NEEDS_REPORT: dict[str, str] = {
     "drop_flagged_rows": "the qf.check report whose rows to drop",
     "zeros_to_missing": "the qf.check report whose flagged zeros become blank",
+    "adjust_split": "the qf.check report whose split bars are adjusted",
 }
+_DEFAULT_CONFIG = QualityConfig()  # the split test a check runs with, unless its config says more
 _OPTIONS: dict[str, tuple[str, ...]] = {
     "scale": ("factor",),
     "ffill": ("limit",),
@@ -263,6 +269,16 @@ def _cell_fix(
         new = old * options["factor"]
     elif fix == "zeros_to_missing":
         new = np.where(old == 0.0, np.nan, old)
+    elif fix == "adjust_split":
+        # A split bar's adjusted return: (1 + r) x k - 1 for a k-for-1 split, (1 + r) / k - 1 for a
+        # reverse split. A cell that is not a split by this test is left as it is.
+        new = old.copy()
+        for row, column in np.argwhere(selected & np.isfinite(old)):
+            growth = 1.0 + float(old[row, column])
+            found = split_factor(growth, _DEFAULT_CONFIG)
+            if found is not None:
+                ratio, reverse = found
+                new[row, column] = growth / ratio - 1.0 if reverse else growth * ratio - 1.0
     elif fix == "clip":
         lower = options.get("lower", -np.inf)
         upper = options.get("upper", np.inf)

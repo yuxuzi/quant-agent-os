@@ -441,7 +441,80 @@ def _nonpositive_prices(subject: Subject, config: QualityConfig) -> list[Finding
     return findings
 
 
+RETURN_SPLITS = (2, 3, 4, 5, 10)  # the split ratios a return's growth, 1 + r, is tested against
+
+
+def split_factor(growth: float, config: QualityConfig) -> tuple[int, bool] | None:
+    """The split that a one-period growth factor (1 + r) is the size of, or None.
+
+    (k, False) is a k-for-1 split left unadjusted, whose growth is 1/k; (k, True) is a 1-for-k
+    reverse split, whose growth is k. Each is within ``split_tolerance`` of the ratio, relatively.
+    """
+    for ratio in RETURN_SPLITS:
+        if abs(growth - 1.0 / ratio) <= config.split_tolerance / ratio:
+            return ratio, False
+        if abs(growth - ratio) <= config.split_tolerance * ratio:
+            return ratio, True
+    return None
+
+
+def _outlying(values: FloatArray, config: QualityConfig) -> np.ndarray:
+    """The rows more than ``outlier_mads`` median absolute deviations from the column's median."""
+    far = np.zeros(values.shape, dtype=bool)
+    finite = np.isfinite(values)
+    if int(finite.sum()) < MIN_OUTLIER_VALUES:
+        return far
+    centre = float(np.median(values[finite]))
+    mad = float(np.median(np.abs(values[finite] - centre)))
+    if mad == 0.0:
+        return far
+    score = np.zeros_like(values)
+    score[finite] = np.abs(values[finite] - centre) / mad
+    return np.asarray(score > config.outlier_mads, dtype=bool)
+
+
+def _split_returns(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """A return whose growth is a split's size, and an outlier against its column.
+
+    A split left unadjusted shows as a return of about -50% (a 2-for-1), or about +900% (a 1-for-10
+    reverse split). The bar is named with its ratio, so a fix can adjust it.
+    """
+    findings = []
+    for name in subject.columns:
+        values = subject.column(name)
+        rows: list[int] = []
+        sizes: list[tuple[int, bool]] = []
+        for row in np.flatnonzero(_outlying(values, config)):
+            found = split_factor(1.0 + float(values[row]), config)
+            if found is not None:
+                rows.append(int(row))
+                sizes.append(found)
+        if not rows:
+            continue
+        ratio, reverse = sizes[0]
+        first = float(values[rows[0]])
+        size = (
+            f"a 1-for-{ratio} reverse split"
+            if reverse
+            else f"the size of an unadjusted {ratio}-for-1 split"
+        )
+        shown = f"{first:+.1%}" if abs(first) < 5.0 else f"{first:+.0%}"
+        more = f"; {len(rows)} such bars in all" if len(rows) > 1 else ""
+        findings.append(
+            Finding(
+                f"{name} on {subject.dates[rows[0]]}: {shown}, {size}{more}; check the corporate "
+                "actions and adjust the bar.",
+                column=name,
+                dates=tuple(subject.dates[row] for row in rows),
+                count=len(rows),
+            )
+        )
+    return findings
+
+
 def _split_like(subject: Subject, config: QualityConfig) -> list[Finding]:
+    if subject.kind == "returns":
+        return _split_returns(subject, config)
     findings = []
     for name in subject.columns:
         values = subject.column(name)
@@ -1000,8 +1073,8 @@ CHECKS: dict[str, Check] = {
             "split_like",
             Severity.WARNING,
             _split_like,
-            ("prices",),
-            description="Price jumps by a factor near a split ratio.",
+            ("prices", "returns"),
+            description="A price, or a return, that is the size of a split ratio.",
         ),
         Check(
             "price_jumps",
