@@ -6,10 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from quant_toolbox.cleaning._cells import normalize_cell
-from quant_toolbox.cleaning._check import OPS, Fix
+from quant_toolbox.cleaning._check import OPS, READ_OPTIONS, Fix
 from quant_toolbox.cleaning._table import CleaningError, RawTable
-
-READ_OPTIONS = ("day_first", "percent", "comma_decimal", "assume_offset")
 
 
 @dataclass(frozen=True)
