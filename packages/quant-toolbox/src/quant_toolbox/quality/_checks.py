@@ -20,6 +20,7 @@ import numpy as np
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data import (
     OUTLIER_MADS,
+    SCATTERED_SHARE,
     CalendarError,
     TableError,
     as_calendar,
@@ -28,6 +29,7 @@ from quant_toolbox.data import (
     percent_threshold,
     period_noun,
     periods_behind,
+    rounding_zeros,
 )
 from quant_toolbox.notify import Severity
 from quant_toolbox.quality._model import (
@@ -266,6 +268,49 @@ def _stale_values(subject: Subject, config: QualityConfig) -> list[Finding]:
                 "prices were carried forward."
             )
         findings.append(Finding(text, column=name, dates=tuple(first_run), count=longest))
+    return findings
+
+
+CLOSURE_SHARE = 0.25  # zeros on a date when this share of the columns (and two) are zero together
+
+
+def _zeros_for_missing(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """Exact zero returns that rounding does not explain: a missing value written as 0.
+
+    A zero on a date when at least a quarter of the columns, and at least two, are zero together is
+    a market closure, which is real data. So is a run of zeros as long as a stale run, which
+    `stale_values` names. The rest is flagged as `carried_forward` flags scattered zeros: more than
+    `SCATTERED_SHARE` of the column's values, and more than three times what rounding would give.
+    """
+    if not subject.columns:
+        return []
+    values = {name: subject.column(name) for name in subject.columns}
+    zero = {name: np.isfinite(values[name]) & (values[name] == 0.0) for name in subject.columns}
+    together = np.column_stack([zero[name] for name in subject.columns]).sum(axis=1)
+    closed = together >= max(2, math.ceil(CLOSURE_SHARE * len(subject.columns)))
+    findings = []
+    for name in subject.columns:
+        stale = np.zeros(len(subject.dates), dtype=bool)
+        for start, length in _runs(zero[name]):
+            if length >= config.stale_run:
+                stale[start : start + length] = True
+        scattered = zero[name] & ~closed & ~stale
+        count = int(scattered.sum())
+        finite = [float(value) for value in values[name] if np.isfinite(value)]
+        if count < 2 or count <= SCATTERED_SHARE * len(finite):
+            continue
+        if count <= 3.0 * rounding_zeros(finite) + 2.0:
+            continue
+        rows = [int(row) for row in np.flatnonzero(scattered)]
+        findings.append(
+            Finding(
+                f"{name} has {count} exact zeros on dates when the other assets are not zero, the "
+                f"first on {subject.dates[rows[0]]}: a missing value written as 0? Blank them.",
+                column=name,
+                dates=tuple(subject.dates[row] for row in rows),
+                count=count,
+            )
+        )
     return findings
 
 
@@ -917,6 +962,13 @@ CHECKS: dict[str, Check] = {
             _stale_values,
             ("returns", "prices"),
             description="A run of unchanged prices, or of exact zero returns.",
+        ),
+        Check(
+            "zeros_for_missing",
+            Severity.WARNING,
+            _zeros_for_missing,
+            ("returns",),
+            description="Exact zero returns beyond rounding and market closures: missing as 0.",
         ),
         Check(
             "outliers",

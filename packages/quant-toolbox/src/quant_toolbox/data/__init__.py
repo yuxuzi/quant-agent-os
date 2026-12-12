@@ -50,7 +50,13 @@ from quant_toolbox.data._calendar import (
     set_default_calendar,
     using_calendar,
 )
-from quant_toolbox.data._carried import CarriedForward, ZeroRuns, carried_forward
+from quant_toolbox.data._carried import (
+    SCATTERED_SHARE,
+    CarriedForward,
+    ZeroRuns,
+    carried_forward,
+    rounding_zeros,
+)
 from quant_toolbox.data._checks import (
     MIN_OBSERVATIONS,
     OUTLIER,
@@ -103,6 +109,7 @@ __all__ = [
     "OUTLIER",
     "OUTLIER_MADS",
     "PERCENT_LIKE",
+    "SCATTERED_SHARE",
     "STALE_PERIODS",
     "Calendar",
     "CalendarError",
@@ -154,6 +161,7 @@ __all__ = [
     "read_meta",
     "read_toml",
     "return_notes",
+    "rounding_zeros",
     "rows_to_csv",
     "save_table",
     "session_gaps",

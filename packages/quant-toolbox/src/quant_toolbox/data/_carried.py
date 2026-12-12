@@ -49,7 +49,7 @@ def _zero_runs(values: Sequence[float]) -> tuple[int, int]:
     return count, longest
 
 
-def _rounding_zeros(values: Sequence[float]) -> float:
+def rounding_zeros(values: Sequence[float]) -> float:
     """How many exact zeros rounding alone would give: none for unrounded returns.
 
     Returns rounded to a step q (0.0001 for four decimals) land on zero about n * q / (sqrt(2 pi) *
@@ -89,8 +89,7 @@ def carried_forward(
         scattered = count >= 2 and (
             count > SHARE * len(values)
             or (
-                count > SCATTERED_SHARE * len(values)
-                and count > 3.0 * _rounding_zeros(values) + 2.0
+                count > SCATTERED_SHARE * len(values) and count > 3.0 * rounding_zeros(values) + 2.0
             )
         )
         if values and (longest >= RUN or scattered):

@@ -15,7 +15,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from quant_toolbox.data import infer_frequency, parse_dates  # noqa: E402
+from quant_toolbox.data import SCATTERED_SHARE, infer_frequency, parse_dates  # noqa: E402
 from quant_toolbox.quality import QualityError  # noqa: E402
 from quant_toolbox.quality import frame as qf  # noqa: E402
 
@@ -194,21 +194,33 @@ def test_ticker_change_on_rushmere_names_the_pair_beside_the_crash(out: Path) ->
 
 
 @pytest.mark.parametrize("slug", ZERO_FUNDS)
-def test_scattered_zeros_for_missing_are_not_flagged_today(out: Path, slug: str) -> None:
+def test_scattered_zeros_for_missing_are_flagged(out: Path, slug: str) -> None:
+    # Fixed (T-6, 1.1 step 2b): in a column whose zeros are more than the scattered share of its
+    # values, every zero in a short run is flagged. A column with one or two zeros is below that
+    # share and stays silent (lindridge has such columns); the stale run of treborough is
+    # stale_values' finding, not this one.
     data = load(out, slug, "returns")
     values = data.to_numpy(dtype=float)
     short = zero_cells_in_short_runs(values)
     assert short.sum() > 0
-    assert not np.asarray(qf.check(data).mask, dtype=bool)[short].any()
+    flagged = np.asarray(qf.check(data).mask, dtype=bool)
+    busy = short.sum(axis=0) > SCATTERED_SHARE * len(values)
+    assert busy.any()
+    assert flagged[:, busy][short[:, busy]].all()
 
 
 @pytest.mark.parametrize("slug", ZERO_FUNDS)
-def test_zeros_are_not_named_as_missing_or_stale_today(out: Path, slug: str) -> None:
-    # Only a run of 5 or more is named (as stale_values); no message speaks of the scattered zeros.
+def test_zeros_are_named_as_missing_values_in_their_own_finding(out: Path, slug: str) -> None:
+    # Fixed (T-6): the scattered zeros are named as missing values written as 0, on the dates they
+    # fall on; a stale run stays stale_values' finding.
     result = qf.check(load(out, slug, "returns"))
-    for row in result.findings.to_dict("records"):
-        if row["check"] != "stale_values":
-            assert "zero" not in row["message"].lower()
+    rows = [
+        row for row in result.findings.to_dict("records") if row["check"] == "zeros_for_missing"
+    ]
+    assert rows
+    for row in rows:
+        assert "exact zeros" in row["message"] and "a missing value written as 0" in row["message"]
+        assert row["dates"]
 
 
 # Month-start dates: the NAV file is dated the first of each month, the returns at period end.
@@ -315,14 +327,22 @@ def test_scale_on_a_split_bar_gives_the_wrong_return_today(out: Path) -> None:
     assert after < -0.9
 
 
-def test_zero_for_missing_has_no_fix_today(out: Path) -> None:
+def test_zeros_to_missing_blanks_the_flagged_zeros_and_nothing_else(out: Path) -> None:
+    # Fixed (T-13, 1.1 step 2b): norbury's scattered zeros become blank; each changed cell is a zero
+    # the report flagged, and a zero that is a market closure stays.
     data = load(out, "norbury", "returns")
     report = qf.check(data)
-    assert report.findings.empty
-    with pytest.warns(UserWarning, match="flags no cell"):
-        fixed = qf.fix(data, "ffill", on=report, allow=("lossy",))
-    assert len(fixed.changes) == 0
-    assert int((fixed.frame == 0.0).sum().sum()) == int((data == 0.0).sum().sum())
+    flagged = sum(row["count"] for row in report.findings.to_dict("records"))
+    fixed = qf.fix(data, "zeros_to_missing", on=report, allow=("lossy",))
+    assert len(fixed.changes) == flagged
+    assert set(fixed.changes["fix"]) == {"zeros_to_missing"}
+    assert int((fixed.frame == 0.0).sum().sum()) == int((data == 0.0).sum().sum()) - flagged
+    assert int(fixed.frame.isna().sum().sum()) == int(data.isna().sum().sum()) + flagged
+
+
+def test_zeros_to_missing_is_refused_without_the_report(out: Path) -> None:
+    with pytest.raises(QualityError, match="zeros_to_missing needs on="):
+        qf.fix(load(out, "norbury", "returns"), "zeros_to_missing", allow=("lossy",))
 
 
 def test_lossy_fix_is_refused_without_allow(out: Path) -> None:
@@ -360,6 +380,7 @@ EXPECTED_BY_QUIRK = {
     "missing_values": {"gaps", "early_end", "late_asset", "delisting", "stale_asset"},
     # A ticker change ends one identifier and starts another; a blank at the edge of a gap-prone
     # fund is a gap too, so `gaps` explains an edge blank that early_end or late_start names.
+    "zeros_for_missing": {"zero_for_missing", "stale_run"},
     "early_end": {"early_end", "delisting", "stale_asset", "gaps"},
     "late_start": {"late_asset", "gaps"},
     "id_change": {"ticker_change"},

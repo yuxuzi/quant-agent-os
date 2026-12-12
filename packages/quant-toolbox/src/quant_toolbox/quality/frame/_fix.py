@@ -9,6 +9,7 @@ before and after. A cell-level fix can be limited to the cells a `FrameReport` f
 
 from __future__ import annotations
 
+import datetime as dt
 import html
 import math
 import warnings
@@ -37,8 +38,16 @@ FIXES: dict[str, str] = {
     "ffill": "lossy",
     "clip": "lossy",
     "drop_flagged_rows": "lossy",
+    "zeros_to_missing": "lossy",
 }
 _CELL_FIXES = frozenset({"percent_to_decimal", "flip_sign", "scale", "ffill", "clip"})
+# Fixes that act only on the cells one check names (the report's findings of that check), so they
+# need the report, and a flag from another check never moves them.
+_NAMED_FIXES: dict[str, tuple[str, ...]] = {"zeros_to_missing": ("zeros_for_missing",)}
+_NEEDS_REPORT: dict[str, str] = {
+    "drop_flagged_rows": "the qf.check report whose rows to drop",
+    "zeros_to_missing": "the qf.check report whose flagged zeros become blank",
+}
 _OPTIONS: dict[str, tuple[str, ...]] = {
     "scale": ("factor",),
     "ffill": ("limit",),
@@ -151,6 +160,28 @@ def _join_pairs(checked: dict[str, Any], on: FrameReport | None) -> list[tuple[s
     return pairs
 
 
+def _cells(mask: NDArray[np.bool_], work: _Working) -> NDArray[np.bool_]:
+    """``mask`` (laid out as the input frame) for the rows and columns the work holds now."""
+    return np.asarray(mask[np.ix_(work.rows, work.origin)], dtype=bool)
+
+
+def _named_mask(pd: Any, frame: Any, on: FrameReport, checks: tuple[str, ...]) -> NDArray[np.bool_]:
+    """The cells that the report's findings of ``checks`` flag, laid out as the input frame."""
+    _mask_array(pd, frame, on)  # refuses a report that is not of this frame
+    marks = np.zeros(frame.shape, dtype=bool)
+    position = {str(column): number for number, column in enumerate(frame.columns)}
+    rows: dict[dt.date, list[int]] = {}
+    for number, day in enumerate(_dates(pd, frame.index, frame.shape[1])):
+        rows.setdefault(day, []).append(number)
+    for item in on.report.findings:
+        if item.check not in checks or item.column not in position:
+            continue
+        for day in item.dates:
+            for row in rows.get(day, []):
+                marks[row, position[item.column]] = True
+    return marks
+
+
 def _mask_array(pd: Any, frame: Any, on: Any) -> NDArray[np.bool_]:
     """``on.mask`` as booleans, once it is known to have the frame's shape, index and columns."""
     if not isinstance(on, FrameReport):
@@ -230,6 +261,8 @@ def _cell_fix(
         new = -old
     elif fix == "scale":
         new = old * options["factor"]
+    elif fix == "zeros_to_missing":
+        new = np.where(old == 0.0, np.nan, old)
     elif fix == "clip":
         lower = options.get("lower", -np.inf)
         upper = options.get("upper", np.inf)
@@ -379,8 +412,9 @@ def fix(
                 f"allow=({fix_class!r},) to run it."
             )
     checked = _check_options(fixes, options)
-    if "drop_flagged_rows" in fixes and on is None:
-        raise QualityError("drop_flagged_rows needs on=, the qf.check report whose rows to drop.")
+    for name in fixes:
+        if name in _NEEDS_REPORT and on is None:
+            raise QualityError(f"{name} needs on=, {_NEEDS_REPORT[name]}.")
     marks = None
     if on is not None and any(name in _CELL_FIXES or name == "drop_flagged_rows" for name in fixes):
         marks = _mask_array(pd, frame, on)
@@ -417,13 +451,21 @@ def fix(
         elif name == "drop_flagged_rows":
             assert marks is not None  # on was required above
             dropped += _drop_rows(work, name, marks[work.rows].any(axis=1), changes)
+        elif name in _NAMED_FIXES:
+            assert on is not None  # the report was required above
+            selected = _cells(_named_mask(pd, frame, on, _NAMED_FIXES[name]), work)
+            if not selected.any():
+                warnings.warn(
+                    f"on= flags no cell that {name} acts on; check the report has the findings "
+                    f"({', '.join(_NAMED_FIXES[name])}) the fix is meant for.",
+                    stacklevel=2,
+                )
+            _cell_fix(pd, name, work, checked, selected, changes)
         elif name == "join_ids":
             _join(pd, work, join_pairs, changes)
         else:
             selected = (
-                np.ones(work.values.shape, dtype=bool)
-                if marks is None
-                else marks[np.ix_(work.rows, work.origin)]
+                np.ones(work.values.shape, dtype=bool) if marks is None else _cells(marks, work)
             )
             _cell_fix(pd, name, work, checked, selected, changes)
 
