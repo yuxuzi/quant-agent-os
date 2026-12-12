@@ -1,0 +1,352 @@
+"""`Rules` and `run`: a notebook's quality rules, saved as TOML data, and applied to a DataFrame.
+
+A `Rules` names built-in checks, their options and severities, the fixes to apply, and the fix
+classes allowed. It is data, never code: a firm's own check or pandera schema is named in the rules
+and supplied by name at `run` time (``functions=``), and nothing is imported from the file. `run`
+is `check` followed by `fix` on that report, with no semantics of its own.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from quant_toolbox.notify import Severity
+from quant_toolbox.quality._checks import CHECKS
+from quant_toolbox.quality._model import KINDS, Kind, QualityError
+from quant_toolbox.quality.frame._check import FrameReport, _is_schema, _split_options
+from quant_toolbox.quality.frame._check import check as check_frame
+from quant_toolbox.quality.frame._fix import _CLASSES, _OPTIONS, FIXES, Fixed
+from quant_toolbox.quality.frame._fix import fix as fix_frame
+from quant_toolbox.quality.pandera import schema_check
+
+Value = str | int | float | bool | tuple[str | int | float | bool, ...]
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a check id: a TOML bare key and a Python name
+_TOP_KEYS = ("kind", "allow", "checks", "severity", "fixes")
+_SEVERITIES = {level.label: level for level in Severity}
+
+
+@dataclass(frozen=True)
+class _Step:
+    """One check or fix as the rules name it: its id and its options, in the order given."""
+
+    id: str
+    options: tuple[tuple[str, Value], ...] = ()
+
+
+def _same(left: Value, right: Value) -> bool:
+    """Whether two option values are the same value of the same type (True is not 1)."""
+    if isinstance(left, tuple) and isinstance(right, tuple):
+        return len(left) == len(right) and all(map(_same, left, right))
+    return type(left) is type(right) and left == right
+
+
+def _scalar(value: Any, where: str) -> str | int | float | bool:
+    """``value`` as a plain str, int, float, or bool; anything else is refused with ``where``."""
+    if isinstance(value, bool):
+        return bool(value)
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        if math.isnan(value):
+            raise QualityError(f"{where} is not a number a rule can hold (nan).")
+        return float(value)
+    if isinstance(value, str):
+        return str(value)
+    raise QualityError(
+        f"{where} must be a str, int, float, bool, or a list of them, not {type(value).__name__}."
+    )
+
+
+def _value(value: Any, where: str) -> Value:
+    """An option value as a rule holds it: a scalar, or a tuple of scalars for a list."""
+    if isinstance(value, (list, tuple)):
+        return tuple(_scalar(item, where) for item in value)
+    return _scalar(value, where)
+
+
+def _pairs(options: Mapping[str, Any], where: str) -> tuple[tuple[str, Value], ...]:
+    """Options as (name, value) pairs in the order given, each value checked."""
+    pairs = []
+    for name, value in options.items():
+        if not _IDENTIFIER.fullmatch(name):
+            raise QualityError(f"{where}: option {name!r} is not a plain name.")
+        pairs.append((name, _value(value, f"{where}: {name}")))
+    return tuple(pairs)
+
+
+def _merge(existing: tuple[_Step, ...], new: tuple[tuple[str, Value], ...], owner: str) -> None:
+    """Refuse an option that a step already gives a different value (qf.check takes one value)."""
+    given = {name: value for step in existing for name, value in step.options}
+    for name, value in new:
+        if name in given and not _same(given[name], value):
+            raise QualityError(
+                f"{owner}: {name} is {value!r}, but another rule gives it {given[name]!r}; "
+                "qf.check takes one value per option, so give it one value."
+            )
+
+
+def _toml(value: Value) -> str:
+    """A rule value as TOML text."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return repr(value)  # inf and -inf are TOML floats too
+    return "[" + ", ".join(_toml(item) for item in value) + "]"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Rules:
+    """Quality rules: the kind of data, the checks and their options, severities, fixes, and the
+    fix classes allowed. Each builder method returns a new `Rules`; two rules that are equal run
+    the same way, and a `Rules` written with `to_toml` and read back with `from_toml` equals it.
+
+    With no ``check`` at all, a run uses every built-in check, as `qf.check` does with none.
+    """
+
+    kind: Kind = "returns"
+    check_steps: tuple[_Step, ...] = ()
+    levels: tuple[tuple[str, Severity], ...] = ()
+    fix_steps: tuple[_Step, ...] = ()
+    allowed: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS:
+            raise QualityError(f"kind must be one of {', '.join(KINDS)}, not {self.kind!r}.")
+        for name in self.allowed:
+            if name not in _CLASSES:
+                raise QualityError(
+                    f"allow names {name!r}; the fix classes are {', '.join(_CLASSES)}."
+                )
+
+    def check(self, check_id: str, /, **options: Any) -> Rules:
+        """Add a check: a built-in id, or the name of a firm's function given to `run`.
+
+        ``options`` are thresholds and subject options as `qf.check` takes them, checked for a
+        built-in id here. A firm's function takes no options, so `run` refuses any given to one.
+        A check is named once, and two checks cannot give one option two values.
+        """
+        if not _IDENTIFIER.fullmatch(check_id):
+            raise QualityError(f"a check id is a plain name such as outliers, not {check_id!r}.")
+        if any(step.id == check_id for step in self.check_steps):
+            raise QualityError(f"{check_id} is already in the rules; name each check once.")
+        pairs = _pairs(options, f"check {check_id!r}")
+        if check_id in CHECKS:
+            _split_options(dict(pairs))  # refuses an option qf.check does not take, by name
+        _merge(self.check_steps, pairs, check_id)
+        return replace(self, check_steps=(*self.check_steps, _Step(check_id, pairs)))
+
+    def severity(self, **levels: str | Severity) -> Rules:
+        """Set the severity of checks by id: "info", "warning", "error", or "critical"."""
+        merged = dict(self.levels)
+        for check_id, level in levels.items():
+            if not _IDENTIFIER.fullmatch(check_id):
+                raise QualityError(f"a check id is a plain name, not {check_id!r}.")
+            merged[check_id] = _severity(level, check_id)
+        return replace(self, levels=tuple(merged.items()))
+
+    def fix(self, fix_id: str, /, **options: Any) -> Rules:
+        """Add a fix, run in the order added; its options are those `qf.fix` takes for it."""
+        if fix_id not in FIXES:
+            raise QualityError(f"unknown fix {fix_id!r}; the fix ids are {', '.join(FIXES)}.")
+        accepted = _OPTIONS.get(fix_id, ())
+        refused = sorted(set(options) - set(accepted))
+        if refused:
+            raise QualityError(
+                f"fix {fix_id!r} has no option {', '.join(refused)}; its options are "
+                f"{', '.join(accepted) or 'none'}."
+            )
+        pairs = _pairs(options, f"fix {fix_id!r}")
+        _merge(self.fix_steps, pairs, fix_id)
+        return replace(self, fix_steps=(*self.fix_steps, _Step(fix_id, pairs)))
+
+    def allow(self, *classes: str) -> Rules:
+        """Allow fix classes ("semantic", "lossy") to run; fix ids themselves are not allowed."""
+        for name in classes:
+            if name not in _CLASSES:
+                raise QualityError(
+                    f"allow names {name!r}, which is not a fix class; the classes are "
+                    f"{', '.join(_CLASSES)} (the fix ids are not allowed, only their classes)."
+                )
+        return replace(self, allowed=tuple(dict.fromkeys((*self.allowed, *classes))))
+
+    def to_toml(self, path: str | Path) -> None:
+        """Write the rules to ``path`` as TOML; `from_toml` reads them back equal."""
+        lines = [f"kind = {_toml(self.kind)}"]
+        if self.allowed:
+            lines.append(f"allow = {_toml(self.allowed)}")
+        for step in self.check_steps:
+            lines += ["", f"[checks.{step.id}]"]
+            lines += [f"{name} = {_toml(value)}" for name, value in step.options]
+        if self.levels:
+            lines += ["", "[severity]"]
+            lines += [f"{name} = {_toml(level.label)}" for name, level in self.levels]
+        for step in self.fix_steps:
+            lines += ["", "[[fixes]]", f"id = {_toml(step.id)}"]
+            lines += [f"{name} = {_toml(value)}" for name, value in step.options]
+        Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    @classmethod
+    def from_toml(cls, path: str | Path) -> Rules:
+        """Read rules written by `to_toml` (or by hand); a missing or invalid file is refused."""
+        location = Path(path)
+        if not location.is_file():
+            raise QualityError(f"no rules file at {location}; save one with Rules.to_toml(...).")
+        try:
+            data = tomllib.loads(location.read_text(encoding="utf-8"))
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as problem:
+            raise QualityError(f"{location} is not valid TOML: {problem}") from problem
+        unknown = sorted(set(data) - set(_TOP_KEYS))
+        if unknown:
+            raise QualityError(
+                f"{location} has keys {', '.join(unknown)}; the keys are {', '.join(_TOP_KEYS)}."
+            )
+        rules = cls(kind=data.get("kind", "returns"))
+        allowed = data.get("allow", [])
+        if not isinstance(allowed, list) or not all(isinstance(item, str) for item in allowed):
+            raise QualityError(f"{location}: allow is a list of fix classes.")
+        rules = rules.allow(*allowed)
+        checks = data.get("checks", {})
+        if not isinstance(checks, dict) or not all(isinstance(v, dict) for v in checks.values()):
+            raise QualityError(f"{location}: checks is a table with one table per check.")
+        for name, options in checks.items():
+            rules = rules.check(name, **options)
+        levels = data.get("severity", {})
+        if not isinstance(levels, dict):
+            raise QualityError(f"{location}: severity is a table of check id to level.")
+        rules = rules.severity(**levels)
+        fixes = data.get("fixes", [])
+        if not isinstance(fixes, list) or not all(isinstance(item, dict) for item in fixes):
+            raise QualityError(f"{location}: fixes is a list of tables, each with an id.")
+        for item in fixes:
+            if not isinstance(item.get("id"), str):
+                raise QualityError(f"{location}: each [[fixes]] table needs an id, a fix name.")
+            options = {key: value for key, value in item.items() if key != "id"}
+            rules = rules.fix(item["id"], **options)
+        return rules
+
+
+def _severity(level: object, check_id: str) -> Severity:
+    """A severity from its name; anything else is refused with the names that are valid."""
+    if isinstance(level, Severity):
+        return level
+    if isinstance(level, str) and level in _SEVERITIES:
+        return _SEVERITIES[level]
+    raise QualityError(
+        f"severity for {check_id} is {level!r}; the levels are {', '.join(_SEVERITIES)}."
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class Run:
+    """What `run` returned: the report of the input, the fixes (None without any), and the frame.
+
+    ``frame`` is the fixed frame, or the input itself when no fix ran.
+    """
+
+    report: FrameReport
+    fixed: Fixed | None
+    frame: Any
+
+    def __str__(self) -> str:
+        return str(self.report) + ("\n\n" + self.fixed.headline() if self.fixed else "")
+
+    def _repr_html_(self) -> str:
+        """The report of the input, with its data, then the fixes."""
+        fixes = "\n" + self.fixed._repr_html_() if self.fixed is not None else ""
+        return self.report._repr_html_() + fixes
+
+
+def run(frame: Any, rules: Rules, *, functions: Mapping[str, Any] | None = None) -> Run:
+    """Apply ``rules`` to ``frame``: `check` for the findings, then `fix` on that report.
+
+    ``functions`` supplies, by the name the rules give it, each firm's own check: a callable that
+    takes the frame and returns a boolean DataFrame, or a pandera schema. A check the rules name
+    that is neither built in nor supplied is refused, naming it, and so is a supplied function the
+    rules do not name. Findings equal those of the equivalent `qf.check` call, and fixes those of
+    `qf.fix(..., on=report, allow=...)`.
+    """
+    if not isinstance(rules, Rules):
+        raise TypeError(
+            f"run takes Rules, not {type(rules).__name__}; build them with qf.Rules(...) or "
+            "qf.Rules.from_toml(...)."
+        )
+    supplied = dict(functions or {})
+    for name, item in supplied.items():
+        if name in CHECKS:
+            raise QualityError(f"functions names {name!r}, which is a built-in check; rename it.")
+        if not (_is_schema(item) or callable(item)):
+            raise QualityError(
+                f"functions[{name!r}] must be a callable or a pandera schema, not "
+                f"{type(item).__name__}."
+            )
+    named = {step.id for step in rules.check_steps if step.id not in CHECKS}
+    missing = sorted(named - set(supplied))
+    if missing:
+        raise QualityError(
+            f"the rules name check(s) {', '.join(missing)} that are neither built in nor given "
+            "as functions=; pass each one by its name."
+        )
+    unused = sorted(set(supplied) - named)
+    if unused:
+        raise QualityError(
+            f"functions names {', '.join(unused)}, which the rules do not check; add the check "
+            "to the rules or remove the function."
+        )
+    options: dict[str, Any] = {}
+    items: list[Any] = []
+    for step in rules.check_steps:
+        if step.id in CHECKS:
+            items.append(step.id)
+            options.update(step.options)
+            continue
+        if step.options:
+            raise QualityError(
+                f"check {step.id!r} is a firm's function and takes no options; its options are "
+                "the function's own."
+            )
+        function = supplied[step.id]
+        if _is_schema(function):
+            items.append(schema_check(function, id=step.id))
+        else:
+            items.append(_named(function, step.id))
+    report = check_frame(
+        frame,
+        *items,
+        kind=rules.kind,
+        severity=dict(rules.levels) or None,
+        **options,
+    )
+    fixed: Fixed | None = None
+    if rules.fix_steps:
+        fix_options: dict[str, Any] = {}
+        for step in rules.fix_steps:
+            fix_options.update(step.options)
+        fixed = fix_frame(
+            frame,
+            *(step.id for step in rules.fix_steps),
+            on=report,
+            allow=rules.allowed,
+            **fix_options,
+        )
+    return Run(report=report, fixed=fixed, frame=fixed.frame if fixed is not None else frame)
+
+
+def _named(function: Any, check_id: str) -> Any:
+    """``function`` under the rule's name, so its findings and severity carry that name."""
+
+    def named(frame: Any) -> Any:
+        return function(frame)
+
+    named.__name__ = check_id
+    return named

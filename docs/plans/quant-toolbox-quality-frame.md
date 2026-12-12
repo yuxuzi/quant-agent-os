@@ -6,7 +6,7 @@ configurable, and a firm's own ones are plain pandas functions. This is an addit
 `quant_toolbox.quality` for [1.0.4](release-1.0.4.md), which may add toolbox names (decision
 [0039](../decisions/0039-tool-versions-follow-the-release.md)).
 
-Status (2026-12-09): step 3 done (fix).
+Status (2026-12-12): step 4 done (rules).
 
 ## One notebook session
 
