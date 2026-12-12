@@ -1,16 +1,16 @@
-# The census: 75 more mock funds
+# The census: 100 more mock funds
 
 The seven funds beside this folder are full estates, each with its own cloud, database, sign-in, and
-tools. The census is wider and shallower. It covers 75 more business shapes, from a trend follower and a
+tools. The census is wider and shallower. It covers 100 more business shapes, from a trend follower and a
 catastrophe-bond fund to crypto marked every calendar day and a 400-name statistical arbitrage. Each
-fund has the data habits such a fund really has, and all 75 are adopted the same way, so one change to
-the platform is measured at 75 funds in about three seconds.
+fund has the data habits such a fund really has, and all 100 are adopted the same way, so one change to
+the platform is measured at 100 funds in about three seconds.
 
 Every name and number is fictional and generated.
 
 | Part | What it is |
 | --- | --- |
-| [`funds.toml`](funds.toml) | The 75 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
+| [`funds.toml`](funds.toml) | The 100 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
 | [`census_build.py`](census_build.py) | The funds' side. It imports nothing of the platform. It writes each fund's returns, NAV, weights, signal, and holdings files, its `report.toml`, and known answers computed with numpy alone |
 | [`census_run.py`](census_run.py) | The adoption. It serves each fund's folder through a `DirectoryDatasetStore` and calls `list_datasets`, `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` by reference, as a client would. Then it writes the fund's tear sheet with Quant Toolbox, branded from `report.toml` |
 | [`census_research.py`](census_research.py) | The funds' research files for 1.1's studies: a planted edge, noise, and a look-ahead leak per fund, with what each is. It imports nothing of the platform |
@@ -18,6 +18,7 @@ Every name and number is fictional and generated.
 | [`FINDINGS.md`](FINDINGS.md) | What the census measured, what changed because of it, and what is left |
 | [`findings-11b/`](findings-11b/) | Round 1.1b at 50 funds: the released tools, Quant Toolbox's `qf`, the generated applications, and loop 2, each finding tagged for 1.0.5 or 1.1 |
 | [`findings-11c/`](findings-11c/) | Round 1.1c at 75 funds: seven more habits (stale prices, unadjusted splits, ticker changes, zeros for blanks, month-start dates, percent text, summary rows), each finding tagged for 1.0.6 or 1.1 |
+| [`findings-11d/`](findings-11d/) | Round 1.1d at 100 funds: nine more habits (identifier chains and overlaps, reverse splits, true holiday zeros, NAV levels, accounting parentheses, Excel serial dates, title lines, restated rows), each finding tagged for 1.0.7 or 1.1 |
 | [`tests/mock_funds/test_census.py`](../../../tests/mock_funds/test_census.py) | Keeps every finding true |
 
 ```bash
