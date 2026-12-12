@@ -5202,7 +5202,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.6"
+      "version": "1.0.7"
     },
     "server_info": {
       "input_schema": {
