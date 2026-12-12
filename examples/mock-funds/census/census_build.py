@@ -38,6 +38,30 @@ The quirks a fund can have:
 ``day_first_dates`` The NAV file's dates are written day first (``31/01/2026``)
 ``delisting``       The last asset loses 100% at three quarters of the history and is blank after
 ``duplicate_column`` The returns file repeats its first asset's column at the end
+``stale_run``       The first asset is unpriced for a run of periods: the returns file shows 0.0
+``split_unadjusted`` A 2-for-1 split on the second asset is filed unadjusted: about -50% in one bar
+``ticker_change``   The last asset changes its id at 60% of the history: the old id is blank after,
+                    the new id (``...N``) is blank before; the weights name the new id
+``zero_for_missing`` About 2% of asset returns are missing and the file writes 0.0, not a blank
+``month_start_dates`` The NAV file is dated the first of each period's month; the returns file
+                    keeps period ends
+``percent_text``    The NAV file's returns are text with a percent sign (``"0.53%"``)
+``summary_row``     The NAV file ends with a ``Total`` row (the sum of each column)
+``ticker_chain``    The last asset changes its id twice, at 40% and 70% of the history (``...N``,
+                    then ``...NN``); each id is blank outside its own span; the weights name the
+                    newest
+``ticker_overlap``  The second-to-last asset changes its id at 60%, but both ids carry the same
+                    return for three periods around the change; the weights name the new id
+``reverse_split``   A 1-for-10 reverse split on the third asset is filed unadjusted: about +900%
+``holiday_zeros``   Daily only: the first third of the assets trade in Tokyo and return exactly 0.0
+                    on its fixed holidays; these zeros are true, not missing data
+``nav_levels``      The NAV file holds each column's level (100 at the start), not its returns
+``paren_negatives`` The NAV file's returns are percent text, negatives in accounting parentheses
+                    (``"(0.5300%)"``)
+``excel_serial_dates`` The NAV file's dates are Excel serial numbers (``46356``)
+``header_notes``    The NAV file has two title lines above its header and a ``Source:`` line below
+``restated_row``    The NAV file repeats one date: first a wrong value, then the administrator's
+                    restatement (the truth) on the next row
 ==================  ==========================================================================
 
 Usage: ``python census_build.py OUT_DIR`` builds every fund.
@@ -59,6 +83,7 @@ HERE = Path(__file__).resolve().parent
 FUNDS_FILE = HERE / "funds.toml"
 END = pd.Timestamp("2026-11-30")
 DEFAULT_SEED = 2026
+MISFILED = frozenset({"stale_run", "split_unadjusted", "zero_for_missing", "reverse_split"})
 PERIODS_PER_YEAR = {"D": 252, "D365": 365, "W": 52, "M": 12, "Q": 4}
 SECTORS = ("Energy", "Materials", "Industrials", "Health Care", "Financials", "Technology")
 # Tokyo's fixed-date holidays (month, day); a business day on one of them is not a trading day.
@@ -136,6 +161,9 @@ def _returns(spec: FundSpec, rng: np.random.Generator, rows: int) -> np.ndarray:
         values[at : at + 4] = (1 - 0.45) ** 0.25 - 1  # four losses compounding to -45%
     if "cash_asset" in spec.quirks:
         values[:, -1] = 0.0
+    if "holiday_zeros" in spec.quirks and spec.frequency == "D":
+        holidays = [(day.month, day.day) in TOKYO_HOLIDAYS for day in _dates(spec)]
+        values[np.asarray(holidays), : max(1, n // 3)] = 0.0
     if "delisting" in spec.quirks:
         at = 3 * rows // 4
         values[at, -1] = -1.0
@@ -160,6 +188,17 @@ def _blank(spec: FundSpec, rng: np.random.Generator, values: np.ndarray) -> np.n
     if "outlier" in spec.quirks:
         row, column = rows // 2, n // 2
         values[row, column] = values[row, column] * 100.0
+    if "stale_run" in spec.quirks:
+        start = rows // 3
+        values[start : start + max(4, rows // 20), 0] = 0.0
+    if "split_unadjusted" in spec.quirks:
+        row = rows // 2 + 7
+        values[row, 1 % n] = (1.0 + values[row, 1 % n]) * 0.5 - 1.0
+    if "zero_for_missing" in spec.quirks:
+        values[rng.random((rows, n)) < 0.02] = 0.0
+    if "reverse_split" in spec.quirks:
+        row = rows // 2 + 11
+        values[row, 2 % n] = (1.0 + values[row, 2 % n]) * 10.0 - 1.0
     return values
 
 
@@ -212,25 +251,72 @@ def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str,
     filed = pd.DataFrame(values, index=index, columns=assets)
     if "duplicate_column" in spec.quirks:
         filed = pd.concat([filed, filed.iloc[:, [0]]], axis=1)
+    held = list(assets)
+    if "ticker_change" in spec.quirks:
+        old, cut = assets[-1], int(len(dates) * 0.6)
+        held[-1] = f"{old}N"
+        filed[held[-1]] = filed[old]
+        filed.iloc[cut:, filed.columns.get_loc(old)] = np.nan
+        filed.iloc[:cut, filed.columns.get_loc(held[-1])] = np.nan
+    if "ticker_chain" in spec.quirks:
+        old, first, second = assets[-1], int(len(dates) * 0.4), int(len(dates) * 0.7)
+        middle, held[-1] = f"{old}N", f"{old}NN"
+        filed[middle] = filed[old]
+        filed[held[-1]] = filed[old]
+        filed.iloc[first:, filed.columns.get_loc(old)] = np.nan
+        filed.iloc[np.r_[0:first, second : len(dates)], filed.columns.get_loc(middle)] = np.nan
+        filed.iloc[:second, filed.columns.get_loc(held[-1])] = np.nan
+    if "ticker_overlap" in spec.quirks:
+        old, cut = assets[-2], int(len(dates) * 0.6)
+        held[-2] = f"{old}N"
+        filed[held[-2]] = filed[old]
+        filed.iloc[cut + 2 :, filed.columns.get_loc(old)] = np.nan
+        filed.iloc[: cut - 1, filed.columns.get_loc(held[-2])] = np.nan
     filed.to_csv(folder / f"{spec.slug}_returns.csv")
 
     scale = 100.0 if "percent_units" in spec.quirks else 1.0
     nav = pd.DataFrame({"fund": fund * scale, "benchmark": benchmark * scale}, index=index)
+    if "nav_levels" in spec.quirks:
+        nav = (100.0 * (1.0 + nav).cumprod()).round(4)
     if "day_first_dates" in spec.quirks:
         nav.index = pd.Index(dates.strftime("%d/%m/%Y"), name="date")
+    if "month_start_dates" in spec.quirks:
+        nav.index = pd.Index(dates.strftime("%Y-%m-01"), name="date")
+    if "excel_serial_dates" in spec.quirks:
+        nav.index = pd.Index((dates - pd.Timestamp("1899-12-30")).days, name="date")
+    if "restated_row" in spec.quirks:
+        at = len(nav) // 2
+        wrong = nav.iloc[[at]] + 0.01
+        nav = pd.concat([nav.iloc[:at], wrong, nav.iloc[at:]])
     if "repeated_date" in spec.quirks:
         nav = pd.concat([nav.iloc[:-1], nav.iloc[[-2]], nav.iloc[[-1]]])
+    if "summary_row" in spec.quirks:
+        nav.loc["Total"] = nav.sum()
+    if "percent_text" in spec.quirks:
+        nav = nav.map(lambda value: f"{value * 100:.4f}%")
+    if "paren_negatives" in spec.quirks:
+        nav = nav.map(
+            lambda value: f"({-value * 100:.4f}%)" if value < 0 else f"{value * 100:.4f}%"
+        )
     nav.to_csv(folder / f"{spec.slug}_nav.csv")
+    if "header_notes" in spec.quirks:
+        path = folder / f"{spec.slug}_nav.csv"
+        body = path.read_text(encoding="utf-8")
+        path.write_text(
+            f"{spec.name}\nPerformance report, {spec.currency}\n{body}"
+            "Source: fund administrator; figures unaudited\n",
+            encoding="utf-8",
+        )
 
     if "weights_column" in spec.quirks:
-        frame = pd.DataFrame({"weight": weights}, index=pd.Index(assets, name="asset"))
+        frame = pd.DataFrame({"weight": weights}, index=pd.Index(held, name="asset"))
     else:
-        frame = pd.DataFrame([weights], index=index[-1:], columns=assets)
+        frame = pd.DataFrame([weights], index=index[-1:], columns=held)
     frame.to_csv(folder / f"{spec.slug}_weights.csv")
 
     if spec.signal:
         lookback = {"D": 63, "D365": 30, "W": 13, "M": 6, "Q": 2}[spec.frequency]
-        score = pd.DataFrame(values, index=index, columns=assets).rolling(lookback).sum()
+        score = filed.loc[:, ~filed.columns.duplicated()].rolling(lookback).sum()
         score.round(8).to_csv(folder / f"{spec.slug}_signal.csv")
     if "text_column" in spec.quirks:
         pd.DataFrame(
@@ -244,7 +330,9 @@ def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str,
     (folder / "report.toml").write_text(
         f'accent = "{spec.accent}"\nnumbered = true\n', encoding="utf-8"
     )
-    known = _known(spec, fund, values, weights)
+    # Round 1.1c's habits corrupt filed values without blanking them; the answers stay the truth.
+    truth = full if MISFILED & set(spec.quirks) else values
+    known = _known(spec, fund, truth, weights)
     (folder / "known_answers.json").write_text(
         json.dumps(known, indent=2, sort_keys=True), encoding="utf-8"
     )
