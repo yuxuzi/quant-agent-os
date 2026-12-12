@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import datetime as dt
 import json
 import os
@@ -14,6 +13,7 @@ import pytest
 from quant_toolbox import cleaning
 from quant_toolbox.cleaning import _cells
 from quant_toolbox.cleaning.__main__ import main
+from quant_toolbox.cleaning._check import plan_json, read_plan
 
 MESSY = """date,price,volume,traded_at,side,note
 2024-01-02,101.5,"1,200",2024-01-02 09:30:00,yes,ok
@@ -105,6 +105,16 @@ def test_csv_json_dicts_and_records_load_as_the_same_text(tmp_path: Path) -> Non
     ]
     assert {table.rows for table in tables} == {(("2024-01-02", "1.5"), ("2024-01-03", ""))}
     assert tables[0].lines == (2, 3) and tables[3].lines == (1, 2)
+
+
+def test_a_csv_row_keeps_the_physical_line_it_starts_on(tmp_path: Path) -> None:
+    path = tmp_path / "multiline.csv"
+    path.write_text('a,b\n1,"hello\nworld"\n\n2,x,extra\n3,"y"\n', "utf-8")
+    raw = cleaning.load(path)
+    assert raw.lines == (2, 5, 6)  # the quoted cell spans lines 2 and 3; line 4 is blank
+    assert raw.notes == ("Line 5 has 3 cells; the header has 2.",)
+    fixed, changes = cleaning.fix(raw, [cleaning.Fix("set_missing", "b", lines=[5])])
+    assert fixed.column("b") == ["hello\nworld", "", "y"] and changes[0].line == 5
 
 
 def test_a_ragged_csv_loses_no_cell_and_says_so(tmp_path: Path) -> None:
@@ -205,6 +215,42 @@ def test_an_edited_plan_round_trips_and_unknown_steps_are_refused(
     assert cleaning.load_plan(path) == found.plan
     path.write_text(json.dumps([{"op": "delete_everything"}]), "utf-8")
     with pytest.raises(cleaning.CleaningError, match="Unknown step 'delete_everything'"):
+        cleaning.load_plan(path)
+
+
+def test_a_saved_plan_names_the_table_it_was_made_for(messy: Path, tmp_path: Path) -> None:
+    found = cleaning.check(messy)
+    saved = json.loads(found.save_plan(tmp_path / "plan.json").read_text("utf-8"))
+    assert saved["format"] == 1 and saved["fingerprint"] == found.fingerprint
+    assert read_plan(tmp_path / "plan.json") == (found.plan, found.fingerprint)
+    (tmp_path / "old.json").write_text(json.dumps(saved["steps"]), "utf-8")  # an older plan
+    assert read_plan(tmp_path / "old.json") == (found.plan, "")
+
+
+@pytest.mark.parametrize(
+    ("plan", "message"),
+    [
+        ({"steps": []}, "is not a plan"),
+        ("normalize", "is not a plan"),
+        ([["normalize"]], "Step 1 .* is not an object"),
+        ([{"op": "normalize", "column": "price", "params": None}], "params must be an object"),
+        ([{"op": "normalize", "params": {"kind": "number", "scale": 2}}], "params has 'scale'"),
+        ([{"op": "normalize", "params": {"kind": "money"}}], "kind must be one of"),
+        ([{"op": "normalize", "params": {"day_first": 1}}], "day_first must be one of"),
+        ([{"op": "normalize", "params": {"percent": True}}], "percent must be one of"),
+        ([{"op": "set_missing", "lines": [2.5]}], "lines must be a list of line numbers"),
+        ([{"op": "set_missing", "lines": "2"}], "lines must be a list of line numbers"),
+        ([{"op": "sort", "enabled": "yes"}], "enabled must be true or false"),
+        ([{"op": "sort", "decision": "everything"}], "decision must name one of"),
+        ([{"op": 7}], "op must be text"),
+        ([{"op": "sort", "colour": "red"}], "Step 1 .* unexpected keyword"),
+        ([{"column": "price"}], "Step 1 .* missing 1 required"),
+    ],
+)
+def test_a_malformed_plan_is_refused_by_name(plan: object, message: str, tmp_path: Path) -> None:
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan), "utf-8")
+    with pytest.raises(cleaning.CleaningError, match=message):
         cleaning.load_plan(path)
 
 
@@ -324,7 +370,8 @@ def test_the_command_line_checks_fixes_and_lists(
     assert main(["fix", str(messy), "--into", str(tmp_path / "work")]) == 2  # choices are open
     edited = cleaning.enable(cleaning.load_plan(plan), "normalize", "date", day_first=True)
     edited = cleaning.enable(edited, "normalize", "traded_at", assume_offset="+00:00")
-    plan.write_text(json.dumps([dataclasses.asdict(step) for step in edited]), "utf-8")
+    found = cleaning.check(messy)
+    plan.write_text(plan_json(edited, found.source, found.fingerprint), "utf-8")
     assert main(["fix", str(messy), "--into", str(tmp_path / "work"), "--plan", str(plan)]) == 0
     assert main(["history", str(tmp_path / "work")]) == 0
     out = capsys.readouterr().out
@@ -347,3 +394,68 @@ def test_a_commit_while_another_runs_is_refused_not_overwritten(
     versions.commit(_decided(messy))
     assert [v.number for v in versions.history()] == [0, 1]
     assert not lock.exists()
+
+
+def _cli_plan(messy: Path, tmp_path: Path) -> Path:
+    """A plan for ``messy`` with its open choices made, as an edited check --plan file."""
+    plan = tmp_path / "plan.json"
+    assert main(["check", str(messy), "--plan", str(plan)]) == 1
+    edited = cleaning.enable(cleaning.load_plan(plan), "normalize", "date", day_first=True)
+    edited = cleaning.enable(edited, "normalize", "traded_at", assume_offset="+00:00")
+    found = cleaning.check(messy)
+    plan.write_text(plan_json(edited, found.source, found.fingerprint), "utf-8")
+    return plan
+
+
+def test_the_command_line_refuses_a_plan_made_for_another_table(
+    messy: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plan = _cli_plan(messy, tmp_path)
+    other = tmp_path / "other.csv"
+    other.write_text(messy.read_text("utf-8").replace("9999", "999"), "utf-8")
+    work = tmp_path / "work"
+    assert main(["fix", str(other), "--into", str(work), "--plan", str(plan)]) == 2
+    assert "was made for another table" in capsys.readouterr().err
+    assert not work.exists()
+
+    # Once version 1 exists, a plan from the original no longer fits the table it would change.
+    assert main(["fix", str(messy), "--into", str(work), "--plan", str(plan)]) == 0
+    assert main(["fix", str(messy), "--into", str(work), "--plan", str(plan)]) == 2
+    assert f"Run check {work / 'v1.csv'} --plan again" in capsys.readouterr().err
+    assert [v.number for v in cleaning.Versions(work).history()] == [0, 1]
+
+    # A version's own plan file is bound to its parent, the original.
+    assert read_plan(work / "v1.plan.json")[1] == cleaning.check(messy).fingerprint
+
+
+def test_the_command_line_refuses_a_plan_that_names_no_table(
+    messy: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plan = _cli_plan(messy, tmp_path)
+    steps = json.loads(plan.read_text("utf-8"))["steps"]
+    plan.write_text(json.dumps(steps), "utf-8")
+    assert main(["fix", str(messy), "--into", str(tmp_path / "work"), "--plan", str(plan)]) == 2
+    assert "does not name the table it was made for" in capsys.readouterr().err
+
+
+def test_a_malformed_plan_is_refused_on_the_command_line_without_a_trace(
+    messy: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plan = _cli_plan(messy, tmp_path)
+    edited = json.loads(plan.read_text("utf-8"))
+    edited["steps"][0]["params"] = None
+    plan.write_text(json.dumps(edited), "utf-8")
+    work = tmp_path / "work"
+    assert main(["fix", str(messy), "--into", str(work), "--plan", str(plan)]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("Refused: ") and "params must be an object" in err
+    assert "Traceback" not in err and not work.exists()
+
+
+def test_a_refused_first_fix_leaves_no_versions_folder(
+    messy: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work = tmp_path / "work"
+    assert main(["fix", str(messy), "--into", str(work)]) == 2  # the suggested plan needs choices
+    assert "needs a choice first" in capsys.readouterr().err
+    assert not work.exists()

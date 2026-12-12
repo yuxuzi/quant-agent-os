@@ -165,7 +165,9 @@ frame = cleaning.to_frame(versions.read(), found.kinds)  # typed, if pandas is i
 Lossless steps (one form per column, missing cells empty, exact repeats, sorting) are on; steps that
 lose text or rows are off until you turn them on; an ambiguous one waits for its choice. From a shell:
 `python -m quant_toolbox.cleaning check prices.csv --report check.html --plan plan.json`, then
-`... fix prices.csv --into work/prices --plan plan.json`, and `... history work/prices`.
+`... fix prices.csv --into work/prices --plan plan.json`, and `... history work/prices`. A plan names the
+table it was made for, so `fix` refuses it for another file, or once a later version exists; run
+`check` again on that version (`work/prices/v1.csv`) for the next plan.
 
 ## Test
 

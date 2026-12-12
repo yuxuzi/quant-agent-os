@@ -26,6 +26,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`cleaning` plans name the table they were made for** (code review): `check --plan` and each `vN.plan.json` write `{"format": 1, "source", "fingerprint", "steps"}`, and `python -m quant_toolbox.cleaning fix --plan` refuses a plan whose fingerprint is not the table it would change (another file, or the original once `v1` exists) or that names none, saying to run `check --plan` again. `load_plan` still reads an older plan, a bare list of steps.
+- **A malformed `cleaning` plan is refused by name** (code review): `Fix` checks its fields' types, its params' names (`kind` and the read options) and values, and its decision; `load_plan` names the step. `"params": null` was a traceback; now `fix` exits 2 with the reason.
+- **A refused `cleaning fix` writes nothing** (code review): the plan is read and tried before the versions folder is made, so a first `fix` that needs a choice leaves no folder behind.
+- **A CSV row's line is the physical line it starts on** (code review): a quoted cell with a line break moved later rows' lines in issues, changes, and `set_missing` steps one short per break.
 - **`outliers` names a return below -100% as a typo** (census 1.1d, T-11): "cannot lose more than 100%: a typo, such as a value 100 times too large?"; "a total loss" is reserved for exactly -100% (within 1e-9).
 - **`qf.check` and `qf.fix` refuse Excel serial dates by name** (census 1.1d, T-15): an index of integers, or of datetimes within a second of 1970, from 20000 to 80000 is refused with `pd.to_datetime(frame.index, unit='D', origin='1899-12-30')`.
 - **`qf.check` names percent text in parentheses** (census 1.1d, T-17): the refusal of a non-numeric column says so and points to `qf.fix(frame, 'percent_text')`.

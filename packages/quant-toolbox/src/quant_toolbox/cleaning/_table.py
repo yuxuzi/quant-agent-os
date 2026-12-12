@@ -25,8 +25,9 @@ class RawTable:
     """Columns of text cells, nothing parsed, and each row's line in the source.
 
     ``lines`` follow the rows through sorting and dropping, so a finding or a change names the
-    line a person sees in the original file (a CSV's first row is line 2; other sources count
-    rows from 1).
+    line a person sees in the original file: a CSV row's is the physical line it starts on (the
+    first row after a one-line header is line 2, and a quoted cell with a line break moves the
+    rows after it down); other sources count rows from 1.
     """
 
     columns: tuple[str, ...]
@@ -109,8 +110,14 @@ def _from_frame(frame: Any, source: str) -> RawTable:
 
 
 def _read_csv(path: Path) -> RawTable:
+    parsed = []  # (the physical line a record starts on, its cells)
     with path.open(newline="", encoding="utf-8-sig") as handle:
-        parsed = [(at, row) for at, row in enumerate(csv.reader(handle), 1) if any(row)]
+        reader = csv.reader(handle)
+        start = 1
+        for row in reader:
+            if any(row):
+                parsed.append((start, row))
+            start = reader.line_num + 1  # a quoted cell may span lines
     if not parsed:
         raise CleaningError(f"{path} has no header.")
     (_, header), body = parsed[0], parsed[1:]
