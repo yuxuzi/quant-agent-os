@@ -311,3 +311,18 @@ def test_a_pandera_schema_runs_by_name() -> None:
     findings = ran.report.findings
     assert findings["check"].tolist() == ["limits"]
     assert findings["column"].tolist() == ["ABC000"]
+
+
+def test_a_run_prints_the_report_with_its_data_then_the_fixes() -> None:
+    pd = pytest.importorskip("pandas")
+    index = pd.bdate_range("2024-01-01", periods=20)
+    data = pd.DataFrame(
+        {"A": np.linspace(0.001, 0.02, 20), "B": np.linspace(0.002, 0.03, 20)}, index=index
+    )
+    data.iloc[3, 0] = np.nan
+    result = qf.run(data, qf.Rules().check("missing_values").fix("ffill", limit=1).allow("lossy"))
+    text = str(result)
+
+    assert "20 rows x 2 columns" in text
+    assert text.rstrip().endswith("by ffill")
+    assert "by ffill" in result._repr_html_()
