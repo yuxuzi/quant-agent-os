@@ -68,6 +68,12 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
                 f"{settings.returns} has a return below -100%; if the returns are in percent "
                 "(1.5 for 1.5%), divide them by 100 first."
             )
+        levels = levels_column(table)
+        if levels is not None:
+            raise TableError(
+                f"{settings.returns}: column '{levels}': these look like levels (NAV 100, 101.3, "
+                "...), not returns; convert with pct_change."
+            )
         benchmark_name = settings.benchmark
         as_of = as_of or dt.date.today()
     table = table.until(as_of)
@@ -82,7 +88,45 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
         positions = load_table(base / settings.positions, LOADERS).until(as_of)
     if settings.periods_per_year == 0:
         notes.append(f"{periods} periods a year, read from the dates.")
+    notes += unit_note(books)
     return View(books, settings, as_of, periods, benchmark, positions, notes)
+
+
+def levels_column(table: Table) -> str | None:
+    """Return the first column that reads as levels (a NAV or a price), not returns, or None.
+
+    Levels sit well above zero and rise smoothly: a median above 0.5 with first-order
+    autocorrelation above 0.9. Such a file is refused before any panel is drawn from it.
+    """
+    for name in table.columns:
+        values = np.asarray(table.column(name), dtype=np.float64)
+        finite = values[np.isfinite(values)]
+        if finite.size < 3 or float(np.median(finite)) <= 0.5:
+            continue
+        centred = finite - finite.mean()
+        spread = float(np.dot(centred, centred))
+        if spread > 0 and float(np.dot(centred[:-1], centred[1:])) / spread > 0.9:
+            return name
+    return None
+
+
+def unit_note(table: Table) -> list[str]:
+    """A data note when a file read as fractions has percent-sized values.
+
+    A return of more than 10% in a typical period is implausible as a fraction, so such a file is
+    likely percent points, which would make every figure 100 times too large. The note says which
+    reading was used; the dashboard has no unit setting, so the reading is always fractions.
+    """
+    finite = table.values[np.isfinite(table.values)]
+    if finite.size == 0:
+        return []
+    typical = float(np.median(np.abs(finite)))
+    if typical <= 0.1:
+        return []
+    return [
+        f"The typical size is {typical:.2f} a period, so the unit is ambiguous: read as fractions "
+        "(1 = 100%). If they are percent points (1.5 = 1.5%), divide them by 100 first."
+    ]
 
 
 def build_document(view: View, panels: dict[str, Callable[[View], list[Any]]]) -> Document:

@@ -335,7 +335,7 @@ def test_one_unreadable_file_is_named_and_hides_no_other_dataset(tmp_path: Path)
     assert [info["id"] for info in listed["datasets"]] == ["returns"]
     holdings, nav = listed["warnings"]
     assert holdings.startswith("Not listed, since it cannot be read: Dataset 'holdings'")
-    assert "'Energy' is not a number" in holdings
+    assert "holds text ('Energy')" in holdings
     assert nav.startswith("Not listed, since it cannot be read: Dataset 'nav'")
     assert "repeats index values" in nav
     assert check_tool(spec, {"dataset_id": "nav"}, expect="error").error
@@ -511,7 +511,7 @@ def test_memory_store_keeps_a_named_index_that_is_not_dates() -> None:
     ("build", "message"),
     [
         (lambda pd: pd.DataFrame({"fund": ["a", "b"]}), "no numeric column"),
-        (lambda pd: pd.DataFrame({"fund": ["a", "b"]}, index=DAY_LABELS), "not a number"),
+        (lambda pd: pd.DataFrame({"fund": ["a", "b"]}, index=DAY_LABELS), "holds text"),
         (lambda pd: pd.DataFrame({"fund": [0.1, math.inf]}, index=DAY_LABELS), "not a number"),
         (lambda pd: pd.DataFrame({"fund": []}, dtype=float), "at least one row"),
         (

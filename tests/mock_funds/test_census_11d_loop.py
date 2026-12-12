@@ -344,7 +344,7 @@ def test_polperro_fat_finger_refuses_every_candidate_today(full_polperro: StudyB
     assert all(r.status == "error" and r.series is None for r in records.values())
     error = records[bench.planted].error or ""
     assert "'POL010' has -1.53644 on 2024-11-30" in error
-    assert "100 times too large" in error
+    assert "far outside the rest of the series: a typo" in error  # 1.0.7, R-10
     assert report.gate == "fail" and report.selected is None
     assert report.failed_checks == ["a_candidate_has_a_series"]
 

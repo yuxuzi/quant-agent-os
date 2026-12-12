@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from quant_agent_os import __version__
 from quant_agent_os.data import Dataset, DatasetStore, infer_periods_per_year, parse_date
+from quant_agent_os.data.datasets import excel_serial_example
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_agent_os.registration import FrameRef
 from quant_agent_os.runs import STUDY_ID, current_ledger
@@ -393,6 +394,14 @@ class _Resolver:
             self.loaded[dataset_id] = table
         return self.loaded[dataset_id]
 
+    def serial_example(self, *dataset_ids: str) -> str | None:
+        """Return the first of ``dataset_ids`` whose dates are Excel serial numbers, with one."""
+        for dataset_id in dataset_ids:
+            example = excel_serial_example(self.dataset(dataset_id).index)
+            if example is not None:
+                return example
+        return None
+
     def versions(self) -> dict[str, str]:
         return {f"dataset:{d.id}": d.fingerprint for d in self.loaded.values()}
 
@@ -486,6 +495,7 @@ class _Resolver:
             f"dates in '{table.id}': {_names(short)}. Their weight of {left:.2%} is not in the "
             "risk figures; the other assets keep their weights."
         )
+        note += "".join(f" {hint}" for name in short if (hint := _id_change_hint(table, name)))
         for name in short:
             ended = _total_loss_at_end(table, name)
             if ended is not None:
@@ -837,6 +847,29 @@ def _unusual_warnings(series: dict[str, Any], dates: list[date] | None) -> list[
     return [*found[:UNUSUAL_SHOWN], f"{more} more series have unusual returns of the same kinds."]
 
 
+def _id_change_hint(table: Dataset, name: str) -> str | None:
+    """Name the id whose returns end within 3 periods before ``name``'s first value, if any.
+
+    Such a pair is one asset under two identifiers, which risk would otherwise leave out twice.
+    """
+    values = table.columns[name]
+    starts = next((at for at, value in enumerate(values) if math.isfinite(value)), None)
+    if not starts:
+        return None
+    for other, others in table.columns.items():
+        if other == name:
+            continue
+        ends = next(
+            (at for at in range(len(others) - 1, -1, -1) if math.isfinite(others[at])), None
+        )
+        if ends is not None and 1 <= starts - ends <= 3:
+            return (
+                f"({name} starts where {other} ends: an identifier change? risk leaves its weight "
+                "out)"
+            )
+    return None
+
+
 def _total_loss_at_end(table: Dataset, name: str) -> str | None:
     """Return the date (or index label) of ``name``'s last finite return when it is -100% or
     below, else None."""
@@ -899,16 +932,23 @@ def _frequency(
     dates: list[date] | None,
     dropped: tuple[int, int] | None = None,
     calendar: list[date] | None = None,
+    serial: str | None = None,
 ) -> tuple[int, str, list[str]]:
     """Return the periods per year, how it was chosen, and any warning about it.
 
     ``dropped`` is (dates kept, dates before) when rows with a blank were dropped to align series.
     The frequency is read from ``calendar``, the dates before that drop, when given: a row left out
-    for a blank does not make the others longer periods.
+    for a blank does not make the others longer periods. ``serial`` is an example ("46356 =
+    2026-11-30") when the dates are Excel serial numbers, which read as no dates at all.
     """
     shown = calendar or dates
     inferred = infer_periods_per_year(shown) if shown else None
     if supplied is None:
+        if inferred is None and serial is not None:
+            raise ValueError(
+                f"The dates look like Excel serial numbers ({serial}); write them as ISO dates "
+                "(YYYY-MM-DD)."
+            )
         if inferred is None:
             after = ""
             if dropped is not None:
@@ -971,13 +1011,15 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             benchmark = aligned.series.get("benchmark")
             dates, notes = aligned.dates, aligned.notes
             dropped, calendar = aligned.dropped, aligned.calendar
+            serial = resolver.serial_example(*(ref.dataset for ref in references.values()))
             label = f"{params.returns.dataset}.{params.returns.column}"
         else:
             returns, label = params.returns, "series"
             benchmark = params.benchmark if isinstance(params.benchmark, list) else None
             dates, notes, dropped, calendar = None, [], None, None
+            serial = None
         periods, chosen, disagreement = _frequency(
-            params.periods_per_year, dates, dropped, calendar
+            params.periods_per_year, dates, dropped, calendar, serial
         )
         resolved = PerformanceInput(
             series_id=params.series_id or label,
@@ -1021,6 +1063,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         dropped: tuple[int, int] | None = None
         calendar: list[date] | None = None
         weights_from: str | None = None
+        serial: str | None = None
         if params.weights_ref is not None:
             weights, weights_from, notes = resolver.weights(params.weights_ref)
         elif params.weights is not None:
@@ -1045,6 +1088,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             aligned = resolver.aligned(references)
             dates, notes = aligned.dates, [*notes, *aligned.notes]
             dropped, calendar = aligned.dropped, aligned.calendar
+            serial = resolver.serial_example(assets.dataset)
             assets = {name: aligned.series[f"asset:{name}"] for name in weights}
             factors = (
                 {name: aligned.series[f"factor:{name}"] for name in factors.columns}
@@ -1056,7 +1100,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
                 "Pass assets and factors the same way: both values or both references."
             )
         periods, chosen, disagreement = _frequency(
-            params.periods_per_year, dates, dropped, calendar
+            params.periods_per_year, dates, dropped, calendar, serial
         )
         resolved = RiskInput(
             portfolio_id=params.portfolio_id,
@@ -1159,7 +1203,11 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         _in_study(params, params.signal.dataset, params.returns.dataset, params.lag)
         resolver = _Resolver(store, params.start, params.end)
         panel, notes = resolver.panel(params.signal, params.returns)
-        periods, chosen, disagreement = _frequency(params.periods_per_year, panel.dates)
+        periods, chosen, disagreement = _frequency(
+            params.periods_per_year,
+            panel.dates,
+            serial=resolver.serial_example(params.signal.dataset, params.returns.dataset),
+        )
         benchmark = (
             None if params.benchmark is None else resolver.on_dates(params.benchmark, panel.dates)
         )

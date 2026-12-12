@@ -9,6 +9,7 @@ test also needs pandera.
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
 import numpy as np
@@ -95,7 +96,7 @@ def test_a_hand_written_file_reads(tmp_path: Path) -> None:
 
 def test_from_toml_refuses_a_missing_file_with_its_path(tmp_path: Path) -> None:
     missing = tmp_path / "absent.toml"
-    with pytest.raises(QualityError, match=str(missing)):
+    with pytest.raises(QualityError, match=re.escape(str(missing))):
         qf.Rules.from_toml(missing)
 
 
