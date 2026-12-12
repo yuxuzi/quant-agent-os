@@ -72,11 +72,13 @@ def percent_threshold(periods_per_year: int | None = None, base: float = PERCENT
 def percent_like(
     name: str, values: Sequence[float], *, periods_per_year: int | None = None
 ) -> list[str]:
-    """A warning when returns look like percentages, else nothing.
+    """A warning when returns look like percentages, or levels, else nothing.
 
     The threshold is `percent_threshold`: a typical size above 0.2 (`PERCENT_LIKE`) with None,
     and with ``periods_per_year`` no more than a series with 200% annualized volatility shows
-    (about 0.085 daily). A ``periods_per_year`` below 1 is a ValueError.
+    (about 0.085 daily). A positive series near 100 that is autocorrelated, as a NAV is, is named
+    as levels instead (`LEVEL_MEDIAN`, `LEVEL_AUTOCORRELATION`). A ``periods_per_year`` below 1
+    is a ValueError.
     """
     threshold = percent_threshold(periods_per_year)
     ordered = [float(value) for value in values if np.isfinite(value)]
@@ -88,7 +90,7 @@ def percent_like(
     if (
         typical > LEVEL_MEDIAN
         and min(ordered) > 0.0
-        and _autocorrelation(ordered) > (LEVEL_AUTOCORRELATION)
+        and _autocorrelation(ordered) > LEVEL_AUTOCORRELATION
     ):
         return [
             f"The values of {name} look like levels (a NAV or a price, near {typical:g}), not "
