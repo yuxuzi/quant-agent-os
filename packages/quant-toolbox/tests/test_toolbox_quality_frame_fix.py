@@ -284,6 +284,7 @@ def test_fix_names_are_exported() -> None:
     assert set(qf.FIXES) == {
         "sort_dates",
         "drop_repeated_rows",
+        "keep_last_repeat",
         "percent_to_decimal",
         "flip_sign",
         "scale",

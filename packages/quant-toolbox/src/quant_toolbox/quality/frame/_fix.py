@@ -32,6 +32,7 @@ _CLASSES = ("structural", "semantic", "lossy")
 FIXES: dict[str, str] = {
     "sort_dates": "structural",
     "drop_repeated_rows": "structural",
+    "keep_last_repeat": "structural",
     "drop_summary_rows": "structural",
     "percent_text": "structural",
     "percent_to_decimal": "semantic",
@@ -171,7 +172,7 @@ def _join_pairs(checked: dict[str, Any], on: FrameReport | None) -> list[tuple[s
         warnings.warn(
             "on= names no id_change pair, so join_ids changes nothing; pass successors= to name "
             "the pairs.",
-            stacklevel=3,
+            stacklevel=4,  # _join_pairs, _apply, fix or run, then the caller
         )
     return pairs
 
@@ -422,6 +423,15 @@ def _repeated_rows(work: _Working) -> NDArray[np.bool_]:
     return drop
 
 
+def _restated_rows(pd: Any, work: _Working) -> NDArray[np.bool_]:
+    """Rows whose date repeats a later row: each date keeps its last row, the restatement."""
+    days = _dates(pd, work.labels, len(work.columns))
+    last: dict[Any, int] = {}
+    for position, day in enumerate(days):
+        last[day] = position
+    return np.array([last[day] != position for position, day in enumerate(days)], dtype=bool)
+
+
 def _sort_rows(work: _Working) -> int:
     """Sort the rows by date (as `check` reads it, not the text), stably; returns how many moved."""
     order = np.argsort(work.days, kind="stable")
@@ -485,8 +495,25 @@ def fix(
     ``allow=("lossy",)``. ``on`` is the `FrameReport` of `check`: a cell-level fix then changes only
     the cells it flags, and ``drop_flagged_rows`` (which requires it) drops the rows it flags.
     Options are keywords: ``factor`` (scale), ``limit`` (ffill, default 1), ``lower`` and ``upper``
-    (clip). An option no given fix uses is refused. The frame is never changed; the result is a
-    new float frame with the input's attrs.
+    (clip), ``successors`` (join_ids, a dict of old id to new id). An option no given fix uses is
+    refused. ``keep_last_repeat`` keeps the last row of each repeated date (the restatement) and
+    lists the earlier rows it drops. The frame is never changed; the result is a new float frame
+    with the input's attrs.
+    """
+    return _apply(frame, fixes, on=on, allow=allow, options=options)
+
+
+def _apply(
+    frame: Any,
+    fixes: tuple[str, ...],
+    *,
+    on: FrameReport | None,
+    allow: tuple[str, ...],
+    options: dict[str, Any],
+) -> Fixed:
+    """`fix`'s work, called by `fix` and by `run`: warnings name the caller of that public call.
+
+    The warnings use a stack level of 3 from here: this function, the public call, then its caller.
     """
     pd = require("pandas", purpose=_PURPOSE)
     if not isinstance(frame, pd.DataFrame):
@@ -515,7 +542,7 @@ def fix(
             warnings.warn(
                 f"on= flags no cell, so {', '.join(fixes)} changes only what a structural fix "
                 "does; check the report has the findings the fix is meant for.",
-                stacklevel=2,
+                stacklevel=3,
             )
     join_pairs = _join_pairs(checked, on) if "join_ids" in fixes else []
     text_count = 0
@@ -550,6 +577,8 @@ def fix(
             moved += _sort_rows(work)
         elif name == "drop_repeated_rows":
             dropped += _drop_rows(work, name, _repeated_rows(work), changes)
+        elif name == "keep_last_repeat":
+            dropped += _drop_rows(work, name, _restated_rows(pd, work), changes)
         elif name == "drop_flagged_rows":
             assert marks is not None  # on was required above
             dropped += _drop_rows(work, name, marks[work.rows].any(axis=1), changes)
@@ -560,7 +589,7 @@ def fix(
                 warnings.warn(
                     f"on= flags no cell that {name} acts on; check the report has the findings "
                     f"({', '.join(_NAMED_FIXES[name])}) the fix is meant for.",
-                    stacklevel=2,
+                    stacklevel=3,
                 )
             _cell_fix(pd, name, work, checked, selected, changes)
         elif name == "join_ids":
