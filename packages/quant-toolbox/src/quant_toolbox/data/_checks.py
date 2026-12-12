@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 
 from quant_toolbox._ids import ID_GAP, SAME_VALUE, id_pairs
+from quant_toolbox._levels import looks_like_levels
 from quant_toolbox._splits import split_factor
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data._calendar import (
@@ -38,10 +39,6 @@ MIN_SMOOTHING = 24
 # A return whose growth, 1 + r, is within this share of a split ratio's 1/k or k is that split
 # (census round 1.1d, R-6): the same classifier `quality` uses, at its tighter tolerance.
 SPLIT_TOLERANCE = 0.03
-# A positive series whose median is above this, and whose first-order autocorrelation is above
-# LEVEL_AUTOCORRELATION, is a level (a NAV or a price) rather than percent units (census R-1).
-LEVEL_MEDIAN = 0.5
-LEVEL_AUTOCORRELATION = 0.9
 
 
 def short_sample(name: str, count: int, minimum: int = MIN_OBSERVATIONS) -> list[str]:
@@ -87,11 +84,7 @@ def percent_like(
     typical = statistics.median(abs(value) for value in ordered)
     if typical <= threshold:
         return []
-    if (
-        typical > LEVEL_MEDIAN
-        and min(ordered) > 0.0
-        and _autocorrelation(ordered) > LEVEL_AUTOCORRELATION
-    ):
+    if looks_like_levels(ordered, typical):
         return [
             f"The values of {name} look like levels (a NAV or a price, near {typical:g}), not "
             "returns; convert them with pct_change, since the tools expect fractions."
@@ -100,16 +93,6 @@ def percent_like(
         f"Returns of {name} look like percentages (typical size {typical:g}); the tools expect "
         "fractions, 0.01 for 1%, and these results would be wrong if so."
     ]
-
-
-def _autocorrelation(values: list[float]) -> float:
-    """The first-order autocorrelation of ``values`` in order, or 0 when it cannot be measured."""
-    if len(values) < 3:
-        return 0.0
-    earlier, later = np.asarray(values[:-1]), np.asarray(values[1:])
-    if np.std(earlier) == 0.0 or np.std(later) == 0.0:
-        return 0.0
-    return float(np.corrcoef(earlier, later)[0, 1])
 
 
 def unusual_returns(

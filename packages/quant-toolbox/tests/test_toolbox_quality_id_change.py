@@ -72,7 +72,7 @@ def test_a_column_that_ends_where_another_starts_is_named_as_one_asset() -> None
     assert row["severity"] == "warning"
     assert row["message"] == (
         f"XYZ039 ends {last} and XYZ039N starts {first}: one asset whose identifier changed? Join "
-        "them with qf.fix(..., 'join_ids')."
+        'them with qf.fix(frame, "join_ids", on=report, allow=("semantic",)).'
     )
 
 

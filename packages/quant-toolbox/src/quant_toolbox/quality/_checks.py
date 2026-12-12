@@ -18,6 +18,7 @@ from dataclasses import replace
 import numpy as np
 
 from quant_toolbox._ids import SAME_VALUE, id_pairs
+from quant_toolbox._levels import looks_like_levels
 from quant_toolbox._splits import split_factor as _split_factor
 from quant_toolbox._types import FloatArray
 from quant_toolbox._zeros import SCATTERED_SHARE, closure_rows, rounding_zeros
@@ -51,7 +52,8 @@ def _duplicate_dates(subject: Subject, config: QualityConfig) -> list[Finding]:
     return [
         Finding(
             f"{subject.name} has {len(repeated)} date(s) on more than one row, the first "
-            f"{repeated[0]}; keep one row per date.",
+            f'{repeated[0]}; keep one row per date: qf.fix(frame, "keep_last_repeat") keeps the '
+            "last row of each, the restatement (drop_repeated_rows drops exact repeats only).",
             dates=tuple(repeated),
             count=len(repeated),
         )
@@ -161,17 +163,32 @@ def _late(subject: Subject, config: QualityConfig) -> list[Finding]:
 
 def _percent_units(subject: Subject, config: QualityConfig) -> list[Finding]:
     findings = []
+    threshold = percent_threshold(subject.periods_per_year, config.percent_like)
     for name in subject.columns:
-        finite = [abs(float(v)) for v in subject.column(name) if np.isfinite(v) and v != 0.0]
+        values = [float(v) for v in subject.column(name) if np.isfinite(v)]
+        finite = [abs(value) for value in values if value != 0.0]
         if not finite:
             continue
         typical = statistics.median(finite)
-        threshold = percent_threshold(subject.periods_per_year, config.percent_like)
         if typical > threshold:
+            if looks_like_levels(values, typical):
+                # A NAV or a price, near 100 and smooth, is a level: a percent check is the wrong
+                # reading of it (census 1.1d, T-14).
+                findings.append(
+                    Finding(
+                        f"{name} looks like levels (a NAV or a price, near {typical:g}), not "
+                        "returns: convert with frame.pct_change(), since the checks expect "
+                        "fractions.",
+                        column=name,
+                    )
+                )
+                continue
             findings.append(
                 Finding(
                     f"{name}'s returns look like percentages (typical size {typical:g}); "
-                    "fractions are expected, 0.01 for 1%.",
+                    "fractions are expected, 0.01 for 1%. If these are scores or signals rather "
+                    "than returns, leave percent_units out: qf.check(frame, ...) with the checks "
+                    "you want.",
                     column=name,
                 )
             )
@@ -179,6 +196,9 @@ def _percent_units(subject: Subject, config: QualityConfig) -> list[Finding]:
 
 
 NORMAL_MAD = 1.4826  # standard deviations per median absolute deviation, for a normal series
+# A return of exactly -100% (within this) is a total loss; below it, a simple return cannot be
+# (census 1.1d, T-11): it is a mistyped value.
+TOTAL_LOSS_TOLERANCE = 1e-9
 LEVERAGE_TOLERANCE = 1e-12  # float noise allowed above a leverage limit
 MIN_OUTLIER_VALUES = 10  # fewer finite values than this and a column's MAD is not used
 SHARED_EDGE_COLUMNS = 3  # this many columns starting late (or ending early) together, and
@@ -349,8 +369,11 @@ def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
         score = np.zeros_like(values)
         score[finite] = np.abs(values[finite] - centre) / mad
         far = score > config.outlier_mads
-        losses = [int(row) for row in np.flatnonzero(far & finite & (values <= -1.0))]
-        rows = [int(row) for row in np.flatnonzero(far & ~(finite & (values <= -1.0)))]
+        total = far & finite & (np.abs(values + 1.0) <= TOTAL_LOSS_TOLERANCE)
+        below = far & finite & (values < -1.0 - TOTAL_LOSS_TOLERANCE)
+        losses = [int(row) for row in np.flatnonzero(total)]
+        mistyped = [int(row) for row in np.flatnonzero(below)]
+        rows = [int(row) for row in np.flatnonzero(far & ~(total | below))]
         if losses:
             findings.append(
                 Finding(
@@ -360,6 +383,17 @@ def _outliers(subject: Subject, config: QualityConfig) -> list[Finding]:
                     column=name,
                     dates=tuple(subject.dates[row] for row in losses),
                     count=len(losses),
+                )
+            )
+        if mistyped:
+            findings.append(
+                Finding(
+                    f"{name} returns {values[mistyped[0]]:.1%} on {subject.dates[mistyped[0]]}: "
+                    "cannot lose more than 100%: a typo, such as a value 100 times too large? "
+                    "Check it against the source before compounding.",
+                    column=name,
+                    dates=tuple(subject.dates[row] for row in mistyped),
+                    count=len(mistyped),
                 )
             )
         if rows:
@@ -931,13 +965,14 @@ def id_change_message(old: str, new: str, last: dt.date, first: dt.date) -> str:
     """The `id_change` finding's sentence; `id_change_pair` reads the pair back from it."""
     return (
         f"{old} ends {last} and {new} starts {first}: one asset whose identifier changed? "
-        "Join them with qf.fix(..., 'join_ids')."
+        f'Join them with qf.fix(frame, "join_ids", on=report, allow=("semantic",)).'
     )
 
 
 _ID_CHANGE_SENTENCE = re.compile(
     r"(?P<old>.+?) ends \d{4}-\d{2}-\d{2} and (?P<new>.+?) starts \d{4}-\d{2}-\d{2}: one asset "
-    r"whose identifier changed\? Join them with qf\.fix\(\.\.\., 'join_ids'\)\."
+    r"whose identifier changed\? Join them with qf\.fix\(frame, \"join_ids\", on=report, "
+    r"allow=\(\"semantic\",\)\)\."
 )
 
 
@@ -959,19 +994,23 @@ def _id_pairs(subject: Subject, config: QualityConfig) -> list[tuple[str, str, d
     """Columns that are one asset under two ids: (old, new, the old's last date, the new's first).
 
     The rule is `_ids.id_pairs`'s, counted in the dates' periods. A column with a declared lifetime
-    is left out: its start and end are `late`'s business.
+    is left out: its start and end are `late`'s business. A signal's warm-up, the leading periods
+    blank in every column, is not a gap: a new id's first value is counted from the end of it
+    (census 1.1d, T-4), so a trailing-return signal's ticker change joins.
     """
     edges = {name: span for name, span in _edges(subject).items() if name not in subject.lifetimes}
     days = sorted(set(subject.dates))
     index = {day: number for number, day in enumerate(days)}
     spans = {name: (index[first], index[last]) for name, (first, last) in edges.items()}
+    warm_up = min((first for first, _ in spans.values()), default=0)
+    shifted = {name: (first - warm_up, last) for name, (first, last) in spans.items()}
 
     def agree(old: str, new: str, start: int, end: int) -> bool:
-        return _agree(subject, old, new, days[start], days[end])
+        return _agree(subject, old, new, days[start + warm_up], days[end])
 
     return [
-        (old, new, days[last], days[first])
-        for old, new, last, first in id_pairs(spans, config.id_change_gap, agree)
+        (old, new, days[last], days[first + warm_up])
+        for old, new, last, first in id_pairs(shifted, config.id_change_gap, agree)
     ]
 
 
