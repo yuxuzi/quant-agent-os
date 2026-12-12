@@ -158,7 +158,7 @@ report = run_checks(
 ```
 
 ```text
-quality: 9 checks run, 5 findings
+quality: 12 checks run, 5 findings
   [late] flagship's last value is 2025-11-28, 45 daily period(s) before the as-of date 2026-01-30.
   [late] benchmark's last value is 2025-11-28, 45 daily period(s) before the as-of date 2026-01-30.
   [missing_values] benchmark has 1 missing value(s) between its first and last value, the first on 2019-02-26.
@@ -177,7 +177,7 @@ All three planted problems are found, with dates. The feed is also late against 
 - Pass `reference=` a second source of the same figures, and `source_mismatch` compares them.
 - `kind="prices"` turns on the price checks, including splits that look like crashes.
   `kind="weights"` with `target_sum=1.0` checks that a book adds up.
-- `quality.CHECKS` lists all twenty checks, and `QualityConfig` sets their thresholds.
+- `quality.CHECKS` lists all twenty-three checks, and `QualityConfig` sets their thresholds.
 
 ## 2. Performance, and whether to believe it
 
@@ -646,7 +646,7 @@ with notifier.guard("nightly flagship", heartbeat=beat):  # a critical notice if
 ```text
 [ERROR] Data quality: 2 problem(s) in flagship
 
-2 finding(s) from 9 checks.
+2 finding(s) from 12 checks.
 
 error late: flagship's last value is 2025-11-28, 5 daily period(s) before the as-of date 2025-12-05.
 error late: benchmark's last value is 2025-11-28, 5 daily period(s) before the as-of date 2025-12-05.
@@ -715,7 +715,7 @@ report.style(sleeves)  # in a notebook: the table, with the flagged cells colour
 ```
 
 ```text
-5 findings from 8 checks
+5 findings from 11 checks
 0  duplicate_dates    error                  1                                               sleeves has 1 date(s) on more than one row, the first 2024-10-07; keep one row per date.
 1  unordered_dates    error                  1                                                   sleeves's dates run backwards 1 time(s), first at 2024-03-25; sort the rows by date.
 2   missing_values  warning  treasuries      1                                           treasuries has 1 missing value(s) between its first and last value, the first on 2024-07-29.
