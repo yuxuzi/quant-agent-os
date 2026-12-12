@@ -31,6 +31,7 @@ are step 2b, [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need).
 | 2b | [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need): identifier changes, missing values written as 0, splits on returns, summary rows and percent text, stale runs cell by cell | worker, then review | `test_census_11c_*.py` flipped where fixed; the API lock and changelog. Done in Quant Toolbox (2026-12-12); the platform's loaders, risk, and mapping key read `Successor` in step 3 |
 | 3 | Loop 1: H2 (`check_dataset`, the mapping's `quality` key) and the onboarding skill of H5; the mapping's date-format key and a weights table (R-4, R-5) | worker, then review | H2's acceptance evidence above; juniper and trevose served through a mapping; the agent-efficiency delta reported |
 | 5 | Open findings: the census's ranked gaps (autocorrelation C-1/C-6, warnings and cost reaching the gate D-12/A-5, related studies E-2/E-3, revisions B-21), a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
+| 5b | [Claude Desktop from `qaos connect`](#claude-desktop-from-qaos-connect): a `claude-desktop` client that prints and, with `--write`, merges the entry into Desktop's own config file | worker | Its tests below; getting started teaches `qaos connect claude-desktop --write`; a changelog entry |
 | 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
 | 7 | C6 again, with a mapping and loop 1, from a clean environment | fund-round | Time and corrections recorded |
 | 8 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe; whether a -100% return is accepted as data | owner | Written decisions |
@@ -160,6 +161,35 @@ read; the contract may record the operator's statement that this is so, and the 
 statement, not a measurement. The report also says that a holdout before the client model's training cutoff
 cannot rule out the model's memory.
 
+## Claude Desktop from `qaos connect`
+
+`qaos connect claude` serves Claude Code: `--write` writes the project's `.mcp.json`, and `--project` changes
+only the folder. Claude Desktop reads `claude_desktop_config.json` in the user's application data, a file
+`qaos connect` cannot write today, so a Desktop user merges the printed entry in by hand, next to Desktop's
+own settings (the line `qaos connect` prints after the JSON is not JSON, so the output cannot be piped as is).
+
+1.1 adds a client, `claude-desktop`:
+
+- **Where it writes.** macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`; Windows:
+  `%APPDATA%\Claude\claude_desktop_config.json`. Elsewhere, where Claude Desktop does not run, `--write`
+  refuses with that reason. `--project` with `claude-desktop` is refused, not ignored.
+- **What it keeps.** Desktop's file also holds its own settings (`preferences` and others) and other servers.
+  `--write` replaces only the `quant-agent-os` entry, as it does for `.mcp.json`; a file that is not a JSON
+  object is refused with nothing changed.
+- **How it writes.** A copy of the previous file as `claude_desktop_config.json.bak`, then an atomic write
+  (a temporary file and a replace), since Desktop writes the same file.
+- **What the entry holds.** The full path of `qaos`, as now, and `QUANT_AGENT_OS_HOME` always, resolved to
+  an absolute path: Desktop starts servers without the user's shell, so a home set only in a shell profile
+  would be lost.
+- **What it says.** Where it wrote, where the backup is, and to quit Desktop fully (Cmd+Q on macOS) and
+  reopen it, since Desktop reads the file only at start.
+
+`qaos connect claude` keeps its meaning. **Tests:** the path per platform (with the platform and `APPDATA`
+injected), other keys and servers kept unchanged, the backup, an invalid file refused unchanged,
+`--project` refused, and the home written absolute. Getting started and the
+[configuration reference](../configuration.md) teach `qaos connect claude-desktop --write` in place of
+copying by hand.
+
 ## The benchmark
 
 **Targets, named in every result.**
@@ -205,7 +235,7 @@ strategy tasks; calls and bytes.
 
 Every public-surface change is additive, as a minor release allows
 ([decision 0035](../decisions/0035-what-1.0-promises.md)): two tools, optional inputs, record fields, three
-commands, a mapping key, and Quant Toolbox names. Study-window refusals apply only to calls that opt into a
+commands, a `qaos connect` client, a mapping key, and Quant Toolbox names. Study-window refusals apply only to calls that opt into a
 registered study. The 1.1 release pull request also moves the maturity classifier to `4 - Beta` (owner's
 decision of 2026-12-03).
 
@@ -240,6 +270,9 @@ authorization.
    when a user-saved rule marks a finding `severity = "error"`.
 5. **Studies and the holdout as commands, not tools.** Recommend commands: the user initiates the one-use
    action, and no new consequential tool permission or approval flow is introduced.
+6. **`qaos connect claude-desktop --write` writes outside the project.** It is the first command to change a
+   file in the user's application data. Recommend allowing it: the user runs it and names `--write`, it
+   changes only its own entry, and it keeps a backup. The alternative is printing only, as now.
 
 ## Out of scope
 
