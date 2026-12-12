@@ -60,7 +60,8 @@ def test_load_csv_reads_percent_text_with_the_option(tmp_path: Path) -> None:
 def test_load_csv_refuses_percent_text_and_says_to_pass_the_option(tmp_path: Path) -> None:
     path = tmp_path / "nav.csv"
     path.write_text("date,A\n2024-01-02,(0.53%)\n", encoding="utf-8")
-    with pytest.raises(TableError, match=r"it is percent text: .* load_csv\(path, percent_text=True\)"):
+    hint = r"it is percent text: .* load_csv\(path, percent_text=True\)"
+    with pytest.raises(TableError, match=hint):
         load_csv(path)
 
 
