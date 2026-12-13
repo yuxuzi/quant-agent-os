@@ -38,7 +38,7 @@ from quant_toolbox.cleaning._check import (
 )
 from quant_toolbox.cleaning._fix import Change, fix
 from quant_toolbox.cleaning._table import CleaningError, RawTable, load, to_frame
-from quant_toolbox.cleaning._versions import Version, Versions
+from quant_toolbox.cleaning._versions import Version, Versions, from_fixed
 
 __all__ = [
     "KINDS",
@@ -56,6 +56,7 @@ __all__ = [
     "check",
     "enable",
     "fix",
+    "from_fixed",
     "load",
     "load_plan",
     "to_frame",
