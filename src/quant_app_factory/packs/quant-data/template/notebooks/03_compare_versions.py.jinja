@@ -1,0 +1,52 @@
+# %% [markdown]
+# # Compare the original with its fix
+#
+# `qf.compare` lines up two tables of the same figures and says where they differ, and why. Here
+# the two are the original of a delivery and the same frame after the fixes in notebook 02. The
+# comparison of two different sources, with the settings saved in `config.toml`, comes with the
+# compare component. Run it as a script with `uv run python notebooks/03_compare_versions.py`.
+
+# %%
+from pathlib import Path
+
+from quant_toolbox.quality import frame as qf
+
+from {{ package_name }} import store
+from {{ package_name }}.config import load_config
+from {{ package_name }}.sources import frame_of
+
+ROOT = Path.cwd() if (Path.cwd() / "config.toml").is_file() else Path.cwd().parent
+config = load_config(ROOT / "config.toml")
+source = config.source("{{ source_name }}")
+for path in store.inbox_files(config, source):
+    store.ingest(config, source, path, command="notebook 03_compare_versions")
+delivery = store.deliveries(config, source)[-1]
+original = frame_of(store.read_version(config, source, delivery=delivery, number=0), source)
+
+# %% [markdown]
+# ## Two versions of the same figures
+#
+# A frame with a repeated date cannot be compared, so the first step keeps the last row of each
+# repeated date. The second also drops the flagged row (a price at or below zero). Both are applied
+# in memory: nothing is written.
+
+# %%
+report = qf.check(original, "nonpositive_prices", kind=source.kind)
+deduplicated = qf.fix(original, "keep_last_repeat", on=report).frame
+fixed = qf.fix(original, "keep_last_repeat", "drop_flagged_rows", on=report, allow=("lossy",)).frame
+
+# %% [markdown]
+# ## What differs
+#
+# `compare` reports the structure (the dates and ids each side has), the counts per column, and
+# every cell that is not equal. Here the left side is the deduplicated frame, the right the fixed
+# one: the rows the lossy fix dropped are not in the right side, so `structure` names them, and
+# the cells that remain agree.
+
+# %%
+comparison = qf.compare(deduplicated, fixed)
+print(comparison.headline())
+print("\n".join(comparison.structure.lines()))
+print(comparison.columns)
+print(f"{len(comparison.breaks)} cells differ; the first ones:")
+print(comparison.breaks.head(10))

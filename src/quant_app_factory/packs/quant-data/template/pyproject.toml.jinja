@@ -55,7 +55,16 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["pandas", "pandas.*", "pandera", "pandera.*", "pyarrow", "pyarrow.*"]
+module = [
+    "pandas",
+    "pandas.*",
+    "pandera",
+    "pandera.*",
+    "pyarrow",
+    "pyarrow.*",
+    "jupytext",
+    "jupytext.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

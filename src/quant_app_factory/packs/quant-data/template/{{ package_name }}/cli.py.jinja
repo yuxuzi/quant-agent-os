@@ -13,6 +13,7 @@ from typing import Annotated
 
 import typer
 
+from . import notebook as notebook_files
 from . import pipeline, reports, rules, store
 from .config import Config, load_config
 from .sample import SAMPLE, write_sample
@@ -266,6 +267,20 @@ def rules_show(source: SourceArgument, config: ConfigOption = Path("config.toml"
             typer.echo(path.read_text("utf-8"), nl=False)
         else:
             typer.echo(f"No rules file at {path}; every built-in check runs.")
+
+
+@app.command()
+def notebook(
+    name: Annotated[
+        str | None, typer.Argument(help="A notebook's name, without .py (default: all of them).")
+    ] = None,
+    config: ConfigOption = Path("config.toml"),
+) -> None:
+    """Write notebooks/NAME.ipynb from its percent script (all of them with no name)."""
+    with _refusals():
+        settings = _config(config)
+        for item in [name] if name is not None else notebook_files.names(settings):
+            typer.echo(f"Wrote {notebook_files.write_notebook(settings, item)}")
 
 
 @app.command()
