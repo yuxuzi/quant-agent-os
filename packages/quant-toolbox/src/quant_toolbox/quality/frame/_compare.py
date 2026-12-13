@@ -3,12 +3,14 @@
 Each side is a wide frame (dates by ids) or a long one, which `to_wide` pivots first. The sides are
 aligned on the dates and columns they share (after `ids=` renames and `columns=`, `start=`, `end=`
 limit them), and each cell on the overlap is one of equal, differ, missing on the left, or missing
-on the right. Systematic differences (scale, sign, lag, offset) are a later step: `compare` will
-name them before it counts, and only the counts below are final today.
+on the right. Before the counts, `compare` names the systematic differences (scale, sign, lag,
+offset, levels against returns, a restated date) and the probable renames of columns, as
+`quality.frame._causes` tests them. `normalize=True` applies the scale, sign, and lag causes that
+explain at least 95% of a column's cells, and then compares again; nothing else is applied.
 
 The result is a `Comparison`: `structure` (what is on one side only, before any value is compared),
-per-column and per-date counts, the breaking cells worst first, the aligned frames, their
-difference, a mask of the breaks, and a styled view. Nothing here changes the frames it reads.
+the causes, per-column and per-date counts, the breaking cells worst first, the aligned frames,
+their difference, a mask of the breaks, and a styled view. Nothing here changes the frames it reads.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import numpy as np
 from quant_toolbox._optional import require
 from quant_toolbox.data import TableError, infer_frequency
 from quant_toolbox.quality._model import QualityError
+from quant_toolbox.quality.frame._causes import Cause, column_causes, renames, restatement
 from quant_toolbox.quality.frame._check import PREVIEW_ROWS, _dates
 from quant_toolbox.quality.frame._shape import shape, to_wide
 
@@ -54,7 +57,9 @@ class Structure:
     dates show it. ``overlap_*`` describe the aligned frames: dates and columns both sides have,
     and the share of each side's grid (dates by columns) that the overlap covers. ``dtypes`` lists
     the shared columns whose dtypes differ, as (column, left, right). ``notes`` says what was
-    converted or dropped, such as a time of day or a time zone.
+    converted or dropped, such as a time of day or a time zone. ``renames`` lists the probable
+    renames: a column only on one side whose values equal a column only on the other, as (left,
+    right, the share of dates that agree, the dates both have). They are named, never applied.
     """
 
     left_shape: str
@@ -75,6 +80,7 @@ class Structure:
     share_left: float
     share_right: float
     notes: tuple[str, ...]
+    renames: tuple[tuple[str, str, float, int], ...] = ()
 
     def lines(self) -> list[str]:
         """The structure as short lines, for a printed or displayed comparison."""
@@ -96,6 +102,11 @@ class Structure:
             f"frequency: left {self.frequency[0] or 'unknown'}, "
             f"right {self.frequency[1] or 'unknown'}"
         )
+        for left_name, right_name, share, dates in self.renames:
+            out.append(
+                f"probable rename: {left_name!r} looks like {right_name!r} "
+                f"({share:.0%} of {dates} dates agree); ids= makes the rename"
+            )
         out.extend(self.notes)
         return out
 
@@ -112,7 +123,10 @@ class Comparison:
     ``left``, ``right``, ``diff`` (right minus left), ``rel_diff``, ``kind``, and ``note``.
     ``left`` and ``right`` are the aligned frames, with the same index and columns; ``diff`` is
     right minus left for numeric columns (blank elsewhere), ``mask`` is True on each break, and
-    ``kinds`` holds each cell's kind.
+    ``kinds`` holds each cell's kind. ``right`` is the right side as it was compared: with
+    ``normalize=True`` it holds the values the applied causes moved, and ``causes`` says which.
+    ``causes`` lists every named cause (a `Cause`, with ``applied`` True for those normalize
+    applied), in column order, with a restatement last.
     """
 
     structure: Structure
@@ -124,9 +138,10 @@ class Comparison:
     diff: Any
     mask: Any
     kinds: Any
+    causes: tuple[Cause, ...] = ()
 
     def headline(self) -> str:
-        """One line: cells that agree, the breaks, and the columns they fall in."""
+        """One line: cells that agree, the causes named, the breaks, and their columns."""
         values = self.kinds.to_numpy()
         cells = int(values.size)
         if cells == 0:
@@ -134,10 +149,21 @@ class Comparison:
         agree = int((values == EQUAL).sum())
         breaks = cells - agree
         broken_columns = int(self.mask.any(axis=0).sum())
-        return (
-            f"{agree:,} of {cells:,} cells agree; {_plural(breaks, 'break')} in "
-            f"{_plural(broken_columns, 'column')}"
-        )
+        parts = [f"{agree:,} of {cells:,} cells agree"]
+        if self.causes:
+            parts.append(_plural(len(self.causes), "cause"))
+        parts.append(f"{_plural(breaks, 'break')} in {_plural(broken_columns, 'column')}")
+        return "; ".join(parts)
+
+    def cause_lines(self) -> list[str]:
+        """Each named cause as a short line: where it is, what it is, the share it explains, and
+        whether normalize applied it."""
+        out = []
+        for cause in self.causes:
+            where = "all columns" if cause.column is None else repr(cause.column)
+            mark = "applied" if cause.applied else "named, not applied"
+            out.append(f"{where}: {cause.text} ({cause.share:.0%} explained; {mark})")
+        return out
 
     def style(self) -> Any:
         """The left frame with each breaking cell coloured, and the right value in a tooltip."""
@@ -153,7 +179,10 @@ class Comparison:
         return styler.set_tooltips(tips)
 
     def __repr__(self) -> str:
-        parts = [self.headline(), *self.structure.lines(), "", "Columns, worst first:"]
+        parts = [self.headline(), *self.structure.lines()]
+        if self.causes:
+            parts.extend(["", "Causes:", *(f"  {line}" for line in self.cause_lines())])
+        parts.extend(["", "Columns, worst first:"])
         parts.append(self.columns.head(PREVIEW_ROWS).to_string())
         parts.append("")
         parts.append("Breaks, worst first:")
@@ -167,8 +196,12 @@ class Comparison:
             if len(self.breaks)
             else "<p>No breaks.</p>"
         )
+        causes = ""
+        if self.causes:
+            listed = "<br>".join(html.escape(line) for line in self.cause_lines())
+            causes = f"<p>Causes</p><p>{listed}</p>"
         return (
-            f"<p><b>{html.escape(self.headline())}</b></p><p>{lines}</p>"
+            f"<p><b>{html.escape(self.headline())}</b></p><p>{lines}</p>{causes}"
             f"<p>Columns, worst first</p>{self.columns.head(PREVIEW_ROWS)._repr_html_()}"
             f"<p>Breaks, worst first</p>{breaks}"
         )
@@ -220,8 +253,10 @@ def compare(
     end: Any = None,
     atol: float | Mapping[str, float] = DEFAULT_ATOL,
     rtol: float | Mapping[str, float] = DEFAULT_RTOL,
+    normalize: bool = False,
 ) -> Comparison:
-    """Compare two tables of the same figures: align them, then classify every shared cell.
+    """Compare two tables of the same figures: align them, name the causes, then classify every
+    shared cell.
 
     Each side is wide (dates by ids) or long (one row per date and id). A long side is pivoted
     with `to_wide` for ``value``, which is required when it has several value columns. A wide
@@ -231,7 +266,14 @@ def compare(
     function (see `qf.ids`); ``columns`` limits the comparison to the names given, after the
     renames; ``start`` and ``end`` limit the dates. A cell is equal when both sides are blank, or
     when ``abs(right - left) <= atol + rtol * abs(left)`` (numpy's `isclose` rule); ``atol`` and
-    ``rtol`` may be mappings by column. Text columns compare as text. The frames are not changed.
+    ``rtol`` may be mappings by column. Text columns compare as text.
+
+    The causes are named on the values both sides have: a scale (percent against fractions), a
+    sign flip, a lag or lead of one period, a constant offset, levels against returns, and a
+    restated date; probable renames of columns are named too. With ``normalize=True``, the scale,
+    sign, and lag causes that explain at least 95% of a column's cells are applied to the right
+    side, and the cells are compared again; offsets, levels, restatements, and renames are only
+    named. The frames are not changed.
     """
     pd = require("pandas", purpose=_PURPOSE)
     if dates not in DATE_MODES:
@@ -244,26 +286,57 @@ def compare(
     right_wide = _window(pd, right_wide, start, end)
     left_frequency = _frequency(left_wide.index)
     right_frequency = _frequency(right_wide.index)
-    # C3 seam: the causes (scale, sign, lag, offset, ...) are named here, on the overlap, before
-    # the counts below are final, and `normalize=` would apply some and compare again.
     if dates == "period":
         left_wide, right_wide = _periods(pd, left_wide, right_wide, left_frequency, right_frequency)
     overlap_dates = left_wide.index.intersection(right_wide.index).sort_values()
     shared = [name for name in left_wide.columns if name in set(right_wide.columns)]
     if columns is not None:
         shared = _chosen(columns, shared, left_wide.columns, right_wide.columns)
-    left_aligned = left_wide.loc[overlap_dates, shared]
-    right_aligned = right_wide.loc[overlap_dates, shared]
     tolerance = (
         _tolerances(atol, shared, DEFAULT_ATOL, "atol"),
         _tolerances(rtol, shared, DEFAULT_RTOL, "rtol"),
     )
+    left_aligned = left_wide.loc[overlap_dates, shared]
+    right_aligned = right_wide.loc[overlap_dates, shared]
     numeric = [
         _numeric(pd, left_aligned[name]) and _numeric(pd, right_aligned[name]) for name in shared
     ]
     lf = _floats(pd, left_aligned)
     rf = _floats(pd, right_aligned)
     kinds = _classify(pd, left_aligned, right_aligned, lf, rf, numeric, tolerance)
+
+    # The causes, named on the values both sides have, before the counts are final.
+    numbered = [j for j, ok in enumerate(numeric) if ok]
+    numeric_names = [shared[j] for j in numbered]
+    next_values, previous_values = _neighbours(pd, right_wide, overlap_dates, numeric_names)
+    found, moves = column_causes(
+        lf[:, numbered],
+        rf[:, numbered],
+        next_values,
+        previous_values,
+        [tolerance[0][j] for j in numbered],
+        [tolerance[1][j] for j in numbered],
+        numeric_names,
+    )
+    causes = list(found)
+    frame_level = restatement(kinds != EQUAL, overlap_dates)
+    if frame_level is not None:
+        causes.append(frame_level)
+    found_renames = _renames(pd, left_wide, right_wide, overlap_dates, columns, atol, rtol)
+    applied = set()
+    if normalize and moves:
+        right_aligned = right_aligned.copy()
+        for name, (kind, moved) in moves.items():
+            right_aligned[name] = moved
+            applied.add((name, kind))
+        rf = _floats(pd, right_aligned)
+        kinds = _classify(pd, left_aligned, right_aligned, lf, rf, numeric, tolerance)
+    causes = [
+        dataclasses.replace(cause, applied=(cause.column, cause.kind) in applied)
+        if cause.column is not None
+        else cause
+        for cause in causes
+    ]
     diff = np.where(np.array(numeric, dtype=bool)[None, :], rf - lf, np.nan)
     structure = _structure(
         pd,
@@ -279,6 +352,7 @@ def compare(
             side for side, read in (("left", left_read), ("right", right_read)) if read == "long"
         ),
         value=value,
+        renames=found_renames,
     )
     kind_frame = pd.DataFrame(kinds, index=overlap_dates, columns=shared)
     mask = pd.DataFrame(kinds != EQUAL, index=overlap_dates, columns=shared)
@@ -296,7 +370,65 @@ def compare(
         diff=diff_frame,
         mask=mask,
         kinds=kind_frame,
+        causes=tuple(causes),
     )
+
+
+def _neighbours(
+    pd: Any, right: Any, overlap: Any, names: list[str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """The right side's values one date later and one earlier in its own dates, on the overlap:
+    dates by names, NaN where the right side has no such date. A lag is read from these."""
+    ordered = right.sort_index()
+    rows = len(overlap)
+    if not names:
+        empty = np.empty((rows, 0))
+        return empty, empty
+    values = _floats(pd, ordered[names])
+    position = ordered.index.get_indexer(overlap)
+
+    def take(index: np.ndarray) -> np.ndarray:
+        valid = (index >= 0) & (index < len(ordered))
+        out = np.full((rows, len(names)), np.nan)
+        out[valid] = values[index[valid]]
+        return out
+
+    return take(position + 1), take(position - 1)
+
+
+def _renames(
+    pd: Any,
+    left: Any,
+    right: Any,
+    overlap: Any,
+    columns: Any,
+    atol: float | Mapping[str, float],
+    rtol: float | Mapping[str, float],
+) -> tuple[tuple[str, str, float, int], ...]:
+    """The probable renames between the columns only one side has, on the dates in the overlap.
+    A column the caller limited with ``columns=`` is considered only when it is named there."""
+    chosen = None if columns is None else set(columns)
+    right_names = set(right.columns)
+    left_names = set(left.columns)
+
+    def only(frame: Any, other: set[str]) -> list[str]:
+        return [
+            name
+            for name in frame.columns
+            if name not in other
+            and (chosen is None or name in chosen)
+            and _numeric(pd, frame[name])
+        ]
+
+    left_only = only(left, right_names)
+    right_only = only(right, left_names)
+    if not left_only or not right_only:
+        return ()
+    left_values = _floats(pd, left.loc[overlap, left_only])
+    right_values = _floats(pd, right.loc[overlap, right_only])
+    atol_left = [_tolerances(atol, [name], DEFAULT_ATOL, "atol")[0] for name in left_only]
+    rtol_left = [_tolerances(rtol, [name], DEFAULT_RTOL, "rtol")[0] for name in left_only]
+    return renames(left_values, right_values, left_only, right_only, atol_left, rtol_left)
 
 
 def _wide(pd: Any, frame: Any, side: str, value: str | None) -> tuple[Any, str, tuple[str, ...]]:
@@ -619,6 +751,7 @@ def _structure(
     *,
     converted: tuple[str, ...],
     value: str | None,
+    renames: tuple[tuple[str, str, float, int], ...] = (),
 ) -> Structure:
     """What is on one side only, the overlap, and the shapes, before any value is compared."""
     left_names = list(left.columns)
@@ -657,6 +790,7 @@ def _structure(
         share_left=covered / grid,
         share_right=covered / right_grid,
         notes=tuple(texts),
+        renames=renames,
     )
 
 
