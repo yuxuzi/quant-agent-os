@@ -28,6 +28,7 @@ RESTATED_MIN_COLUMNS = 3  # "every column" is weak evidence for fewer columns th
 RESTATED_MAX_SHARE = 0.05  # a restatement touches at most this share of the dates
 RESTATED_BREAK_SHARE = 0.5  # and holds at least this share of the breaks
 RENAME_MIN_DATES = 3
+RENAME_MIN_VALUES = 3  # distinct left values: agreement on a constant column is no evidence
 RENAME_SHARE = 0.95
 TRANSFORMABLE = ("scale", "sign", "lag")
 
@@ -250,7 +251,7 @@ def renames(
     for i, name in enumerate(left_names):
         values = left[:, i]
         present = ~np.isnan(values)
-        if not bool(present.any()):
+        if len(np.unique(values[present])) < RENAME_MIN_VALUES:
             continue
         both = present[:, None] & ~np.isnan(right)
         count = both.sum(axis=0)

@@ -270,3 +270,11 @@ def test_causes_are_named_on_the_frame_and_read_back_in_display() -> None:
     assert "(100% explained; named, not applied)" in text
     page = c._repr_html_()
     assert "right is left with the sign flipped" in page
+
+
+def test_two_unrelated_constant_columns_are_not_a_probable_rename() -> None:
+    pd = pandas()
+    index = pd.bdate_range("2026-01-05", periods=5)  # type: ignore[attr-defined]
+    left = pd.DataFrame({"C": [1.0] * 5}, index=index)  # type: ignore[attr-defined]
+    right = pd.DataFrame({"D": [1.0] * 5}, index=index)  # type: ignore[attr-defined]
+    assert qf.compare(left, right).structure.renames == ()
