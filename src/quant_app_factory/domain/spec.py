@@ -26,7 +26,9 @@ PythonVersion = Literal["3.11", "3.12", "3.13", "3.14", "3.15"]
 DEFAULT_QUANT_AGENT_OS_SOURCE = f"git+https://github.com/yuxuzi/quant-agent-os@v{__version__}"
 _ONE_LINE = re.compile(r'^[^"\\\n]+$')  # what pytemplate-uv's questions accept
 
-BUILT_IN_TEMPLATES = frozenset({"agent-tool", "quant-apps", "quant-baseline", "bundled"})
+BUILT_IN_TEMPLATES = frozenset(
+    {"agent-tool", "quant-apps", "quant-baseline", "quant-data", "bundled"}
+)
 TEMPLATE_NAME = re.compile(r"^[a-z][a-z0-9-]*$")  # built-in, or registered in factory.toml
 
 

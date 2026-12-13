@@ -13,10 +13,12 @@ PACKS = Path(__file__).resolve().parents[1] / "packs"
 AGENT_TOOL_PACK = PACKS / "agent-tool"
 QUANT_BASELINE_PACK = PACKS / "quant-baseline"
 QUANT_APPS_PACK = PACKS / "quant-apps"
+QUANT_DATA_PACK = PACKS / "quant-data"
 BUILT_IN_PACKS = {
     "agent-tool": AGENT_TOOL_PACK,
     "quant-apps": QUANT_APPS_PACK,
     "quant-baseline": QUANT_BASELINE_PACK,
+    "quant-data": QUANT_DATA_PACK,
 }
 # One application per stage of a fund's investment process (decision 0022).
 QUANT_APP_PROFILES = ("alpha-research", "strategy-backtest", "risk-monitor", "performance-report")
@@ -35,6 +37,7 @@ _COMPONENTS: dict[tuple[str, str], frozenset[str]] = {
         {"database", "worker", "auth", "auth-api-key", "auth-oidc", "container", "devcontainer"}
     ),
     ("quant-baseline", "quant-lab"): _QUANT_DATA,
+    ("quant-data", "data-quality"): frozenset(),
 }
 _AUTH_MODES = frozenset({"auth-api-key", "auth-oidc"})
 
@@ -111,6 +114,14 @@ class ArchitecturePlanner:
             )
             if "agent-tools" in spec.components:
                 reasons.append("agent-tools adds tool wrappers and the quant-agent-os dependency.")
+        elif template == "quant-data":
+            data["quant_agent_os_source"] = _source(spec.quant_agent_os_source)
+            portable = False
+            reasons.append(
+                "A data-quality project keeps a firm's deliveries as read-only originals, fixes "
+                "them into versions, and checks them with Quant Toolbox's cleaning and quality "
+                "checks, pinned to the release that generated it."
+            )
         elif template == "bundled":
             reasons.append(
                 "pytemplate-uv's bundled profiles do not depend on Quant-Agent-OS, so the app "
