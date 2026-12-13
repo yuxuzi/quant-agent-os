@@ -248,7 +248,11 @@ class Versions:
         return version
 
     def changes(self, number: int) -> list[Change]:
-        """The changes that made version ``number`` from its parent."""
+        """The changes that made version ``number`` from its parent.
+
+        A committed version's changes name lines of its parent's file; a recorded one's
+        (`record`, with ``vN.made.json``) name lines of its own ``vN.csv``, 0 for a dropped row.
+        """
         path = self.folder / f"v{number}.changes.csv"
         if not path.is_file():
             raise CleaningError(f"No changes recorded for version {number} in {self.folder}.")
