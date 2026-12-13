@@ -230,7 +230,7 @@
     "Fixed": "dataclass(frame: Any, changes: Any, applied: tuple[str, ...], moved: int, dropped: int)",
     "FrameReport": "dataclass(report: QualityReport, findings: Any, mask: Any, data: Any, overview: str)",
     "Profile": "dataclass(name: str, rows: int, columns: int, summary: Any, missing_by_date: Any, duplicates: Any, frequency: str, dates_sorted: bool, info: str)",
-    "Rules": "dataclass(kind: Kind, check_steps: tuple[_Step, ...], levels: tuple[tuple[str, Severity], ...], fix_steps: tuple[_Step, ...], allowed: tuple[str, ...])",
+    "Rules": "dataclass(kind: Kind, check_steps: tuple[_Step, ...], levels: tuple[tuple[str, Severity], ...], fix_steps: tuple[_Step, ...], allowed: tuple[str, ...], comparison: tuple[tuple[str, Any], ...])",
     "Run": "dataclass(report: FrameReport, fixed: Fixed | None, frame: Any)",
     "Shape": "dataclass(kind: str, date: str | None, id: str | None, values: tuple[str, ...], reason: str)",
     "Structure": "dataclass(left_shape: str, right_shape: str, converted: tuple[str, ...], columns_left_only: tuple[str, ...], columns_right_only: tuple[str, ...], columns_both: tuple[str, ...], dtypes: tuple[tuple[str, str, str], ...], dates_left_only: int, dates_right_only: int, dates_both: int, left_span: tuple[str, str], right_span: tuple[str, str], frequency: tuple[str, str], overlap_dates: int, overlap_columns: int, share_left: float, share_right: float, notes: tuple[str, ...], renames: tuple[tuple[str, str, float, int], ...])",

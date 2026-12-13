@@ -793,6 +793,120 @@ the source, and the findings say exactly what to ask for.
 - Still to come before 1.1 ships: `qf.Rules`, which saves the checks and fixes you chose as a TOML
   file, and `qf.run`, which runs that file in the nightly job of chapter 7.
 
+## 9. Two sources for the same figures, in a notebook
+
+**The situation.** A risk team takes a fund's returns from its own books and from a second vendor.
+The vendor sends them in long form, one row per date and security, under other ids. Each night the
+question is whether the two agree and, if not, why. `qf.compare` (imported as `qf`) aligns the two sources, names the systematic differences before it counts any cell, and returns a
+`Comparison`.
+
+```bash
+uv run python examples/toolbox-tutorial/9_compare.py
+```
+
+Or open [`9_compare.py`](../../../examples/toolbox-tutorial/9_compare.py) in VS Code or Jupyter: it
+is written in `# %%` cells too. The script plants three differences and nothing else: the vendor
+reports `us_large` in percent, `europe` one day late, and `treasuries` wrong on three dates.
+
+**Look.** `qf.shape` says what a frame is before anything is compared, so a long file is read as
+long, with its date, id, and value columns named:
+
+```text
+Shape(kind='long', date='date', id='security', values=('ret',), reason="dates in 'date', id 'security', and 1 value column(s): 'ret'")
+```
+
+**Compare.** `ids` renames the vendor's securities to ours on both sides, so the columns line up.
+The headline counts the cells, and the causes are named before the breaks are counted:
+
+```python
+comparison = qf.compare(ours, vendor, value="ret", ids=ids)
+print(comparison.headline())
+print("\n".join(comparison.cause_lines()))
+```
+
+```text
+117 of 360 cells agree; 2 causes; 243 breaks in 3 columns
+Causes:
+  'us_large': right is left x 100: percent against fractions (100% explained; named, not applied)
+  'europe': right lags left by 1 period: a close against the next morning's print? (100% explained; named, not applied)
+```
+
+Two causes explain 240 of the 243 breaks. A scale that holds on every date is one cause, not 120
+breaks, and a one-day lag is named as a lag rather than as a day's disagreement. The three real
+breaks in `treasuries` are the only ones left once the causes are set aside.
+
+**Normalize.** `normalize=True` applies only the scale and lag causes that explain at least 95% of a
+column's cells, to the vendor's side, and compares again. Offsets, restatements, and renames are
+named and never applied:
+
+```python
+normalized = qf.compare(ours, vendor, value="ret", ids=ids, normalize=True)
+```
+
+```text
+356 of 360 cells agree; 2 causes; 4 breaks in 2 columns
+  'us_large': right is left x 100: percent against fractions (100% explained; applied)
+  'europe': right lags left by 1 period: a close against the next morning's print? (100% explained; applied)
+The breaks left, worst first:
+2024-02-12 treasuries  0.000633  0.020633  0.02 31.580057        differ
+2024-03-26 treasuries  0.002237  0.022237  0.02  8.940800        differ
+2024-05-06 treasuries -0.002767  0.017233  0.02  7.227134        differ
+2024-06-14     europe -0.003438       NaN   NaN       NaN missing_right
+```
+
+The last break is the edge of the shift, not a new difference: normalize moves the vendor's values
+back one date, so the last date has no value to take. The three in `treasuries` are the real breaks
+to take to the vendor.
+
+**Save the settings.** A nightly job must compare the same way the notebook did. `Rules` keeps the
+settings as a `[compare]` table, with the same save and read as the checks in chapter 7:
+
+```python
+rules = qf.Rules().compare(ids=ids, atol=1e-6, rtol=0.0, dates="exact")
+rules.to_toml(OUT / "vendor.toml")
+nightly = qf.compare(
+    ours, vendor, value="ret", **qf.Rules.from_toml(OUT / "vendor.toml").compare_options()
+)
+```
+
+```text
+[compare]
+ids = { "europe.vd" = "europe", "treasuries.vd" = "treasuries", "us_large.vd" = "us_large" }
+atol = 1e-06
+rtol = 0.0
+dates = "exact"
+read back equal: True
+117 of 360 cells agree; 2 causes; 243 breaks in 3 columns
+```
+
+`run` does not apply `[compare]`, and it refuses a rules file that has one, so a job cannot quietly
+skip the comparison. `compare_options` gives the settings to `qf.compare`. An `ids` function is named
+in the file and passed at run time, as a firm's checks are.
+
+**Notify.** `to_notice` turns the comparison into a notice for the team. Its key changes only when
+the causes or the breaking columns change, so the job alerts once per new problem, not once per run:
+
+```python
+notice = nightly.to_notice(name="vendor-feed", source="nightly job")
+```
+
+```text
+Comparison of vendor-feed: 2 cause(s), 3 column(s) with breaks
+  cause scale: right is left x 100: percent against fractions
+  cause lag: right lags left by 1 period: a close against the next morning's print?
+  breaks in us_large: 120 cell(s) differ or are blank
+  breaks in europe: 120 cell(s) differ or are blank
+  breaks in treasuries: 3 cell(s) differ or are blank
+```
+
+**Try this.**
+
+- `comparison.style()` in a notebook colours each breaking cell, with the vendor's value in a tooltip.
+- `qf.compare(ours, vendor, value="ret", dates="period")` matches a month-start date to a month-end
+  one, when the vendor dates its months differently.
+- `Rules().compare(atol={"treasuries": 0.03})` tolerates a difference in one column only; a mapping
+  of column to tolerance is saved in the same `[compare]` table.
+
 ## What it does not do
 
 Be exact about the limits:
@@ -822,6 +936,7 @@ Be exact about the limits:
 
 Chapters 1 to 7 were run end to end on Quant Toolbox 1.0.3 on 2026-12-06, and chapter 8 on main
 before 1.1 on 2026-12-10. Chapter 8 needs a clone at main (or 1.1, once tagged): 1.0.4 has
-`qf.explore` but not `qf.check` or `qf.fix`.
+`qf.explore` but not `qf.check` or `qf.fix`. Chapter 9 needs `qf.compare` and `Rules.compare`, which
+the compare plan's step C4 adds; it was run on that branch on 2026-12-13.
 `tests/integration/test_toolbox_tutorial.py` runs each script and checks that every line of output
 quoted here is still printed.

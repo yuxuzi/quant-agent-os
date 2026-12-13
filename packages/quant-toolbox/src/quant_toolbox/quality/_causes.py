@@ -16,6 +16,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from quant_toolbox.quality._compare import close
+
 SCALE_FACTORS = (100.0, 0.01, 10000.0, 0.0001)
 SCALE_MEDIAN_TOLERANCE = 0.01  # the median ratio is within 1% of a factor
 NAMED_SHARE = 0.5  # a scale, sign, or lag cause must explain half a column's cells to be named
@@ -50,12 +52,6 @@ class Cause:
     share: float
     text: str
     applied: bool = False
-
-
-def _close(left: np.ndarray, right: np.ndarray, atol: float, rtol: float) -> np.ndarray:
-    """Whether each right value is equal to its left, by numpy's isclose rule; NaN is not equal."""
-    with np.errstate(invalid="ignore"):
-        return np.asarray(np.abs(right - left) <= atol + rtol * np.abs(left), dtype=bool)
 
 
 def _scale_text(factor: float) -> str:
@@ -102,7 +98,7 @@ def _column(
     cells = int(both.sum())
     if cells == 0:
         return [], None
-    plain = int((both & _close(a, b, atol, rtol)).sum())
+    plain = int((both & close(a, b, atol, rtol)).sum())
     if plain == cells:
         return [], None
     breaks = cells - plain
@@ -117,7 +113,7 @@ def _column(
             if abs(ratio / factor - 1) > SCALE_MEDIAN_TOLERANCE:
                 continue
             moved = b / factor
-            count = int((both & _close(a, moved, atol, rtol)).sum())
+            count = int((both & close(a, moved, atol, rtol)).sum())
             beats = best is None or count > best[1]
             if count > plain and count / cells >= NAMED_SHARE and beats:
                 best = (factor, count, moved)
@@ -127,7 +123,7 @@ def _column(
 
     # Sign: right equals minus left.
     flipped = -b
-    count = int((both & _close(a, flipped, atol, rtol)).sum())
+    count = int((both & close(a, flipped, atol, rtol)).sum())
     if count > plain and count / cells >= NAMED_SHARE:
         candidates.append(("sign", count / cells, "right is left with the sign flipped", flipped))
 
@@ -138,7 +134,7 @@ def _column(
         (prv, "right leads left by 1 period"),
     ):
         shifted = ~np.isnan(a) & ~np.isnan(moved)
-        count = int((shifted & _close(a, moved, atol, rtol)).sum())
+        count = int((shifted & close(a, moved, atol, rtol)).sum())
         if count > plain and count / cells >= NAMED_SHARE:
             lags.append((count, text, moved))
     if lags:
