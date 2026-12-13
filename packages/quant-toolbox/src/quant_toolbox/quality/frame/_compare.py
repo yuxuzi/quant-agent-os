@@ -174,7 +174,7 @@ class Comparison:
         )
 
 
-class _IdRules:
+class IdRules:
     """Name rules for ``compare(ids=...)``: each returns a function from a column name to the
     name it is compared by. A plain mapping of names works too."""
 
@@ -205,7 +205,7 @@ class _IdRules:
         return rule
 
 
-ids = _IdRules()
+ids = IdRules()
 
 
 def compare(

@@ -236,7 +236,7 @@
     "compare": "def(left: 'Any', right: 'Any', *, value: 'str | None' = None, dates: 'str' = 'exact', ids: 'Mapping[str, str] | Callable[[str], str] | None' = None, columns: 'list[str] | tuple[str, ...] | None' = None, start: 'Any' = None, end: 'Any' = None, atol: 'float | Mapping[str, float]' = 1e-08, rtol: 'float | Mapping[str, float]' = 1e-05) -> 'Comparison'",
     "explore": "def(data: 'Any', *, name: 'str' = 'data') -> 'Profile'",
     "fix": "def(frame: 'Any', *fixes: 'str', on: 'FrameReport | None' = None, allow: 'tuple[str, ...]' = (), **options: 'Any') -> 'Fixed'",
-    "ids": "constant: _IdRules",
+    "ids": "constant: IdRules",
     "run": "def(frame: 'Any', rules: 'Rules', *, functions: 'Mapping[str, Any] | None' = None) -> 'Run'",
     "shape": "def(frame: 'Any', *, date: 'str | None' = None, id: 'str | None' = None) -> 'Shape'",
     "to_wide": "def(frame: 'Any', *, date: 'str | None' = None, id: 'str | None' = None, value: 'str | None' = None, duplicates: 'str' = 'refuse') -> 'Any'"
