@@ -138,3 +138,18 @@ def test_the_new_command_builds_the_project_by_template_and_profile(
     assert (tmp_path / "my-dq.toml").is_file(), done.output
     assert 'template = "quant-data"' in (tmp_path / "my-dq.toml").read_text("utf-8")
     assert 'profile = "data-quality"' in (tmp_path / "my-dq.toml").read_text("utf-8")
+
+
+def test_the_data_quality_shortcut_names_the_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    CliRunner().invoke(
+        factory_cli.app,
+        ["new", "data-quality", "my-short", "--defaults", "--source", str(ROOT)],
+        input="n\n",
+    )
+
+    assert 'template = "quant-data"' in (tmp_path / "my-short.toml").read_text("utf-8")
