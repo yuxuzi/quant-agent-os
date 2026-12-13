@@ -1,0 +1,94 @@
+"""The check: the planted problems are found, the fix clears what it should, and rules are kept."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }} import store
+from {{ package_name }}.config import Config
+from {{ package_name }}.pipeline import check_source
+from {{ package_name }}.reports import write_check_report
+from {{ package_name }}.rules import init_rules
+from {{ package_name }}.sources import frame_of
+from {{ package_name }}.store import StoreError
+
+
+def _ready(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    store.ingest(config, source, workdir / "data" / "sample" / "prices.csv")
+    store.promote(config, source, 0, delivery="prices")
+
+
+def test_the_planted_zero_and_outlier_are_found_once_a_rules_file_names_them(
+    config: Config, workdir: Path
+) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+    frame = frame_of(store.read_version(config, source, delivery="prices", number=0), source)
+    init_rules(config, source, frame)
+
+    found = check_source(config, source)
+
+    checks = {item["check"] for item in found.findings()}
+    assert {"duplicate_dates", "missing_values", "nonpositive_prices", "no_zero_prices"} <= checks
+    assert {"split_like"} <= checks  # the planted outlier reads as a split-like move
+    assert found.counts()["error"] == 2  # the repeated date and the zero price
+    assert found.rules == "rules/{{ source_name }}.toml"
+
+
+def test_without_a_rules_file_the_built_in_checks_run(config: Config, workdir: Path) -> None:
+    _ready(config, workdir)
+
+    found = check_source(config, config.source("{{ source_name }}"))
+
+    assert found.rules == "built-in checks"
+    assert found.rows == 80 + 1  # the repeated day is in the original, as planted
+
+
+def test_rules_init_writes_once_and_then_refuses(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+    frame = frame_of(store.read_version(config, source, delivery="prices", number=0), source)
+    init_rules(config, source, frame)
+
+    with pytest.raises(StoreError, match="--force"):
+        init_rules(config, source, frame)
+    assert init_rules(config, source, frame, force=True).is_file()
+
+
+def test_a_text_column_is_refused_with_its_name(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    bad = workdir / "bad.csv"
+    bad.write_text("date,AAA,NOTE\n2026-01-05,1.0,hello\n2026-01-06,2.0,world\n", "utf-8")
+    store.ingest(config, source, bad, delivery="bad")
+    raw = store.read_version(config, source, delivery="bad", number=0)
+
+    with pytest.raises(StoreError, match="NOTE"):
+        frame_of(raw, source)
+
+
+def test_the_reports_hold_the_findings_and_a_json_summary(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+    found = check_source(config, source)
+
+    html, summary = workdir / "reports" / "check.html", workdir / "reports" / "check.json"
+    written = write_check_report(found, html=html, json_path=summary)
+
+    assert written == [html, summary]
+    assert "<html" in html.read_text("utf-8")
+    data = json.loads(summary.read_text("utf-8"))
+    assert set(data) == {
+        "source",
+        "delivery",
+        "version",
+        "rows",
+        "columns",
+        "rules",
+        "counts",
+        "findings",
+    }
+    assert set(data["counts"]) == {"error", "warning", "info"}

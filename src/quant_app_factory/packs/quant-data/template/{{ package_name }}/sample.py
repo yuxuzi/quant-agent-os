@@ -1,0 +1,59 @@
+"""Synthetic prices with planted problems, from a fixed seed, so the project's tests and demo agree.
+
+The planted problems, in data/sample/prices.csv: BBB is blank on one day (missing), CCC is 0 on
+another (a vendor's blank written as zero), DDD is ten times its price on a third day (an outlier),
+and one row is repeated exactly (a cleaning fix removes it).
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import random
+from pathlib import Path
+
+SEED = 20261213
+ASSETS = ("AAA", "BBB", "CCC", "DDD")
+DAYS = 80
+MISSING_DAY = (2, "BBB")
+ZERO_DAY = (30, "CCC")
+OUTLIER_DAY = (45, "DDD")
+REPEATED_DAY = 60
+SAMPLE = Path("data") / "sample" / "prices.csv"
+
+
+def sample_rows(seed: int = SEED) -> list[list[str]]:
+    """Return the sample as CSV rows: a header, then one row per business day."""
+    generator = random.Random(seed)
+    prices = {asset: 100.0 for asset in ASSETS}
+    rows: list[list[str]] = [["date", *ASSETS]]
+    day = dt.date(2026, 1, 5)
+    for index in range(DAYS):
+        while day.weekday() >= 5:
+            day += dt.timedelta(days=1)
+        cells = []
+        for asset in ASSETS:
+            prices[asset] *= 1 + generator.gauss(0.0, 0.01)
+            value = round(prices[asset], 2)
+            if (index, asset) == MISSING_DAY:
+                cells.append("")
+            elif (index, asset) == ZERO_DAY:
+                cells.append("0.00")
+            elif (index, asset) == OUTLIER_DAY:
+                cells.append(f"{value * 10:.2f}")
+            else:
+                cells.append(f"{value:.2f}")
+        row = [day.isoformat(), *cells]
+        rows.append(row)
+        if index == REPEATED_DAY:
+            rows.append(list(row))
+        day += dt.timedelta(days=1)
+    return rows
+
+
+def write_sample(path: Path = SAMPLE) -> Path:
+    """Write the sample to ``path`` (rebuilt from the seed; the same bytes every time)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        csv.writer(handle, lineterminator="\n").writerows(sample_rows())
+    return path

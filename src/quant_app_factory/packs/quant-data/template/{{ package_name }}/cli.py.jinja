@@ -1,0 +1,245 @@
+"""{{ project_name }}: ingest the firm's deliveries, fix them into versions, check them, and report.
+
+Run it from the project folder. Exit codes: 0 clean, 1 a finding at error severity, 2 refused
+(a bad config, an unreadable file, or a version that does not exist).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from . import pipeline, reports, rules, store
+from .config import Config, load_config
+from .sample import SAMPLE, write_sample
+from .sources import frame_of
+
+app = typer.Typer(help=__doc__, no_args_is_help=True)
+rules_app = typer.Typer(
+    help="Saved rules: write them from the data, or show them.", no_args_is_help=True
+)
+app.add_typer(rules_app, name="rules")
+
+ConfigOption = Annotated[
+    Path, typer.Option("--config", help="The project's config.toml (default: ./config.toml).")
+]
+SourceArgument = Annotated[str, typer.Argument(help="A source's name, as config.toml names it.")]
+DeliveryOption = Annotated[
+    str | None, typer.Option("--delivery", help="A delivery (default: the current one).")
+]
+VersionOption = Annotated[
+    int | None, typer.Option("--version", help="A version number (default: the current one).")
+]
+
+
+@contextmanager
+def _refusals() -> Iterator[None]:
+    """Print a refusal as one line, and exit 2, instead of a traceback."""
+    try:
+        yield
+    except ValueError as error:
+        typer.echo(f"Refused: {error}", err=True)
+        raise typer.Exit(2) from None
+
+
+def _config(path: Path) -> Config:
+    return load_config(path)
+
+
+@app.command()
+def sources(config: ConfigOption = Path("config.toml")) -> None:
+    """List each source: its inbox, its kind, its deliveries, and its current version."""
+    with _refusals():
+        settings = _config(config)
+        for source in settings.sources:
+            pointer = store.current(settings, source)
+            current = "none yet" if pointer is None else f"{pointer.delivery} v{pointer.version}"
+            names = store.deliveries(settings, source)
+            typer.echo(
+                f"{source.name}: {source.kind}, inbox {source.inbox}, "
+                f"{len(names)} deliveries, current {current}"
+            )
+
+
+@app.command()
+def check(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+    version: VersionOption = None,
+    html: Annotated[Path | None, typer.Option(help="Write the HTML report here.")] = None,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the JSON summary here.")
+    ] = None,
+) -> None:
+    """Check a version of a source against its saved rules, and print what was found."""
+    with _refusals():
+        settings = _config(config)
+        found = pipeline.check_source(
+            settings, settings.source(source), delivery=delivery, number=version
+        )
+        typer.echo(
+            f"{found.source} {found.delivery} v{found.version}: {found.rows} rows, "
+            f"{found.columns} columns, rules: {found.rules}"
+        )
+        for item in found.findings():
+            typer.echo(f"  [{item['severity']}] {item['check']}: {item['message']}")
+        counts = found.counts()
+        typer.echo(f"{counts['error']} error, {counts['warning']} warning, {counts['info']} info")
+        for path in reports.write_check_report(found, html=html, json_path=json_out):
+            typer.echo(f"Wrote {path}")
+    raise typer.Exit(0 if found.clean else 1)
+
+
+@app.command()
+def ingest(
+    source: SourceArgument,
+    file: Annotated[
+        Path | None, typer.Argument(help="A delivered file (default: the inbox).")
+    ] = None,
+    as_name: Annotated[str | None, typer.Option("--as", help="The delivery's name.")] = None,
+    config: ConfigOption = Path("config.toml"),
+) -> None:
+    """Keep a delivered file as the original of a new delivery; the file itself is not changed."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        files = [file] if file is not None else store.inbox_files(settings, chosen)
+        for path in files:
+            name, original, new = store.ingest(settings, chosen, path, delivery=as_name)
+            status = "kept" if new else "already kept"
+            typer.echo(f"{status}: {path} as {name} v{original.number}")
+
+
+@app.command()
+def fix(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+    version: VersionOption = None,
+    allow_lossy: Annotated[
+        bool, typer.Option("--allow-lossy", help="Turn on steps that lose data.")
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print the changes; write nothing.")
+    ] = False,
+    note: Annotated[str, typer.Option(help="Why this version exists.")] = "",
+) -> None:
+    """Fix a version into the next one of its delivery, with its plan and every change."""
+    with _refusals():
+        settings = _config(config)
+        made = store.fix(
+            settings,
+            settings.source(source),
+            delivery=delivery,
+            number=version,
+            allow_lossy=allow_lossy,
+            dry_run=dry_run,
+            note=note,
+        )
+        for change in made.changes:
+            column = change.column or "-"
+            typer.echo(f"  line {change.line}: {column} {change.before!r} -> {change.after!r}")
+        if made.version is None:
+            typer.echo(f"Dry run: {len(made.changes)} changes from {made.delivery} v{made.parent}")
+        else:
+            typer.echo(
+                f"Version {made.version.number}: {made.version.changes} changes, not current"
+            )
+
+
+@app.command()
+def promote(
+    source: SourceArgument,
+    number: Annotated[int, typer.Argument(help="The version to make current.")],
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+) -> None:
+    """Make a version current; this is what downstream code and the check read."""
+    with _refusals():
+        settings = _config(config)
+        pointer = store.promote(settings, settings.source(source), number, delivery=delivery)
+        typer.echo(f"Current: {pointer.delivery} v{pointer.version}")
+
+
+@app.command()
+def history(source: SourceArgument, config: ConfigOption = Path("config.toml")) -> None:
+    """List every delivery and version of a source, and which one is current."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        pointer = store.current(settings, chosen)
+        for name, versions in store.history(settings, chosen):
+            typer.echo(f"{name}:")
+            for version in versions:
+                parent = "" if version.parent is None else f" from v{version.parent}"
+                is_current = pointer is not None and (pointer.delivery, pointer.version) == (
+                    name,
+                    version.number,
+                )
+                mark = " (current)" if is_current else ""
+                typer.echo(
+                    f"  v{version.number}{parent}: {version.changes} changes, {version.note}{mark}"
+                )
+
+
+@app.command()
+def prune(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    yes: Annotated[bool, typer.Option("--yes", help="Remove the listed files.")] = False,
+) -> None:
+    """List the versions beyond keep, then remove them with --yes. The original and current stay."""
+    with _refusals():
+        settings = _config(config)
+        listed = store.prune(settings, settings.source(source), yes=yes)
+        verb = "Removed" if yes else "Would remove"
+        for path in listed:
+            typer.echo(f"{verb} {path}")
+        if not listed:
+            typer.echo("Nothing to prune.")
+
+
+@rules_app.command("init")
+def rules_init(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    force: Annotated[bool, typer.Option("--force", help="Replace an existing rules file.")] = False,
+) -> None:
+    """Write a source's rules file from the checks that flag its current version."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        name, number = store.locate(settings, chosen, delivery=None, number=None)
+        raw = store.read_version(settings, chosen, delivery=name, number=number)
+        frame = frame_of(raw, chosen)
+        path = rules.init_rules(settings, chosen, frame, force=force)
+        typer.echo(f"Wrote {path}")
+
+
+@rules_app.command("show")
+def rules_show(source: SourceArgument, config: ConfigOption = Path("config.toml")) -> None:
+    """Print the rules as a check will read them."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        path = rules.rules_path(settings, chosen)
+        if path.is_file():
+            typer.echo(path.read_text("utf-8"), nl=False)
+        else:
+            typer.echo(f"No rules file at {path}; every built-in check runs.")
+
+
+@app.command()
+def sample() -> None:
+    """Rebuild the synthetic sample in data/sample from its seed, the same bytes every time."""
+    path = write_sample(SAMPLE)
+    typer.echo(f"Wrote {path}")
+
+
+if __name__ == "__main__":
+    app()

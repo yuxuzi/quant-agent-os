@@ -1,0 +1,26 @@
+"""Shared fixtures: a copy of the project's config and sample, in a folder of the test's own."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.config import Config, load_config
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def workdir(tmp_path: Path) -> Path:
+    """A folder with the project's config.toml and its sample; every test writes only here."""
+    shutil.copyfile(PROJECT / "config.toml", tmp_path / "config.toml")
+    shutil.copytree(PROJECT / "data" / "sample", tmp_path / "data" / "sample")
+    return tmp_path
+
+
+@pytest.fixture
+def config(workdir: Path) -> Config:
+    """The configuration of `workdir`."""
+    return load_config(workdir / "config.toml")

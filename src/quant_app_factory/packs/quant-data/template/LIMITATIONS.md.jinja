@@ -1,0 +1,25 @@
+# Limitations of {{ project_name }}
+
+This is what the project does not do, and what it assumes. Read it before a firm relies on a
+number the project produced.
+
+- **Shape.** Only wide tables are read: dates in the first column, then one numeric column per id.
+  A long table (one row per date and id) is refused with a message, not converted.
+- **Fixes are the cleaning plan's.** `fix` applies the plan that Quant Toolbox's cleaning check
+  suggests: standard formats, exact repeats, and sorting are on; a step that loses information is
+  off until `--allow-lossy`; a step that needs a choice is refused until the plan names one.
+  Rules-driven fixes on the frame are not run by `check`.
+- **Checks are Quant Toolbox's built-in quality checks, plus the firm's own.** A check's
+  thresholds are the toolbox's defaults unless a rules file sets them. A finding is a signal for a
+  person to read, not a verdict.
+- **Versions are CSV text.** Parquet versions for large sources are not written yet.
+- **No notebooks, no comparison between sources, and no `run` command yet.** The nightly job is
+  `check` per source for now; the report index and summary across sources come later.
+- **No network, no credentials.** The project reads the files in its inbox and writes its data and
+  reports folders. A delivery is copied, never changed; nothing is sent anywhere.
+- **Dates are read as the cleaning check reads them.** An ambiguous date (01/02/2024) is refused
+  until the plan names a reading; it is not guessed.
+- **Installed release.** The project's Quant Toolbox is the release that generated it
+  (`{{ quant_agent_os_source }}`). Upgrading it is a change to `pyproject.toml` and a test run.
+- **Not reviewed by a second person.** The planted sample problems in `{{ package_name }}/sample.py`
+  show what the checks catch; they are not a measure of what a real vendor file will show.

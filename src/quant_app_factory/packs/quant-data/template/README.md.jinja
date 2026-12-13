@@ -1,0 +1,51 @@
+# {{ project_name }}
+
+{{ description }}
+
+The project keeps each delivery a firm receives as a read-only original, fixes a copy into
+numbered versions with a recorded plan of every change, checks the current version against saved
+rules, and writes an HTML report a person can read and a JSON summary a scheduler can act on.
+It is built on Quant Toolbox's cleaning and quality checks (`quant_toolbox`).
+
+## Start
+
+```bash
+uv sync                                  # installs Quant Toolbox and the notebook group
+uv run {{ project_name }} sample                # rebuild the synthetic sample (data/sample)
+uv run {{ project_name }} ingest {{ source_name }}              # keep the inbox's deliveries as originals
+uv run {{ project_name }} history {{ source_name }}
+uv run {{ project_name }} check {{ source_name }}              # what the rules find on the current version
+```
+
+`ingest` finds nothing until a delivery is in the inbox (`{{ source_inbox }}`), and a version is current
+only after `promote`. Until then, `check` says so and names the command to run.
+
+## The daily routine
+
+1. `ingest SOURCE`: each file in the inbox is kept as the original of a delivery. The same bytes
+   again change nothing; a different file under a name that exists is refused.
+2. `rules init SOURCE` once, then edit `rules/SOURCE.toml` (which checks run).
+3. `fix SOURCE --dry-run`: read the changes the plan would make, then `fix SOURCE`. A step that
+   loses information waits for `--allow-lossy`.
+4. `promote SOURCE N`: make version N current. A fix never does this by itself.
+5. `check SOURCE --html reports/SOURCE.html --json reports/SOURCE.json`: the report.
+
+To go back, `promote` an earlier version. `history SOURCE` lists every delivery and version, and
+`prune SOURCE` lists the versions beyond `keep` in config.toml (`--yes` removes them). The original
+and the current version are never pruned.
+
+## Exit codes
+
+0: clean. 1: a finding at error severity. 2: refused, with the line to change, such as an unknown
+key in config.toml, an inbox that matches nothing, or a version that does not exist.
+
+## Files
+
+- `config.toml`: the sources and their settings. Every key is named there.
+- `data/`: every delivery and version (git-ignored), with `data/sample/` committed.
+- `rules/`: the saved rules of each source.
+- `reports/`: the HTML and JSON reports (git-ignored).
+- `{{ package_name }}/checks.py`: the firm's own checks, registered by name.
+- `tests/`: the project's tests, which run on the sample.
+
+See `LIMITATIONS.md` for what this version does not do yet.
