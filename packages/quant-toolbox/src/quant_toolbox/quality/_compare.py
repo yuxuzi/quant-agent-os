@@ -26,9 +26,12 @@ KINDS = (EQUAL, DIFFER, MISSING_LEFT, MISSING_RIGHT)
 
 def close(left: FloatArray, right: FloatArray, atol: float, rtol: float) -> np.ndarray:
     """Whether each right value is equal to its left, by ``abs(right - left) <= atol + rtol *
-    abs(left)``; NaN, and an infinity on either side, is not equal."""
-    with np.errstate(invalid="ignore"):
-        return np.asarray(np.abs(right - left) <= atol + rtol * np.abs(left), dtype=bool)
+    abs(left)`` on finite values. NaN, and an infinity on either side, is never equal: the same
+    infinity is not a match, and ``rtol`` times an infinity would otherwise let it pass."""
+    with np.errstate(invalid="ignore", over="ignore"):
+        within = np.abs(right - left) <= atol + rtol * np.abs(left)
+    finite = np.isfinite(left) & np.isfinite(right)
+    return np.asarray(finite & within, dtype=bool)
 
 
 def cell_kinds(left: FloatArray, right: FloatArray, atol: float, rtol: float) -> np.ndarray:

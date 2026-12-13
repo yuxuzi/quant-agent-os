@@ -145,3 +145,17 @@ def test_to_notice_key_changes_with_the_problems_not_their_size() -> None:
     other["B"] = other["B"] + 1.0  # a new column breaks
     changed = qf.compare(left, other).to_notice(name="vendors")
     assert changed.key != first.key
+
+
+def test_settings_stay_last_in_the_rules_and_round_trip_in_any_order(tmp_path: Path) -> None:
+    rules = qf.Rules().compare(atol=0.01).check("outliers").check("missing_values")
+    path = tmp_path / "rules.toml"
+    rules.to_toml(path)
+    assert qf.Rules.from_toml(path) == rules
+    assert [step.id for step in rules.check_steps] == ["outliers", "missing_values", "compare"]
+    assert "[checks.compare]" not in path.read_text(encoding="utf-8")
+
+
+def test_compare_is_reserved_as_a_check_name() -> None:
+    with pytest.raises(QualityError, match="reserved"):
+        qf.Rules().check("compare")

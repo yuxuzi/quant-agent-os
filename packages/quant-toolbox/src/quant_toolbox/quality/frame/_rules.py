@@ -40,6 +40,9 @@ Value = str | int | float | bool | tuple[Any, ...]
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")  # a check id: a TOML bare key and a Python name
 _TOP_KEYS = ("kind", "allow", "checks", "severity", "compare", "fixes")
 _COMPARE_OPTIONS = ("atol", "rtol", "dates", "ids")  # the keyword options of `qf.compare`
+# The id of the step that holds the `[compare]` settings. It is kept last in `check_steps`, is never
+# a check, and is written as the `[compare]` table, not as a check.
+_COMPARE = "compare"
 _SEVERITIES = {level.label: level for level in Severity}
 
 
@@ -136,7 +139,6 @@ class Rules:
     levels: tuple[tuple[str, Severity], ...] = ()
     fix_steps: tuple[_Step, ...] = ()
     allowed: tuple[str, ...] = ()
-    comparison: tuple[tuple[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -156,13 +158,22 @@ class Rules:
         """
         if not _IDENTIFIER.fullmatch(check_id):
             raise QualityError(f"a check id is a plain name such as outliers, not {check_id!r}.")
-        if any(step.id == check_id for step in self.check_steps):
+        if check_id == _COMPARE:
+            raise QualityError(
+                "compare is reserved for the [compare] settings, set by Rules.compare(...); "
+                "name the check another way."
+            )
+        checks = _checks_only(self.check_steps)
+        if any(step.id == check_id for step in checks):
             raise QualityError(f"{check_id} is already in the rules; name each check once.")
         pairs = _pairs(options, f"check {check_id!r}")
         if check_id in CHECKS:
             _split_options(dict(pairs))  # refuses an option qf.check does not take, by name
-        _merge(self.check_steps, pairs, check_id)
-        return replace(self, check_steps=(*self.check_steps, _Step(check_id, pairs)))
+        _merge(checks, pairs, check_id)
+        return replace(
+            self,
+            check_steps=(*checks, _Step(check_id, pairs), *_compare_steps(self.check_steps)),
+        )
 
     def severity(self, **levels: str | Severity) -> Rules:
         """Set the severity of checks by id: "info", "warning", "error", or "critical"."""
@@ -196,7 +207,8 @@ class Rules:
         names, or the name of a function given to `compare_options`). An option set again replaces
         the earlier value. `run` does not apply these; `compare_options` returns them for `compare`.
         """
-        merged = dict(self.comparison)
+        existing = _compare_steps(self.check_steps)
+        merged = dict(existing[0].options) if existing else {}
         for name, value in options.items():
             if name not in _COMPARE_OPTIONS:
                 listed = ", ".join(_COMPARE_OPTIONS)
@@ -211,7 +223,8 @@ class Rules:
                 merged[name] = str(value)
             else:
                 merged[name] = _ids_rule(value)
-        return replace(self, comparison=tuple(merged.items()))
+        step = _Step(_COMPARE, tuple(merged.items()))
+        return replace(self, check_steps=(*_checks_only(self.check_steps), step))
 
     def compare_options(
         self, functions: Mapping[str, Callable[..., Any]] | None = None
@@ -224,7 +237,7 @@ class Rules:
         """
         supplied = dict(functions or {})
         options: dict[str, Any] = {}
-        for name, value in self.comparison:
+        for name, value in _compare_steps_options(self.check_steps):
             if isinstance(value, str) and name == "ids":
                 if not callable(supplied.get(value)):
                     raise QualityError(
@@ -254,14 +267,12 @@ class Rules:
         if self.allowed:
             lines.append(f"allow = {_toml(self.allowed)}")
         for step in self.check_steps:
-            lines += ["", f"[checks.{step.id}]"]
+            header = "[compare]" if step.id == _COMPARE else f"[checks.{step.id}]"
+            lines += ["", header]
             lines += [f"{name} = {_toml(value)}" for name, value in step.options]
         if self.levels:
             lines += ["", "[severity]"]
             lines += [f"{name} = {_toml(level.label)}" for name, level in self.levels]
-        if self.comparison:
-            lines += ["", "[compare]"]
-            lines += [f"{name} = {_toml(value)}" for name, value in self.comparison]
         for step in self.fix_steps:
             lines += ["", "[[fixes]]", f"id = {_toml(step.id)}"]
             lines += [f"{name} = {_toml(value)}" for name, value in step.options]
@@ -300,7 +311,7 @@ class Rules:
         if not isinstance(compared, dict):
             raise QualityError(f"{location}: compare is a table of compare options.")
         if compared:
-            rules = rules.compare(**compared)
+            rules = rules.compare(**compared)  # kept last, so the file's order does not matter
         fixes = data.get("fixes", [])
         if not isinstance(fixes, list) or not all(isinstance(item, dict) for item in fixes):
             raise QualityError(f"{location}: fixes is a list of tables, each with an id.")
@@ -359,6 +370,21 @@ def _ids_rule(value: Any) -> str | tuple[tuple[str, str], ...]:
     raise QualityError(f"compare ids must be a mapping or a function name, not {value!r}.")
 
 
+def _checks_only(steps: tuple[_Step, ...]) -> tuple[_Step, ...]:
+    """The check steps, without the `[compare]` settings step."""
+    return tuple(step for step in steps if step.id != _COMPARE)
+
+
+def _compare_steps(steps: tuple[_Step, ...]) -> tuple[_Step, ...]:
+    """The `[compare]` settings step, as a tuple of zero or one, so it can be unpacked last."""
+    return tuple(step for step in steps if step.id == _COMPARE)
+
+
+def _compare_steps_options(steps: tuple[_Step, ...]) -> tuple[tuple[str, Any], ...]:
+    """The options of the `[compare]` settings step, or none when there is none."""
+    return tuple(option for step in _compare_steps(steps) for option in step.options)
+
+
 def _severity(level: object, check_id: str) -> Severity:
     """A severity from its name; anything else is refused with the names that are valid."""
     if isinstance(level, Severity):
@@ -408,7 +434,7 @@ def run(frame: Any, rules: Rules, *, functions: Mapping[str, Any] | None = None)
             f"run takes Rules, not {type(rules).__name__}; build them with qf.Rules(...) or "
             "qf.Rules.from_toml(...)."
         )
-    if rules.comparison:
+    if _compare_steps(rules.check_steps):
         raise QualityError(
             "the rules have [compare], which run does not apply: compare with "
             "qf.compare(left, right, **rules.compare_options(...)), and run the checks on their "

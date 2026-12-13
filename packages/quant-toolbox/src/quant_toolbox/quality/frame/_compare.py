@@ -27,7 +27,14 @@ from quant_toolbox._optional import require
 from quant_toolbox.data import TableError, infer_frequency
 from quant_toolbox.notify import Notice, Severity
 from quant_toolbox.quality._causes import Cause, column_causes, renames, restatement
-from quant_toolbox.quality._compare import DIFFER, EQUAL, KINDS, MISSING_LEFT, MISSING_RIGHT
+from quant_toolbox.quality._compare import (
+    DIFFER,
+    EQUAL,
+    KINDS,
+    MISSING_LEFT,
+    MISSING_RIGHT,
+)
+from quant_toolbox.quality._compare import close as core_close
 from quant_toolbox.quality._model import QualityError
 from quant_toolbox.quality.frame._check import PREVIEW_ROWS, _dates
 from quant_toolbox.quality.frame._shape import shape, to_wide
@@ -670,8 +677,7 @@ def _classify(
         left_blank = left[name].isna().to_numpy()
         right_blank = right[name].isna().to_numpy()
         if numeric[j]:
-            with np.errstate(invalid="ignore"):
-                close = np.isclose(lf[:, j], rf[:, j], rtol=rtol[j], atol=atol[j])
+            close = core_close(lf[:, j], rf[:, j], atol[j], rtol[j])
         else:
             lo = left[name].astype(object).to_numpy()
             ro = right[name].astype(object).to_numpy()

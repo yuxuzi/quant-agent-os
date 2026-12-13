@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from quant_toolbox.data import Table, business_days
 from quant_toolbox.quality import QualityConfig, Subject, run_checks
@@ -74,3 +75,42 @@ def test_cell_kinds_follow_the_compare_rule() -> None:
     right = np.array([1.0 + 1e-9, nan, 4.0, nan, 3.5])
     kinds = list(cell_kinds(left, right, atol=1e-6, rtol=0.0))
     assert kinds == [EQUAL, EQUAL, MISSING_LEFT, "missing_right", DIFFER]
+
+
+def test_non_finite_values_are_classified_the_same_on_both_paths() -> None:
+    """One equality rule for `compare` and `source_mismatch`: an infinity equals nothing (not even
+    the same infinity), and a blank equals a blank. Known answers on both paths."""
+    pytest.importorskip("pandas")
+    import pandas as pd
+
+    from quant_toolbox.quality import frame as qf
+
+    inf = float("inf")
+    nan = float("nan")
+    mine = [inf, inf, inf, nan, 1.0]
+    theirs = [inf, -inf, 1.0, nan, inf]
+    expected = [DIFFER, DIFFER, DIFFER, EQUAL, DIFFER]
+
+    # The core rule itself.
+    assert list(cell_kinds(np.array(mine), np.array(theirs), atol=1e-6, rtol=0.0)) == expected
+
+    # The source_mismatch path: a break on every date but the blank pair, which is equal.
+    days = business_days(5)
+    subject = Subject(
+        "infinities",
+        days,
+        ["A"],
+        np.array(mine).reshape(-1, 1),
+        reference=Table(list(days), ["A"], np.array(theirs).reshape(-1, 1)),
+    )
+    report = run_checks(subject, config=QualityConfig(), checks=["source_mismatch"])
+    (finding,) = report.findings
+    assert finding.count == 4
+    assert finding.dates == tuple(days[index] for index in (0, 1, 2, 4))
+
+    # The qf.compare path: the same cells, classified by the same rule.
+    index = pd.DatetimeIndex(days)
+    left = pd.DataFrame({"A": mine}, index=index)
+    right = pd.DataFrame({"A": theirs}, index=index)
+    kinds = list(qf.compare(left, right).kinds["A"])
+    assert kinds == expected
