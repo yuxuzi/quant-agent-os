@@ -92,3 +92,15 @@ def test_the_reports_hold_the_findings_and_a_json_summary(config: Config, workdi
         "findings",
     }
     assert set(data["counts"]) == {"error", "warning", "info"}
+
+
+def test_explore_profiles_the_current_version(config: Config, workdir: Path) -> None:
+    from {{ package_name }}.pipeline import explore_source
+
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+
+    profile = explore_source(config, source)
+
+    assert profile.rows == 81  # the sample's 80 days and its repeated one
+    assert "BBB" in profile.summary.index

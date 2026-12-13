@@ -94,3 +94,28 @@ def test_the_sample_command_rebuilds_the_committed_sample(
     assert result.exit_code == 0, result.output
     assert filecmp.cmp(tmp_path / SAMPLE, PROJECT / SAMPLE, shallow=False)
     assert sample_rows()[0] == ["date", "AAA", "BBB", "CCC", "DDD"]
+
+
+def test_explore_writes_the_html_profile(workdir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(workdir)
+    _run(workdir, "ingest", "{{ source_name }}")
+    _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
+
+    code, output = _run(workdir, "explore", "{{ source_name }}", "--html", "reports/e.html")
+
+    assert code == 0, output
+    assert (workdir / "reports" / "e.html").is_file()
+
+
+def test_history_shows_how_each_version_was_made(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(workdir)
+    _run(workdir, "ingest", "{{ source_name }}")
+    _run(workdir, "fix", "{{ source_name }}", "--delivery", "prices", "--version", "0")
+
+    code, output = _run(workdir, "history", "{{ source_name }}")
+
+    assert code == 0
+    assert "made by 'ingest {{ source_name }}'" in output
+    assert "made by 'fix {{ source_name }}'" in output

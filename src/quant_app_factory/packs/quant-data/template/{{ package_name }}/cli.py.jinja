@@ -110,7 +110,9 @@ def ingest(
         chosen = settings.source(source)
         files = [file] if file is not None else store.inbox_files(settings, chosen)
         for path in files:
-            name, original, new = store.ingest(settings, chosen, path, delivery=as_name)
+            name, original, new = store.ingest(
+                settings, chosen, path, delivery=as_name, command=f"ingest {source}"
+            )
             status = "kept" if new else "already kept"
             typer.echo(f"{status}: {path} as {name} v{original.number}")
 
@@ -140,6 +142,7 @@ def fix(
             allow_lossy=allow_lossy,
             dry_run=dry_run,
             note=note,
+            command=f"fix {source}",
         )
         for change in made.changes:
             column = change.column or "-"
@@ -174,17 +177,48 @@ def history(source: SourceArgument, config: ConfigOption = Path("config.toml")) 
         chosen = settings.source(source)
         pointer = store.current(settings, chosen)
         for name, versions in store.history(settings, chosen):
+            made_by = store.records(settings, chosen, name)
             typer.echo(f"{name}:")
             for version in versions:
                 parent = "" if version.parent is None else f" from v{version.parent}"
+                record = made_by.get(version.number, {})
+                rules = record.get("rules_sha256")
+                how = (
+                    f"made by '{record.get('command', '?')}', "
+                    f"quant-toolbox {record.get('quant_toolbox', '?')}, "
+                    + (f"rules {str(rules)[:12]}" if rules else "no rules file")
+                )
                 is_current = pointer is not None and (pointer.delivery, pointer.version) == (
                     name,
                     version.number,
                 )
                 mark = " (current)" if is_current else ""
                 typer.echo(
-                    f"  v{version.number}{parent}: {version.changes} changes, {version.note}{mark}"
+                    f"  v{version.number}{parent}: {version.changes} changes, "
+                    f"{version.note}{mark}; {how}"
                 )
+
+
+@app.command()
+def explore(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+    version: VersionOption = None,
+    html: Annotated[Path | None, typer.Option(help="Write the profile as HTML here.")] = None,
+) -> None:
+    """Profile a version: its size, dates, missing cells, repeated dates, and frequency."""
+    with _refusals():
+        settings = _config(config)
+        profile = pipeline.explore_source(
+            settings, settings.source(source), delivery=delivery, number=version
+        )
+        typer.echo(profile.headline())
+        typer.echo(profile.info)
+        if html is not None:
+            html.parent.mkdir(parents=True, exist_ok=True)
+            html.write_text(profile._repr_html_(), "utf-8")
+            typer.echo(f"Wrote {html}")
 
 
 @app.command()

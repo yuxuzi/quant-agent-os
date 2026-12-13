@@ -10,16 +10,20 @@ from __future__ import annotations
 
 import datetime as dt
 import glob
+import hashlib
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Any
 
+from quant_toolbox import __version__ as toolbox_version
 from quant_toolbox import cleaning
 from quant_toolbox.cleaning import Change, Fix, RawTable, Version, Versions
 
 from .config import NAME, Config, Source
 
 CURRENT = "current.json"
+RECORDS = "records.json"  # per delivery: how each version was made
 VERSION_FILES = (".csv", ".plan.json", ".changes.csv")
 
 
@@ -96,8 +100,44 @@ def _write_pointer(path: Path, pointer: Pointer) -> None:
     temporary.replace(path)
 
 
+def rules_sha256(config: Config, source: Source) -> str | None:
+    """The sha256 of the source's rules file as it is now, or None when it has none."""
+    path = config.root / source.rules
+    if not path.is_file():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def records(config: Config, source: Source, delivery: str) -> dict[int, dict[str, Any]]:
+    """Each version's record: the rules' sha256, the Quant Toolbox version, and the command."""
+    path = delivery_folder(config, source, delivery) / RECORDS
+    if not path.is_file():
+        return {}
+    return {int(number): item for number, item in json.loads(path.read_text("utf-8")).items()}
+
+
+def _record(config: Config, source: Source, delivery: str, number: int, command: str) -> None:
+    """Note how version ``number`` was made, beside Versions' own files."""
+    folder = delivery_folder(config, source, delivery)
+    kept = {str(key): value for key, value in records(config, source, delivery).items()}
+    kept[str(number)] = {
+        "rules_sha256": rules_sha256(config, source),
+        "quant_toolbox": toolbox_version,
+        "command": command,
+    }
+    temporary = folder / f"{RECORDS}.tmp"
+    temporary.write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n", "utf-8")
+    temporary.replace(folder / RECORDS)
+
+
 def ingest(
-    config: Config, source: Source, file: Path, *, delivery: str | None = None, author: str = ""
+    config: Config,
+    source: Source,
+    file: Path,
+    *,
+    delivery: str | None = None,
+    author: str = "",
+    command: str = "ingest",
 ) -> tuple[str, Version, bool]:
     """Keep ``file`` as the original of a delivery. Return the delivery, version 0, and whether new.
 
@@ -108,6 +148,8 @@ def ingest(
     folder = delivery_folder(config, source, name)
     existed = (folder / "versions.json").is_file()
     original = Versions(folder).start(file, note="original", author=author)
+    if original.number not in records(config, source, name):
+        _record(config, source, name, original.number, command)
     return name, original, not existed
 
 
@@ -180,6 +222,7 @@ def fix(
     dry_run: bool = False,
     note: str = "",
     author: str = "",
+    command: str = "fix",
 ) -> Fixed:
     """Fix a version into the next one of its delivery, with its plan and every change.
 
@@ -199,6 +242,7 @@ def fix(
     if dry_run:
         return Fixed(name, base, None, changes, plan)
     made = Versions(folder).commit(plan, note=note or "fix", author=author, base=base)
+    _record(config, source, name, made.number, command)
     return Fixed(name, base, made, changes, plan)
 
 
@@ -229,6 +273,16 @@ def prune(config: Config, source: Source, *, yes: bool = False) -> list[Path]:
             temporary = folder / "versions.json.tmp"
             temporary.write_text(json.dumps(remaining, indent=2) + "\n", "utf-8")
             temporary.replace(folder / "versions.json")
+            if (folder / RECORDS).is_file():
+                gone = {version.number for version in doomed}
+                left = {
+                    str(number): item
+                    for number, item in records(config, source, name).items()
+                    if number not in gone
+                }
+                (folder / RECORDS).write_text(
+                    json.dumps(left, indent=2, sort_keys=True) + "\n", "utf-8"
+                )
     return listed
 
 

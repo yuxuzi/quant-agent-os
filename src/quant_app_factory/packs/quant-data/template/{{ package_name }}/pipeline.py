@@ -66,3 +66,12 @@ def check_source(
         rules=path.relative_to(config.root).as_posix() if path.is_file() else "built-in checks",
         report=report,
     )
+
+
+def explore_source(
+    config: Config, source: Source, *, delivery: str | None = None, number: int | None = None
+) -> qf.Profile:
+    """Profile a version of ``source`` (its dates, missing cells, repeats, and frequency)."""
+    name, version = locate(config, source, delivery=delivery, number=number)
+    raw = Versions(delivery_folder(config, source, name)).read(version)
+    return qf.explore(frame_of(raw, source), name=f"{source.name} {name} v{version}")
