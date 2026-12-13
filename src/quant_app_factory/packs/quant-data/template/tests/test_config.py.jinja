@@ -16,7 +16,7 @@ def test_the_shipped_config_declares_the_first_source() -> None:
 
     assert [source.name for source in config.sources] == ["{{ source_name }}"]
     assert config.source("{{ source_name }}").kind == "{{ source_kind }}"
-    assert config.keep == 10 and config.promote == "never"
+    assert config.keep == 10
 
 
 def test_an_unknown_key_is_refused_by_name(tmp_path: Path) -> None:

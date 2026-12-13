@@ -10,9 +10,8 @@ from typing import Any, Literal, cast
 
 Kind = Literal["returns", "prices", "weights"]
 KINDS: tuple[Kind, ...] = ("returns", "prices", "weights")
-PROMOTE = ("never", "clean")
 SHAPES = ("wide",)  # long tables arrive with the next release of the project
-PROJECT_KEYS = ("reports", "data", "keep", "promote")
+PROJECT_KEYS = ("data", "keep")
 SOURCE_KEYS = ("name", "inbox", "shape", "kind", "rules")
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 
@@ -37,10 +36,8 @@ class Config:
     """The project's configuration; paths are relative to the folder that holds config.toml."""
 
     root: Path
-    reports: Path
     data: Path
     keep: int
-    promote: str
     sources: tuple[Source, ...]
 
     def source(self, name: str) -> Source:
@@ -105,9 +102,6 @@ def load_config(path: Path | str = "config.toml") -> Config:
         raise ConfigError(
             f"{path}: [project] keep must be a whole number of at least 1, not {keep!r}."
         )
-    promote = (
-        _choice(project, "promote", PROMOTE, "[project]", path) if "promote" in project else "never"
-    )
     root = path.resolve().parent
     listed = document.get("source")
     if not isinstance(listed, list) or not listed:
@@ -141,10 +135,8 @@ def load_config(path: Path | str = "config.toml") -> Config:
         )
     return Config(
         root=root,
-        reports=root / _folder(project, "reports", "reports", path),
         data=root / _folder(project, "data", "data", path),
         keep=keep,
-        promote=promote,
         sources=tuple(sources),
     )
 

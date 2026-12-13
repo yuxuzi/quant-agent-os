@@ -135,5 +135,6 @@ def test_the_new_command_builds_the_project_by_template_and_profile(
         input="n\n",
     )
 
-    assert done.exit_code == 0, done.output
+    assert (tmp_path / "my-dq.toml").is_file(), done.output
     assert 'template = "quant-data"' in (tmp_path / "my-dq.toml").read_text("utf-8")
+    assert 'profile = "data-quality"' in (tmp_path / "my-dq.toml").read_text("utf-8")

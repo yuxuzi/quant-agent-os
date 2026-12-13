@@ -3,10 +3,8 @@
 # here; an unknown key is refused by name.
 
 [project]
-reports = "reports"     # HTML and JSON reports (check --html, --json)
 data = "data"          # every delivery and version of every source
 keep = 10              # versions kept per delivery by `prune`; the original always stays
-promote = "never"      # "never", or "clean": a later `run` may make a fixed version current
 
 [[source]]
 name = "{{ source_name }}"
