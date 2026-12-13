@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The `quant-data` template for `qaos app create`** (1.0.8 plan, K1; [plan](docs/plans/data-quality-pack.md)): a data-quality project that keeps each delivery as a read-only original, fixes a copy into versions with a recorded plan, checks the current version against saved rules, and writes an HTML and a JSON report, on Quant Toolbox's cleaning and quality checks; `template = "quant-data"`, `profile = "data-quality"`.
+
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the
