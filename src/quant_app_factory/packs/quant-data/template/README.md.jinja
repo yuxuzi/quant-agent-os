@@ -15,6 +15,7 @@ uv run {{ project_name }} sample                # rebuild the synthetic sample (
 uv run {{ project_name }} ingest {{ source_name }}              # keep the inbox's deliveries as originals
 uv run {{ project_name }} history {{ source_name }}
 uv run {{ project_name }} check {{ source_name }}              # what the rules find on the current version
+uv run {{ project_name }} run                   # every source's check, and the reports (the nightly job)
 ```
 
 `ingest` finds nothing until a delivery is in the inbox (`{{ source_inbox }}`), and a version is current
@@ -29,7 +30,8 @@ only after `promote`. Until then, `check` says so and names the command to run.
    A fix that loses information needs `--allow-lossy` as well as the rules' allowance; `--promote`
    makes the new version current.
 4. `promote SOURCE N`: make version N current. A fix never does this by itself.
-5. `check SOURCE --html reports/SOURCE.html --json reports/SOURCE.json`: the report.
+5. `check SOURCE --html reports/SOURCE.html --json reports/SOURCE.json`: the report of one source,
+   or `run` for every source at once (see below).
 
 To go back, `promote` an earlier version. `history SOURCE` lists every delivery and version, and
 `prune SOURCE` lists the versions beyond `keep` in config.toml (`--yes` removes them). The original
@@ -51,20 +53,70 @@ uv run jupyter lab                        # open notebooks/01_explore.ipynb (or 
 No kernel needs registering by hand: `uv run` starts JupyterLab from the project's own
 environment, whose ipykernel is the "Python 3" kernel. VS Code and PyCharm also open the `.py`
 scripts as notebooks. To run one as a script: `uv run python notebooks/01_explore.py`. A machine
-that only runs the nightly job can leave the group out with `uv sync --no-group notebook`; then
-`notebook` says so, and the scripts still run.
+that only runs the nightly job can leave the group out with `uv run --no-group notebook`;
+then `notebook` says so, and the scripts still run.
+
+## The nightly job
+
+`run` checks the current version of every source against its rules, in config.toml's order, and
+writes:
+
+- `reports/index.html`: one row per source, with its status (clean, warnings, errors, or refused),
+  the version checked, the counts, and the worst finding, and the source's page;
+- `reports/SOURCE.html`: one page per source, with its findings and the first and last rows;
+- `reports/summary.json`: the same statuses, counts, and findings, with no data values, so it can
+  go to a chat channel or a ticket.
+
+A source that cannot be checked (no current version, an unreadable file, an unknown column) is
+refused: its reason is printed, written to the index and the summary, and the other sources still
+run. `promote = "never"` (the default) means `run` never changes what is current. With
+`promote = "clean"` in config.toml, `run` makes the latest version of the latest delivery current
+when that version has no error finding; a version with an error stays as it is, and the run says
+why it was not promoted.
+
+Schedule it. Each line below is text to copy, not a file the project writes. With cron, on the
+machine that holds the project and its inbox (`crontab -e`):
+
+```bash
+# every night at 02:00; the project folder is the working directory
+0 2 * * * cd /srv/{{ project_name }} && uv run --no-group notebook {{ project_name }} run >> /var/log/{{ project_name }}.log 2>&1
+```
+
+`--no-group notebook` leaves Jupyter out of the job's environment. It is needed on every run, not
+once: `uv run` installs the default groups, which include the notebook group, each time it starts.
+A CI job runs the same way, as a sketch to adapt (its runner must reach the inbox, and the
+`data/` folder must persist between runs, since versions and the current pointer live there):
+
+```yaml
+on:
+  schedule:
+    - cron: "0 2 * * *"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-group notebook {{ project_name }} run
+```
+
+The scheduler reads the exit code: a job that exits 1 or 2 has a finding or a refusal to look at,
+and `reports/summary.json` says which.
 
 ## Exit codes
 
-0: clean. 1: a finding at error severity. 2: refused, with the line to change, such as an unknown
-key in config.toml, an inbox that matches nothing, or a version that does not exist.
+For every command: 0 clean. 1: a finding at error severity. 2: refused, with the line to change, such
+as an unknown key in config.toml, an inbox that matches nothing, or a version that does not exist.
+For `run`: 2 if any source was refused (the others are still reported), else 1 if any source has an
+error finding, else 0.
 
 ## Files
 
 - `config.toml`: the sources and their settings. Every key is named there.
 - `data/`: every delivery and version (git-ignored), with `data/sample/` committed.
 - `rules/`: the saved rules of each source.
-- `reports/`: the HTML and JSON reports (git-ignored).
+- `reports/`: the HTML pages and the JSON summary of `check` and `run` (git-ignored).
+- `notebooks/`: the three percent notebooks, and the `.ipynb` files `notebook` writes from them.
 - `{{ package_name }}/checks.py`: the firm's own checks, registered by name.
 - `tests/`: the project's tests, which run on the sample.
 

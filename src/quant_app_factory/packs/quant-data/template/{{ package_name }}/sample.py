@@ -2,7 +2,9 @@
 
 The planted problems, in data/sample/prices.csv: BBB is blank on one day (missing), CCC is 0 on
 another (a vendor's blank written as zero), DDD is ten times its price on a third day (an outlier),
-and one row is repeated exactly (a cleaning fix removes it).
+and one row is repeated exactly (a cleaning fix removes it). ``planted=False`` gives the same prices
+with none of them: the clean sample, which the tests use for the exit code 0 case. A broken sample
+(``broken_rows``) has the same figures under a first column of text, which no date reading accepts.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ REPEATED_DAY = 60
 SAMPLE = Path("data") / "sample" / "prices.csv"
 
 
-def sample_rows(seed: int = SEED) -> list[list[str]]:
+def sample_rows(seed: int = SEED, *, planted: bool = True) -> list[list[str]]:
     """Return the sample as CSV rows: a header, then one row per business day."""
     generator = random.Random(seed)
     prices = {asset: 100.0 for asset in ASSETS}
@@ -35,7 +37,9 @@ def sample_rows(seed: int = SEED) -> list[list[str]]:
         for asset in ASSETS:
             prices[asset] *= 1 + generator.gauss(0.0, 0.01)
             value = round(prices[asset], 2)
-            if (index, asset) == MISSING_DAY:
+            if not planted:
+                cells.append(f"{value:.2f}")
+            elif (index, asset) == MISSING_DAY:
                 cells.append("")
             elif (index, asset) == ZERO_DAY:
                 cells.append("0.00")
@@ -45,15 +49,29 @@ def sample_rows(seed: int = SEED) -> list[list[str]]:
                 cells.append(f"{value:.2f}")
         row = [day.isoformat(), *cells]
         rows.append(row)
-        if index == REPEATED_DAY:
+        if planted and index == REPEATED_DAY:
             rows.append(list(row))
         day += dt.timedelta(days=1)
     return rows
 
 
-def write_sample(path: Path = SAMPLE) -> Path:
-    """Write the sample to ``path`` (rebuilt from the seed; the same bytes every time)."""
+def broken_rows(seed: int = SEED) -> list[list[str]]:
+    """The sample with its first column as text (tickers, not dates), which no reading takes."""
+    rows = sample_rows(seed)
+    rows[0][0] = "security"
+    for number, row in enumerate(rows[1:], start=1):
+        row[0] = f"SEC{number:03d}"
+    return rows
+
+
+def write_rows(rows: list[list[str]], path: Path) -> Path:
+    """Write ``rows`` as CSV to ``path``, creating its folder; the same bytes for the same rows."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
-        csv.writer(handle, lineterminator="\n").writerows(sample_rows())
+        csv.writer(handle, lineterminator="\n").writerows(rows)
     return path
+
+
+def write_sample(path: Path = SAMPLE) -> Path:
+    """Write the sample to ``path`` (rebuilt from the seed; the same bytes every time)."""
+    return write_rows(sample_rows(), path)

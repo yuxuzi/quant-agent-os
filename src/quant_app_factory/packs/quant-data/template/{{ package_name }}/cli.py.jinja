@@ -270,6 +270,34 @@ def rules_show(source: SourceArgument, config: ConfigOption = Path("config.toml"
 
 
 @app.command()
+def run(config: ConfigOption = Path("config.toml")) -> None:
+    """Check every source against its rules, and write the reports: the nightly job.
+
+    Writes reports/index.html, one page per source, and reports/summary.json. Exit codes: 0 clean,
+    1 a finding at error severity, 2 a source refused (its reason is printed and written).
+    """
+    with _refusals():
+        settings = _config(config)
+        result = pipeline.run_sources(settings)
+        for item in result.sources:
+            if item.check is None:
+                typer.echo(f"{item.source}: refused: {item.refused}")
+                continue
+            counts = item.check.counts()
+            promoted = " (promoted by run)" if item.promoted else ""
+            typer.echo(
+                f"{item.source}: {item.status}, {item.check.delivery} v{item.check.version}"
+                f"{promoted}; {counts['error']} error, {counts['warning']} warning, "
+                f"{counts['info']} info"
+            )
+            if item.note is not None:
+                typer.echo(f"  {item.note}")
+        for path in reports.write_run_reports(result, settings.reports):
+            typer.echo(f"Wrote {path}")
+    raise typer.Exit(result.exit_code)
+
+
+@app.command()
 def notebook(
     name: Annotated[
         str | None, typer.Argument(help="A notebook's name, without .py (default: all of them).")

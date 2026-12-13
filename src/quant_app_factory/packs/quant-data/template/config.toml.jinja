@@ -4,7 +4,9 @@
 
 [project]
 data = "data"          # every delivery and version of every source
+reports = "reports"    # the HTML pages and the JSON summary that `run` writes
 keep = 10              # versions kept per delivery by `prune`; the original always stays
+promote = "never"      # or "clean": `run` makes a version with no error finding current
 
 [[source]]
 name = "{{ source_name }}"
