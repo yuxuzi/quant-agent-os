@@ -5,7 +5,7 @@ aligned on the dates and columns they share (after `ids=` renames and `columns=`
 limit them), and each cell on the overlap is one of equal, differ, missing on the left, or missing
 on the right. Before the counts, `compare` names the systematic differences (scale, sign, lag,
 offset, levels against returns, a restated date) and the probable renames of columns, as
-`quality.frame._causes` tests them. `normalize=True` applies the scale, sign, and lag causes that
+`quality._causes` tests them. `normalize=True` applies the scale, sign, and lag causes that
 explain at least 95% of a column's cells, and then compares again; nothing else is applied.
 
 The result is a `Comparison`: `structure` (what is on one side only, before any value is compared),
@@ -16,6 +16,7 @@ their difference, a mask of the breaks, and a styled view. Nothing here changes 
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import html
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -24,18 +25,22 @@ import numpy as np
 
 from quant_toolbox._optional import require
 from quant_toolbox.data import TableError, infer_frequency
+from quant_toolbox.notify import Notice, Severity
+from quant_toolbox.quality._causes import Cause, column_causes, renames, restatement
+from quant_toolbox.quality._compare import (
+    DIFFER,
+    EQUAL,
+    KINDS,
+    MISSING_LEFT,
+    MISSING_RIGHT,
+)
+from quant_toolbox.quality._compare import close as core_close
 from quant_toolbox.quality._model import QualityError
-from quant_toolbox.quality.frame._causes import Cause, column_causes, renames, restatement
 from quant_toolbox.quality.frame._check import PREVIEW_ROWS, _dates
 from quant_toolbox.quality.frame._shape import shape, to_wide
 
 _PURPOSE = "comparing two tables"
 _FLAG = "background-color: #f8d7da"
-EQUAL = "equal"
-DIFFER = "differ"
-MISSING_LEFT = "missing_left"
-MISSING_RIGHT = "missing_right"
-KINDS = (EQUAL, DIFFER, MISSING_LEFT, MISSING_RIGHT)
 ZERO_NOTE = "a zero against a blank: a vendor writing 0 for missing?"
 DATE_MODES = ("exact", "period")
 # numpy's isclose defaults, so the tolerance is the familiar one.
@@ -164,6 +169,54 @@ class Comparison:
             mark = "applied" if cause.applied else "named, not applied"
             out.append(f"{where}: {cause.text} ({cause.share:.0%} explained; {mark})")
         return out
+
+    def to_notice(
+        self, *, name: str = "compare", source: str = "", link: str = "", limit: int = 10
+    ) -> Notice:
+        """A notice of this comparison: its headline, and up to ``limit`` causes and breaking
+        columns as facts. A comparison that agrees is an info notice; anything else a warning.
+
+        Its key changes only when the causes, the breaking columns, or the columns on one side
+        only change, so a `Notifier` that mutes repeats alerts once per new problem.
+        """
+        broken = self.mask.any(axis=0)
+        counts = self.mask.sum(axis=0)
+        broken_names = [str(column) for column in self.mask.columns[broken.to_numpy()]]
+        one_side = (*self.structure.columns_left_only, *self.structure.columns_right_only)
+        if not self.causes and not broken_names and not one_side:
+            return Notice(
+                f"Comparison of {name} agrees",
+                self.headline(),
+                Severity.INFO,
+                source,
+                link=link,
+                key=f"compare:{name}:agrees",
+            )
+        problems = sorted(
+            {f"cause:{cause.kind}/{cause.column}" for cause in self.causes}
+            | {f"break:{column}" for column in broken_names}
+            | {f"one-side:{column}" for column in one_side}
+        )
+        digest = hashlib.sha256("\n".join(problems).encode()).hexdigest()[:12]
+        facts = [(f"cause {cause.kind}", cause.text) for cause in self.causes]
+        facts += [
+            (f"breaks in {column}", f"{int(counts[column])} cell(s) differ or are blank")
+            for column in broken_names
+        ]
+        facts += [("only one side", column) for column in one_side]
+        shown = tuple(facts[:limit])
+        more = len(facts) - len(shown)
+        summary = self.headline() + (f". {more} more are in the comparison." if more > 0 else "")
+        return Notice(
+            f"Comparison of {name}: {len(self.causes)} cause(s), {len(broken_names)} column(s) "
+            "with breaks",
+            summary,
+            Severity.WARNING,
+            source,
+            shown,
+            link,
+            key=f"compare:{name}:{digest}",
+        )
 
     def style(self) -> Any:
         """The left frame with each breaking cell coloured, and the right value in a tooltip."""
@@ -624,8 +677,7 @@ def _classify(
         left_blank = left[name].isna().to_numpy()
         right_blank = right[name].isna().to_numpy()
         if numeric[j]:
-            with np.errstate(invalid="ignore"):
-                close = np.isclose(lf[:, j], rf[:, j], rtol=rtol[j], atol=atol[j])
+            close = core_close(lf[:, j], rf[:, j], atol[j], rtol[j])
         else:
             lo = left[name].astype(object).to_numpy()
             ro = right[name].astype(object).to_numpy()

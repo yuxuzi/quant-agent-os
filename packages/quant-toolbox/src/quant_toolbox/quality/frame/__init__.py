@@ -15,7 +15,7 @@ with numpy alone. The numpy checks of `quant_toolbox.quality` (`Subject`, `run_c
 unchanged.
 """
 
-from quant_toolbox.quality.frame._causes import Cause
+from quant_toolbox.quality._causes import Cause
 from quant_toolbox.quality.frame._check import FrameReport, check
 from quant_toolbox.quality.frame._compare import Comparison, Structure, compare, ids
 from quant_toolbox.quality.frame._explore import Profile, explore
