@@ -224,7 +224,8 @@
     "run_checks": "def(subject: 'Subject', *, checks: 'Sequence[str | Check] | None' = None, config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None) -> 'QualityReport'"
   },
   "quant_toolbox.quality.frame": {
-    "Comparison": "dataclass(structure: Structure, columns: Any, rows: Any, breaks: Any, left: Any, right: Any, diff: Any, mask: Any, kinds: Any)",
+    "Cause": "dataclass(kind: str, column: str | None, share: float, text: str, applied: bool)",
+    "Comparison": "dataclass(structure: Structure, columns: Any, rows: Any, breaks: Any, left: Any, right: Any, diff: Any, mask: Any, kinds: Any, causes: tuple[Cause, ...])",
     "FIXES": "constant: dict",
     "Fixed": "dataclass(frame: Any, changes: Any, applied: tuple[str, ...], moved: int, dropped: int)",
     "FrameReport": "dataclass(report: QualityReport, findings: Any, mask: Any, data: Any, overview: str)",
@@ -232,9 +233,9 @@
     "Rules": "dataclass(kind: Kind, check_steps: tuple[_Step, ...], levels: tuple[tuple[str, Severity], ...], fix_steps: tuple[_Step, ...], allowed: tuple[str, ...])",
     "Run": "dataclass(report: FrameReport, fixed: Fixed | None, frame: Any)",
     "Shape": "dataclass(kind: str, date: str | None, id: str | None, values: tuple[str, ...], reason: str)",
-    "Structure": "dataclass(left_shape: str, right_shape: str, converted: tuple[str, ...], columns_left_only: tuple[str, ...], columns_right_only: tuple[str, ...], columns_both: tuple[str, ...], dtypes: tuple[tuple[str, str, str], ...], dates_left_only: int, dates_right_only: int, dates_both: int, left_span: tuple[str, str], right_span: tuple[str, str], frequency: tuple[str, str], overlap_dates: int, overlap_columns: int, share_left: float, share_right: float, notes: tuple[str, ...])",
+    "Structure": "dataclass(left_shape: str, right_shape: str, converted: tuple[str, ...], columns_left_only: tuple[str, ...], columns_right_only: tuple[str, ...], columns_both: tuple[str, ...], dtypes: tuple[tuple[str, str, str], ...], dates_left_only: int, dates_right_only: int, dates_both: int, left_span: tuple[str, str], right_span: tuple[str, str], frequency: tuple[str, str], overlap_dates: int, overlap_columns: int, share_left: float, share_right: float, notes: tuple[str, ...], renames: tuple[tuple[str, str, float, int], ...])",
     "check": "def(frame: 'Any', *checks: 'Any', kind: 'Kind' = 'returns', config: 'QualityConfig | None' = None, severity: 'Mapping[str, Severity] | None' = None, **options: 'Any') -> 'FrameReport'",
-    "compare": "def(left: 'Any', right: 'Any', *, value: 'str | None' = None, dates: 'str' = 'exact', ids: 'Mapping[str, str] | Callable[[str], str] | None' = None, columns: 'list[str] | tuple[str, ...] | None' = None, start: 'Any' = None, end: 'Any' = None, atol: 'float | Mapping[str, float]' = 1e-08, rtol: 'float | Mapping[str, float]' = 1e-05) -> 'Comparison'",
+    "compare": "def(left: 'Any', right: 'Any', *, value: 'str | None' = None, dates: 'str' = 'exact', ids: 'Mapping[str, str] | Callable[[str], str] | None' = None, columns: 'list[str] | tuple[str, ...] | None' = None, start: 'Any' = None, end: 'Any' = None, atol: 'float | Mapping[str, float]' = 1e-08, rtol: 'float | Mapping[str, float]' = 1e-05, normalize: 'bool' = False) -> 'Comparison'",
     "explore": "def(data: 'Any', *, name: 'str' = 'data') -> 'Profile'",
     "fix": "def(frame: 'Any', *fixes: 'str', on: 'FrameReport | None' = None, allow: 'tuple[str, ...]' = (), **options: 'Any') -> 'Fixed'",
     "ids": "constant: IdRules",
