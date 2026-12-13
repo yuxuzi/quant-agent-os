@@ -46,15 +46,15 @@ on the sample. Open them in one of two ways:
 
 ```bash
 uv sync                                   # once: installs the notebook group (JupyterLab, ipykernel, jupytext)
-uv run {{ project_name }} notebook            # writes notebooks/NAME.ipynb beside each script
+uv run {{ project_name }} notebook            # writes notebooks/NAME.ipynb beside each script (no group needed)
 uv run jupyter lab                        # open notebooks/01_explore.ipynb (or a .py, with jupytext)
 ```
 
 No kernel needs registering by hand: `uv run` starts JupyterLab from the project's own
 environment, whose ipykernel is the "Python 3" kernel. VS Code and PyCharm also open the `.py`
 scripts as notebooks. To run one as a script: `uv run python notebooks/01_explore.py`. A machine
-that only runs the nightly job can leave the group out with `uv run --no-group notebook`;
-then `notebook` says so, and the scripts still run.
+that only runs the nightly job can leave the group out with `uv run --no-group notebook`:
+the scripts and `notebook`, which writes the .ipynb files with the standard library, need no group.
 
 ## The nightly job
 

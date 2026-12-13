@@ -39,10 +39,14 @@ VersionOption = Annotated[
 
 @contextmanager
 def _refusals() -> Iterator[None]:
-    """Print a refusal as one line, and exit 2, instead of a traceback."""
+    """Print a refusal as one line, and exit 2, instead of a traceback.
+
+    A refusal is a ValueError (a bad config, an unknown name, a file that cannot be read), or an
+    OSError (a report folder that cannot be written): either way the exit code is 2, never 1.
+    """
     try:
         yield
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         typer.echo(f"Refused: {error}", err=True)
         raise typer.Exit(2) from None
 

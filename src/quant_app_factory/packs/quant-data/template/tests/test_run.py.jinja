@@ -15,6 +15,8 @@ from typer.testing import CliRunner
 from {{ package_name }} import store
 from {{ package_name }}.cli import app
 from {{ package_name }}.config import Config, load_config
+from {{ package_name }}.pipeline import RunResult, SourceRun, check_source
+from {{ package_name }}.reports import summary_document
 from {{ package_name }}.sample import broken_rows, sample_rows, write_rows
 
 SOURCE = "{{ source_name }}"
@@ -130,11 +132,40 @@ def test_clean_does_not_promote_a_version_with_an_error(workdir: Path) -> None:
     assert store.current(config, config.source(SOURCE)) is None
 
 
+def _cell_values() -> set[str]:
+    return {cell for row in sample_rows()[1:] for cell in row[1:] if "." in cell}
+
+
 def test_the_summary_holds_no_data_values(workdir: Path) -> None:
     _promote_first_delivery(load_config(workdir / "config.toml"))
     _run(workdir)
     text = (workdir / "reports" / "summary.json").read_text("utf-8")
 
-    values = {cell for row in sample_rows()[1:] for cell in row[1:] if "." in cell}
-    assert values
-    assert [value for value in values if value in text] == []
+    assert _cell_values()
+    assert [value for value in _cell_values() if value in text] == []
+
+
+def test_a_finding_message_that_quotes_a_cell_never_reaches_the_summary(workdir: Path) -> None:
+    config = load_config(workdir / "config.toml")
+    _promote_first_delivery(config)
+    found = check_source(config, config.source(SOURCE))
+    quoted = sorted(_cell_values())[0]
+    # A firm's own check may word its message with a value; the summary must not carry it.
+    found.report.findings["message"] = f"a price of {quoted} was flagged"
+    summary = summary_document(RunResult((SourceRun(SOURCE, found),)), "2026-12-13T00:00:00+00:00")
+    text = json.dumps(summary)
+
+    assert quoted not in text
+    assert "message" not in summary["sources"][0]["findings"][0]
+    assert summary["sources"][0]["findings"][0]["first_date"] is not None
+
+
+def test_a_report_folder_that_cannot_be_written_is_refused_with_exit_two(workdir: Path) -> None:
+    (workdir / "reports").write_text("a file, not a folder", "utf-8")
+    _promote_first_delivery(load_config(workdir / "config.toml"))
+
+    result = CliRunner().invoke(app, ["run", "--config", str(workdir / "config.toml")])
+
+    assert result.exit_code == 2
+    assert "Refused:" in result.output
+    assert "Traceback" not in result.output

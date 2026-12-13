@@ -1,7 +1,7 @@
 """The notebooks: each percent script runs to its end on the sample, and each .ipynb is a notebook.
 
-The scripts run as plain Python, so no kernel is needed to test them. The .ipynb check needs
-jupytext, which the notebook group installs; without it that one test is skipped.
+The scripts run as plain Python, and `notebook` writes the .ipynb with the standard library, so no
+kernel and no notebook group is needed to test them.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from {{ package_name }}.cli import app
-from {{ package_name }}.notebook import NOTEBOOKS
+from {{ package_name }}.notebook import NOTEBOOKS, NotebookError, cells, to_notebook
 
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +30,7 @@ def notebook_workdir(workdir: Path) -> Path:
 
 
 def _lines(text: str | list[str]) -> list[str]:
-    """The non-blank lines of a cell, which jupytext may space differently."""
+    """The non-blank lines of a cell, which the writer may space differently."""
     joined = text if isinstance(text, str) else "".join(text)
     return [line for line in joined.splitlines() if line.strip()]
 
@@ -73,7 +73,6 @@ def test_each_notebook_runs_to_the_end_on_the_sample(notebook_workdir: Path, nam
 def test_the_notebooks_write_a_valid_ipynb_with_the_same_cells(
     notebook_workdir: Path,
 ) -> None:
-    pytest.importorskip("jupytext")
     result = CliRunner().invoke(
         app, ["notebook", "--config", str(notebook_workdir / "config.toml")]
     )
@@ -87,9 +86,23 @@ def test_the_notebooks_write_a_valid_ipynb_with_the_same_cells(
         written = [cell["cell_type"] for cell in document["cells"]]
         script = _percent_cells(notebook_workdir / "notebooks" / f"{name}.py")
         assert written == [kind for kind, _ in script]
+        assert len({cell["id"] for cell in document["cells"]}) == len(written)
         for cell, (kind, text) in zip(document["cells"], script, strict=True):
             if kind == "code":
                 assert _lines(cell["source"]) == _lines(text)
+            else:
+                assert "# %%" not in "".join(cell["source"])
+
+
+def test_the_same_script_gives_the_same_notebook_bytes(notebook_workdir: Path) -> None:
+    script = (notebook_workdir / "notebooks" / "01_explore.py").read_text("utf-8")
+
+    assert to_notebook("01_explore", script) == to_notebook("01_explore", script)
+
+
+def test_a_script_that_starts_with_text_is_refused_by_name() -> None:
+    with pytest.raises(NotebookError, match="before the first one"):
+        cells("import os\n# %%\nprint(1)\n")
 
 
 def test_a_notebook_the_folder_lacks_is_refused_by_name(notebook_workdir: Path) -> None:

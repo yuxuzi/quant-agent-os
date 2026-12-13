@@ -1,8 +1,9 @@
 """The reports: a page a person reads, and a JSON summary a scheduler reads.
 
 `check` writes one source's page. `run` writes the index page, one page per source, and the JSON
-summary of every source. The pages and the summary carry the findings and the counts; the summary
-holds no table of values, so it can go to a chat channel or a ticket.
+summary of every source. The pages carry the findings with their messages. The JSON summary carries
+no free text and no data values: each finding is its check, severity, column, count, and first and
+last date, so it can be posted to a chat channel or a ticket as it is.
 """
 
 from __future__ import annotations
@@ -59,6 +60,25 @@ def check_document(found: SourceCheck, title: str) -> Document:
     return Document(title=title, subtitle=f"Source {found.source}", blocks=blocks)
 
 
+def summary_findings(found: SourceCheck) -> list[dict[str, Any]]:
+    """Each finding for a JSON summary: no message, and the first and last date only."""
+    listed: list[dict[str, Any]] = []
+    for item in found.findings():
+        raw = item["dates"]
+        days = [str(day) for day in raw] if isinstance(raw, list | tuple) else []
+        listed.append(
+            {
+                "check": str(item["check"]),
+                "severity": str(item["severity"]),
+                "column": str(item["column"] or ""),
+                "count": int(item["count"]),
+                "first_date": days[0] if days else None,
+                "last_date": days[-1] if days else None,
+            }
+        )
+    return listed
+
+
 def write_check_report(
     found: SourceCheck, *, html: Path | None, json_path: Path | None
 ) -> list[Path]:
@@ -78,7 +98,7 @@ def write_check_report(
             "shape": found.shape,
             "rules": found.rules,
             "counts": found.counts(),
-            "findings": found.findings(),
+            "findings": summary_findings(found),
         }
         json_path.write_text(json.dumps(summary, indent=2, default=str) + "\n", "utf-8")
         written.append(json_path)
@@ -161,7 +181,7 @@ def _summary_source(item: SourceRun) -> dict[str, Any]:
         "shape": found.shape,
         "rules": found.rules,
         "counts": found.counts(),
-        "findings": found.findings(),
+        "findings": summary_findings(found),
         "page": f"{item.source}.html",
     }
 
