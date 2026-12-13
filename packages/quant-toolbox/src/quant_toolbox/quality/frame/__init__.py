@@ -16,6 +16,7 @@ unchanged.
 """
 
 from quant_toolbox.quality.frame._check import FrameReport, check
+from quant_toolbox.quality.frame._compare import Comparison, Structure, compare, ids
 from quant_toolbox.quality.frame._explore import Profile, explore
 from quant_toolbox.quality.frame._fix import FIXES, Fixed, fix
 from quant_toolbox.quality.frame._rules import Rules, Run, run
@@ -23,15 +24,19 @@ from quant_toolbox.quality.frame._shape import Shape, shape, to_wide
 
 __all__ = [
     "FIXES",
+    "Comparison",
     "Fixed",
     "FrameReport",
     "Profile",
     "Rules",
     "Run",
     "Shape",
+    "Structure",
     "check",
+    "compare",
     "explore",
     "fix",
+    "ids",
     "run",
     "shape",
     "to_wide",
