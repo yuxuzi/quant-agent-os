@@ -331,6 +331,7 @@ SHORTCUTS = {
     "python": ("bundled", "python"),
     "library": ("bundled", "library"),
     "fastapi": ("bundled", "fastapi"),
+    "data-quality": ("quant-data", "data-quality"),
 }
 
 
@@ -374,14 +375,17 @@ def new(
         str | None,
         typer.Argument(
             help="What to build: performance-report, risk-monitor, strategy-backtest, "
-            "alpha-research, fund-dashboard, quant-lab, agent-tool, TEMPLATE/PROFILE, "
+            "alpha-research, fund-dashboard, quant-lab, data-quality, agent-tool, "
+            "TEMPLATE/PROFILE, "
             "or a template."
         ),
     ] = None,
     name: Annotated[str | None, typer.Argument(help="Project name, a lowercase slug.")] = None,
     template: Annotated[
         str | None,
-        typer.Option(help="quant-apps, quant-baseline, agent-tool, bundled, or a pack path."),
+        typer.Option(
+            help="quant-apps, quant-baseline, quant-data, agent-tool, bundled, or a pack path."
+        ),
     ] = None,
     profile: Annotated[str | None, typer.Option(help="The profile to build.")] = None,
     out: Annotated[Path | None, typer.Option("--out", "-o", help="Spec file to write.")] = None,

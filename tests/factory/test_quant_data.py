@@ -1,0 +1,155 @@
+"""The quant-data pack: a data-quality project, rendered offline and checked in this environment.
+
+The project's own tests, ruff, and its strict mypy run here, on the rendered project, against this
+checkout of Quant Toolbox. Its locked install and the full lifecycle (uv sync included) run in the
+opt-in smoke test, `test_factory_smoke`.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from pytemplate import api
+from typer.testing import CliRunner
+
+from quant_app_factory import AppFactory, AppSpec, PytemplateUvScaffolder
+from quant_app_factory import cli as factory_cli
+from quant_app_factory.domain.planner import BUILT_IN_PACKS, QUANT_DATA_PACK
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = "acme_dq"
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """One rendered project for the module; each test reads it, and none writes to it."""
+    out = tmp_path_factory.mktemp("quant-data")
+    spec = AppSpec.model_validate(
+        {
+            "name": "acme-dq",
+            "template": "quant-data",
+            "profile": "data-quality",
+            "description": "Acme data quality",
+            "output_dir": str(out),
+            "quant_agent_os_source": str(ROOT),
+        }
+    )
+    report = AppFactory(PytemplateUvScaffolder()).create(spec, run_checks=False)
+    yield Path(report.project_path)
+
+
+def _tool(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "PYTHONPATH": str(project)}
+    return subprocess.run(
+        [sys.executable, *args],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+
+def test_the_pack_is_registered_and_passes_pytemplate_uvs_check() -> None:
+    assert BUILT_IN_PACKS["quant-data"] == QUANT_DATA_PACK
+
+    report = api.check_pack(QUANT_DATA_PACK)
+
+    assert [(problem.code, problem.message) for problem in report.problems] == []
+
+
+def test_the_project_carries_no_copy_of_quant_toolbox(project: Path) -> None:
+    copies = [
+        path.relative_to(project).as_posix()
+        for path in project.rglob("*.py")
+        if path.name in ("cleaning.py", "quality.py", "report.py", "_versions.py")
+    ]
+
+    assert copies == []
+    assert "quant-toolbox" in (project / "pyproject.toml").read_text("utf-8")
+
+
+def test_the_project_imports_only_public_toolbox_names(project: Path) -> None:
+    private = [
+        f"{path.relative_to(project).as_posix()}: {line.strip()}"
+        for path in project.rglob("*.py")
+        for line in path.read_text("utf-8").splitlines()
+        if "quant_toolbox." in line and "import" in line and "._" in line.split("import")[0]
+    ]
+
+    assert private == []
+
+
+def test_the_project_has_the_pieces_it_promises(project: Path) -> None:
+    names = {path.relative_to(project).as_posix() for path in project.rglob("*") if path.is_file()}
+
+    assert {
+        "config.toml",
+        "pyproject.toml",
+        "AGENTS.md",
+        "README.md",
+        "LIMITATIONS.md",
+        "data/sample/prices.csv",
+        f"{PACKAGE}/store.py",
+        f"{PACKAGE}/cli.py",
+        "tests/test_store.py",
+        "tests/test_pipeline.py",
+    } <= names
+    assert "notebook" in (project / "pyproject.toml").read_text("utf-8")
+
+
+def test_the_generated_project_passes_its_own_tests(project: Path) -> None:
+    done = _tool(project, "-m", "pytest", "-q", "-p", "no:cacheprovider")
+
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+
+
+def test_the_generated_project_passes_ruff_and_its_format_check(project: Path) -> None:
+    for command in (["check", "."], ["format", "--check", "."]):
+        done = _tool(project, "-m", "ruff", *command)
+
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_generated_project_passes_strict_mypy(project: Path) -> None:
+    done = _tool(project, "-m", "mypy", PACKAGE, "tests")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_new_command_builds_the_project_by_template_and_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    done = CliRunner().invoke(
+        factory_cli.app,
+        ["new", "quant-data/data-quality", "my-dq", "--defaults", "--source", str(ROOT)],
+        input="n\n",
+    )
+
+    assert (tmp_path / "my-dq.toml").is_file(), done.output
+    assert 'template = "quant-data"' in (tmp_path / "my-dq.toml").read_text("utf-8")
+    assert 'profile = "data-quality"' in (tmp_path / "my-dq.toml").read_text("utf-8")
+
+
+def test_the_data_quality_shortcut_names_the_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    CliRunner().invoke(
+        factory_cli.app,
+        ["new", "data-quality", "my-short", "--defaults", "--source", str(ROOT)],
+        input="n\n",
+    )
+
+    assert 'template = "quant-data"' in (tmp_path / "my-short.toml").read_text("utf-8")

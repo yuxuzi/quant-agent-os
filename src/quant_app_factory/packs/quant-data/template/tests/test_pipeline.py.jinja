@@ -1,0 +1,212 @@
+"""The steps on the data: checks and fixes against the saved rules, long sources, and explore."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from quant_toolbox import cleaning
+from quant_toolbox.cleaning import Versions
+from quant_toolbox.quality import frame as qf
+
+from {{ package_name }} import store
+from {{ package_name }}.config import Config
+from {{ package_name }}.pipeline import check_source, explore_source, fix_source
+from {{ package_name }}.reports import write_check_report
+from {{ package_name }}.rules import init_rules
+from {{ package_name }}.sample import sample_rows
+from {{ package_name }}.sources import frame_of
+from {{ package_name }}.store import StoreError
+
+
+def _ready(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    store.ingest(config, source, workdir / "data" / "sample" / "prices.csv")
+    store.promote(config, source, 0, delivery="prices")
+
+
+def test_the_planted_problems_are_found_once_a_rules_file_names_them(
+    config: Config, workdir: Path
+) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+    frame = frame_of(store.read_version(config, source, delivery="prices", number=0), source)
+    init_rules(config, source, frame)
+
+    found = check_source(config, source)
+
+    checks = {item["check"] for item in found.findings()}
+    assert {"duplicate_dates", "missing_values", "nonpositive_prices", "no_zero_prices"} <= checks
+    assert {"split_like"} <= checks  # the planted outlier reads as a split-like move
+    assert found.counts()["error"] == 2  # the repeated date and the zero price
+    assert found.rules == "rules/{{ source_name }}.toml"
+
+
+def test_without_a_rules_file_the_built_in_checks_run(config: Config, workdir: Path) -> None:
+    _ready(config, workdir)
+
+    found = check_source(config, config.source("{{ source_name }}"))
+
+    assert found.rules == "built-in checks"
+    assert found.rows == 81  # the sample's 80 days and its repeated one
+
+
+def test_rules_init_writes_once_and_then_refuses(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+    frame = frame_of(store.read_version(config, source, delivery="prices", number=0), source)
+    init_rules(config, source, frame)
+
+    with pytest.raises(StoreError, match="--force"):
+        init_rules(config, source, frame)
+    assert init_rules(config, source, frame, force=True).is_file()
+
+
+def test_a_text_column_is_refused_with_its_name(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    bad = workdir / "bad.csv"
+    bad.write_text("date,AAA,NOTE\n2026-01-05,1.0,hello\n2026-01-06,2.0,world\n", "utf-8")
+    store.ingest(config, source, bad, delivery="bad")
+    raw = store.read_version(config, source, delivery="bad", number=0)
+
+    with pytest.raises(StoreError, match="NOTE"):
+        frame_of(raw, source)
+
+
+def test_the_reports_hold_the_findings_and_a_json_summary(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+    found = check_source(config, source)
+
+    html, summary = workdir / "reports" / "check.html", workdir / "reports" / "check.json"
+    written = write_check_report(found, html=html, json_path=summary)
+
+    assert written == [html, summary]
+    assert "<html" in html.read_text("utf-8")
+    data = json.loads(summary.read_text("utf-8"))
+    assert set(data) == {
+        "source",
+        "delivery",
+        "version",
+        "rows",
+        "columns",
+        "shape",
+        "rules",
+        "counts",
+        "findings",
+    }
+    assert set(data["counts"]) == {"error", "warning", "info"}
+
+
+def test_explore_profiles_the_current_version(config: Config, workdir: Path) -> None:
+    _ready(config, workdir)
+
+    profile = explore_source(config, config.source("{{ source_name }}"))
+
+    assert profile.rows == 81
+    assert "BBB" in profile.summary.index
+
+
+# Fixes: the rules' fix steps, kept as versions
+
+
+def test_a_lossy_fix_is_refused_without_the_flag(
+    config: Config, workdir: Path, fixing_rules: Path
+) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+
+    with pytest.raises(StoreError, match="allow-lossy"):
+        fix_source(config, source, allow_lossy=False)
+    assert [
+        v.number for v in Versions(store.delivery_folder(config, source, "prices")).history()
+    ] == [0]
+
+
+def test_a_dry_run_writes_nothing(config: Config, workdir: Path, fixing_rules: Path) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+
+    made = fix_source(config, source, allow_lossy=True, dry_run=True)
+
+    assert made.version is None
+    assert made.changes
+    assert [
+        v.number for v in Versions(store.delivery_folder(config, source, "prices")).history()
+    ] == [0]
+
+
+def test_a_fix_is_recorded_and_reads_back(
+    config: Config, workdir: Path, fixing_rules: Path
+) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+
+    made = fix_source(config, source, allow_lossy=True, command="fix prices --allow-lossy")
+
+    assert made.version is not None and made.version.number == 1
+    assert store.current(config, source) is not None
+    assert store.current(config, source).version == 0  # type: ignore[union-attr]
+    record = store.made_by(config, source, "prices", 1)
+    assert record["rules"] == "rules/{{ source_name }}.toml"
+    assert record["rules_sha256"] == store.rules_sha256(config, source)
+    assert record["fixes"] == ["keep_last_repeat", "drop_flagged_rows"]
+    assert record["command"] == "fix prices --allow-lossy"
+    assert len(Versions(store.delivery_folder(config, source, "prices")).changes(1)) == len(
+        made.changes
+    )
+    fixed = frame_of(store.read_version(config, source, delivery="prices", number=1), source)
+    assert len(fixed) == 79  # the repeated row and the planted zero row are gone
+    assert bool((fixed["CCC"].dropna() > 0).all())
+
+
+def test_a_fix_can_promote_its_version(config: Config, workdir: Path, fixing_rules: Path) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+
+    fix_source(config, source, allow_lossy=True, promote=True)
+
+    pointer = store.current(config, source)
+    assert pointer is not None and pointer.version == 1
+
+
+def test_rules_without_fix_steps_have_nothing_to_fix(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    _ready(config, workdir)
+    path = config.root / source.rules
+    path.parent.mkdir(parents=True, exist_ok=True)
+    qf.Rules(kind=source.kind).check("duplicate_dates").to_toml(path)
+
+    with pytest.raises(StoreError, match="names no fix step"):
+        fix_source(config, source)
+
+
+# Long sources: the same data read long and wide gives the same frame
+
+
+def test_a_long_source_checks_equal_its_wide_twin(config: Config, workdir: Path) -> None:
+    source = config.source("{{ source_name }}")
+    wide_rows = [row for index, row in enumerate(sample_rows()) if index != 62]  # drop the repeat
+    wide_file = workdir / "wide.csv"
+    long_file = workdir / "long.csv"
+    wide_file.write_text("\n".join(",".join(row) for row in wide_rows) + "\n", "utf-8")
+    header, *body = wide_rows
+    long_lines = ["date,asset,price"]
+    for row in body:
+        for asset, cell in zip(header[1:], row[1:], strict=True):
+            long_lines.append(f"{row[0]},{asset},{cell}")
+    long_file.write_text("\n".join(long_lines) + "\n", "utf-8")
+    long_source = dataclasses.replace(source, shape="long", date="date", id="asset", value="price")
+    wide_frame = frame_of(cleaning.load(wide_file), source)
+    long_frame = frame_of(cleaning.load(long_file), long_source)
+
+    assert long_frame.attrs["source_shape"] == "long"
+    pd.testing.assert_frame_equal(
+        long_frame.reindex(columns=wide_frame.columns),
+        wide_frame,
+        check_freq=False,
+        check_index_type=False,
+    )
