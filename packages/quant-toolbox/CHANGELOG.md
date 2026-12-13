@@ -6,6 +6,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`quality.frame.shape` and `quality.frame.to_wide`: a DataFrame's layout, and the pivot from long to wide** (compare plan step C1). `qf.shape(df, date=None, id=None) -> Shape` reads the layout from column dtypes and repetition only: `wide` (dates by one numeric column per asset, percent text and Excel serial dates included), `long` (dates, one text id column that repeats, and numeric value columns), `cross_section` (one row per asset, no date), or `unknown` with the reason. It names the date and id columns it chose, `date=` and `id=` override them, and two readings that both fit are refused by name. `qf.to_wide(df, *, date, id, value, duplicates="refuse")` pivots a long frame to dates by ids for one value column (a dict of frames, one per field, when `value=None` and there are several); a repeated (date, id) is refused naming the first three, `duplicates="last"` keeps a restatement, and `"first"` keeps the first. The wide frame's `attrs` record `source_shape`. Needs the `pandas` extra. Plan: [quant-toolbox-compare](../../docs/plans/quant-toolbox-compare.md#1-shapes-wide-long-and-converting-both-to-wide).
+
 ### Fixed
 
 - **Notifier redacts configured secrets from every outbound notice field**, including subject, summary, facts, links, and deduplication key.
