@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import os
 import stat
 from pathlib import Path
@@ -459,3 +460,174 @@ def test_a_refused_first_fix_leaves_no_versions_folder(
     assert main(["fix", str(messy), "--into", str(work)]) == 2  # the suggested plan needs choices
     assert "needs a choice first" in capsys.readouterr().err
     assert not work.exists()
+
+
+# ---- versions recorded from a fix no text plan describes ----------------------------------------
+
+
+def _recorded_table() -> cleaning.RawTable:
+    return cleaning.RawTable(
+        ("date", "price"), (("2024-01-02", "1.0"), ("2024-01-03", "")), (2, 3), "made"
+    )
+
+
+def test_a_recorded_version_reads_back_equal_and_lists_its_changes(tmp_path: Path) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start([{"date": "2024-01-02", "price": 2.0}, {"date": "2024-01-03", "price": 4.0}])
+    changes = [cleaning.Change(2, "price", "2.0", "1.0", "scale")]
+    table = _recorded_table()
+
+    made = versions.record(table, changes, made_by={"rules": "prices.toml"}, note="halved")
+
+    assert (made.number, made.parent, made.file, made.changes) == (1, 0, "v1.csv", 1)
+    assert made.fingerprint == table.fingerprint()
+    assert versions.read(1).to_csv() == table.to_csv()
+    assert [v.number for v in versions.history()] == [0, 1]
+    assert versions.changes(1) == changes
+    assert not (tmp_path / "work" / "v1.plan.json").exists()
+
+
+def test_made_json_holds_what_made_the_version_and_its_parent(tmp_path: Path) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    original = versions.start([{"date": "2024-01-02", "price": 2.0}])
+    versions.record(
+        _recorded_table(),
+        [],
+        made_by={"rules": "prices.toml", "sha256": "ab" * 32, "fixes": ["scale"]},
+    )
+    made = json.loads((tmp_path / "work" / "v1.made.json").read_text("utf-8"))
+    assert made == {
+        "made_by": {"rules": "prices.toml", "sha256": "ab" * 32, "fixes": ["scale"]},
+        "parent": {
+            "source": str(tmp_path / "work" / "original.csv"),
+            "fingerprint": original.fingerprint,
+        },
+    }
+
+
+def test_a_record_on_an_older_base_and_a_refused_one(tmp_path: Path) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start([{"date": "2024-01-02", "price": 2.0}])
+    versions.commit([], note="nothing changed")
+    branch = versions.record(_recorded_table(), [], made_by={"a": 1}, base=0)
+    assert branch.parent == 0
+    with pytest.raises(cleaning.CleaningError, match="No version 7 in"):
+        versions.record(_recorded_table(), [], made_by={"a": 1}, base=7)
+    assert [v.number for v in versions.history()] == [0, 1, 2]
+
+
+def test_a_record_refuses_what_is_not_json_before_writing(tmp_path: Path) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start([{"date": "2024-01-02", "price": 2.0}])
+    with pytest.raises(cleaning.CleaningError, match="made_by must be JSON"):
+        versions.record(_recorded_table(), [], made_by={"when": dt.date(2024, 1, 2)})
+    with pytest.raises(cleaning.CleaningError, match="made_by must be JSON"):
+        versions.record(_recorded_table(), [], made_by={"x": float("nan")})
+    assert [v.number for v in versions.history()] == [0]
+    assert not (tmp_path / "work" / "v1.csv").exists()
+
+
+def test_a_record_with_no_versions_or_while_locked_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(cleaning.CleaningError, match="keeps no versions yet"):
+        cleaning.Versions(tmp_path / "empty").record(_recorded_table(), [], made_by={})
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start([{"date": "2024-01-02", "price": 2.0}])
+    (tmp_path / "work" / "commit.lock").touch()
+    with pytest.raises(cleaning.CleaningError, match=r"Another commit to .* is running"):
+        versions.record(_recorded_table(), [], made_by={})
+    assert [v.number for v in versions.history()] == [0]
+
+
+def test_a_commit_after_an_interrupted_record_drops_its_made_json(tmp_path: Path) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start(_messy_rows())
+    (tmp_path / "work" / "v1.made.json").write_text("{}", "utf-8")  # an interrupted record
+    versions.commit(_decided_for_rows(), note="retried")
+    assert not (tmp_path / "work" / "v1.made.json").exists()
+    assert (
+        read_plan(tmp_path / "work" / "v1.plan.json")[1]
+        == cleaning.load(_messy_rows()).fingerprint()
+    )
+
+
+def test_the_command_line_lists_a_recorded_version(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start([{"date": "2024-01-02", "price": 2.0}])
+    versions.record(_recorded_table(), [], made_by={"rules": "r.toml"}, note="by rules")
+    assert main(["history", str(tmp_path / "work")]) == 0
+    assert "v1 from v0: v1.csv, 0 changes" in capsys.readouterr().out
+
+
+def _messy_rows() -> list[dict[str, object]]:
+    return [{"date": "2024-01-02", "price": "2.0"}, {"date": "2024-01-03", "price": "3.0"}]
+
+
+def _decided_for_rows() -> list[cleaning.Fix]:
+    return cleaning.check(_messy_rows()).plan
+
+
+def test_a_qf_fix_is_kept_as_a_version_with_known_changes(tmp_path: Path) -> None:
+    pd = pytest.importorskip("pandas")
+    from quant_toolbox.quality import frame as qf
+
+    frame = pd.DataFrame(
+        [[1.0, 2.0], [3.0, math.nan], [5.0, 6.0]],
+        index=pd.bdate_range("2024-01-01", periods=3).rename("date"),
+        columns=["A", "B"],
+    )
+    versions = cleaning.Versions(tmp_path / "work")
+    versions.start(frame)
+    fixed = qf.fix(frame, "scale", "flip_sign", allow=("semantic",), factor=2.0)
+    table, changes = cleaning.from_fixed(fixed)
+
+    versions.record(table, changes, made_by={"rules": "prices.toml"})
+
+    assert versions.read(1).rows == (
+        ("2024-01-01", "-2.0", "-4.0"),
+        ("2024-01-02", "-6.0", ""),
+        ("2024-01-03", "-10.0", "-12.0"),
+    )
+    assert versions.read(1).fingerprint() == table.fingerprint()
+    listed = [(c.line, c.column, c.before, c.after, c.op) for c in versions.changes(1)]
+    assert listed == [
+        (2, "A", "1.0", "2.0", "scale"),
+        (2, "B", "2.0", "4.0", "scale"),
+        (3, "A", "3.0", "6.0", "scale"),
+        (4, "A", "5.0", "10.0", "scale"),
+        (4, "B", "6.0", "12.0", "scale"),
+        (2, "A", "2.0", "-2.0", "flip_sign"),
+        (2, "B", "4.0", "-4.0", "flip_sign"),
+        (3, "A", "6.0", "-6.0", "flip_sign"),
+        (4, "A", "10.0", "-10.0", "flip_sign"),
+        (4, "B", "12.0", "-12.0", "flip_sign"),
+    ]
+
+
+def test_a_row_a_fix_drops_has_line_zero_in_the_changes(tmp_path: Path) -> None:
+    pd = pytest.importorskip("pandas")
+    from quant_toolbox.quality import frame as qf
+
+    frame = pd.DataFrame(
+        [[1.0], [2.0], [3.0]],
+        index=pd.DatetimeIndex(["2024-01-01", "2024-01-01", "2024-01-02"], name="date"),
+        columns=["A"],
+    )
+    fixed = qf.fix(frame, "keep_last_repeat")
+    table, changes = cleaning.from_fixed(fixed)
+    assert table.rows == (("2024-01-01", "2.0"), ("2024-01-02", "3.0"))
+    assert changes == [cleaning.Change(0, "A", "1.0", "", "keep_last_repeat")]
+
+
+def test_a_fixed_frame_that_repeats_a_date_is_refused_by_name(tmp_path: Path) -> None:
+    pd = pytest.importorskip("pandas")
+    from quant_toolbox.quality import frame as qf
+
+    frame = pd.DataFrame(
+        [[1.0], [2.0]],
+        index=pd.DatetimeIndex(["2024-01-01", "2024-01-01"], name="date"),
+        columns=["A"],
+    )
+    with pytest.raises(cleaning.CleaningError, match="repeats dates"):
+        cleaning.from_fixed(qf.fix(frame, "sort_dates"))
