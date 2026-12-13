@@ -30,9 +30,18 @@ def test_an_unknown_key_is_refused_by_name(tmp_path: Path) -> None:
         load_config(_with(tmp_path, "keep = 10", "keeep = 10"))
 
 
-def test_the_retired_keys_are_refused_by_name(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match="promote"):
-        load_config(_with(tmp_path, "keep = 10", 'keep = 10\npromote = "never"'))
+def test_promote_takes_never_or_clean_and_nothing_else(tmp_path: Path) -> None:
+    assert load_config(PROJECT / "config.toml").promote == "never"
+    assert load_config(_with(tmp_path, 'promote = "never"', 'promote = "clean"')).promote == "clean"
+    with pytest.raises(ConfigError, match=r"\[project\] 'promote' is 'always'"):
+        load_config(_with(tmp_path, 'promote = "never"', 'promote = "always"'))
+
+
+def test_reports_names_the_folder_of_the_run_reports(tmp_path: Path) -> None:
+    config = load_config(PROJECT / "config.toml")
+    assert config.reports == PROJECT / "reports"
+    moved = load_config(_with(tmp_path, 'reports = "reports"', 'reports = "out/checks"'))
+    assert moved.reports == tmp_path.resolve() / "out" / "checks"
 
 
 def test_a_source_the_file_does_not_declare_is_refused() -> None:

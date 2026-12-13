@@ -100,6 +100,14 @@ def test_the_project_has_the_pieces_it_promises(project: Path) -> None:
         f"{PACKAGE}/cli.py",
         "tests/test_store.py",
         "tests/test_pipeline.py",
+        "tests/test_notebooks.py",
+        "tests/test_run.py",
+        f"{PACKAGE}/pipeline.py",
+        f"{PACKAGE}/reports.py",
+        "notebooks/01_explore.py",
+        "notebooks/02_fix_and_save_rules.py",
+        "notebooks/03_compare_versions.py",
+        f"{PACKAGE}/notebook.py",
     } <= names
     assert "notebook" in (project / "pyproject.toml").read_text("utf-8")
 

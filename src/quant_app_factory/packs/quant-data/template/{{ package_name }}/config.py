@@ -11,7 +11,8 @@ from typing import Any, Literal, cast
 Kind = Literal["returns", "prices", "weights"]
 KINDS: tuple[Kind, ...] = ("returns", "prices", "weights")
 SHAPES = ("wide", "long", "auto")  # auto reads each delivery with qf.shape
-PROJECT_KEYS = ("data", "keep")
+PROMOTES = ("never", "clean")  # run promotes a version with no error finding only when "clean"
+PROJECT_KEYS = ("data", "keep", "reports", "promote")
 SOURCE_KEYS = ("name", "inbox", "shape", "kind", "rules", "date", "id", "value")
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 
@@ -40,7 +41,9 @@ class Config:
 
     root: Path
     data: Path
+    reports: Path
     keep: int
+    promote: str  # "never" (a version is made current by promote only) or "clean" (by run too)
     sources: tuple[Source, ...]
 
     def source(self, name: str) -> Source:
@@ -105,6 +108,9 @@ def load_config(path: Path | str = "config.toml") -> Config:
         raise ConfigError(
             f"{path}: [project] keep must be a whole number of at least 1, not {keep!r}."
         )
+    promote = "never"
+    if "promote" in project:
+        promote = _choice(project, "promote", PROMOTES, "[project]", path)
     root = path.resolve().parent
     listed = document.get("source")
     if not isinstance(listed, list) or not listed:
@@ -150,7 +156,9 @@ def load_config(path: Path | str = "config.toml") -> Config:
     return Config(
         root=root,
         data=root / _folder(project, "data", "data", path),
+        reports=root / _folder(project, "reports", "reports", path),
         keep=keep,
+        promote=promote,
         sources=tuple(sources),
     )
 

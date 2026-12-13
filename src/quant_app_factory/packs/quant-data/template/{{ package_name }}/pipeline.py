@@ -153,3 +153,89 @@ def explore_source(
     name, version = store.locate(config, source, delivery=delivery, number=number)
     raw = store.read_version(config, source, delivery=name, number=version)
     return qf.explore(frame_of(raw, source), name=f"{source.name} {name} v{version}")
+
+
+@dataclass(frozen=True)
+class SourceRun:
+    """What `run` made of one source: its check of the version it reports, or why it was refused.
+
+    ``promoted`` is True when `run` made the checked version current (promote = "clean" and no
+    error finding); the check then describes that version.
+    """
+
+    source: str
+    check: SourceCheck | None
+    refused: str | None = None
+    promoted: bool = False
+    note: str | None = None  # why the latest version was not promoted, when promote = "clean"
+
+    @property
+    def status(self) -> str:
+        """refused, errors, warnings, or clean (info findings alone are clean)."""
+        if self.check is None:
+            return "refused"
+        counts = self.check.counts()
+        if counts["error"]:
+            return "errors"
+        return "warnings" if counts["warning"] else "clean"
+
+
+@dataclass(frozen=True)
+class RunResult:
+    """What `run` found across the sources, in config.toml's order."""
+
+    sources: tuple[SourceRun, ...]
+
+    @property
+    def exit_code(self) -> int:
+        """2 if any source was refused, else 1 if any error finding fired, else 0."""
+        if any(item.check is None for item in self.sources):
+            return 2
+        if any(item.status == "errors" for item in self.sources):
+            return 1
+        return 0
+
+
+def _latest_version(config: Config, source: Source) -> tuple[str, int] | None:
+    """The highest version of the latest delivery (by name), or None when there is none."""
+    listed = store.history(config, source)
+    if not listed:
+        return None
+    name, versions = listed[-1]
+    if not versions:
+        return None
+    return name, max(version.number for version in versions)
+
+
+def run_source(config: Config, source: Source) -> SourceRun:
+    """Check one source for `run`: promote its latest version when config says "clean" and it has
+    no error finding, then check the current version. A refusal is recorded, not raised."""
+    note: str | None = None
+    try:
+        pointer = store.current(config, source)
+        current = None if pointer is None else (pointer.delivery, pointer.version)
+        if config.promote == "clean":
+            latest = _latest_version(config, source)
+            if latest is not None and latest != current:
+                name, number = latest
+                candidate = check_source(config, source, delivery=name, number=number)
+                if candidate.clean:
+                    store.promote(config, source, number, delivery=name, author="run")
+                    return SourceRun(source.name, candidate, promoted=True)
+                errors = candidate.counts()["error"]
+                note = f"{name} v{number} has {errors} error finding(s); run did not promote it"
+        return SourceRun(source.name, check_source(config, source), note=note)
+    except ValueError as error:  # a refusal: the message names the line or the command to change
+        return SourceRun(source.name, None, refused=_joined(str(error), note))
+    except Exception as error:  # not a refusal, but the other sources still run and are reported
+        reason = f"{type(error).__name__}: {error}"
+        return SourceRun(source.name, None, refused=_joined(reason, note))
+
+
+def _joined(reason: str, note: str | None) -> str:
+    return reason if note is None else f"{reason} ({note})"
+
+
+def run_sources(config: Config) -> RunResult:
+    """`run`: check every source of config.toml, in order; a failing source is recorded."""
+    return RunResult(tuple(run_source(config, source) for source in config.sources))
