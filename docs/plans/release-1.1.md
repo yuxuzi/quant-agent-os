@@ -21,7 +21,8 @@ tutorials for both loops (#167); [1.0.5](release-1.0.5.md), merged back (#173); 
 step 1, `qf` fixed where the census found it wrong. On 2026-12-11 the census grew to 75 funds with seven more
 habits, and round 1.1c ran at them ([findings](../../examples/mock-funds/census/findings-11c/)); its fixes to
 released code go first, in [1.0.6](release-1.0.6.md); step 4 (loop 2's L-7, L-8, L-15) is done with it. Its common features
-are step 2b, [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need).
+are step 2b, [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need). Steps 2 and 2b shipped in 1.0.7
+(2026-12-12); [1.0.8](release-1.0.8.md), the comparison and the data-quality pack, ships before 1.1.
 
 **What is left, in order, one pull request each:**
 
