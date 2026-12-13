@@ -6,6 +6,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`cleaning.Versions.record` keeps a version a text plan cannot describe**: a table already fixed (for example by a `quality.frame` scale, sign flip, or join) is kept as the next version with its changes, under the same commit lock. Its `vN.made.json` holds `made_by` (what made it, as JSON) and the parent's source and fingerprint, in place of a plan. `cleaning.from_fixed(fixed)` turns a `qf.fix` result into the table and the changes `record` takes; it refuses a frame that repeats a date.
+
 ### Fixed
 
 - **Notifier redacts configured secrets from every outbound notice field**, including subject, summary, facts, links, and deduplication key.
