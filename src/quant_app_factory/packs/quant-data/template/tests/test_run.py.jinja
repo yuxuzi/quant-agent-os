@@ -75,6 +75,7 @@ def test_the_planted_sample_exits_one_with_its_errors_in_the_summary(workdir: Pa
     code, output = _run(workdir)
 
     assert code == 1, output
+    assert _summary(workdir)["exit_code"] == 1
     source = _the_source(workdir)
     assert source["status"] == "errors"
     assert source["counts"]["error"] == 2
@@ -89,6 +90,7 @@ def test_a_broken_sample_exits_two_and_says_why(workdir: Path) -> None:
     code, output = _run(workdir)
 
     assert code == 2, output
+    assert _summary(workdir)["exit_code"] == 2
     assert "refused" in output
     source = _the_source(workdir)
     assert source["status"] == "refused"
