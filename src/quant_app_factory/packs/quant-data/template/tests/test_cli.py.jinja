@@ -64,17 +64,30 @@ def test_a_check_with_no_current_version_says_what_to_do(workdir: Path) -> None:
 
 
 def test_fix_dry_run_prints_changes_and_writes_nothing(
-    workdir: Path, monkeypatch: pytest.MonkeyPatch
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, fixing_rules: Path
 ) -> None:
     monkeypatch.chdir(workdir)
     _run(workdir, "ingest", "{{ source_name }}")
     _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
 
-    code, output = _run(workdir, "fix", "{{ source_name }}", "--dry-run")
+    code, output = _run(workdir, "fix", "{{ source_name }}", "--dry-run", "--allow-lossy")
 
-    assert code == 0
+    assert code == 0, output
     assert "Dry run:" in output
     assert not (workdir / "data" / "{{ source_name }}" / "prices" / "v1.csv").exists()
+
+
+def test_a_lossy_fix_without_the_flag_exits_two(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, fixing_rules: Path
+) -> None:
+    monkeypatch.chdir(workdir)
+    _run(workdir, "ingest", "{{ source_name }}")
+    _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
+
+    code, output = _run(workdir, "fix", "{{ source_name }}")
+
+    assert code == 2
+    assert "--allow-lossy" in output
 
 
 def test_rules_show_says_when_there_is_no_file(workdir: Path) -> None:
@@ -108,14 +121,16 @@ def test_explore_writes_the_html_profile(workdir: Path, monkeypatch: pytest.Monk
 
 
 def test_history_shows_how_each_version_was_made(
-    workdir: Path, monkeypatch: pytest.MonkeyPatch
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, fixing_rules: Path
 ) -> None:
     monkeypatch.chdir(workdir)
     _run(workdir, "ingest", "{{ source_name }}")
-    _run(workdir, "fix", "{{ source_name }}", "--delivery", "prices", "--version", "0")
+    _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
+    _run(workdir, "fix", "{{ source_name }}", "--allow-lossy")
 
     code, output = _run(workdir, "history", "{{ source_name }}")
 
     assert code == 0
     assert "made by 'ingest {{ source_name }}'" in output
     assert "made by 'fix {{ source_name }}'" in output
+    assert "rules " in output

@@ -11,6 +11,12 @@ from {{ package_name }}.config import ConfigError, load_config
 PROJECT = Path(__file__).resolve().parents[1]
 
 
+def _with(tmp_path: Path, old: str, new: str) -> Path:
+    text = (PROJECT / "config.toml").read_text("utf-8").replace(old, new)
+    (tmp_path / "config.toml").write_text(text, "utf-8")
+    return tmp_path / "config.toml"
+
+
 def test_the_shipped_config_declares_the_first_source() -> None:
     config = load_config(PROJECT / "config.toml")
 
@@ -20,11 +26,13 @@ def test_the_shipped_config_declares_the_first_source() -> None:
 
 
 def test_an_unknown_key_is_refused_by_name(tmp_path: Path) -> None:
-    text = (PROJECT / "config.toml").read_text("utf-8").replace("keep = 10", "keeep = 10")
-    (tmp_path / "config.toml").write_text(text, "utf-8")
-
     with pytest.raises(ConfigError, match="keeep"):
-        load_config(tmp_path / "config.toml")
+        load_config(_with(tmp_path, "keep = 10", "keeep = 10"))
+
+
+def test_the_retired_keys_are_refused_by_name(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="promote"):
+        load_config(_with(tmp_path, "keep = 10", 'keep = 10\npromote = "never"'))
 
 
 def test_a_source_the_file_does_not_declare_is_refused() -> None:
@@ -40,8 +48,38 @@ def test_a_missing_file_says_where_to_run(tmp_path: Path) -> None:
 
 
 def test_a_bad_keep_is_refused(tmp_path: Path) -> None:
-    text = (PROJECT / "config.toml").read_text("utf-8").replace("keep = 10", "keep = 0")
+    with pytest.raises(ConfigError, match="keep must be a whole number"):
+        load_config(_with(tmp_path, "keep = 10", "keep = 0"))
+
+
+def test_a_long_source_needs_its_date_id_and_value_columns(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="needs date, id, and value"):
+        load_config(_with(tmp_path, 'shape = "wide"', 'shape = "long"'))
+
+
+def test_a_long_source_with_its_columns_is_accepted(tmp_path: Path) -> None:
+    text = (
+        (PROJECT / "config.toml")
+        .read_text("utf-8")
+        .replace(
+            'shape = "wide"',
+            'shape = "long"\ndate = "date"\nid = "asset"\nvalue = "price"',
+        )
+    )
     (tmp_path / "config.toml").write_text(text, "utf-8")
 
-    with pytest.raises(ConfigError, match="keep must be a whole number"):
-        load_config(tmp_path / "config.toml")
+    source = load_config(tmp_path / "config.toml").sources[0]
+
+    assert (source.shape, source.date, source.id, source.value) == (
+        "long",
+        "date",
+        "asset",
+        "price",
+    )
+
+
+def test_auto_is_accepted_and_an_unknown_shape_is_refused(tmp_path: Path) -> None:
+    auto = load_config(_with(tmp_path, 'shape = "wide"', 'shape = "auto"'))
+    assert auto.sources[0].shape == "auto"
+    with pytest.raises(ConfigError, match="must be one of"):
+        load_config(_with(tmp_path, 'shape = "wide"', 'shape = "tall"'))

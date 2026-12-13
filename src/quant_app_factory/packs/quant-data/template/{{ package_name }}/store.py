@@ -1,9 +1,11 @@
 """The data folder: every delivery and version of every source, kept and never overwritten.
 
 Each delivery is a folder, data/<source>/<delivery>/, holding the original as it arrived (read-only)
-and each fixed version beside it. Quant Toolbox's `Versions` writes those. What this module adds:
-which delivery and version is current (data/<source>/current.json, moved only by `promote`), the
-inbox, pruning, and the listing.
+and each version beside it. Quant Toolbox's `Versions` writes those. A fixed version carries its
+``made_by`` in ``vN.made.json``: the rules file, its sha256, the Quant Toolbox version, and the
+command. The original carries the same record in ``records.json``, since it was not made by a fix.
+This module adds the current pointer (data/<source>/current.json, moved only by `promote`), the
+inbox, the records, and pruning.
 """
 
 from __future__ import annotations
@@ -12,19 +14,18 @@ import datetime as dt
 import glob
 import hashlib
 import json
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from quant_toolbox import __version__ as toolbox_version
-from quant_toolbox import cleaning
-from quant_toolbox.cleaning import Change, Fix, RawTable, Version, Versions
+from quant_toolbox.cleaning import RawTable, Version, Versions
 
 from .config import NAME, Config, Source
 
 CURRENT = "current.json"
-RECORDS = "records.json"  # per delivery: how each version was made
-VERSION_FILES = (".csv", ".plan.json", ".changes.csv")
+RECORDS = "records.json"  # per delivery: the original's record (how it was kept)
+VERSION_FILES = (".csv", ".plan.json", ".changes.csv", ".made.json")
 
 
 class StoreError(ValueError):
@@ -39,17 +40,6 @@ class Pointer:
     version: int
     set_at: str
     set_by: str
-
-
-@dataclass(frozen=True)
-class Fixed:
-    """What `fix` did: the version it made (None for a dry run), and the changes and plan."""
-
-    delivery: str
-    parent: int
-    version: Version | None
-    changes: list[Change]
-    plan: list[Fix]
 
 
 def _now() -> str:
@@ -94,9 +84,9 @@ def current(config: Config, source: Source) -> Pointer | None:
     return Pointer(**json.loads(path.read_text("utf-8")))
 
 
-def _write_pointer(path: Path, pointer: Pointer) -> None:
-    temporary = path.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(asdict(pointer), indent=2) + "\n", "utf-8")
+def _write_json(path: Path, value: Any) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", "utf-8")
     temporary.replace(path)
 
 
@@ -108,26 +98,16 @@ def rules_sha256(config: Config, source: Source) -> str | None:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def records(config: Config, source: Source, delivery: str) -> dict[int, dict[str, Any]]:
-    """Each version's record: the rules' sha256, the Quant Toolbox version, and the command."""
-    path = delivery_folder(config, source, delivery) / RECORDS
-    if not path.is_file():
-        return {}
-    return {int(number): item for number, item in json.loads(path.read_text("utf-8")).items()}
-
-
-def _record(config: Config, source: Source, delivery: str, number: int, command: str) -> None:
-    """Note how version ``number`` was made, beside Versions' own files."""
+def made_by(config: Config, source: Source, delivery: str, number: int) -> dict[str, Any]:
+    """How version ``number`` was made: its record, or {} when none is kept."""
     folder = delivery_folder(config, source, delivery)
-    kept = {str(key): value for key, value in records(config, source, delivery).items()}
-    kept[str(number)] = {
-        "rules_sha256": rules_sha256(config, source),
-        "quant_toolbox": toolbox_version,
-        "command": command,
-    }
-    temporary = folder / f"{RECORDS}.tmp"
-    temporary.write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n", "utf-8")
-    temporary.replace(folder / RECORDS)
+    originals = folder / RECORDS
+    if number == 0 and originals.is_file():
+        return dict(json.loads(originals.read_text("utf-8")).get("0", {}))
+    sidecar = folder / f"v{number}.made.json"
+    if sidecar.is_file():
+        return dict(json.loads(sidecar.read_text("utf-8"))["made_by"])
+    return {}
 
 
 def ingest(
@@ -148,8 +128,17 @@ def ingest(
     folder = delivery_folder(config, source, name)
     existed = (folder / "versions.json").is_file()
     original = Versions(folder).start(file, note="original", author=author)
-    if original.number not in records(config, source, name):
-        _record(config, source, name, original.number, command)
+    _write_json(
+        folder / RECORDS,
+        {
+            "0": {
+                "command": command,
+                "quant_toolbox": toolbox_version,
+                "rules_sha256": rules_sha256(config, source),
+                "rules": source.rules,
+            }
+        },
+    )
     return name, original, not existed
 
 
@@ -177,7 +166,7 @@ def promote(
     name = delivery or _latest(config, source)
     Versions(delivery_folder(config, source, name)).read(number)  # refuses a version it lacks
     pointer = Pointer(name, number, _now(), author)
-    _write_pointer(source_folder(config, source) / CURRENT, pointer)
+    _write_json(source_folder(config, source) / CURRENT, asdict(pointer))
     return pointer
 
 
@@ -212,40 +201,6 @@ def read_version(config: Config, source: Source, *, delivery: str, number: int) 
     return Versions(delivery_folder(config, source, delivery)).read(number)
 
 
-def fix(
-    config: Config,
-    source: Source,
-    *,
-    delivery: str | None = None,
-    number: int | None = None,
-    allow_lossy: bool = False,
-    dry_run: bool = False,
-    note: str = "",
-    author: str = "",
-    command: str = "fix",
-) -> Fixed:
-    """Fix a version into the next one of its delivery, with its plan and every change.
-
-    The plan is the cleaning check's suggested plan. Lossless steps are on; a step that loses
-    information is on only with ``allow_lossy``; a step that waits for a choice is never on by
-    itself. A fix never makes its version current; `promote` does that.
-    """
-    name, base = locate(config, source, delivery=delivery, number=number)
-    folder = delivery_folder(config, source, name)
-    raw = Versions(folder).read(base)
-    plan = cleaning.check(raw).plan
-    if allow_lossy:
-        plan = [
-            step if step.enabled or step.decision else replace(step, enabled=True) for step in plan
-        ]
-    _, changes = cleaning.fix(raw, plan)  # refuses a plan that is not ready, before writing
-    if dry_run:
-        return Fixed(name, base, None, changes, plan)
-    made = Versions(folder).commit(plan, note=note or "fix", author=author, base=base)
-    _record(config, source, name, made.number, command)
-    return Fixed(name, base, made, changes, plan)
-
-
 def prune(config: Config, source: Source, *, yes: bool = False) -> list[Path]:
     """Remove the versions beyond ``keep`` in each delivery, and list them.
 
@@ -270,19 +225,7 @@ def prune(config: Config, source: Source, *, yes: bool = False) -> list[Path]:
                     path.unlink(missing_ok=True)
         if yes and doomed:
             remaining = [asdict(version) for version in versions if version not in doomed]
-            temporary = folder / "versions.json.tmp"
-            temporary.write_text(json.dumps(remaining, indent=2) + "\n", "utf-8")
-            temporary.replace(folder / "versions.json")
-            if (folder / RECORDS).is_file():
-                gone = {version.number for version in doomed}
-                left = {
-                    str(number): item
-                    for number, item in records(config, source, name).items()
-                    if number not in gone
-                }
-                (folder / RECORDS).write_text(
-                    json.dumps(left, indent=2, sort_keys=True) + "\n", "utf-8"
-                )
+            _write_json(folder / "versions.json", remaining)
     return listed
 
 

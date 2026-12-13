@@ -3,12 +3,13 @@
 This is what the project does not do, and what it assumes. Read it before a firm relies on a
 number the project produced.
 
-- **Shape.** Only wide tables are read: dates in the first column, then one numeric column per id.
-  A long table (one row per date and id) is refused with a message, not converted.
-- **Fixes are the cleaning plan's.** `fix` applies the plan that Quant Toolbox's cleaning check
-  suggests: standard formats, exact repeats, and sorting are on; a step that loses information is
-  off until `--allow-lossy`; a step that needs a choice is refused until the plan names one.
-  Rules-driven fixes on the frame are not run by `check`.
+- **Shape.** A wide source has dates in the first column and one numeric column per id. A long
+  source (one row per date and id) is pivoted with `qf.to_wide`, and a repeated (date, id) is
+  refused by name. `auto` reads each delivery with `qf.shape` and refuses a table that fits neither.
+- **Fixes are the rules' fix steps.** `fix` runs the fix steps named in the source's rules file, and
+  keeps the result as a version with its record (the rules' path and sha256, the Quant Toolbox
+  version, and the command). A fix that loses information needs `--allow-lossy`, and the rules must
+  allow it too. Cleaning's text-level plan is used only to read each column's kind.
 - **Checks are Quant Toolbox's built-in quality checks, plus the firm's own.** A check's
   thresholds are the toolbox's defaults unless a rules file sets them. A finding is a signal for a
   person to read, not a verdict.

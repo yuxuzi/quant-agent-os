@@ -25,8 +25,9 @@ only after `promote`. Until then, `check` says so and names the command to run.
 1. `ingest SOURCE`: each file in the inbox is kept as the original of a delivery. The same bytes
    again change nothing; a different file under a name that exists is refused.
 2. `rules init SOURCE` once, then edit `rules/SOURCE.toml` (which checks run).
-3. `fix SOURCE --dry-run`: read the changes the plan would make, then `fix SOURCE`. A step that
-   loses information waits for `--allow-lossy`.
+3. `fix SOURCE --dry-run`: read the changes the rules' fix steps would make, then `fix SOURCE`.
+   A fix that loses information needs `--allow-lossy` as well as the rules' allowance; `--promote`
+   makes the new version current.
 4. `promote SOURCE N`: make version N current. A fix never does this by itself.
 5. `check SOURCE --html reports/SOURCE.html --json reports/SOURCE.json`: the report.
 

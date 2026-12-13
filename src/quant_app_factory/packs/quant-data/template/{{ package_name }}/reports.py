@@ -20,6 +20,10 @@ def check_document(found: SourceCheck, title: str) -> Document:
     summary = [
         f"{found.rows} rows and {found.columns} columns, from delivery {found.delivery}, "
         f"version {found.version}.",
+    ]
+    if found.shape == "long":
+        summary.append("Converted from long: one row per date and id, pivoted to dates by ids.")
+    summary += [
         f"Rules: {found.rules}.",
         f"Findings: {counts['error']} error, {counts['warning']} warning, {counts['info']} info.",
     ]
@@ -65,6 +69,7 @@ def write_check_report(
             "version": found.version,
             "rows": found.rows,
             "columns": found.columns,
+            "shape": found.shape,
             "rules": found.rules,
             "counts": found.counts(),
             "findings": found.findings(),

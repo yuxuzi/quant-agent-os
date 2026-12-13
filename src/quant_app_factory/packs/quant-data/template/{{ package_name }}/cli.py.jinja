@@ -124,24 +124,26 @@ def fix(
     delivery: DeliveryOption = None,
     version: VersionOption = None,
     allow_lossy: Annotated[
-        bool, typer.Option("--allow-lossy", help="Turn on steps that lose data.")
+        bool, typer.Option("--allow-lossy", help="Allow fix steps that lose information.")
     ] = False,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Print the changes; write nothing.")
     ] = False,
-    note: Annotated[str, typer.Option(help="Why this version exists.")] = "",
+    promote_now: Annotated[
+        bool, typer.Option("--promote", help="Make the new version current.")
+    ] = False,
 ) -> None:
-    """Fix a version into the next one of its delivery, with its plan and every change."""
+    """Run the rules' fix steps on a version and keep the result as the next version."""
     with _refusals():
         settings = _config(config)
-        made = store.fix(
+        made = pipeline.fix_source(
             settings,
             settings.source(source),
             delivery=delivery,
             number=version,
             allow_lossy=allow_lossy,
             dry_run=dry_run,
-            note=note,
+            promote=promote_now,
             command=f"fix {source}",
         )
         for change in made.changes:
@@ -150,9 +152,8 @@ def fix(
         if made.version is None:
             typer.echo(f"Dry run: {len(made.changes)} changes from {made.delivery} v{made.parent}")
         else:
-            typer.echo(
-                f"Version {made.version.number}: {made.version.changes} changes, not current"
-            )
+            current = " and current" if promote_now else ", not current"
+            typer.echo(f"Version {made.version.number}: {made.version.changes} changes{current}")
 
 
 @app.command()
@@ -177,11 +178,10 @@ def history(source: SourceArgument, config: ConfigOption = Path("config.toml")) 
         chosen = settings.source(source)
         pointer = store.current(settings, chosen)
         for name, versions in store.history(settings, chosen):
-            made_by = store.records(settings, chosen, name)
             typer.echo(f"{name}:")
             for version in versions:
                 parent = "" if version.parent is None else f" from v{version.parent}"
-                record = made_by.get(version.number, {})
+                record = store.made_by(settings, chosen, name, version.number)
                 rules = record.get("rules_sha256")
                 how = (
                     f"made by '{record.get('command', '?')}', "

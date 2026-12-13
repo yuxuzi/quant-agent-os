@@ -10,9 +10,9 @@ from typing import Any, Literal, cast
 
 Kind = Literal["returns", "prices", "weights"]
 KINDS: tuple[Kind, ...] = ("returns", "prices", "weights")
-SHAPES = ("wide",)  # long tables arrive with the next release of the project
+SHAPES = ("wide", "long", "auto")  # auto reads each delivery with qf.shape
 PROJECT_KEYS = ("data", "keep")
-SOURCE_KEYS = ("name", "inbox", "shape", "kind", "rules")
+SOURCE_KEYS = ("name", "inbox", "shape", "kind", "rules", "date", "id", "value")
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 
 
@@ -29,6 +29,9 @@ class Source:
     shape: str
     kind: Kind
     rules: str
+    date: str | None = None  # the date column (long and auto)
+    id: str | None = None  # the id column (long; auto may pick it)
+    value: str | None = None  # the value column (long)
 
 
 @dataclass(frozen=True)
@@ -122,6 +125,14 @@ def load_config(path: Path | str = "config.toml") -> Config:
             raise ConfigError(f"{path}: the source name {name!r} is declared twice; rename one.")
         shape = _choice(table, "shape", SHAPES, where, path) if "shape" in table else "wide"
         kind = _choice(table, "kind", KINDS, where, path) if "kind" in table else "prices"
+        date = _text(table, "date", where, path) if "date" in table else None
+        column_id = _text(table, "id", where, path) if "id" in table else None
+        value = _text(table, "value", where, path) if "value" in table else None
+        if shape == "long" and not (date and column_id and value):
+            raise ConfigError(
+                f'{path}: {where} has shape = "long", which needs date, id, and value: name the '
+                "columns that hold the dates, the ids, and the numbers."
+            )
         sources.append(
             Source(
                 name=name,
@@ -131,6 +142,9 @@ def load_config(path: Path | str = "config.toml") -> Config:
                 rules=_text(table, "rules", where, path)
                 if "rules" in table
                 else f"rules/{name}.toml",
+                date=date,
+                id=column_id,
+                value=value,
             )
         )
     return Config(
