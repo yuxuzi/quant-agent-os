@@ -30,6 +30,7 @@
     "check": "def(data: 'Any') -> 'Check'",
     "enable": "def(plan: 'Sequence[Fix]', op: 'str', column: 'str | None' = None, **params: 'Any') -> 'list[Fix]'",
     "fix": "def(raw: 'RawTable', plan: 'Sequence[Fix]') -> 'tuple[RawTable, list[Change]]'",
+    "from_fixed": "def(fixed: 'Any') -> 'tuple[RawTable, list[Change]]'",
     "load": "def(data: 'Any', *, source: 'str' = '') -> 'RawTable'",
     "load_plan": "def(path: 'Path') -> 'list[Fix]'",
     "to_frame": "def(raw: 'RawTable', kinds: 'Mapping[str, str] | None' = None) -> 'Any'"
