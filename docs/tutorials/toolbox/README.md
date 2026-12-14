@@ -1,4 +1,4 @@
-# Quant Toolbox in eight chapters
+# Quant Toolbox in nine chapters
 
 Quant Toolbox is the Python library under every figure Quant-Agent-OS computes. The
 [analytics tutorials](../analytics/README.md) ask an AI client for those figures. This tutorial puts
