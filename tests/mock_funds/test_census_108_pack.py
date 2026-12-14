@@ -125,7 +125,9 @@ def _rename(vendor_id: str) -> str:
     return vendor_id[1:]
 
 
-def _config(slug: str, ids: dict[str, str] | None = None, dates: str | None = None) -> str:
+def _config(
+    slug: str, ids: dict[str, str] | None = None, dates: str | None = None, normalize: bool = True
+) -> str:
     """The config a user writes for one pair, from the sample in config.toml."""
     lines = [
         "[project]",
@@ -156,6 +158,7 @@ def _config(slug: str, ids: dict[str, str] | None = None, dates: str | None = No
         lines.append(f"ids = {{ {pairs} }}")
     if dates is not None:
         lines.append(f'dates = "{dates}"')
+    lines.append(f"normalize = {'true' if normalize else 'false'}")  # the sample pair: true
     return "\n".join(lines) + "\n"
 
 
@@ -186,21 +189,13 @@ def _adopt(project: Path, census_root: Path, slug: str, folder: Path) -> Adopted
     steps["first compare"] = _tool(
         project, folder, "compare", "ours", "vendor", "--json", "first.json"
     )
-    if duplicated:
-        dedup = inbox / "dedup.csv"
-        _write(dedup, _keep_last(raw))
-        steps["ingest dedup"] = _tool(
-            project, folder, "ingest", "vendor", str(dedup), "--as", "dedup"
-        )
-        steps["promote dedup"] = _tool(
-            project, folder, "promote", "vendor", "0", "--delivery", "dedup"
-        )
-        steps["compare after dedup"] = _tool(
-            project, folder, "compare", "ours", "vendor", "--json", "dedup.json"
-        )
     adopted.ids = {vid: _rename(vid) for vid in sorted({row[1] for row in raw[1:]})}
     adopted.dates = "period" if "month_start_dates" in PLAN[slug] else "exact"
-    (folder / "config.toml").write_text(_config(slug, adopted.ids, adopted.dates), "utf-8")
+    # The plain compare is uncorrected: its config says normalize = false. The run uses the
+    # sample pair's setting, normalize = true (1.0.8), written before the run below.
+    (folder / "config.toml").write_text(
+        _config(slug, adopted.ids, adopted.dates, normalize=False), "utf-8"
+    )
     steps["compare"] = _tool(
         project, folder, "compare", "ours", "vendor", "--json", "plain.json", "--html", "plain.html"
     )
@@ -216,6 +211,7 @@ def _adopt(project: Path, census_root: Path, slug: str, folder: Path) -> Adopted
         "--html",
         "norm.html",
     )
+    (folder / "config.toml").write_text(_config(slug, adopted.ids, adopted.dates), "utf-8")
     steps["run"] = _tool(project, folder, "run")
     return adopted
 
@@ -259,8 +255,8 @@ def direct(census_root: Path) -> dict[str, Any]:
         ours.index = pd.to_datetime(ours.index)
         ours.index.name = None
         vendor = pd.read_csv(folder / f"{slug}_vendor_returns.csv", parse_dates=["date"])
-        vendor = vendor.drop_duplicates(["date", "id"], keep="last")
-        wide = vendor.pivot(index="date", columns="id", values="value")
+        # the toolbox's own long-to-wide, keeping the last posting: the restatement is named
+        wide = qf.to_wide(vendor, date="date", id="id", value="value", duplicates="last")
         wide.index.name = None
         wide = wide.rename(columns={c: _rename(c) for c in wide.columns})
         dates = "period" if "month_start_dates" in PLAN[slug] else "exact"
@@ -270,6 +266,14 @@ def direct(census_root: Path) -> dict[str, Any]:
 
 def _json(item: Adopted, name: str) -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads((item.folder / name).read_text("utf-8"))
+    return loaded
+
+
+def _json_run(item: Adopted) -> dict[str, Any]:
+    """The nightly `run`'s summary.json of one pair's folder."""
+    loaded: dict[str, Any] = json.loads(
+        (item.folder / "reports" / "summary.json").read_text("utf-8")
+    )
     return loaded
 
 
@@ -353,38 +357,42 @@ def test_the_compare_before_promote_names_the_promote_command(
 
 
 @pytest.mark.parametrize("slug", RESTATED)
-def test_restated_vendor_file_is_refused_with_a_hint_the_pack_cannot_take_is_missed_today(
+def test_restated_vendor_file_is_ingested_and_its_restatement_is_named_holds(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
-    out = adopted[slug].steps["first compare"]
-    assert out.code == 2
-    assert out.first.startswith("Refused: ")
-    assert "duplicates='last'" in out.text  # the refusal names a setting the pack does not expose
-    config = (adopted[slug].folder / "config.toml").read_text("utf-8")
-    assert "duplicates" not in config
-    assert "30 (date, id) pair(s) repeat" in out.first or "pair(s) repeat" in out.first
+    """Since 1.0.8 a repeated (date, id) is a restatement: the last posting is kept and named."""
+    item = adopted[slug]
+    assert "pair(s) repeat" not in item.steps["first compare"].text  # no refusal for the repeat
+    assert item.steps["compare"].code in (0, 1)
+    causes = _json(item, "plain.json")["causes"]
+    assert "restatement" in {cause["kind"] for cause in causes}
+    run = _json_run(item)
+    vendor = next(source for source in run["sources"] if source["source"] == "vendor")
+    assert any(f["check"] == "restated" and f["severity"] == "warning" for f in vendor["findings"])
 
 
 @pytest.mark.parametrize("slug", RESTATED)
-def test_restated_pair_compares_only_after_the_user_dedupes_the_file_by_hand(
+def test_restated_pair_compares_without_a_hand_dedupe_holds(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
-    item = adopted[slug]
-    assert item.steps["ingest dedup"].code == 0
-    assert item.steps["promote dedup"].code == 0
-    after = item.steps["compare after dedup"]  # no ids yet, so nothing to compare, but no refusal
-    assert after.code == 0
-    assert after.first.startswith("ours-vendor: warnings; no cells on both sides")
+    """The pack keeps the last posting itself: no hand dedupe, and the pair compares cells.
+    The counts equal a hand dedupe (keep last) in the same-counts test."""
+    plain = _json(adopted[slug], "plain.json")
+    assert plain["counts"]["cells"] > 0
 
 
 @pytest.mark.parametrize("slug", NOT_RESTATED)
-def test_no_shared_ids_before_the_rename_exits_zero_and_says_ids_renames_them_holds(
+def test_no_shared_ids_before_the_rename_exits_by_the_rule_and_says_ids_holds(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
-    """Since the compare fix round, the headline says what is missing: ids= (round K5: nothing)."""
-    out = adopted[slug].steps["first compare"]
-    assert out.code == 0
-    assert out.first.startswith("ours-vendor: warnings; no cells on both sides")
+    """Since the compare fix round, the headline says what is missing: ids= (round K5: nothing).
+    A pair that also has a period match compares nothing too: exit 2 (1.0.8, finding P-5)."""
+    item = adopted[slug]
+    out = item.steps["first compare"]
+    hinted = _json(item, "first.json")["period_hint"]
+    assert out.code == (2 if hinted else 0)
+    word = "nothing" if hinted else "warnings"
+    assert out.first.startswith(f"ours-vendor: {word}; no cells on both sides")
     assert "ids=" in out.text
 
 
@@ -447,7 +455,7 @@ def test_named_causes_are_the_ones_qf_can_name_when_applied(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
     """Each planted scale, lag, zeros, and month-start dating is named and applied. The restated
-    date is not named here: the user dedupes the file by hand first (finding P-1)."""
+    date is named and applied too: the last posting is compared (1.0.8, finding P-1)."""
     planted = set(adopted[slug].planted)
     applied = {c["kind"] for c in _json(adopted[slug], "norm.json")["causes"] if c["applied"]}
     kinds = {
@@ -455,6 +463,7 @@ def test_named_causes_are_the_ones_qf_can_name_when_applied(
         "one_day_lag": "lag",
         "zeros_for_blanks": "zeros",
         "month_start_dates": "dates",
+        "restated_date": "restatement",
     }
     assert applied == {kind for cause, kind in kinds.items() if cause in planted}
 
@@ -485,7 +494,7 @@ def test_zeros_for_blanks_are_named_and_blanked_holds(
 
 
 @pytest.mark.parametrize("slug", [s for s in RESTATED if s not in PERCENT_AND_LAG])
-def test_a_restated_date_is_not_a_break_after_the_dedupe_and_is_never_named(
+def test_a_restated_date_is_not_a_break_and_is_named_as_a_restatement_holds(
     slug: str, adopted: dict[str, Adopted], census_root: Path, direct: dict[str, Any]
 ) -> None:
     item = adopted[slug]
@@ -496,7 +505,7 @@ def test_a_restated_date_is_not_a_break_after_the_dedupe_and_is_never_named(
         (label[:7] == restated[:7]) if monthly else (label[:10] == restated[:10])
         for label, _ in rows
     )
-    assert "restated" not in " ".join(c["kind"] for c in _json(item, "norm.json")["causes"])
+    assert "restatement" in {c["kind"] for c in _json(item, "norm.json")["causes"]}
 
 
 def test_the_lag_edge_is_left_out_not_counted_as_breaks_holds(
@@ -523,32 +532,49 @@ def test_a_lagged_break_in_a_flat_column_is_dated_by_our_date_holds(
     assert not any(label == "2022-12-06" and column == "VAR005" for label, column, _ in rows)
 
 
-def test_a_monthly_pair_with_exact_dates_compares_no_cells_and_exits_zero_is_missed_today(
-    adopted: dict[str, Adopted], tmp_path: Path, project: Path
+MONTHLY = [slug for slug in PAIRS if _monthly(slug)]
+
+
+@pytest.mark.parametrize("slug", MONTHLY)
+def test_a_monthly_pair_with_exact_dates_compares_nothing_and_exits_two_holds(
+    slug: str, adopted: dict[str, Adopted], tmp_path: Path, project: Path
 ) -> None:
-    source = adopted["bramhope"].folder
-    copy = tmp_path / "bramhope"
-    shutil.copytree(source, copy)
+    """Since 1.0.8 a pair with no cell on both sides and a period match exits 2 (nothing), and
+    names dates = "period" on the terminal and in its JSON."""
+    copy = tmp_path / slug
+    shutil.copytree(adopted[slug].folder, copy)
     text = (copy / "config.toml").read_text("utf-8")
     (copy / "config.toml").write_text(text.replace('dates = "period"', 'dates = "exact"'), "utf-8")
     out = _tool(project, copy, "compare", "ours", "vendor", "--normalize", "--json", "exact.json")
     summary = json.loads((copy / "exact.json").read_text("utf-8"))
-    assert out.code == 0
+    assert out.code == 2
     assert summary["counts"]["cells"] == 0
     assert summary["structure"]["dates_left_only"] > 0
-    assert summary["status"] == "warnings"
+    assert summary["status"] == "nothing"
+    assert summary["period_hint"] is True
+    assert 'dates = "period"' in out.text
 
 
-def test_the_nightly_run_counts_the_uncorrected_breaks_is_missed_today(
+@pytest.mark.parametrize("slug", MONTHLY)
+def test_a_monthly_pair_names_dates_period_on_its_output_and_json_holds(
+    slug: str, adopted: dict[str, Adopted]
+) -> None:
+    first = adopted[slug].steps["first compare"]
+    assert "dates='period' matches them" in first.text
+    assert _json(adopted[slug], "first.json")["period_hint"] is True
+    assert _json(adopted[slug], "plain.json")["period_hint"] is False  # period: cells compare
+
+
+def test_the_nightly_run_counts_the_normalized_breaks_holds(
     adopted: dict[str, Adopted],
 ) -> None:
+    """Since 1.0.8 the sample pair normalizes, so run counts the breaks left: 5, not 39,150."""
     item = adopted["ulverston"]
-    run = json.loads((item.folder / "reports" / "summary.json").read_text("utf-8"))
-    plain = _json(item, "plain.json")
+    run = _json_run(item)
     assert item.steps["run"].code == 1
-    assert run["pairs"][0]["counts"] == plain["counts"]
-    assert run["pairs"][0]["counts"]["breaks"] == 39150  # every scaled cell, uncorrected
-    assert run["pairs"][0]["normalize"] is False
+    assert run["pairs"][0]["counts"] == _json(item, "norm.json")["counts"]
+    assert run["pairs"][0]["counts"]["breaks"] == 5
+    assert run["pairs"][0]["normalize"] is True
 
 
 @pytest.mark.parametrize("slug", PAIRS)
@@ -556,10 +582,10 @@ def test_the_run_summary_and_exit_code_reflect_the_pair(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
     item = adopted[slug]
-    run = json.loads((item.folder / "reports" / "summary.json").read_text("utf-8"))
+    run = _json_run(item)
     assert item.steps["run"].code == run["exit_code"] == 1
     assert run["pairs"][0]["status"] == "errors"
-    assert run["pairs"][0]["counts"] == _json(item, "plain.json")["counts"]
+    assert run["pairs"][0]["counts"] == _json(item, "norm.json")["counts"]
 
 
 def test_the_html_page_names_the_cause_and_lists_the_five_breaks_at_hendon(
@@ -584,16 +610,17 @@ def test_yealmpton_names_its_lag_and_no_offset_holds(
     assert "one_day_lag" in adopted["yealmpton"].planted
 
 
-def test_the_readme_teaches_no_compare_command_is_missed_today(project: Path) -> None:
+def test_the_readme_teaches_the_compare_command_holds(project: Path) -> None:
     readme = (project / "README.md").read_text("utf-8")
-    assert "acme-dq compare" not in readme
-    assert "[[compare]]" not in readme
+    assert "acme-dq compare" in readme
+    assert "[[compare]]" in readme
+    assert "## Compare two sources" in readme
 
 
-def test_the_config_template_names_no_long_source_keys_is_missed_today(project: Path) -> None:
+def test_the_config_template_names_the_long_source_keys_holds(project: Path) -> None:
     config = (project / "config.toml").read_text("utf-8")
-    assert 'shape = "long"' not in config
-    assert 'id = "' not in config
+    assert '# shape = "long"' in config
+    assert '# date = "date"' in config and '# id = "id"' in config and '# value = "value"' in config
 
 
 @pytest.mark.parametrize("which", ["unknown", "missing"])

@@ -127,6 +127,25 @@ def test_the_project_has_the_pieces_it_promises(project: Path) -> None:
     assert "notebook" in (project / "pyproject.toml").read_text("utf-8")
 
 
+def test_the_compare_docs_and_config_teach_the_pair_and_its_exit_codes(project: Path) -> None:
+    """The 1.0.8 documentation: a long source, a [[compare]] pair with normalize on, the period
+    hint, the compare command, and what the exit codes mean."""
+    config = (project / "config.toml").read_text("utf-8")
+    readme = (project / "README.md").read_text("utf-8")
+    limits = (project / "LIMITATIONS.md").read_text("utf-8")
+
+    assert '# shape = "long"' in config  # the commented long source, with its keys
+    assert '# date = "date"' in config and '# id = "id"' in config
+    assert '# value = "value"' in config
+    assert "# normalize = true" in config  # the sample pair normalizes
+    assert 'dates = "period"' in config and "exits 2" in config
+    assert "## Compare two sources" in readme
+    assert "acme-dq compare" in readme and "--html" in readme and "--json" in readme
+    assert "First 20" in readme and "does not list them" in readme
+    assert "2 refused, or nothing compared" in readme
+    assert "restatement" in limits and "refused by name" not in limits
+
+
 def test_without_the_compare_component_the_pair_files_are_absent(
     project_without_compare: Path,
 ) -> None:

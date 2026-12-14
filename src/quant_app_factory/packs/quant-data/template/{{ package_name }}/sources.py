@@ -60,8 +60,13 @@ def _from_wide(table: Any, source: Source, names: list[str], kinds: dict[str, st
 
 
 def _from_long(table: Any, source: Source, *, date: str | None, id_column: str | None) -> Any:
-    """Pivot a long table to dates by ids; a repeated (date, id) is refused by name."""
-    frame = qf.to_wide(table, date=date, id=id_column, value=source.value, duplicates="refuse")
+    """Pivot a long table to dates by ids. A repeated (date, id) is a restatement: the last posting
+    is kept, and the restated dates go in the frame's attrs for check and compare to name."""
+    wide = qf.to_wide(table, date=date, id=id_column, value=source.value, duplicates="last")
+    frame = wide.copy()
     frame.index.name = "date"
     frame.attrs["source_shape"] = "long"
+    if "restated" in wide.attrs:
+        frame.attrs["restated"] = list(wide.attrs["restated"])
+        frame.attrs["duplicates"] = wide.attrs["duplicates"]
     return frame
