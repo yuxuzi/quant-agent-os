@@ -39,9 +39,9 @@ and the current version are never pruned.
 
 ## Notebooks
 
-`notebooks/` holds three notebooks, written as percent scripts (`# %%` cells) so they diff and
+`notebooks/` holds {% if 'compare' in components %}four{% else %}three{% endif %} notebooks, written as percent scripts (`# %%` cells) so they diff and
 review like code: `01_explore` profiles a delivery, `02_fix_and_save_rules` tries the fixes and
-saves them as the rules, and `03_compare_versions` compares a version with its fix. Each one runs
+saves them as the rules, and `03_compare_versions` compares a version with its fix{% if 'compare' in components %}, and `03_compare_sources` compares a firm's prices with a vendor's file{% endif %}. Each one runs
 on the sample. Open them in one of two ways:
 
 ```bash

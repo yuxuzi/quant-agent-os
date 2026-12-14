@@ -72,6 +72,60 @@ def write_rows(rows: list[list[str]], path: Path) -> Path:
     return path
 
 
+PAIR_OURS = Path("data") / "sample" / "pair_ours.csv"
+PAIR_VENDOR = Path("data") / "sample" / "pair_vendor.csv"
+VENDOR_IDS = {asset: f"{asset} US Equity" for asset in ASSETS}  # the vendor's own names
+SCALE_ASSET = "AAA"  # the vendor reports it in cents: a scale of 100
+LAG_ASSET = "BBB"  # the vendor's close on each day is the firm's close the day before: a lag of 1
+# Real breaks in the vendor's DDD: five days on which its price differs by a different amount.
+REAL_BREAKS = ((10, 1.031), (25, 0.958), (40, 1.047), (55, 0.972), (70, 1.025))
+
+
+def pair_rows(seed: int = SEED) -> tuple[list[list[str]], list[list[str]]]:
+    """The firm's prices and a vendor's file of the same days, with planted differences.
+
+    The vendor has a scale (AAA in cents), a lag of one day (BBB), five real breaks (DDD), and one
+    trailing day of its own (its BBB print for the day after the last), so the lag is whole on
+    every date the firm has. Its ids are the vendor's names, ``VENDOR_IDS``.
+    """
+    ours = sample_rows(seed, planted=False)
+    body = ours[1:]
+    column = {asset: position for position, asset in enumerate(ASSETS, start=1)}
+    breaks = {index: factor for index, factor in REAL_BREAKS}
+    vendor: list[list[str]] = [["date", *(VENDOR_IDS[asset] for asset in ASSETS)]]
+    for index, row in enumerate(body):
+        cells = {asset: row[column[asset]] for asset in ASSETS}
+        scaled = f"{float(cells[SCALE_ASSET]) * 100:.2f}"
+        lagged = body[index - 1][column[LAG_ASSET]] if index else cells[LAG_ASSET]
+        broken = cells["DDD"]
+        if index in breaks:
+            broken = f"{round(float(cells['DDD']) * breaks[index], 2):.2f}"
+        vendor.append(
+            [
+                row[0],
+                scaled,
+                lagged,
+                cells["CCC"],
+                broken,
+            ]
+        )
+    last = dt.date.fromisoformat(body[-1][0])
+    following = last + dt.timedelta(days=1)
+    while following.weekday() >= 5:
+        following += dt.timedelta(days=1)
+    vendor.append([following.isoformat(), "", body[-1][column[LAG_ASSET]], "", ""])
+    return ours, vendor
+
+
+def write_pair_sample(folder: Path = Path("data") / "sample") -> list[Path]:
+    """Write the pair's two files to ``folder`` from the seed; the same bytes every time."""
+    ours, vendor = pair_rows()
+    return [
+        write_rows(ours, folder / PAIR_OURS.name),
+        write_rows(vendor, folder / PAIR_VENDOR.name),
+    ]
+
+
 def write_sample(path: Path = SAMPLE) -> Path:
     """Write the sample to ``path`` (rebuilt from the seed; the same bytes every time)."""
     return write_rows(sample_rows(), path)

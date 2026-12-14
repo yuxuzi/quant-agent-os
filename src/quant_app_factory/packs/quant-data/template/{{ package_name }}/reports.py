@@ -15,7 +15,7 @@ from typing import Any
 
 from quant_toolbox.report import Column, Document, TableBlock, TextBlock, write_report
 
-from .pipeline import RunResult, SourceCheck, SourceRun
+from .pipeline import PairRun, RunResult, SourceCheck, SourceRun
 
 INDEX = "index.html"
 SUMMARY = "summary.json"
@@ -147,6 +147,103 @@ def _run_table(result: RunResult) -> TableBlock:
     return TableBlock("Checked sources", columns=columns, rows=rows)
 
 
+def pair_document(item: PairRun, title: str) -> Document:
+    """The comparison page of one pair: the structure, the causes, the columns, and the breaks."""
+    counts = item.counts()
+    if item.comparison is None:
+        return Document(
+            title=title,
+            subtitle=f"Pair {item.name}",
+            blocks=[TextBlock("Refused", [str(item.refused)])],
+        )
+    comparison = item.comparison
+    summary = [
+        comparison.headline() + ".",
+        f"Normalized: {'yes' if item.normalize else 'no'}. Status: {item.status}.",
+    ]
+    blocks: list[Any] = [TextBlock("Summary", summary + comparison.structure.lines())]
+    causes = comparison.cause_lines()
+    blocks.append(TextBlock("Causes", causes if causes else ["None named."]))
+    column_rows: list[list[str | int | float | None]] = [
+        [
+            str(name),
+            str(row["overlap"]),
+            str(row["differ"]),
+            str(row["missing_left"]),
+            str(row["missing_right"]),
+        ]
+        for name, row in comparison.columns.iterrows()
+    ]
+    blocks.append(
+        TableBlock(
+            "Columns, worst first",
+            columns=[
+                Column("Column"),
+                Column("Overlap"),
+                Column("Differ"),
+                Column("Missing left"),
+                Column("Missing right"),
+            ],
+            rows=column_rows,
+        )
+    )
+    if counts["breaks"]:
+        break_rows: list[list[str | int | float | None]] = [
+            [
+                str(row["date"]),
+                str(row["column"]),
+                str(row["left"]),
+                str(row["right"]),
+                str(row["kind"]),
+            ]
+            for _, row in comparison.breaks.head(PREVIEW).iterrows()
+        ]
+        blocks.append(
+            TableBlock(
+                f"First {min(PREVIEW, counts['breaks'])} of {counts['breaks']} breaks",
+                columns=[
+                    Column("Date"),
+                    Column("Column"),
+                    Column("Left"),
+                    Column("Right"),
+                    Column("Kind"),
+                ],
+                rows=break_rows,
+            )
+        )
+    else:
+        blocks.append(TextBlock("Breaks", ["None: every compared cell agrees."]))
+    return Document(title=title, subtitle=f"Pair {item.name}", blocks=blocks)
+
+
+PREVIEW = 20  # the breaks a comparison page lists first
+
+
+def _pairs_table(pairs: tuple[PairRun, ...]) -> TableBlock:
+    rows: list[list[str | int | float | None]] = []
+    for item in pairs:
+        counts = item.counts()
+        rows.append(
+            [
+                item.name,
+                item.status,
+                str(len(item.comparison.causes)) if item.comparison is not None else "",
+                str(counts["breaks"]),
+                str(counts["columns_with_breaks"]),
+                f"{item.name}.html",
+            ]
+        )
+    columns = [
+        Column("Pair"),
+        Column("Status"),
+        Column("Causes"),
+        Column("Breaks"),
+        Column("Columns with breaks"),
+        Column("Page"),
+    ]
+    return TableBlock("Compared pairs", columns=columns, rows=rows)
+
+
 def index_document(result: RunResult, generated: str) -> Document:
     """The index page: one row per source, its status and counts, and the page for each."""
     lines = [
@@ -154,6 +251,8 @@ def index_document(result: RunResult, generated: str) -> Document:
         "severity, 2 a source refused.",
     ]
     blocks: list[Any] = [TextBlock("Summary", lines), _run_table(result)]
+    if result.pairs:
+        blocks.append(_pairs_table(result.pairs))
     refused = [item for item in result.sources if item.check is None]
     if refused:
         blocks.append(
@@ -186,13 +285,60 @@ def _summary_source(item: SourceRun) -> dict[str, Any]:
     }
 
 
+def pair_summary(item: PairRun) -> dict[str, Any]:
+    """A pair's summary: counts, status, and each named cause's kind, column, and share.
+
+    No message and no value: a cause's text and the cells' values stay in the page.
+    """
+    if item.comparison is None:
+        return {"pair": item.name, "status": "refused", "normalize": item.normalize}
+    structure = item.comparison.structure
+    return {
+        "pair": item.name,
+        "left": item.left,
+        "right": item.right,
+        "status": item.status,
+        "normalize": item.normalize,
+        "counts": item.counts(),
+        "structure": {
+            "columns_left_only": len(structure.columns_left_only),
+            "columns_right_only": len(structure.columns_right_only),
+            "dates_left_only": structure.dates_left_only,
+            "dates_right_only": structure.dates_right_only,
+        },
+        "causes": [
+            {
+                "kind": cause.kind,
+                "column": "" if cause.column is None else str(cause.column),
+                "share": round(cause.share, 4),
+                "applied": cause.applied,
+            }
+            for cause in item.comparison.causes
+        ],
+        "page": f"{item.name}.html",
+    }
+
+
 def summary_document(result: RunResult, generated: str) -> dict[str, Any]:
-    """The JSON summary of a run: the exit code, and each source's status, counts, and findings."""
+    """The JSON summary of a run: the exit code, and each source's and pair's status and counts."""
     return {
         "generated_at": generated,
         "exit_code": result.exit_code,
         "sources": [_summary_source(item) for item in result.sources],
+        "pairs": [pair_summary(item) for item in result.pairs],
     }
+
+
+def write_pair_page(item: PairRun, html: Path) -> Path:
+    """Write one comparison's page to ``html``; return the path written."""
+    return write_report(pair_document(item, f"Comparison: {item.name}"), html)
+
+
+def write_pair_summary(item: PairRun, json_path: Path) -> Path:
+    """Write one comparison's JSON summary (no data values) to ``json_path``."""
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(json.dumps(pair_summary(item), indent=2, default=str) + "\n", "utf-8")
+    return json_path
 
 
 def write_run_reports(
@@ -206,6 +352,9 @@ def write_run_reports(
         if item.check is not None:
             document = check_document(item.check, f"Data check: {item.source}")
             written.append(write_report(document, folder / f"{item.source}.html"))
+    for pair in result.pairs:
+        document = pair_document(pair, f"Comparison: {pair.name}")
+        written.append(write_report(document, folder / f"{pair.name}.html"))
     written.append(write_report(index_document(result, stamp), folder / INDEX))
     summary = folder / SUMMARY
     summary.write_text(

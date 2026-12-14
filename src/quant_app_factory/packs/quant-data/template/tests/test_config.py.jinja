@@ -92,3 +92,17 @@ def test_auto_is_accepted_and_an_unknown_shape_is_refused(tmp_path: Path) -> Non
     assert auto.sources[0].shape == "auto"
     with pytest.raises(ConfigError, match="must be one of"):
         load_config(_with(tmp_path, 'shape = "wide"', 'shape = "tall"'))
+
+
+def test_a_compare_table_is_refused_by_name_without_the_component(tmp_path: Path) -> None:
+    text = (PROJECT / "config.toml").read_text("utf-8") + '\n[[compare]]\nleft = "a"\nright = "b"\n'
+    (tmp_path / "config.toml").write_text(text, "utf-8")
+{%- if 'compare' in components %}
+
+    with pytest.raises(ConfigError, match="names the source 'a'"):
+        load_config(tmp_path / "config.toml")
+{%- else %}
+
+    with pytest.raises(ConfigError, match=r"\[\[compare\]\] needs the compare component"):
+        load_config(tmp_path / "config.toml")
+{%- endif %}

@@ -16,7 +16,7 @@ import typer
 from . import notebook as notebook_files
 from . import pipeline, reports, rules, store
 from .config import Config, load_config
-from .sample import SAMPLE, write_sample
+from .sample import SAMPLE, {% if 'compare' in components %}write_pair_sample, {% endif %}write_sample
 from .sources import frame_of
 
 app = typer.Typer(help=__doc__, no_args_is_help=True)
@@ -296,9 +296,117 @@ def run(config: ConfigOption = Path("config.toml")) -> None:
             )
             if item.note is not None:
                 typer.echo(f"  {item.note}")
+        for pair in result.pairs:
+            if pair.comparison is None:
+                typer.echo(f"{pair.name}: refused: {pair.refused}")
+                continue
+            typer.echo(f"{pair.name}: {pair.status}; {pair.comparison.headline()}")
         for path in reports.write_run_reports(result, settings.reports):
             typer.echo(f"Wrote {path}")
     raise typer.Exit(result.exit_code)
+
+
+{%- if 'compare' in components %}
+
+
+@app.command()
+def diff(
+    source: SourceArgument,
+    first: Annotated[int, typer.Argument(help="The earlier version (the A of A against B).")],
+    second: Annotated[int, typer.Argument(help="The later version, whose changes are listed.")],
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+) -> None:
+    """Compare two versions of a source with qf.compare, beside the changes recorded for B."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        comparison, changes = pipeline.diff_versions(
+            settings, chosen, first, second, delivery=delivery
+        )
+        typer.echo(f"{source} v{first} against v{second}: {comparison.headline()}")
+        for line in comparison.cause_lines():
+            typer.echo(f"  cause: {line}")
+        typer.echo(f"Recorded changes to v{second}: {len(changes)}")
+        for change in changes:
+            column = change.column or "-"
+            typer.echo(f"  line {change.line}: {column} {change.before!r} -> {change.after!r}")
+
+
+@app.command()
+def compare(
+    left: Annotated[str, typer.Argument(help="The left source, as config.toml names it.")],
+    right: Annotated[str, typer.Argument(help="The right source, as config.toml names it.")],
+    config: ConfigOption = Path("config.toml"),
+    normalize: Annotated[
+        bool, typer.Option("--normalize", help="Apply the scale, sign, and lag causes found.")
+    ] = False,
+    html: Annotated[Path | None, typer.Option(help="Write the comparison page here.")] = None,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the JSON summary here.")
+    ] = None,
+) -> None:
+    """Compare the current versions of two sources, with the pair's settings in config.toml.
+
+    Exit codes: 0 clean or warnings only, 1 a pair with breaks, 2 refused.
+    """
+    with _refusals():
+        settings = _config(config)
+        settings.source(left)
+        settings.source(right)
+        item = pipeline.compare_frames(
+            settings, settings.pair(left, right), left, right, normalize=normalize
+        )
+        if item.comparison is None:
+            typer.echo(f"Refused: {item.refused}", err=True)
+            raise typer.Exit(2)
+        typer.echo(f"{item.name}: {item.status}; {item.comparison.headline()}")
+        for line in item.comparison.cause_lines():
+            typer.echo(f"  cause: {line}")
+        if html is not None:
+            typer.echo(f"Wrote {reports.write_pair_page(item, html)}")
+        if json_out is not None:
+            typer.echo(f"Wrote {reports.write_pair_summary(item, json_out)}")
+    raise typer.Exit(1 if item.status == "errors" else 0)
+{%- else %}
+
+
+@app.command()
+def diff(
+    source: SourceArgument,
+    first: Annotated[int, typer.Argument(help="The earlier version (the A of A against B).")],
+    second: Annotated[int, typer.Argument(help="The later version, whose changes are listed.")],
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+) -> None:
+    """Refused: this project was generated without the compare component."""
+    with _refusals():
+        raise ValueError(
+            f"diff {source} {first} {second} needs the compare component, and this project was "
+            "generated without it. Generate the project with the compare component to use diff."
+        )
+
+
+@app.command()
+def compare(
+    left: Annotated[str, typer.Argument(help="The left source, as config.toml names it.")],
+    right: Annotated[str, typer.Argument(help="The right source, as config.toml names it.")],
+    config: ConfigOption = Path("config.toml"),
+    normalize: Annotated[
+        bool, typer.Option("--normalize", help="Apply the scale, sign, and lag causes found.")
+    ] = False,
+    html: Annotated[Path | None, typer.Option(help="Write the comparison page here.")] = None,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the JSON summary here.")
+    ] = None,
+) -> None:
+    """Refused: this project was generated without the compare component."""
+    with _refusals():
+        raise ValueError(
+            f"compare {left} {right} needs the compare component, and this project was generated "
+            "without it. Generate the project with the compare component to use compare."
+        )
+{%- endif %}
 
 
 @app.command()
@@ -320,6 +428,10 @@ def sample() -> None:
     """Rebuild the synthetic sample in data/sample from its seed, the same bytes every time."""
     path = write_sample(SAMPLE)
     typer.echo(f"Wrote {path}")
+{%- if 'compare' in components %}
+    for pair_path in write_pair_sample():
+        typer.echo(f"Wrote {pair_path}")
+{%- endif %}
 
 
 if __name__ == "__main__":

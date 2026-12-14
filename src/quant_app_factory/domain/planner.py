@@ -37,7 +37,7 @@ _COMPONENTS: dict[tuple[str, str], frozenset[str]] = {
         {"database", "worker", "auth", "auth-api-key", "auth-oidc", "container", "devcontainer"}
     ),
     ("quant-baseline", "quant-lab"): _QUANT_DATA,
-    ("quant-data", "data-quality"): frozenset(),
+    ("quant-data", "data-quality"): frozenset({"compare"}),
 }
 _AUTH_MODES = frozenset({"auth-api-key", "auth-oidc"})
 

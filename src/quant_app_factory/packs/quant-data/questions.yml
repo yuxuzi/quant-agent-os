@@ -108,3 +108,11 @@ quant_agent_os_source:
     {% if '"' in quant_agent_os_source or '\\' in quant_agent_os_source or ' ' in quant_agent_os_source or not quant_agent_os_source.strip() %}
     Use a git+https URL or a path written with forward slashes.
     {% endif %}
+
+components:
+  type: str
+  help: Components to include
+  multiselect: true
+  choices:
+    - compare
+  default: []

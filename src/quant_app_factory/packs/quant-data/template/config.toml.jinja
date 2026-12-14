@@ -14,3 +14,16 @@ inbox = "{{ source_inbox }}"   # where deliveries land; read, never written
 shape = "wide"                 # dates in the first column, one column per id
 kind = "{{ source_kind }}"     # returns, prices, or weights
 rules = "rules/{{ source_name }}.toml"
+{%- if 'compare' in components %}
+
+# A pair compares two declared sources with qf.compare, in `compare` and in `run`. Its ids rename
+# the columns of both sides; normalize applies the scale, sign, and lag causes before breaks count.
+# [[compare]]
+# left = "{{ source_name }}"
+# right = "vendor"                 # a second [[source]] with its own inbox
+# ids = { "AAA US Equity" = "AAA" }
+# dates = "exact"                  # or "period"
+# atol = 1e-6
+# rtol = 1e-4
+# normalize = false
+{%- endif %}
