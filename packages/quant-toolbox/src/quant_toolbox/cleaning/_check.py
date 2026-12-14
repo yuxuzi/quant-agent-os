@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from quant_toolbox.cleaning._cells import (
+    KINDS,
     is_missing,
     kind_of,
     normalize_cell,
@@ -26,6 +27,15 @@ OUTLIER_MADS = 10.0  # this many median absolute deviations from the median is s
 SHOWN = 5  # lines and examples a message names
 OPS = ("normalize", "set_missing", "drop_duplicates", "keep_last", "sort")
 """What a fix can do, in the order a plan applies it: cells first, then rows."""
+READ_OPTIONS = ("day_first", "percent", "comma_decimal", "assume_offset")
+"""How a step reads a cell, besides its ``kind``; the params a step may set."""
+PARAM_CHOICES: dict[str, tuple[Any, ...]] = {
+    "kind": KINDS,
+    "percent": ("fraction", "points"),
+    "day_first": (True, False),
+    "comma_decimal": (True, False),
+}
+PLAN_FORMAT = 1  # the version of the JSON `Check.save_plan` writes
 
 
 @dataclass(frozen=True)
@@ -62,6 +72,47 @@ class Fix:
     enabled: bool = True
     reason: str = ""
     decision: str = ""
+
+    def __post_init__(self) -> None:
+        _require(isinstance(self.op, str), f"op must be text, not {self.op!r}")
+        _require(
+            self.column is None or isinstance(self.column, str),
+            f"column must be text or null, not {self.column!r}",
+        )
+        _require(isinstance(self.params, dict), f"params must be an object, not {self.params!r}")
+        for key, value in self.params.items():
+            _require(
+                key in ("kind", *READ_OPTIONS),
+                f"params has {key!r}; a step takes {', '.join(('kind', *READ_OPTIONS))}",
+            )
+            if key == "assume_offset":  # an offset such as +00:00, or none
+                _require(value is None or isinstance(value, str), f"{key} must be text or null")
+                continue
+            # None is an open decision; 1 is not true, so compare the type as well as the value.
+            choices = (*PARAM_CHOICES[key], *(() if key == "kind" else (None,)))
+            _require(
+                any(type(value) is type(choice) and value == choice for choice in choices),
+                f"{key} must be one of {', '.join(map(json.dumps, choices))}, "
+                f"not {json.dumps(value)}",
+            )
+        _require(
+            isinstance(self.lines, (list, tuple))
+            and all(isinstance(line, int) and not isinstance(line, bool) for line in self.lines),
+            f"lines must be a list of line numbers, not {self.lines!r}",
+        )
+        _require(
+            isinstance(self.enabled, bool), f"enabled must be true or false, not {self.enabled!r}"
+        )
+        _require(isinstance(self.reason, str), f"reason must be text, not {self.reason!r}")
+        _require(
+            self.decision in ("", *READ_OPTIONS),
+            f"decision must name one of {', '.join(READ_OPTIONS)}, not {self.decision!r}",
+        )
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise CleaningError(f"A plan step's {message}.")
 
 
 @dataclass(frozen=True)
@@ -101,8 +152,12 @@ class Check:
         return asdict(self)
 
     def save_plan(self, path: Path) -> Path:
-        """Write the plan as JSON to edit by hand; `load_plan` reads it back."""
-        path.write_text(json.dumps([asdict(fix) for fix in self.plan], indent=2) + "\n", "utf-8")
+        """Write the plan as JSON to edit by hand; `load_plan` reads it back.
+
+        The file names the table it was made for, by its fingerprint, so the command line's
+        ``fix`` refuses it for any other table, or another version of this one.
+        """
+        path.write_text(plan_json(self.plan, self.source, self.fingerprint), "utf-8")
         return path
 
     def document(self) -> Any:
@@ -112,17 +167,57 @@ class Check:
         return check_document(self)
 
 
-def load_plan(path: Path) -> list[Fix]:
-    """Read a plan written by `Check.save_plan` (and perhaps edited), refusing unknown steps."""
+def plan_json(plan: Sequence[Fix], source: str, fingerprint: str) -> str:
+    """A plan as the JSON `load_plan` reads: its steps and the table they were made for."""
+    made_for = {"format": PLAN_FORMAT, "source": source, "fingerprint": fingerprint}
+    return json.dumps({**made_for, "steps": [asdict(step) for step in plan]}, indent=2) + "\n"
+
+
+def read_plan(path: Path) -> tuple[list[Fix], str]:
+    """A plan file's steps and the fingerprint of the table it was made for ("" when unnamed).
+
+    Every step is checked: a step that is not an object, a field of the wrong type, an unknown
+    param, or an unknown op is refused with `CleaningError`. A bare list of steps (an older plan)
+    reads, with no fingerprint.
+    """
     try:
-        steps = json.loads(path.read_text("utf-8"))
-        plan = [Fix(**step) for step in steps]
-    except (OSError, ValueError, TypeError) as error:
+        data = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError) as error:
         raise CleaningError(f"Cannot read the plan in {path}: {error}") from None
-    for step in plan:
-        if step.op not in OPS:
-            raise CleaningError(f"Unknown step {step.op!r} in {path}; steps are {', '.join(OPS)}.")
-    return plan
+    fingerprint = ""
+    if isinstance(data, dict):
+        extra = set(data) - {"format", "source", "fingerprint", "steps"}
+        if extra or data.get("format") != PLAN_FORMAT or not isinstance(data.get("steps"), list):
+            raise CleaningError(
+                f"{path} is not a plan: give the JSON check --plan writes, an object with format "
+                f"{PLAN_FORMAT}, source, fingerprint, and a list of steps."
+            )
+        fingerprint = data.get("fingerprint", "")
+        if not isinstance(fingerprint, str):
+            raise CleaningError(f"The plan in {path} has a fingerprint that is not text.")
+        data = data["steps"]
+    if not isinstance(data, list):
+        raise CleaningError(f"{path} is not a plan: give the JSON check --plan writes.")
+    plan = []
+    for number, step in enumerate(data, 1):
+        if not isinstance(step, dict):
+            raise CleaningError(f"Step {number} in {path} is not an object: {step!r}.")
+        try:
+            plan.append(Fix(**step))
+        except TypeError as error:  # a field Fix does not have, or a missing op
+            raise CleaningError(f"Step {number} in {path}: {error}.") from None
+        except CleaningError as error:
+            raise CleaningError(f"Step {number} in {path}: {error}") from None
+        if plan[-1].op not in OPS:
+            raise CleaningError(
+                f"Unknown step {plan[-1].op!r} in {path}; steps are {', '.join(OPS)}."
+            )
+    return plan, fingerprint
+
+
+def load_plan(path: Path) -> list[Fix]:
+    """Read a plan written by `Check.save_plan` (and perhaps edited), refusing malformed steps."""
+    return read_plan(path)[0]
 
 
 def _lines(lines: Sequence[int]) -> str:

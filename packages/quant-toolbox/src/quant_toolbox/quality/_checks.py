@@ -34,6 +34,8 @@ from quant_toolbox.data import (
     periods_behind,
 )
 from quant_toolbox.notify import Severity
+from quant_toolbox.quality._causes import column_causes
+from quant_toolbox.quality._compare import EQUAL, cell_kinds, neighbours
 from quant_toolbox.quality._model import (
     Check,
     Finding,
@@ -737,6 +739,12 @@ def _leverage(subject: Subject, config: QualityConfig) -> list[Finding]:
 
 
 def _source_mismatch(subject: Subject, config: QualityConfig) -> list[Finding]:
+    """A column that differs from the reference source on a date both have, by more than
+    ``mismatch_tolerance`` in absolute terms, with the cause `compare` would name for it, if any.
+
+    The cell rule and the cause tests are the compare core's (`quality._compare`, `quality._causes`)
+    with ``rtol=0``, so a finding is the same as before those were shared.
+    """
     reference = subject.reference
     if reference is None:
         return []
@@ -750,36 +758,47 @@ def _source_mismatch(subject: Subject, config: QualityConfig) -> list[Finding]:
     values = _grid(subject)
     other = np.asarray(reference.values, dtype=np.float64)
     row_of = {day: index for index, day in enumerate(reference.dates)}
+    tolerance = config.mismatch_tolerance
+    shared = [row for row, day in enumerate(subject.dates) if day in row_of]
+    shared_dates = [subject.dates[row] for row in shared]
+    reference_rows = [row_of[day] for day in shared_dates]
     for name in subject.columns:
         if name not in reference.columns:
             continue
         own_col = list(subject.columns).index(name)
         their_col = reference.columns.index(name)
-        rows: list[int] = []
-        for row, day in enumerate(subject.dates):
-            if day not in row_of:
-                continue
-            mine, theirs = values[row, own_col], other[row_of[day], their_col]
-            if np.isnan(mine) and np.isnan(theirs):
-                continue
-            if (
-                np.isfinite(mine)
-                and np.isfinite(theirs)
-                and abs(mine - theirs) <= (config.mismatch_tolerance)
-            ):
-                continue
-            rows.append(row)
-        if rows:
-            findings.append(
-                Finding(
-                    f"{name} differs from the reference source on {len(rows)} date(s), the first "
-                    f"on {subject.dates[rows[0]]}; the sources may differ by more than "
-                    f"{config.mismatch_tolerance:g}.",
-                    column=name,
-                    dates=tuple(subject.dates[row] for row in rows),
-                    count=len(rows),
-                )
+        mine = values[shared, own_col]
+        theirs = other[reference_rows, their_col]
+        kinds = cell_kinds(mine, theirs, atol=tolerance, rtol=0.0)
+        breaking = np.flatnonzero(kinds != EQUAL)
+        if not len(breaking):
+            continue
+        rows = [shared[int(index)] for index in breaking]
+        sentence = (
+            f"{name} differs from the reference source on {len(rows)} date(s), the first "
+            f"on {subject.dates[rows[0]]}; the sources may differ by more than "
+            f"{tolerance:g}."
+        )
+        later, earlier = neighbours(reference.dates, other, shared_dates)
+        causes, _moves = column_causes(
+            mine.reshape(-1, 1),
+            theirs.reshape(-1, 1),
+            later[:, [their_col]],
+            earlier[:, [their_col]],
+            [tolerance],
+            [0.0],
+            [name],
+        )
+        if causes:
+            sentence += " Named cause: " + "; ".join(cause.text for cause in causes) + "."
+        findings.append(
+            Finding(
+                sentence,
+                column=name,
+                dates=tuple(subject.dates[row] for row in rows),
+                count=len(rows),
             )
+        )
     return findings
 
 

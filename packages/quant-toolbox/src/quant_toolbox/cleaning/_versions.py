@@ -10,15 +10,15 @@ import json
 import os
 import shutil
 import stat
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from quant_toolbox.cleaning._check import Fix
+from quant_toolbox.cleaning._check import Fix, plan_json
 from quant_toolbox.cleaning._fix import Change, fix
-from quant_toolbox.cleaning._table import CleaningError, RawTable, load
+from quant_toolbox.cleaning._table import CleaningError, RawTable, _text, load
 
 INDEX = "versions.json"
 
@@ -77,8 +77,9 @@ class Versions:
     memory is kept as CSV text. ``commit`` applies a plan to the latest version (or ``base``) and
     writes the next one, with its plan and every change, without touching earlier files. A
     version's file is ``vN.csv``; its plan ``vN.plan.json``; its changes ``vN.changes.csv``.
-    A version exists once ``versions.json`` lists it, so a commit that stopped before that is
-    retried by committing again, which replaces the files it left.
+    A version made by `record` (a fix no text plan describes) has ``vN.made.json`` in place of
+    its plan. A version exists once ``versions.json`` lists it, so a commit or record that
+    stopped before that is retried by doing it again, which replaces the files it left.
     """
 
     def __init__(self, folder: Path | str) -> None:
@@ -164,15 +165,17 @@ class Versions:
         if not versions:
             raise CleaningError(f"{self.folder} keeps no versions yet; call start first.")
         parent = versions[-1].number if base is None else base
-        fixed, changes = fix(self.read(parent), plan)
+        before = self.read(parent)
+        fixed, changes = fix(before, plan)
         number = versions[-1].number + 1
         stem = f"v{number}"
         # vN is not in the index yet, so any vN file is one an interrupted commit left behind.
         _write_unindexed(self.folder / f"{stem}.csv", fixed.to_csv())
         _write_unindexed(
             self.folder / f"{stem}.plan.json",
-            json.dumps([asdict(step) for step in plan], indent=2) + "\n",
+            plan_json(plan, before.source, before.fingerprint()),
         )
+        (self.folder / f"{stem}.made.json").unlink(missing_ok=True)
         _write_unindexed(self.folder / f"{stem}.changes.csv", _changes_csv(changes))
         version = Version(
             number, f"{stem}.csv", parent, fixed.fingerprint(), _now(), note, author, len(changes)
@@ -180,8 +183,76 @@ class Versions:
         self._save_index([*versions, version])
         return version
 
+    def record(
+        self,
+        table: RawTable,
+        changes: Sequence[Change],
+        *,
+        made_by: Mapping[str, Any],
+        note: str = "",
+        author: str = "",
+        base: int | None = None,
+    ) -> Version:
+        """Keep ``table``, already fixed, as the next version, with its ``changes`` from ``base``.
+
+        For a fix a text plan cannot describe (a scale, a sign flip, a join; see
+        `cleaning.from_fixed`). ``made_by`` says what made it, as JSON (say the rules file and its
+        sha256); it is kept in ``vN.made.json`` with the parent's source and fingerprint, in place
+        of a plan. ``changes`` name lines of ``vN.csv`` (0 for a row no longer in it).
+
+        Raises `CleaningError` while another commit or record to the same folder is running, and
+        before writing anything when ``made_by`` is not JSON or ``base`` is not a version.
+        """
+        if not self.folder.is_dir():
+            raise CleaningError(f"{self.folder} keeps no versions yet; call start first.")
+        try:
+            made = json.dumps({"made_by": dict(made_by)}, indent=2, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError) as problem:
+            raise CleaningError(
+                f"made_by must be JSON (text, numbers, booleans, lists, and dicts with text keys): "
+                f"{problem}."
+            ) from None
+        with _commit_lock(self.folder):
+            return self._record(table, list(changes), made, note, author, base)
+
+    def _record(
+        self,
+        table: RawTable,
+        changes: list[Change],
+        made: str,
+        note: str,
+        author: str,
+        base: int | None,
+    ) -> Version:
+        versions = self._index()
+        if not versions:
+            raise CleaningError(f"{self.folder} keeps no versions yet; call start first.")
+        parent = versions[-1].number if base is None else base
+        before = self.read(parent)  # refuses an unknown base by name
+        number = versions[-1].number + 1
+        stem = f"v{number}"
+        # As in `_commit`: vN is not indexed yet, so any vN file is one an interrupted write left.
+        _write_unindexed(self.folder / f"{stem}.csv", table.to_csv())
+        (self.folder / f"{stem}.plan.json").unlink(missing_ok=True)
+        sidecar = json.loads(made)
+        sidecar["parent"] = {"source": before.source, "fingerprint": before.fingerprint()}
+        _write_unindexed(
+            self.folder / f"{stem}.made.json",
+            json.dumps(sidecar, indent=2, sort_keys=True) + "\n",
+        )
+        _write_unindexed(self.folder / f"{stem}.changes.csv", _changes_csv(changes))
+        version = Version(
+            number, f"{stem}.csv", parent, table.fingerprint(), _now(), note, author, len(changes)
+        )
+        self._save_index([*versions, version])
+        return version
+
     def changes(self, number: int) -> list[Change]:
-        """The changes that made version ``number`` from its parent."""
+        """The changes that made version ``number`` from its parent.
+
+        A committed version's changes name lines of its parent's file; a recorded one's
+        (`record`, with ``vN.made.json``) name lines of its own ``vN.csv``, 0 for a dropped row.
+        """
         path = self.folder / f"v{number}.changes.csv"
         if not path.is_file():
             raise CleaningError(f"No changes recorded for version {number} in {self.folder}.")
@@ -192,6 +263,48 @@ class Versions:
                 )
                 for row in csv.DictReader(handle)
             ]
+
+
+def from_fixed(fixed: Any) -> tuple[RawTable, list[Change]]:
+    """A `quality.frame` ``Fixed`` as the table and changes `Versions.record` keeps.
+
+    ``fixed`` is what ``qf.fix`` returned: its ``frame`` (dates as the index, one column per
+    asset) and its ``changes`` table. The table has a ``date`` column first, dates and values as
+    text that reads back to the same numbers (a value is ``repr`` of the float, NaN is blank), and
+    its lines are those of the CSV it is written as: the header is line 1, the first row line 2.
+    Each changed cell becomes a `Change` named by that line, with its fix as ``op``. A row the fix
+    dropped, or one a later fix dropped, is in no line of the table, so its changes are line 0.
+
+    Refuses a frame that repeats a date: a change is named by its date, so a repeated one would
+    name the wrong row.
+    """
+    frame = fixed.frame
+    labels = [_text(label) for label in frame.index]
+    if len(set(labels)) != len(labels):
+        repeated = sorted({label for label in labels if labels.count(label) > 1})
+        raise CleaningError(
+            f"The fixed frame repeats dates ({', '.join(repeated[:3])}); a version names its "
+            "changes by date, so run a keep_last_repeat or drop_repeated_rows fix first."
+        )
+    columns = ("date", *(str(name) for name in frame.columns))
+    rows = tuple(
+        (label, *(_text(value) for value in row))
+        for label, row in zip(labels, frame.to_numpy(dtype=object), strict=True)
+    )
+    lines = tuple(range(2, len(rows) + 2))
+    table = RawTable(columns, rows, lines, "quality.frame.fix")
+    line_of = dict(zip(labels, lines, strict=True))
+    changes = [
+        Change(
+            0 if bool(item["dropped"]) else line_of.get(_text(item["date"]), 0),
+            str(item["column"]),
+            _text(item["before"]),
+            _text(item["after"]),
+            str(item["fix"]),
+        )
+        for item in fixed.changes.to_dict("records")
+    ]
+    return table, changes
 
 
 def _changes_csv(changes: Sequence[Change]) -> str:

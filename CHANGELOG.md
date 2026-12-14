@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-14
+
+### Added
+
+- **The `quant-data` template for `qaos app create`** (1.0.8 plan, K1 to K4; [plan](docs/plans/data-quality-pack.md)): a data-quality project that keeps each delivery as a read-only original, fixes a copy into versions with a recorded plan, checks the current version against saved rules, and writes HTML and JSON reports, on Quant Toolbox's cleaning and quality checks. Its nightly `run` writes an index page, a page per source, and a JSON summary with exit codes 0, 1, and 2; its three percent notebooks open in Jupyter; with the `compare` component (default on), `[[compare]]` pairs in config.toml, `diff` and `compare` commands, comparison pages in `run`'s report and a `pairs` list in `summary.json`, and a fourth notebook on two sources; `template = "quant-data"`, `profile = "data-quality"`.
+
 ## [1.0.7] - 2026-12-12
 
 ### Added

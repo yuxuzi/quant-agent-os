@@ -1,0 +1,50 @@
+{
+  "benchmark_short_of_one": [],
+  "clean_prices": [],
+  "clean_returns": [],
+  "clean_weights": [],
+  "concentrated_position": [],
+  "constant_column": [],
+  "duplicate_column": [],
+  "duplicate_dates": [],
+  "everything_wrong": [],
+  "expired_contract": [],
+  "fat_finger_outlier": [],
+  "fat_finger_price": [],
+  "holiday_rows": [],
+  "late_feed": [],
+  "listing_ramp": [],
+  "log_returns": [],
+  "missing_column_in_holdings": [],
+  "missing_session": [],
+  "missing_values": [],
+  "negative_price": [],
+  "over_leveraged_book": [],
+  "overnight_flip": [],
+  "percent_returns": [],
+  "renamed_asset": [],
+  "restated_nav": [],
+  "returns_disagree_with_prices": [],
+  "scattered_zeros": [],
+  "slow_publisher": [],
+  "stale_prices": [],
+  "stale_returns": [],
+  "two_markets": [],
+  "unadjusted_split": [],
+  "universe_coverage_drop": [],
+  "unordered_dates": [],
+  "vendor_mismatch": [
+    {
+      "check": "source_mismatch",
+      "column": "ASSET02",
+      "count": 3,
+      "dates": [
+        "2021-03-15",
+        "2021-03-16",
+        "2021-03-17"
+      ],
+      "message": "ASSET02 differs from the reference source on 3 date(s), the first on 2021-03-15; the sources may differ by more than 1e-06.",
+      "severity": "error"
+    }
+  ]
+}

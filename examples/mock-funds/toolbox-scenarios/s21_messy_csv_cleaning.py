@@ -71,7 +71,7 @@ def run(out: Path) -> Outcome:
     o.true("check names the date repeat", any("repeat" in i.message.lower() for i in found.issues))
 
     plan = cleaning.enable(found.plan, "normalize", "nav", kind="number")
-    plan = cleaning.enable(plan, "normalize", "yield", kind="number", percent=True)
+    plan = cleaning.enable(plan, "normalize", "yield", kind="number", percent="points")
     plan = cleaning.enable(plan, "normalize", "units", kind="number")
     plan = cleaning.enable(plan, "sort")
     plan = cleaning.enable(plan, "drop_duplicates")

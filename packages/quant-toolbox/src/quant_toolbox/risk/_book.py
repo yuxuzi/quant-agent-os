@@ -45,7 +45,10 @@ class Exposures:
 
 
 def exposures(weights: FloatArray) -> Exposures:
-    """Measure one row of weights; NaN counts as no position."""
+    """Measure one row of weights; NaN counts as no position.
+
+    An empty vector is a valid empty book: every exposure is zero and ``positions`` is 0.
+    """
     values = np.nan_to_num(np.asarray(weights, dtype=np.float64))
     sizes = np.sort(np.abs(values))[::-1]
     gross = float(sizes.sum())
@@ -85,9 +88,24 @@ def simulated_returns(weights: FloatArray, asset_returns: FloatArray) -> FloatAr
 
 
 def risk_shares(weights: FloatArray, asset_returns: FloatArray) -> FloatArray:
-    """Each asset's share of the book's variance; they sum to 1, and are 0 for a riskless book."""
-    held = np.nan_to_num(np.asarray(weights, dtype=np.float64))
-    returns = np.nan_to_num(np.asarray(asset_returns, dtype=np.float64))
+    """Each asset's share of book variance; missing returns count as zero, infinite values refuse.
+
+    Shares sum to 1 for a risky book and are zero for a riskless book.
+    """
+    raw_held = np.asarray(weights, dtype=np.float64)
+    raw_returns = np.asarray(asset_returns, dtype=np.float64)
+    if np.isinf(raw_held).any():
+        raise ValueError("weights must not contain infinite values.")
+    if raw_returns.ndim != 2:
+        raise ValueError("asset_returns must be a two-dimensional bars-by-assets array.")
+    if raw_returns.shape[1] != raw_held.size:
+        raise ValueError(
+            f"asset_returns has {raw_returns.shape[1]} assets but weights has {raw_held.size}."
+        )
+    if np.isinf(raw_returns).any():
+        raise ValueError("asset_returns must not contain infinite values.")
+    held = np.nan_to_num(raw_held, nan=0.0)
+    returns = np.nan_to_num(raw_returns, nan=0.0)
     if returns.ndim != 2 or returns.shape[0] < 2 or not returns.shape[1]:
         return np.zeros(held.shape)
     covariance = np.atleast_2d(np.cov(returns, rowvar=False, ddof=1))
