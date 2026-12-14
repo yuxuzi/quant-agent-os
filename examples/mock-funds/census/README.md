@@ -1,17 +1,17 @@
-# The census: 100 more mock funds
+# The census: 125 more mock funds
 
 The seven funds beside this folder are full estates, each with its own cloud, database, sign-in, and
-tools. The census is wider and shallower. It covers 100 more business shapes, from a trend follower and a
+tools. The census is wider and shallower. It covers 125 more business shapes, from a trend follower and a
 catastrophe-bond fund to crypto marked every calendar day and a 400-name statistical arbitrage. Each
-fund has the data habits such a fund really has, and all 100 are adopted the same way, so one change to
-the platform is measured at 100 funds in about three seconds.
+fund has the data habits such a fund really has, and all 125 are adopted the same way, so one change to
+the platform is measured at 125 funds in about three seconds.
 
 Every name and number is fictional and generated.
 
 | Part | What it is |
 | --- | --- |
-| [`funds.toml`](funds.toml) | The 100 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
-| [`census_build.py`](census_build.py) | The funds' side. It imports nothing of the platform. It writes each fund's returns, NAV, weights, signal, and holdings files, its `report.toml`, and known answers computed with numpy alone |
+| [`funds.toml`](funds.toml) | The 125 funds: kind, currency, frequency, history, assets, volatility, quirks, and report colour |
+| [`census_build.py`](census_build.py) | The funds' side. It imports nothing of the platform. It writes each fund's returns, NAV, weights, signal, and holdings files, its `report.toml`, a second vendor's returns for each `vendor_pair` fund, and known answers computed with numpy alone |
 | [`census_run.py`](census_run.py) | The adoption. It serves each fund's folder through a `DirectoryDatasetStore` and calls `list_datasets`, `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` by reference, as a client would. Then it writes the fund's tear sheet with Quant Toolbox, branded from `report.toml` |
 | [`census_research.py`](census_research.py) | The funds' research files for 1.1's studies: a planted edge, noise, and a look-ahead leak per fund, with what each is. It imports nothing of the platform |
 | [`census_study.py`](census_study.py) | `StudyBench`: one fund's study as a client and its user run it (register, search, `selection_report`, the holdout), recorded in a run store. The tests `tests/mock_funds/test_census_11_*.py` drive it, one scenario per fund |
@@ -28,11 +28,12 @@ uv run pytest tests/mock_funds/test_census.py
 
 | Quirk | Funds |
 | --- | --- |
-| Fat tails, jumps, a crash | tidewater, jessamine, kittering, dunmore; brackenridge, glenhollow, thornbury; farrowgate |
-| Monthly, quarterly, weekly, calendar-day data | eskerfield, farrowgate, glenhollow, marlowe, oakhanger, rosscarbery; ivelmoor, northam; saltash; kittering |
-| Tokyo trading calendar, CHF/EUR/GBP/JPY/NOK books | pellingham; marlowe, ivelmoor, ulverston, saltash, pellingham, oakhanger |
-| Gaps, a late asset, a stale asset, assets that end early | calloway, farrowgate, rosscarbery; brackenridge, oakhanger; northam; rosscarbery |
-| Appraisal smoothing | eskerfield, ivelmoor, northam |
-| Long/short, leverage, 400 names, a cash sleeve | harrowby, lowther, quenby, thornbury; quenby, whitlock; lowther; dunmore, varley |
-| Returns in percent, a repeated date, a text column, weights as a column | ulverston; yarrowby; zennor; whitlock |
-| A fat-finger outlier, day-first dates, a -100% delisting, a duplicated column | dovercourt, hartsdown, redhill; juniper, selworthy; kelsall, moorcroft; langridge, zetland |
+| Fat tails, jumps, a crash | tidewater, dunmore, jessamine, kittering, ashcombe, juniper, netherby, redhill, upwood, edgecote, glenmorris, hartington, polperro, alderbury, riddlesden, sawley, tollerton; brackenridge, glenhollow, thornbury, bellmoor, dovercourt, gorsebrook, moorcroft, trevose, ambleforth, carrowmore, dunsford, minstead, bramhope, pickering, zouch; farrowgate, fenwick, orrington, westleigh, merriott, rushmere, undercliffe, chillington, meldreth, sawley, wrington |
+| Monthly, quarterly, weekly, calendar-day data | eskerfield, farrowgate, glenhollow, marlowe, oakhanger, rosscarbery, cranleigh, gorsebrook, inglewood, moorcroft, penhallow, selworthy, carrowmore, hollinsclough, merriott, undercliffe, beckhampton, barnack, eyam, grinton, lavenham, tideswell, bramhope, kirkby, langthwaite, orby, pickering, sawley; ivelmoor, northam, elmstead, kelsall, vellacott, brantwick, fallowfield, kilnsey, zeals, ilmington, quenington, yoxford, easthorpe, ilkley, riddlesden, vobster, ashwell; saltash, orrington, upwood, ambleforth, lindridge, rushmere, dunsford, nunney, alfriston, fairlight, gatcombe, wrington; kittering, redhill, glenmorris, polperro, tollerton |
+| Tokyo trading calendar, non-USD books | pellingham, hartsdown, deverell, northcote; ivelmoor, marlowe, oakhanger, pellingham, saltash, ulverston, elmstead, hartsdown, kelsall, langridge, orrington, selworthy, upwood, westleigh, carrowmore, deverell, edgecote, hollinsclough, pennard, wolvercote, beckhampton, aldwincle, barnack, chedworth, eyam, grinton, ilmington, lavenham, quenington, shilstone, tideswell, buckden, chillington, kirkby, langthwaite, northcote, orby, quorndon, uplyme, vobster, ashwell |
+| Gaps, a late asset, a stale asset, assets that end early | calloway, farrowgate, rosscarbery, moorcroft, penhallow, redhill, yelverton, pennard, aldwincle, uffington, northcote, orby, uplyme; brackenridge, oakhanger, elmstead, inglewood, yarcombe, ilmington, easthorpe, vobster, zouch; northam, inglewood, langthwaite; rosscarbery, fenwick, upwood, lindridge, buckden, gatcombe, ilkley, pickering, ashwell |
+| Appraisal smoothing | eskerfield, ivelmoor, northam, cranleigh, elmstead, inglewood, kelsall, vellacott, brantwick, fallowfield, kilnsey, zeals, barnack, bramhope, easthorpe, ilkley, orby, vobster, ashwell |
+| Long/short, leverage, 400 names, a cash sleeve | harrowby, lowther, quenby, thornbury, dovercourt, langridge, yelverton, abbotsbury, aldwincle, hendon, quorndon; quenby, whitlock, netherby, westleigh, ottercombe, abbotsbury; lowther, langridge; dunmore, varley, quarrington, zetland, dalbury |
+| Returns in percent, a repeated date, a text column, weights as a column | ulverston, penhallow, eyam, alfriston; yarrowby, vellacott, nunney; zennor, yelverton, yoxford; whitlock, trevose |
+| A fat-finger outlier, day-first dates, a -100% delisting, a duplicated column | dovercourt, hartsdown, redhill, polperro; juniper, selworthy; kelsall, moorcroft, ravenglass; langridge, zetland |
+| A second vendor's returns file, long form (`vendor_pair`) | tidewater, calloway, eskerfield, ivelmoor, marlowe, oakhanger, quenby, saltash, ulverston, varley, alderbury, bramhope, chillington, dalbury, easthorpe, fairlight, gatcombe, hendon, ilkley, kirkby, langthwaite, meldreth, northcote, orby, pickering, quorndon, riddlesden, sawley, tollerton, uplyme, vobster, wrington, yealmpton, zouch, ashwell |
