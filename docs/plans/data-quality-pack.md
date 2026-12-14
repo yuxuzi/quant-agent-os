@@ -15,7 +15,7 @@ format, strict mypy, pytest) on every supported Python. It depends on the [panda
 plan](quant-toolbox-quality-frame.md) (`qf.check`, `qf.fix`, `qf.Rules`, `qf.run`), on 1.1 step 2b's
 features, and on [the comparison plan](quant-toolbox-compare.md) for its `compare` component.
 
-Status (2026-12-12): accepted; the owner took the decisions below. Not started.
+Status (2026-12-14): done for 1.0.8, K1 to K5 (#195, #196, #200, #203, #204, #208); K6, publishing, waits for the owner at release. P-3 is deferred to 1.1.
 
 ## Why a pack, and not a command inside Quant Toolbox
 

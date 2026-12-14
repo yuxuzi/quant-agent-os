@@ -10,7 +10,7 @@ rules: numpy is the only required dependency
 ([decision 0035](../decisions/0035-what-1.0-promises.md)). Like `qf.check`, it never changes the
 data it reads.
 
-Status (2026-12-12): accepted; the owner took the decisions below. Not started.
+Status (2026-12-14): done for 1.0.8, C1 to C5 (#194, #197, #198, #199, #201) and the fix round after the census round (#207).
 
 ## Why
 
