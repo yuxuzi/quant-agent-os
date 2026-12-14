@@ -8,8 +8,11 @@ writes, under ``<root>/<slug>/``:
 - ``<slug>_weights.csv``: the book's weights, a dated row (or a column of assets as rows);
 - ``<slug>_signal.csv``: for ``signal`` funds, a trailing-return score, dates by assets;
 - ``<slug>_holdings.csv``: for ``text_column`` funds, holdings with a sector name per asset;
+- ``<slug>_vendor_returns.csv``: for ``vendor_pair`` funds, a second vendor's returns in long form
+  (``date,id,value``), with the planted differences described under ``vendor_plan``;
 - ``report.toml``: the fund's report brand;
-- ``known_answers.json``: figures computed here with numpy alone, where they are well defined.
+- ``known_answers.json``: figures computed here with numpy alone, where they are well defined; for
+  ``vendor_pair`` funds, the planted causes, the renames, and the five planted real breaks.
 
 The quirks a fund can have:
 
@@ -62,6 +65,8 @@ The quirks a fund can have:
 ``header_notes``    The NAV file has two title lines above its header and a ``Source:`` line below
 ``restated_row``    The NAV file repeats one date: first a wrong value, then the administrator's
                     restatement (the truth) on the next row
+``vendor_pair``     A second vendor's returns file, long form, with renamed ids and five planted
+                    real breaks; the systematic differences are chosen by ``vendor_plan``
 ==================  ==========================================================================
 
 Usage: ``python census_build.py OUT_DIR`` builds every fund.
@@ -69,6 +74,7 @@ Usage: ``python census_build.py OUT_DIR`` builds every fund.
 
 from __future__ import annotations
 
+import csv
 import json
 import sys
 import tomllib
@@ -85,6 +91,18 @@ END = pd.Timestamp("2026-11-30")
 DEFAULT_SEED = 2026
 MISFILED = frozenset({"stale_run", "split_unadjusted", "zero_for_missing", "reverse_split"})
 PERIODS_PER_YEAR = {"D": 252, "D365": 365, "W": 52, "M": 12, "Q": 4}
+# The systematic differences a vendor pair can plant, in the order the answers list them.
+VENDOR_CAUSES = (
+    "percent_units",
+    "month_start_dates",
+    "one_day_lag",
+    "restated_date",
+    "zeros_for_blanks",
+)
+VENDOR_BREAKS = 5  # real breaks planted per vendor pair, on cells no cause explains
+VENDOR_SCALE = 100.0  # percent units: 0.12 for 0.12% is written 12.0
+RESTATED_OFFSET = 0.01  # the restated date's first posting is this far (a fraction) off
+BLANK_QUIRKS = frozenset({"gaps", "late_asset", "early_end", "stale_asset"})
 SECTORS = ("Energy", "Materials", "Industrials", "Health Care", "Financials", "Technology")
 # Tokyo's fixed-date holidays (month, day); a business day on one of them is not a trading day.
 TOKYO_HOLIDAYS = frozenset(
@@ -234,6 +252,146 @@ def _known(
     return known
 
 
+def vendor_plan(specs: list[FundSpec] | None = None) -> dict[str, tuple[str, ...]]:
+    """The systematic differences each vendor pair plants, by fund slug, in file order.
+
+    Each cause is planted at a share of the pairs it can apply to, counted in file order: percent
+    units at every other pair; a one-day lag at every other daily pair; a restated date at two in
+    three pairs; month-start dates at every monthly pair; zeros for blanks at every pair whose fund
+    has blanks. Every pair also gets the id rename and the five real breaks.
+    """
+    seen = dict.fromkeys(VENDOR_CAUSES, 0)
+    plan: dict[str, tuple[str, ...]] = {}
+    for spec in specs if specs is not None else load_funds():
+        if "vendor_pair" not in spec.quirks:
+            continue
+        chosen: set[str] = set()
+        if spec.frequency == "M":
+            chosen.add("month_start_dates")
+        if spec.frequency in ("D", "D365"):
+            seen["one_day_lag"] += 1
+            if seen["one_day_lag"] % 2 == 1:
+                chosen.add("one_day_lag")
+        seen["percent_units"] += 1
+        if seen["percent_units"] % 2 == 1:
+            chosen.add("percent_units")
+        seen["restated_date"] += 1
+        if seen["restated_date"] % 3 != 0:
+            chosen.add("restated_date")
+        if BLANK_QUIRKS & set(spec.quirks):
+            chosen.add("zeros_for_blanks")
+        plan[spec.slug] = tuple(cause for cause in VENDOR_CAUSES if cause in chosen)
+    return plan
+
+
+def _vendor(
+    spec: FundSpec,
+    folder: Path,
+    values: np.ndarray,
+    dates: pd.DatetimeIndex,
+    assets: list[str],
+    seed: int,
+) -> dict[str, Any]:
+    """Write a second vendor's returns for one fund, and return the pair's known answers.
+
+    The vendor's base is the fund's own returns file (the same blanks, the same ids before the
+    rename), so every difference between the two files is one the answers name.
+    """
+    plan = vendor_plan()
+    causes = plan[spec.slug]
+    index = list(plan).index(spec.slug)
+    lag = 1 if "one_day_lag" in causes else 0
+    scale = VENDOR_SCALE if "percent_units" in causes else 1.0
+    rows = len(dates) - lag  # a lagged vendor stamps each return one period later
+    source_dates = dates[:rows]
+    stamps = dates[lag:]
+    if "month_start_dates" in causes:
+        labels = list(stamps.to_period("M").to_timestamp().strftime("%Y-%m-%d"))
+    else:
+        labels = list(stamps.strftime("%Y-%m-%d"))
+    style = "suffix" if index % 2 == 0 else "code"
+    ids = [f"{asset} US Equity" if style == "suffix" else f"V{asset}" for asset in assets]
+
+    vendor = values[:rows] * scale
+    zeros = int(np.isnan(vendor).sum()) if "zeros_for_blanks" in causes else 0
+    restated = rows // 2 if "restated_date" in causes else None
+
+    rng = np.random.default_rng([seed, sum(map(ord, spec.slug)), 7])
+    delta = min(0.25, max(0.05, 4.0 * spec.vol / np.sqrt(spec.periods_per_year)))
+    candidates = [
+        (r, c)
+        for r in range(rows)
+        if r != restated
+        for c in range(len(assets))
+        if not np.isnan(values[r, c])
+    ]
+    picked = sorted(rng.choice(len(candidates), VENDOR_BREAKS, replace=False).tolist())
+    breaks = []
+    for k in picked:
+        r, c = candidates[k]
+        sign = float(rng.choice([-1.0, 1.0]))
+        vendor[r, c] = vendor[r, c] + sign * delta * scale
+        breaks.append(
+            {
+                "date": source_dates[r].strftime("%Y-%m-%d"),
+                "asset": assets[c],
+                "vendor_date": labels[r],
+                "vendor_id": ids[c],
+                "ours": float(values[r, c]),
+                "vendor": round(float(vendor[r, c]), 8),
+                "delta": round(sign * delta, 8),
+            }
+        )
+
+    written = 0
+    with (folder / f"{spec.slug}_vendor_returns.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as handle:
+        out = csv.writer(handle)
+        out.writerow(["date", "id", "value"])
+        for r in range(rows):
+            postings = [vendor[r]]
+            if r == restated:  # the first posting is wrong; the restatement follows it
+                wrong = vendor[r] + RESTATED_OFFSET * scale
+                postings = [np.where(np.isnan(vendor[r]), np.nan, wrong), vendor[r]]
+            for posting in postings:
+                for c, value in enumerate(posting):
+                    if np.isnan(value):
+                        if "zeros_for_blanks" in causes:
+                            out.writerow([labels[r], ids[c], "0.00000000"])
+                        else:
+                            out.writerow([labels[r], ids[c], ""])
+                    else:
+                        out.writerow([labels[r], ids[c], f"{value:.8f}"])
+                    written += 1
+    answers: dict[str, Any] = {
+        "file": f"{spec.slug}_vendor_returns.csv",
+        "rows": written,
+        "planted": list(causes),
+        "renames": {
+            "style": style,
+            "rule": "' US Equity' appended" if style == "suffix" else "'V' prefixed",
+            "example": [assets[0], ids[0]],
+        },
+        "breaks": breaks,
+    }
+    if "percent_units" in causes:
+        answers["percent_units"] = {"scale": VENDOR_SCALE, "rule": "written in percent"}
+    if "month_start_dates" in causes:
+        answers["month_start_dates"] = {"rule": "dated the first day of the period's month"}
+    if lag:
+        answers["one_day_lag"] = {"periods": 1, "rule": "each return stamped one period later"}
+    if restated is not None:
+        answers["restated_date"] = {
+            "date": labels[restated],
+            "first_posting_offset": RESTATED_OFFSET,
+            "rule": "posted twice: first with the offset, then the restatement (the truth)",
+        }
+    if "zeros_for_blanks" in causes:
+        answers["zeros_for_blanks"] = {"count": zeros, "rule": "blank returns written as 0.0"}
+    return answers
+
+
 def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str, Any]:
     """Write one fund's files under ``out / spec.slug`` and return its known answers."""
     rng = np.random.default_rng([seed, sum(map(ord, spec.slug))])
@@ -333,6 +491,12 @@ def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str,
     # Round 1.1c's habits corrupt filed values without blanking them; the answers stay the truth.
     truth = full if MISFILED & set(spec.quirks) else values
     known = _known(spec, fund, truth, weights)
+    if "vendor_pair" in spec.quirks:
+        if set(spec.quirks) & (MISFILED | {"ticker_change", "ticker_chain", "ticker_overlap"}):
+            raise ValueError(
+                f"{spec.slug}: a vendor pair needs a returns file that is not misfiled"
+            )
+        known["vendor_pair"] = _vendor(spec, folder, values, dates, assets, seed)
     (folder / "known_answers.json").write_text(
         json.dumps(known, indent=2, sort_keys=True), encoding="utf-8"
     )

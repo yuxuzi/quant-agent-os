@@ -1,4 +1,4 @@
-# The census: 50 fictional funds, one per business shape, each with the data habits such a fund has.
+# The census: 125 fictional funds, one per business shape, each with the data habits such a fund has.
 # Every name and number is generated. `quirks` are the habits the generator plants (census_build.py
 # says what each one does); `signal` funds also publish a cross-sectional score to study and backtest.
 #
@@ -13,7 +13,7 @@ frequency = "D"
 years = 6
 assets = 30
 vol = 0.14
-quirks = ["fat_tails"]
+quirks = ["fat_tails", "vendor_pair"]
 signal = true
 accent = "#0b3d91"
 
@@ -38,7 +38,7 @@ frequency = "D"
 years = 5
 assets = 25
 vol = 0.07
-quirks = ["gaps"]
+quirks = ["gaps", "vendor_pair"]
 accent = "#065f46"
 
 [[fund]]
@@ -62,7 +62,7 @@ frequency = "M"
 years = 10
 assets = 15
 vol = 0.04
-quirks = ["smoothed"]
+quirks = ["smoothed", "vendor_pair"]
 accent = "#1e3a8a"
 
 [[fund]]
@@ -111,7 +111,7 @@ frequency = "Q"
 years = 12
 assets = 6
 vol = 0.08
-quirks = ["smoothed"]
+quirks = ["smoothed", "vendor_pair"]
 accent = "#166534"
 
 [[fund]]
@@ -161,7 +161,7 @@ frequency = "M"
 years = 9
 assets = 9
 vol = 0.07
-quirks = []
+quirks = ["vendor_pair"]
 accent = "#7f1d1d"
 
 [[fund]]
@@ -185,7 +185,7 @@ frequency = "M"
 years = 14
 assets = 12
 vol = 0.09
-quirks = ["late_asset"]
+quirks = ["late_asset", "vendor_pair"]
 accent = "#0f766e"
 
 [[fund]]
@@ -210,7 +210,7 @@ frequency = "D"
 years = 4
 assets = 15
 vol = 0.05
-quirks = ["leverage", "long_short"]
+quirks = ["leverage", "long_short", "vendor_pair"]
 accent = "#3730a3"
 
 [[fund]]
@@ -234,7 +234,7 @@ frequency = "W"
 years = 6
 assets = 10
 vol = 0.20
-quirks = []
+quirks = ["vendor_pair"]
 accent = "#9d174d"
 
 [[fund]]
@@ -259,7 +259,7 @@ frequency = "D"
 years = 5
 assets = 30
 vol = 0.05
-quirks = ["percent_units"]
+quirks = ["percent_units", "vendor_pair"]
 accent = "#1e40af"
 
 [[fund]]
@@ -271,7 +271,7 @@ frequency = "D"
 years = 6
 assets = 6
 vol = 0.12
-quirks = ["cash_asset", "positive_skew"]
+quirks = ["cash_asset", "positive_skew", "vendor_pair"]
 accent = "#b91c1c"
 
 [[fund]]
@@ -1234,3 +1234,310 @@ vol = 0.08
 quirks = ["ticker_overlap", "restated_row", "early_end"]
 signal = true
 accent = "#6b21a8"
+
+[[fund]]
+slug = "alderbury"
+name = "Alderbury Systematic Macro"
+kind = "Systematic macro across rates and FX futures"
+currency = "USD"
+frequency = "D"
+years = 7
+assets = 16
+vol = 0.1
+quirks = ["fat_tails", "vendor_pair"]
+signal = true
+accent = "#1e3a8a"
+
+[[fund]]
+slug = "bramhope"
+name = "Bramhope Credit Opportunities"
+kind = "Opportunistic credit, mostly senior loans"
+currency = "USD"
+frequency = "M"
+years = 9
+assets = 18
+vol = 0.06
+quirks = ["jumps", "smoothed", "vendor_pair"]
+accent = "#7f1d1d"
+
+[[fund]]
+slug = "chillington"
+name = "Chillington Dividend Growth"
+kind = "Long-only dividend growth equity, 35 names"
+currency = "GBP"
+frequency = "D"
+years = 6
+assets = 35
+vol = 0.13
+quirks = ["crash", "vendor_pair"]
+signal = true
+accent = "#166534"
+
+[[fund]]
+slug = "dalbury"
+name = "Dalbury Enhanced Cash"
+kind = "Enhanced cash, short duration, one sleeve held flat"
+currency = "USD"
+frequency = "D"
+years = 4
+assets = 10
+vol = 0.02
+quirks = ["cash_asset", "vendor_pair"]
+accent = "#0e7490"
+
+[[fund]]
+slug = "easthorpe"
+name = "Easthorpe Private Credit"
+kind = "Mid-market direct lending, appraised quarterly"
+currency = "USD"
+frequency = "Q"
+years = 10
+assets = 12
+vol = 0.07
+quirks = ["smoothed", "late_asset", "vendor_pair"]
+accent = "#9a3412"
+
+[[fund]]
+slug = "fairlight"
+name = "Fairlight Commodity Carry"
+kind = "Commodity carry on 18 futures, marked on Fridays"
+currency = "USD"
+frequency = "W"
+years = 6
+assets = 18
+vol = 0.19
+quirks = ["positive_skew", "vendor_pair"]
+accent = "#854d0e"
+
+[[fund]]
+slug = "gatcombe"
+name = "Gatcombe Listed Infrastructure"
+kind = "Listed infrastructure, 40 names"
+currency = "USD"
+frequency = "W"
+years = 8
+assets = 40
+vol = 0.14
+quirks = ["early_end", "vendor_pair"]
+accent = "#3f6212"
+
+[[fund]]
+slug = "hendon"
+name = "Hendon Market Neutral"
+kind = "Pairs-based equity market neutral, long and short"
+currency = "USD"
+frequency = "D"
+years = 5
+assets = 60
+vol = 0.04
+quirks = ["long_short", "vendor_pair"]
+signal = true
+accent = "#581c87"
+
+[[fund]]
+slug = "ilkley"
+name = "Ilkley Secondaries"
+kind = "Secondary stakes in private funds, appraised quarterly"
+currency = "USD"
+frequency = "Q"
+years = 12
+assets = 14
+vol = 0.08
+quirks = ["smoothed", "early_end", "vendor_pair"]
+accent = "#0f766e"
+
+[[fund]]
+slug = "kirkby"
+name = "Kirkby Sovereign Mandate"
+kind = "Sovereign mandate in hedged government bonds"
+currency = "CHF"
+frequency = "M"
+years = 10
+assets = 8
+vol = 0.05
+quirks = ["vendor_pair"]
+accent = "#7c3aed"
+
+[[fund]]
+slug = "langthwaite"
+name = "Langthwaite Asset Allocation"
+kind = "Multi-asset allocation across six sleeves, monthly"
+currency = "AUD"
+frequency = "M"
+years = 8
+assets = 6
+vol = 0.08
+quirks = ["stale_asset", "vendor_pair"]
+accent = "#be123c"
+
+[[fund]]
+slug = "meldreth"
+name = "Meldreth Index Overlay"
+kind = "Covered-call overlay on a broad equity index"
+currency = "USD"
+frequency = "D"
+years = 6
+assets = 10
+vol = 0.12
+quirks = ["crash", "vendor_pair"]
+accent = "#1d4ed8"
+
+[[fund]]
+slug = "northcote"
+name = "Northcote Japanese Value"
+kind = "Japanese value equity on the Tokyo calendar"
+currency = "JPY"
+frequency = "D"
+years = 6
+assets = 45
+vol = 0.15
+quirks = ["exchange_holidays", "gaps", "vendor_pair"]
+signal = true
+accent = "#b45309"
+
+[[fund]]
+slug = "orby"
+name = "Orby Cross-Border Lending"
+kind = "Trade finance lending in Swedish krona, marked monthly"
+currency = "SEK"
+frequency = "M"
+years = 7
+assets = 12
+vol = 0.05
+quirks = ["smoothed", "gaps", "vendor_pair"]
+accent = "#047857"
+
+[[fund]]
+slug = "pickering"
+name = "Pickering Special Situations"
+kind = "Special situations credit, 24 positions"
+currency = "USD"
+frequency = "M"
+years = 6
+assets = 24
+vol = 0.09
+quirks = ["jumps", "early_end", "vendor_pair"]
+accent = "#991b1b"
+
+[[fund]]
+slug = "quorndon"
+name = "Quorndon Nordic Long/Short"
+kind = "Nordic equity long/short, 50 names"
+currency = "DKK"
+frequency = "D"
+years = 5
+assets = 50
+vol = 0.11
+quirks = ["long_short", "vendor_pair"]
+signal = true
+accent = "#155e75"
+
+[[fund]]
+slug = "riddlesden"
+name = "Riddlesden Gold Royalties"
+kind = "Royalty streams on gold miners, marked quarterly"
+currency = "USD"
+frequency = "Q"
+years = 10
+assets = 9
+vol = 0.16
+quirks = ["fat_tails", "vendor_pair"]
+accent = "#a16207"
+
+[[fund]]
+slug = "sawley"
+name = "Sawley Frontier Rates"
+kind = "Frontier-market local bonds across 14 markets"
+currency = "USD"
+frequency = "M"
+years = 9
+assets = 14
+vol = 0.12
+quirks = ["fat_tails", "crash", "vendor_pair"]
+accent = "#6d28d9"
+
+[[fund]]
+slug = "tollerton"
+name = "Tollerton Agricultural Trend"
+kind = "Agricultural futures trend, 12 markets, every calendar day"
+currency = "USD"
+frequency = "D365"
+years = 4
+assets = 12
+vol = 0.22
+quirks = ["fat_tails", "vendor_pair"]
+signal = true
+accent = "#365314"
+
+[[fund]]
+slug = "uplyme"
+name = "Uplyme Short-Dated Credit"
+kind = "Short-dated corporate credit, 30 bonds"
+currency = "EUR"
+frequency = "D"
+years = 4
+assets = 30
+vol = 0.03
+quirks = ["gaps", "vendor_pair"]
+accent = "#0c4a6e"
+
+[[fund]]
+slug = "vobster"
+name = "Vobster Lifestyle Property"
+kind = "Student and senior housing, appraised"
+currency = "GBP"
+frequency = "Q"
+years = 9
+assets = 10
+vol = 0.07
+quirks = ["smoothed", "late_asset", "vendor_pair"]
+accent = "#78350f"
+
+[[fund]]
+slug = "wrington"
+name = "Wrington Sector Rotation"
+kind = "Equity sector rotation across 11 sectors"
+currency = "USD"
+frequency = "W"
+years = 5
+assets = 11
+vol = 0.13
+quirks = ["crash", "vendor_pair"]
+signal = true
+accent = "#312e81"
+
+[[fund]]
+slug = "yealmpton"
+name = "Yealmpton Tail Hedge"
+kind = "Put-spread tail hedge, marked daily"
+currency = "USD"
+frequency = "D"
+years = 3
+assets = 6
+vol = 0.28
+quirks = ["positive_skew", "vendor_pair"]
+accent = "#be185d"
+
+[[fund]]
+slug = "zouch"
+name = "Zouch Emerging Consumer"
+kind = "Emerging-market consumer equity, 60 names"
+currency = "USD"
+frequency = "D"
+years = 6
+assets = 60
+vol = 0.17
+quirks = ["jumps", "late_asset", "vendor_pair"]
+accent = "#075985"
+
+[[fund]]
+slug = "ashwell"
+name = "Ashwell Clean Energy"
+kind = "Renewable project equity, appraised quarterly"
+currency = "EUR"
+frequency = "Q"
+years = 8
+assets = 9
+vol = 0.09
+quirks = ["early_end", "smoothed", "vendor_pair"]
+accent = "#15803d"

@@ -37,7 +37,7 @@ EXPECTED = {"returns": "wide", "nav": "wide", "signal": "wide", "holdings": "cro
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """All 100 census funds, built once under a temporary directory."""
+    """All 125 census funds, built once under a temporary directory."""
     root = tmp_path_factory.mktemp("census_shapes")
     census_build.build(root)
     return root
@@ -98,7 +98,7 @@ def test_every_census_file_is_read_as_its_shape(built: Path) -> None:
         if reading.kind != want:
             mismatches.append(f"{path.name}: {reading.kind}, not {want} ({reading.reason})")
     assert not mismatches, "\n".join(mismatches)
-    assert len(files(built)) >= 100 * 3  # returns, NAV, and weights for every fund
+    assert len(files(built)) >= 125 * 3  # returns, NAV, and weights for every fund
 
 
 def test_weights_filed_as_a_column_name_the_asset_as_the_id(built: Path) -> None:
