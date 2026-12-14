@@ -15,7 +15,12 @@ from typing import Any
 
 from .config import Config
 
-NOTEBOOKS = ("01_explore", "02_fix_and_save_rules", "03_compare_versions")
+NOTEBOOKS = (
+    "01_explore",
+    "02_fix_and_save_rules",
+    "03_compare_versions",{% if 'compare' in components %}
+    "03_compare_sources",{% endif %}
+)
 KERNELSPEC = {"name": "python3", "display_name": "Python 3", "language": "python"}
 MARKER = "# %%"
 

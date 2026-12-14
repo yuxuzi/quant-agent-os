@@ -1,0 +1,68 @@
+# %% [markdown]
+# # Compare two sources
+#
+# `qf.compare` lines up a firm's prices with a vendor's file of the same days, names the systematic
+# differences (a scale, a lag, a sign, an offset), and counts the cells that still break. Here the
+# two are `data/sample/pair_ours.csv` and `data/sample/pair_vendor.csv`: the firm's closes, and a
+# vendor's file that reports one name in cents, prints another a day late, and differs on five days.
+# Run it as a script with `uv run python notebooks/03_compare_sources.py`.
+
+# %%
+from pathlib import Path
+
+import pandas as pd
+from quant_toolbox.quality import frame as qf
+
+ROOT = Path.cwd() if (Path.cwd() / "config.toml").is_file() else Path.cwd().parent
+SAMPLE = ROOT / "data" / "sample"
+ours = pd.read_csv(SAMPLE / "pair_ours.csv", index_col=0, parse_dates=True)
+vendor = pd.read_csv(SAMPLE / "pair_vendor.csv", index_col=0, parse_dates=True)
+ids = {f"{name} US Equity": name for name in ours.columns}
+
+# %% [markdown]
+# ## The shape of each side
+#
+# `qf.shape` says what each table is without changing it: here both are wide, dates by ids.
+
+# %%
+print(qf.shape(vendor))
+
+# %% [markdown]
+# ## What differs, and why
+#
+# With the vendor's ids renamed to ours, `compare` names the causes before it counts anything. The
+# scale and the lag are systematic; the breaks are what is left after them.
+
+# %%
+comparison = qf.compare(ours, vendor, ids=ids)
+print(comparison.headline())
+print("\n".join(comparison.cause_lines()))
+print(comparison.structure.lines())
+
+# %% [markdown]
+# ## Applying the causes that explain most of a column
+#
+# `normalize=True` applies the scale, sign, and lag causes that explain at least 95% of a column's
+# cells, and compares again. Offsets and restatements are named, never applied. What remains are
+# the real breaks.
+
+# %%
+normalized = qf.compare(ours, vendor, ids=ids, normalize=True)
+print(normalized.headline())
+print(normalized.breaks)
+
+# %% [markdown]
+# ## The pair's settings
+#
+# `run` compares a declared pair with its settings. To keep this one, add it to `config.toml`:
+#
+# ```toml
+# [[compare]]
+# left = "prices"
+# right = "vendor"
+# ids = { "AAA US Equity" = "AAA" }   # one line per name the vendor uses
+# dates = "exact"
+# atol = 1e-6
+# rtol = 1e-4
+# normalize = true
+# ```

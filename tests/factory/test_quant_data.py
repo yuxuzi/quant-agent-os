@@ -25,10 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "acme_dq"
 
 
-@pytest.fixture(scope="module")
-def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """One rendered project for the module; each test reads it, and none writes to it."""
-    out = tmp_path_factory.mktemp("quant-data")
+def _render(out: Path, spec_extra: dict[str, object] | None = None) -> Path:
     spec = AppSpec.model_validate(
         {
             "name": "acme-dq",
@@ -37,10 +34,24 @@ def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
             "description": "Acme data quality",
             "output_dir": str(out),
             "quant_agent_os_source": str(ROOT),
+            **(spec_extra or {}),
         }
     )
     report = AppFactory(PytemplateUvScaffolder()).create(spec, run_checks=False)
-    yield Path(report.project_path)
+    return Path(report.project_path)
+
+
+@pytest.fixture(scope="module")
+def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """One rendered project for the module, with the compare component on (the default); each
+    test reads it, and none writes to it."""
+    yield _render(tmp_path_factory.mktemp("quant-data"))
+
+
+@pytest.fixture(scope="module")
+def project_without_compare(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """One rendered project with the compare component deselected: its spec sets components."""
+    yield _render(tmp_path_factory.mktemp("quant-data-off"), {"components": []})
 
 
 def _tool(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -107,9 +118,34 @@ def test_the_project_has_the_pieces_it_promises(project: Path) -> None:
         "notebooks/01_explore.py",
         "notebooks/02_fix_and_save_rules.py",
         "notebooks/03_compare_versions.py",
+        "notebooks/03_compare_sources.py",
+        "tests/test_compare.py",
+        "data/sample/pair_ours.csv",
+        "data/sample/pair_vendor.csv",
         f"{PACKAGE}/notebook.py",
     } <= names
     assert "notebook" in (project / "pyproject.toml").read_text("utf-8")
+
+
+def test_without_the_compare_component_the_pair_files_are_absent(
+    project_without_compare: Path,
+) -> None:
+    names = {
+        path.relative_to(project_without_compare).as_posix()
+        for path in project_without_compare.rglob("*")
+        if path.is_file()
+    }
+
+    assert (
+        not {
+            "notebooks/03_compare_sources.py",
+            "tests/test_compare.py",
+            "data/sample/pair_ours.csv",
+            "data/sample/pair_vendor.csv",
+        }
+        & names
+    )
+    assert "notebooks/03_compare_versions.py" in names
 
 
 def test_the_generated_project_passes_its_own_tests(project: Path) -> None:
@@ -118,14 +154,30 @@ def test_the_generated_project_passes_its_own_tests(project: Path) -> None:
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
 
 
-def test_the_generated_project_passes_ruff_and_its_format_check(project: Path) -> None:
+def test_without_the_compare_component_the_project_passes_its_own_tests(
+    project_without_compare: Path,
+) -> None:
+    done = _tool(project_without_compare, "-m", "pytest", "-q", "-p", "no:cacheprovider")
+
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+
+
+@pytest.mark.parametrize("which", ["project", "project_without_compare"])
+def test_the_generated_project_passes_ruff_and_its_format_check(
+    which: str, request: pytest.FixtureRequest
+) -> None:
+    project = request.getfixturevalue(which)
     for command in (["check", "."], ["format", "--check", "."]):
         done = _tool(project, "-m", "ruff", *command)
 
         assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_the_generated_project_passes_strict_mypy(project: Path) -> None:
+@pytest.mark.parametrize("which", ["project", "project_without_compare"])
+def test_the_generated_project_passes_strict_mypy(
+    which: str, request: pytest.FixtureRequest
+) -> None:
+    project = request.getfixturevalue(which)
     done = _tool(project, "-m", "mypy", PACKAGE, "tests")
 
     assert done.returncode == 0, done.stdout + done.stderr

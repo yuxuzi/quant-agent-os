@@ -19,7 +19,7 @@ from quant_toolbox.quality import frame as qf
 
 from . import store
 from .checks import CHECKS
-from .config import Config, Source
+from .config import Config, Pair, Source
 from .rules import load_rules, rules_path
 from .sources import frame_of
 from .store import StoreError
@@ -181,17 +181,71 @@ class SourceRun:
 
 
 @dataclass(frozen=True)
+class PairRun:
+    """What the comparison of one pair found: qf.compare's result, or why it was refused.
+
+    A pair's breaks are its cells that differ or are blank on one side after the pair's
+    normalization. Breaks make it "errors" (exit 1 in run); causes named or columns and dates on
+    one side only make it "warnings"; otherwise it is "clean".
+    """
+
+    left: str
+    right: str
+    comparison: qf.Comparison | None
+    normalize: bool = False
+    refused: str | None = None
+
+    @property
+    def name(self) -> str:
+        """The pair as the reports name it: left, then right."""
+        return f"{self.left}-{self.right}"
+
+    def counts(self) -> dict[str, int]:
+        """Cells compared, cells that agree, breaks, and columns with breaks; zeros when refused."""
+        if self.comparison is None:
+            return {"cells": 0, "agree": 0, "breaks": 0, "columns_with_breaks": 0}
+        cells = int(self.comparison.kinds.to_numpy().size)
+        breaks = int(self.comparison.mask.to_numpy().sum())
+        broken = int(self.comparison.mask.any(axis=0).sum())
+        return {
+            "cells": cells,
+            "agree": cells - breaks,
+            "breaks": breaks,
+            "columns_with_breaks": broken,
+        }
+
+    @property
+    def status(self) -> str:
+        """refused, errors, warnings, or clean."""
+        if self.comparison is None:
+            return "refused"
+        if self.counts()["breaks"]:
+            return "errors"
+        structure = self.comparison.structure
+        if self.comparison.causes or structure.columns_left_only or structure.columns_right_only:
+            return "warnings"
+        if structure.dates_left_only or structure.dates_right_only:
+            return "warnings"
+        return "clean"
+
+
+@dataclass(frozen=True)
 class RunResult:
-    """What `run` found across the sources, in config.toml's order."""
+    """What `run` found across the sources and the pairs, in config.toml's order."""
 
     sources: tuple[SourceRun, ...]
+    pairs: tuple[PairRun, ...] = ()
 
     @property
     def exit_code(self) -> int:
-        """2 if any source was refused, else 1 if any error finding fired, else 0."""
-        if any(item.check is None for item in self.sources):
+        """2 if any source or pair was refused, 1 if any error finding or break fired, else 0."""
+        if any(item.check is None for item in self.sources) or any(
+            item.status == "refused" for item in self.pairs
+        ):
             return 2
-        if any(item.status == "errors" for item in self.sources):
+        if any(item.status == "errors" for item in self.sources) or any(
+            item.status == "errors" for item in self.pairs
+        ):
             return 1
         return 0
 
@@ -237,5 +291,64 @@ def _joined(reason: str, note: str | None) -> str:
 
 
 def run_sources(config: Config) -> RunResult:
-    """`run`: check every source of config.toml, in order; a failing source is recorded."""
-    return RunResult(tuple(run_source(config, source) for source in config.sources))
+    """`run`: check every source of config.toml, in order, then compare every declared pair."""
+    return RunResult(
+        tuple(run_source(config, source) for source in config.sources),
+        tuple(compare_pair(config, pair) for pair in config.pairs),
+    )
+
+
+def _current_frame(config: Config, source: Source) -> Any:
+    """The frame of the current version of ``source``, as `check` and `explore` read it."""
+    name, version = store.locate(config, source, delivery=None, number=None)
+    raw = store.read_version(config, source, delivery=name, number=version)
+    return frame_of(raw, source)
+
+
+def compare_frames(
+    config: Config, pair: Pair | None, left: str, right: str, *, normalize: bool = False
+) -> PairRun:
+    """Compare the current versions of two sources with a pair's settings (or qf's defaults).
+
+    ``normalize`` applies the scale, sign, and lag causes whatever the pair says; a refusal is
+    recorded in the run, not raised.
+    """
+    settings = pair or Pair(left=left, right=right)
+    applied = normalize or settings.normalize
+    try:
+        comparison = qf.compare(
+            _current_frame(config, config.source(left)),
+            _current_frame(config, config.source(right)),
+            ids=dict(settings.ids) or None,
+            dates=settings.dates,
+            atol=settings.atol,
+            rtol=settings.rtol,
+            normalize=applied,
+        )
+        return PairRun(left, right, comparison, normalize=applied)
+    except ValueError as error:
+        return PairRun(left, right, None, normalize=applied, refused=str(error))
+    except Exception as error:  # not a refusal, but the other pairs still run and are reported
+        return PairRun(
+            left,
+            right,
+            None,
+            normalize=applied,
+            refused=f"{type(error).__name__}: {error}",
+        )
+
+
+def compare_pair(config: Config, pair: Pair) -> PairRun:
+    """Compare one declared pair with its own settings, for `run`."""
+    return compare_frames(config, pair, pair.left, pair.right)
+
+
+def diff_versions(
+    config: Config, source: Source, number_a: int, number_b: int, *, delivery: str | None
+) -> tuple[qf.Comparison, list[Change]]:
+    """qf.compare of two versions of one source, with the change list recorded for version B."""
+    name, _ = store.locate(config, source, delivery=delivery, number=None)
+    folder = store.delivery_folder(config, source, name)
+    first = frame_of(Versions(folder).read(number_a), source)
+    second = frame_of(Versions(folder).read(number_b), source)
+    return qf.compare(first, second), Versions(folder).changes(number_b)

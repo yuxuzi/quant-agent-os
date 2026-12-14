@@ -1,0 +1,155 @@
+"""The compare component: a planted vendor pair, its causes named, its breaks counted.
+
+The pair is ``data/sample/pair_ours.csv`` (the firm's closes) and ``data/sample/pair_vendor.csv``
+(a vendor's file of the same days, with a scale on AAA, a one-day lag on BBB, five real breaks on
+DDD, and one trailing day). A test copies the sample, declares the two sources and their pair in a
+config of its own, and never writes to the project.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from {{ package_name }} import store
+from {{ package_name }}.cli import app
+from {{ package_name }}.config import Config, load_config
+from {{ package_name }}.pipeline import PairRun, compare_pair
+
+PROJECT_HEADER = """
+[project]
+data = "data"
+reports = "reports"
+"""
+PAIR_CONFIG = """
+[[source]]
+name = "ours"
+inbox = "data/sample/pair_ours.csv"
+rules = "rules/ours.toml"
+
+[[source]]
+name = "vendor"
+inbox = "data/sample/pair_vendor.csv"
+rules = "rules/vendor.toml"
+
+[[compare]]
+left = "ours"
+right = "vendor"
+ids."AAA US Equity" = "AAA"
+ids."BBB US Equity" = "BBB"
+ids."CCC US Equity" = "CCC"
+ids."DDD US Equity" = "DDD"
+dates = "exact"
+atol = 1e-6
+rtol = 1e-4
+normalize = NORMALIZE
+"""
+
+
+def _pair_config(workdir: Path, *, normalize: bool) -> Path:
+    """The sample's config with the two sources and their pair, both ingested and current."""
+    text = PROJECT_HEADER + PAIR_CONFIG.replace("NORMALIZE", "true" if normalize else "false")
+    path = workdir / "config.toml"
+    path.write_text(text, "utf-8")
+    config = load_config(path)
+    for name in ("ours", "vendor"):
+        source = config.source(name)
+        for file in store.inbox_files(config, source):
+            delivery, original, _ = store.ingest(config, source, file)
+            store.promote(config, source, original.number, delivery=delivery)
+    return path
+
+
+def _compare(workdir: Path, *, normalize: bool) -> PairRun:
+    config: Config = load_config(_pair_config(workdir, normalize=normalize))
+    pair = config.pair("ours", "vendor")
+    assert pair is not None
+    return compare_pair(config, pair)
+
+
+def test_the_planted_causes_are_named_and_not_applied(workdir: Path) -> None:
+    found = _compare(workdir, normalize=False)
+
+    assert found.comparison is not None
+    named = {(cause.kind, cause.column) for cause in found.comparison.causes}
+    assert ("scale", "AAA") in named
+    assert ("lag", "BBB") in named
+    assert not any(cause.applied for cause in found.comparison.causes)
+
+
+def test_without_normalize_the_breaks_are_every_cell_the_causes_move(workdir: Path) -> None:
+    found = _compare(workdir, normalize=False)
+
+    assert found.comparison is not None
+    assert found.status == "errors"
+    assert found.counts()["columns_with_breaks"] == 3  # AAA, BBB, and DDD
+    assert set(found.comparison.breaks["column"]) == {"AAA", "BBB", "DDD"}
+
+
+def test_normalize_applies_only_scale_sign_and_lag_and_keeps_the_real_breaks(
+    workdir: Path,
+) -> None:
+    found = _compare(workdir, normalize=True)
+
+    assert found.comparison is not None
+    applied = [cause for cause in found.comparison.causes if cause.applied]
+    assert {cause.kind for cause in applied} == {"scale", "lag"}
+    assert all(cause.share >= 0.95 for cause in applied)
+    assert all(cause.kind in {"scale", "sign", "lag"} for cause in applied)
+    breaks = found.comparison.breaks
+    assert len(breaks) == 5
+    assert set(breaks["column"]) == {"DDD"}
+    assert found.counts()["breaks"] == 5
+    assert found.status == "errors"
+
+
+def test_run_counts_a_pairs_breaks_in_its_exit_code_and_summary(workdir: Path) -> None:
+    config_path = _pair_config(workdir, normalize=True)
+    done = CliRunner().invoke(app, ["run", "--config", str(config_path)])
+
+    assert done.exit_code == 1, done.output
+    assert "ours-vendor: errors" in done.output
+    summary = json.loads((workdir / "reports" / "summary.json").read_text("utf-8"))
+    (pair,) = summary["pairs"]
+    assert pair["pair"] == "ours-vendor"
+    assert pair["counts"]["breaks"] == 5
+    assert pair["causes"] and all("kind" in cause for cause in pair["causes"])
+    assert "message" not in json.dumps(summary)
+    assert (workdir / "reports" / "ours-vendor.html").is_file()
+
+
+def test_the_compare_command_writes_its_page_and_summary(workdir: Path) -> None:
+    config_path = _pair_config(workdir, normalize=False)
+    html = workdir / "out" / "pair.html"
+    summary = workdir / "out" / "pair.json"
+
+    done = CliRunner().invoke(
+        app,
+        [
+            "compare",
+            "ours",
+            "vendor",
+            "--normalize",
+            "--config",
+            str(config_path),
+            "--html",
+            str(html),
+            "--json",
+            str(summary),
+        ],
+    )
+
+    assert done.exit_code == 1, done.output
+    assert html.is_file()
+    assert json.loads(summary.read_text("utf-8"))["counts"]["breaks"] == 5
+
+
+def test_a_pair_with_an_unknown_source_is_refused_by_name(workdir: Path) -> None:
+    path = _pair_config(workdir, normalize=False)
+    path.write_text(path.read_text("utf-8").replace('right = "vendor"', 'right = "nope"'), "utf-8")
+
+    with pytest.raises(ValueError, match="'nope'"):
+        load_config(path)

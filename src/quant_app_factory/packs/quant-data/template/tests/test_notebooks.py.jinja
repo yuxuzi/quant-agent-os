@@ -47,7 +47,7 @@ def _percent_cells(script: Path) -> list[tuple[str, str]]:
     return [(kind, "\n".join(lines).strip("\n")) for kind, lines in cells]
 
 
-def test_the_three_notebooks_are_the_percent_scripts_in_the_folder() -> None:
+def test_the_notebooks_are_the_percent_scripts_in_the_folder() -> None:
     scripts = sorted(path.stem for path in (PROJECT / "notebooks").glob("*.py"))
 
     assert scripts == sorted(NOTEBOOKS)
