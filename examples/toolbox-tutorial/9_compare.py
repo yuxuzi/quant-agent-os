@@ -67,7 +67,8 @@ print(comparison.breaks.head(5).to_string(index=False))
 
 # %%
 # Normalize. With normalize=True the scale and lag causes that explain at least 95% of a column are
-# applied to the vendor's side, and the cells are compared again. Only those two are applied.
+# applied to the vendor's side, and the cells are compared again (zeros written for blanks are
+# blanked too). The last date, which the lag leaves with no vendor value, is left out with a note.
 normalized = qf.compare(ours, vendor, value="ret", ids=ids, normalize=True)
 print(normalized.headline())
 print("\n".join(f"  {line}" for line in normalized.cause_lines()))

@@ -827,8 +827,8 @@ print("\n".join(comparison.cause_lines()))
 ```text
 117 of 360 cells agree; 2 causes; 243 breaks in 3 columns
 Causes:
-  'us_large': right is left x 100: percent against fractions (100% explained; named, not applied)
-  'europe': right lags left by 1 period: a close against the next morning's print? (100% explained; named, not applied)
+  'us_large': right is left x 100: percent against fractions (100% explained; named; normalize=True applies it)
+  'europe': right lags left by 1 period: a close against the next morning's print? (100% explained; named; normalize=True applies it)
 ```
 
 Two causes explain 240 of the 243 breaks. A scale that holds on every date is one cause, not 120
@@ -836,27 +836,27 @@ breaks, and a one-day lag is named as a lag rather than as a day's disagreement.
 breaks in `treasuries` are the only ones left once the causes are set aside.
 
 **Normalize.** `normalize=True` applies only the scale and lag causes that explain at least 95% of a
-column's cells, to the vendor's side, and compares again. Offsets, restatements, and renames are
-named and never applied:
+column's cells (and zeros a vendor writes for blanks), to the vendor's side, and compares again.
+Offsets, restatements, and renames are named and never applied:
 
 ```python
 normalized = qf.compare(ours, vendor, value="ret", ids=ids, normalize=True)
 ```
 
 ```text
-356 of 360 cells agree; 2 causes; 4 breaks in 2 columns
+354 of 357 cells agree; 2 causes; 3 breaks in 1 column
   'us_large': right is left x 100: percent against fractions (100% explained; applied)
   'europe': right lags left by 1 period: a close against the next morning's print? (100% explained; applied)
 The breaks left, worst first:
 2024-02-12 treasuries  0.000633  0.020633  0.02 31.580057        differ
 2024-03-26 treasuries  0.002237  0.022237  0.02  8.940800        differ
 2024-05-06 treasuries -0.002767  0.017233  0.02  7.227134        differ
-2024-06-14     europe -0.003438       NaN   NaN       NaN missing_right
 ```
 
-The last break is the edge of the shift, not a new difference: normalize moves the vendor's values
-back one date, so the last date has no value to take. The three in `treasuries` are the real breaks
-to take to the vendor.
+The comparison has 357 cells, not 360: normalize moves the vendor's values back one date, so the
+last date has no vendor value to take, and `compare` leaves it out with a note in the structure
+rather than count it as a break. The three in `treasuries` are the real breaks to take to the
+vendor.
 
 **Save the settings.** A nightly job must compare the same way the notebook did. `Rules` keeps the
 settings as a `[compare]` table, with the same save and read as the checks in chapter 7:
@@ -892,12 +892,14 @@ notice = nightly.to_notice(name="vendor-feed", source="nightly job")
 
 ```text
 Comparison of vendor-feed: 2 cause(s), 3 column(s) with breaks
-  cause scale: right is left x 100: percent against fractions
-  cause lag: right lags left by 1 period: a close against the next morning's print?
   breaks in us_large: 120 cell(s) differ or are blank
   breaks in europe: 120 cell(s) differ or are blank
   breaks in treasuries: 3 cell(s) differ or are blank
+  cause scale: right is left x 100: percent against fractions
+  cause lag: right lags left by 1 period: a close against the next morning's print?
 ```
+
+The breaking columns come first, then each cause once, however many columns it is found in.
 
 **Try this.**
 
