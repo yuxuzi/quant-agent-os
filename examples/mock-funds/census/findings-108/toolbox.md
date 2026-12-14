@@ -96,3 +96,29 @@ other cells (hendon 60, yealmpton 81, varley 6).
 8. `quality/frame/_compare.py` `IdRules`: add `strip_prefix` (1.1), and a restated-date cause that survives a zeros-dominated break count (T-3, T-13).
 9. `quality/frame/_compare.py` `compare`: a zeros-for-blanks cause, applied by `normalize` (1.1; T-15).
 10. `quality/frame/_compare.py` `compare` first call: say in the headline which of the three is missing (rename, lag, period), not only "nothing to compare" (T-9).
+
+## After the compare fix round (2026-12-14)
+
+The fix round (branch `fix/108-compare-round`) changed `quality/_causes.py`, `quality/frame/_compare.py`,
+and `to_wide`'s `attrs`, with no new parameter and the API lock unchanged. The tests named
+`*_is_missed_today` above are renamed `*_holds` and assert the fixed behaviour.
+
+Score of the best call: **72 of 72 planted causes named, 175 of 175 planted breaks found, 0 other break
+cells**, both with `qf.to_wide(..., duplicates="last")` and with the vendor's long file passed as it
+arrives.
+
+| # | Now |
+| --- | --- |
+| T-1, T-2, T-14 | `compare` reads a long side with a date posted twice: it keeps the last posting and names the restatement (applied). `to_wide` records dropped postings in `attrs["restated"]`, and `compare` names them too. `to_wide`'s own refusal still names its `duplicates=` |
+| T-5 | In exact mode, a structure line says `dates='period'` matches the dates; with `dates="period"`, the month-start dating is named as a `dates` cause (applied) |
+| T-6 | A cause normalize would apply reads "named; normalize=True applies it" |
+| T-7, T-8 | Renames are tested under a scale and a one-period lag, leaving out the dates a column's most common value fills, best match only: every suffix pair gets its true renames, and no pair gets a wrong one (dalbury 1, fairlight 5, varley 1 columns hold one value and get none) |
+| T-9 | An empty comparison's headline says what is missing: the probable renames and `ids=`, or `dates='period'` |
+| T-10, T-11 | Scale, sign, and lag are tested together: the six percent-and-lag pairs name both, and the false offset at yealmpton is gone |
+| T-12, T-13 | A restatement is judged after normalize, on the cells both sides fill |
+| T-15 | A `zeros` cause: the right writes 0 where the left is blank; normalize blanks them at 95% |
+| T-16, T-17 | One cause found in many columns is one cause in the headline, `cause_lines`, and the notice title; the notice lists the breaking columns first |
+| T-18 | The date a lag moves the right's values past is left out with a structure note |
+| T-19 | Once half the columns move the same way, the move is applied to each other column it makes no worse: varley's zero column takes the lag, 5 of 5 breaks found |
+
+Left for 1.1, unchanged: T-3 (`ids.strip_prefix`).

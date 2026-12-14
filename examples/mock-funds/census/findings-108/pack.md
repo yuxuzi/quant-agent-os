@@ -88,3 +88,20 @@ Totals over 35 pairs: causes named 15 of 72 planted; breaks found 175 of 175 (on
 8. `packages/quant-toolbox/src/quant_toolbox/quality/frame/_compare.py`: name the lag residual as a lag, not "offset" (P-9). 1.1.
 9. The planted-cell date for a lagged break: date the break at the firm's date or label both (P-12). 1.1.
 10. `acme_dq/reports.py` (`pair_document`): sort the break table so that breaks no cause explains come first (P-7). 1.0.8.
+
+## After the compare fix round (2026-12-14)
+
+The pack calls `qf.compare`, so the fix round (see `toolbox.md`) changed these findings with no
+change to the pack. Their tests are renamed `*_holds` and assert the new behaviour:
+
+- P-4: the first compare with no `ids` still exits 0, and its headline now says `ids=` renames the columns.
+- P-7: no planted break is hidden past the page's first 20 rows; each pair has 5 breaks after `--normalize`.
+- P-8, P-9: percent units with a lag are both named and applied; yealmpton names no offset.
+- P-10: zeros written for blanks are a named `zeros` cause, blanked by `--normalize`.
+- P-11: the lag's last date is left out with a note, not counted as a break per column (hendon: 5 breaks, was 65).
+- P-12: varley's zero column takes the file's lag, so its break is dated by our date.
+- P-20: every planted scale, lag, zeros, and month-start dating is named and applied under `--normalize`.
+
+Unchanged and still the pack's to fix: P-1 and P-2 (the pack refuses a restated vendor file before
+`compare` sees it, though `compare` now reads one), P-13 to P-15, and P-5 (exact dates on a monthly
+pair still exit 0 with nothing compared, though the structure now names `dates='period'`).

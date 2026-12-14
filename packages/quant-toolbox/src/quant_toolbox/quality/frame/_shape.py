@@ -325,7 +325,9 @@ def to_wide(
     of frames, one per field. A repeated (date, id) is refused by name (the first three), unless
     ``duplicates`` is ``"last"`` (a restatement: the last row is kept) or ``"first"``. The wide
     frame's ``attrs`` record ``source_shape`` (and the value, id, and date), so a report can say
-    it was converted from long.
+    it was converted from long. When postings were dropped, ``attrs["restated"]`` lists each such
+    date with its repeated ids and how many of them changed, and ``attrs["duplicates"]`` the rule
+    kept; `compare` names them as a restatement.
     """
     pd = require("pandas", purpose="pivoting a long frame to wide")
     if duplicates not in _DUPLICATES:
@@ -399,6 +401,7 @@ def _pivot(pd: Any, frame: Any, reading: Shape, field: str, duplicates: str) -> 
             "overwrite one. Keep the last row (a restatement) with duplicates='last', or the first "
             "with duplicates='first'."
         )
+    restated = _restated(key, repeated) if duplicates != "refuse" and repeated.any() else []
     if duplicates != "refuse":
         key = key.drop_duplicates(["date", "id"], keep=duplicates)
     wide = key.pivot(index="date", columns="id", values="value")
@@ -406,4 +409,20 @@ def _pivot(pd: Any, frame: Any, reading: Shape, field: str, duplicates: str) -> 
     wide.index = pd.DatetimeIndex(wide.index, name=date_name)
     wide.columns.name = None
     wide.attrs = {"source_shape": "long", "value": field, "id": id_name, "date": date_name}
+    if restated:
+        wide.attrs["restated"] = restated
+        wide.attrs["duplicates"] = duplicates
     return wide
+
+
+def _restated(key: Any, repeated: Any) -> list[dict[str, Any]]:
+    """Each date with a repeated (date, id): its ids posted more than once, and how many of them
+    changed between the first posting and the last."""
+    rows = key.loc[repeated]
+    out = []
+    for day, group in rows.groupby("date", sort=True):
+        firsts = group.groupby("id", sort=False)["value"].first()
+        lasts = group.groupby("id", sort=False)["value"].last()
+        changed = ~((firsts == lasts) | (firsts.isna() & lasts.isna()))
+        out.append({"date": str(day.date()), "ids": len(firsts), "changed": int(changed.sum())})
+    return out

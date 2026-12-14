@@ -378,13 +378,14 @@ def test_restated_pair_compares_only_after_the_user_dedupes_the_file_by_hand(
 
 
 @pytest.mark.parametrize("slug", NOT_RESTATED)
-def test_no_shared_ids_before_the_rename_exits_zero_with_nothing_compared_is_missed_today(
+def test_no_shared_ids_before_the_rename_exits_zero_and_says_ids_renames_them_holds(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
+    """Since the compare fix round, the headline says what is missing: ids= (round K5: nothing)."""
     out = adopted[slug].steps["first compare"]
     assert out.code == 0
     assert out.first.startswith("ours-vendor: warnings; no cells on both sides")
-    assert "ids" not in out.text and "rename" not in out.text.lower()
+    assert "ids=" in out.text
 
 
 # ---------------------------------------------------------------- the pack against qf
@@ -423,12 +424,11 @@ def test_the_page_lists_all_five_planted_breaks_when_there_are_at_most_twenty(
         assert caption == f"First {PREVIEW} of {breaks} breaks"
 
 
-HIDDEN_TODAY = ["chillington", "tidewater", "tollerton", "yealmpton"]
-
-
-def test_planted_breaks_past_the_first_twenty_rows_are_missed_on_the_page_is_missed_today(
+def test_no_planted_break_is_hidden_past_the_first_twenty_rows_holds(
     adopted: dict[str, Adopted],
 ) -> None:
+    """Round K5 hid planted breaks past the page's 20 rows at chillington, tidewater, tollerton,
+    and yealmpton, where percent units with a lag broke every cell; now none is hidden."""
     hidden = []
     for slug in PAIRS:
         item = adopted[slug]
@@ -439,39 +439,38 @@ def test_planted_breaks_past_the_first_twenty_rows_are_missed_on_the_page_is_mis
             and _planted_found(item.answers, [(d, c) for d, c, _ in rows], _monthly(slug)) < 5
         ):
             hidden.append(slug)
-    assert sorted(hidden) == sorted(HIDDEN_TODAY)
+    assert hidden == []
 
 
 @pytest.mark.parametrize("slug", PAIRS)
 def test_named_causes_are_the_ones_qf_can_name_when_applied(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
+    """Each planted scale, lag, zeros, and month-start dating is named and applied. The restated
+    date is not named here: the user dedupes the file by hand first (finding P-1)."""
     planted = set(adopted[slug].planted)
     applied = {c["kind"] for c in _json(adopted[slug], "norm.json")["causes"] if c["applied"]}
-    if planted == {"percent_units"}:
-        expected: set[str] = {"scale"}
-    elif planted == {"one_day_lag"}:
-        expected = {"lag"}
-    elif {"percent_units", "one_day_lag"} <= planted:
-        expected = {"scale"} if slug == "yealmpton" else set()
-    else:
-        expected = {"scale"} if "percent_units" in planted else set()
-        expected |= {"lag"} if "one_day_lag" in planted else set()
-    assert applied == expected
+    kinds = {
+        "percent_units": "scale",
+        "one_day_lag": "lag",
+        "zeros_for_blanks": "zeros",
+        "month_start_dates": "dates",
+    }
+    assert applied == {kind for cause, kind in kinds.items() if cause in planted}
 
 
 @pytest.mark.parametrize("slug", [s for s in PERCENT_AND_LAG if s != "yealmpton"])
-def test_percent_units_with_a_lag_names_no_cause_and_breaks_most_cells_is_missed_today(
+def test_percent_units_with_a_lag_names_both_and_leaves_the_planted_breaks_holds(
     slug: str, adopted: dict[str, Adopted]
 ) -> None:
+    """Round K5: no cause and over 1,000 breaks; now both causes are applied."""
     norm = _json(adopted[slug], "norm.json")
-    assert norm["causes"] == []
-    assert norm["counts"]["breaks"] > 1000
-    assert norm["status"] == "errors"
+    assert {"scale", "lag"} <= {c["kind"] for c in norm["causes"] if c["applied"]}
+    assert norm["counts"]["breaks"] == 5
 
 
 @pytest.mark.parametrize("slug", WITH_ZEROS)
-def test_zeros_for_blanks_show_as_breaks_and_are_never_named_is_missed_today(
+def test_zeros_for_blanks_are_named_and_blanked_holds(
     slug: str, adopted: dict[str, Adopted], census_root: Path, direct: dict[str, Any]
 ) -> None:
     planted_found = _planted_found(
@@ -479,9 +478,9 @@ def test_zeros_for_blanks_show_as_breaks_and_are_never_named_is_missed_today(
     )
     breaks = _json(adopted[slug], "norm.json")["counts"]["breaks"]
     assert planted_found == 5
-    assert breaks - planted_found > 0
-    assert "zeros_for_blanks" not in {
-        c["kind"] for c in _json(adopted[slug], "norm.json")["causes"]
+    assert breaks == planted_found  # round K5: the zeros were breaks too
+    assert "zeros" in {
+        c["kind"] for c in _json(adopted[slug], "norm.json")["causes"] if c["applied"]
     }
 
 
@@ -500,29 +499,28 @@ def test_a_restated_date_is_not_a_break_after_the_dedupe_and_is_never_named(
     assert "restated" not in " ".join(c["kind"] for c in _json(item, "norm.json")["causes"])
 
 
-def test_the_lag_edge_adds_one_break_per_column_at_the_last_date_is_missed_today(
+def test_the_lag_edge_is_left_out_not_counted_as_breaks_holds(
     adopted: dict[str, Adopted],
 ) -> None:
+    """Round K5 counted the lag's last date as a break in each of 60 columns; it is left out."""
     item = adopted["hendon"]
     norm = _json(item, "norm.json")
     _, rows = _page(item, "norm.html")
-    assert norm["counts"]["breaks"] == 65
-    assert norm["counts"]["columns_with_breaks"] == 60
-    assert norm["status"] == "errors"
+    assert norm["counts"]["breaks"] == 5
+    assert norm["counts"]["columns_with_breaks"] == 5
     assert _json(item, "plain.json")["counts"]["breaks"] == 78240
-    assert item.steps["compare --normalize"].code == 1
-    assert sum(label == "2026-11-30" for label, _, _ in rows) == 15  # of the first 20 rows
+    assert not any(label == "2026-11-30" for label, _, _ in rows)
 
 
-def test_a_lagged_break_is_dated_by_the_vendor_stamp_on_the_page_is_missed_today(
+def test_a_lagged_break_in_a_flat_column_is_dated_by_our_date_holds(
     adopted: dict[str, Adopted],
 ) -> None:
     item = adopted["varley"]
     _, rows = _page(item, "norm.html")
     planted = next(b for b in item.answers["breaks"] if b["asset"] == "VAR005")
     assert planted["date"] == "2022-12-05"
-    assert ("2022-12-06", "VAR005", "differ") in rows
-    assert not any(label == "2022-12-05" and column == "VAR005" for label, column, _ in rows)
+    assert ("2022-12-05", "VAR005", "differ") in rows
+    assert not any(label == "2022-12-06" and column == "VAR005" for label, column, _ in rows)
 
 
 def test_a_monthly_pair_with_exact_dates_compares_no_cells_and_exits_zero_is_missed_today(
@@ -572,16 +570,17 @@ def test_the_html_page_names_the_cause_and_lists_the_five_breaks_at_hendon(
     caption, rows = _page(item, "norm.html")
     assert "Causes" in text
     assert "lag" in text.lower()
-    assert caption == "First 20 of 65 breaks"
+    assert caption == "First 5 of 5 breaks"
     assert _planted_found(item.answers, [(d, c) for d, c, _ in rows], False) == 5
 
 
-def test_the_yealmpton_offset_cause_is_named_but_never_planted_is_missed_today(
+def test_yealmpton_names_its_lag_and_no_offset_holds(
     adopted: dict[str, Adopted],
 ) -> None:
+    """Round K5 named a false fee offset at yealmpton and missed its lag."""
     causes = _json(adopted["yealmpton"], "norm.json")["causes"]
-    offset = [c for c in causes if c["kind"] == "offset"]
-    assert offset and not any(c["applied"] for c in offset)
+    assert not any(c["kind"] == "offset" for c in causes)
+    assert any(c["kind"] == "lag" and c["applied"] for c in causes)
     assert "one_day_lag" in adopted["yealmpton"].planted
 
 
