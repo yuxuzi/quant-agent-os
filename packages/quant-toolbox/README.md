@@ -329,5 +329,5 @@ firm's tests replace `urllib.request.urlopen` (or the channel's send) with a stu
 body and returns, and the broken case with one that raises.
 
 More: the [product page](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/products/quant-toolbox.md),
-and [Quant Toolbox in seven chapters](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/tutorials/toolbox/README.md),
+and [Quant Toolbox in nine chapters](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/tutorials/toolbox/README.md),
 a tutorial with a runnable script per chapter.
