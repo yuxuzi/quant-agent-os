@@ -34,6 +34,8 @@ from this checkout; each pair is adopted in its own folder with the project's `i
 
 ## Summary, one row per pair
 
+This table is the round as first run, before the compare fix round (#207). Its "Causes named" and "Other breaks" columns are not current: a fresh run names all 72 planted causes and finds no other break (see [After the compare fix round](#after-the-compare-fix-round-2026-12-14)).
+
 Causes named: the causes the pack names and applies under `--normalize` (scale = percent units, lag = one-day lag). "Other breaks" is the pack's break count minus the five planted cells. Corrections: I = ids listed by hand (P-3), P = dates "period" (P-6). R (dedupe a restated file by hand, P-2) is gone in 1.0.8: the pack keeps the last posting itself, and its "Causes named" for a restated pair now lists `restated`.
 
 | Slug | Planted causes | Causes named | Breaks found of 5 (on page) | Other breaks | Corrections needed |
