@@ -37,13 +37,21 @@ class SourceCheck:
     rules: str  # the rules file, or "built-in checks" when there is none
     shape: str  # wide, or long (converted to wide by qf.to_wide)
     report: qf.FrameReport
+    restated: tuple[dict[str, Any], ...] = ()  # a long source's dates posted twice (last kept)
 
     def findings(self) -> list[dict[str, Any]]:
-        """Each finding as a dict: check, severity, column, count, dates, and message."""
+        """Each finding as a dict: check, severity, column, count, dates, and message.
+
+        A long source's repeated (date, id) postings come first, as a "restated" warning: the last
+        posting of each was kept, so the delivery is ingested, not refused.
+        """
+        listed = [_restatement(self.restated)] if self.restated else []
         table = self.report.findings
         if len(table) == 0:
-            return []
-        return [{str(key): value for key, value in row.items()} for row in table.to_dict("records")]
+            return listed
+        return listed + [
+            {str(key): value for key, value in row.items()} for row in table.to_dict("records")
+        ]
 
     def counts(self) -> dict[str, int]:
         """The findings by severity, every severity listed (zero when none)."""
@@ -54,6 +62,25 @@ class SourceCheck:
     def clean(self) -> bool:
         """Whether no check at error severity fired."""
         return self.counts()["error"] == 0
+
+
+def _restatement(restated: tuple[dict[str, Any], ...]) -> dict[str, Any]:
+    """The restated dates of a long source, as a finding (no values): how many ids were posted
+    twice, and how many of those changed. The posting kept is the last one."""
+    days = [str(item["date"]) for item in restated]
+    postings = sum(int(item["ids"]) for item in restated)
+    changed = sum(int(item["changed"]) for item in restated)
+    return {
+        "check": "restated",
+        "severity": "warning",
+        "column": None,
+        "count": postings,
+        "dates": days,
+        "message": (
+            f"{len(days)} date(s) posted twice for {postings} id(s), {changed} of them changed. "
+            "The last posting of each is kept (a restatement); compare names it."
+        ),
+    }
 
 
 def _named_functions(rules: qf.Rules) -> dict[str, Any]:
@@ -80,6 +107,7 @@ def check_source(
         rules=path.relative_to(config.root).as_posix() if path.is_file() else "built-in checks",
         shape=str(frame.attrs.get("source_shape", "wide")),
         report=report,
+        restated=tuple(frame.attrs.get("restated", ())),
     )
 
 
@@ -194,6 +222,7 @@ class PairRun:
     comparison: qf.Comparison | None
     normalize: bool = False
     refused: str | None = None
+    dates: str = "exact"  # the dates setting the pair compared with
 
     @property
     def name(self) -> str:
@@ -214,13 +243,24 @@ class PairRun:
             "columns_with_breaks": broken,
         }
 
+    def period_hint(self) -> bool:
+        """True when no cell is compared under dates="exact", and dates="period" would match
+        dates that exact mode cannot (a monthly pair whose vendor dates its months on the 1st)."""
+        if self.comparison is None or self.dates != "exact" or self.counts()["cells"]:
+            return False
+        return any("dates='period' matches" in note for note in self.comparison.structure.notes)
+
     @property
     def status(self) -> str:
-        """refused, errors, warnings, or clean."""
+        """refused, nothing (no cell compared, with the period hint), errors, warnings, or clean.
+
+        "nothing" is exit 2, as a refusal is: the pair compared no cell, so it has no answer."""
         if self.comparison is None:
             return "refused"
         if self.counts()["breaks"]:
             return "errors"
+        if self.period_hint():
+            return "nothing"
         structure = self.comparison.structure
         if self.comparison.causes or structure.columns_left_only or structure.columns_right_only:
             return "warnings"
@@ -238,9 +278,10 @@ class RunResult:
 
     @property
     def exit_code(self) -> int:
-        """2 if any source or pair was refused, 1 if any error finding or break fired, else 0."""
+        """2 if any source was refused or any pair was refused or compared nothing, 1 if any error
+        finding or break fired, else 0."""
         if any(item.check is None for item in self.sources) or any(
-            item.status == "refused" for item in self.pairs
+            item.status in ("refused", "nothing") for item in self.pairs
         ):
             return 2
         if any(item.status == "errors" for item in self.sources) or any(
@@ -325,9 +366,11 @@ def compare_frames(
             rtol=settings.rtol,
             normalize=applied,
         )
-        return PairRun(left, right, comparison, normalize=applied)
+        return PairRun(left, right, comparison, normalize=applied, dates=settings.dates)
     except ValueError as error:
-        return PairRun(left, right, None, normalize=applied, refused=str(error))
+        return PairRun(
+            left, right, None, normalize=applied, refused=str(error), dates=settings.dates
+        )
     except Exception as error:  # not a refusal, but the other pairs still run and are reported
         return PairRun(
             left,
@@ -335,6 +378,7 @@ def compare_frames(
             None,
             normalize=applied,
             refused=f"{type(error).__name__}: {error}",
+            dates=settings.dates,
         )
 
 

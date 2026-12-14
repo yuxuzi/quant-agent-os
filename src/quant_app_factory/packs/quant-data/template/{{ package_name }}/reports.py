@@ -286,19 +286,27 @@ def _summary_source(item: SourceRun) -> dict[str, Any]:
 
 
 def pair_summary(item: PairRun) -> dict[str, Any]:
-    """A pair's summary: counts, status, and each named cause's kind, column, and share.
+    """A pair's summary: counts, status, the dates setting, and each named cause's kind, column,
+    and share. ``normalize`` is True when the causes were applied to the counts.
 
     No message and no value: a cause's text and the cells' values stay in the page.
     """
     if item.comparison is None:
-        return {"pair": item.name, "status": "refused", "normalize": item.normalize}
+        return {
+            "pair": item.name,
+            "status": "refused",
+            "normalize": item.normalize,
+            "dates": item.dates,
+        }
     structure = item.comparison.structure
     return {
         "pair": item.name,
         "left": item.left,
         "right": item.right,
         "status": item.status,
-        "normalize": item.normalize,
+        "normalize": item.normalize,  # True when normalize applied: the flag, or the pair's setting
+        "dates": item.dates,
+        "period_hint": item.period_hint(),  # dates = "period" would compare the cells exact misses
         "counts": item.counts(),
         "structure": {
             "columns_left_only": len(structure.columns_left_only),

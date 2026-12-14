@@ -37,6 +37,57 @@ To go back, `promote` an earlier version. `history SOURCE` lists every delivery 
 `prune SOURCE` lists the versions beyond `keep` in config.toml (`--yes` removes them). The original
 and the current version are never pruned.
 
+{% if 'compare' in components %}
+## Compare two sources
+
+A firm's own file and a vendor's file of the same data are compared in three steps.
+
+1. Declare the vendor's file in config.toml. A long file (one row per date and id) names its
+   columns; a wide one needs only its inbox:
+
+   ```toml
+   [[source]]
+   name = "vendor"
+   inbox = "inbox/vendor"       # a file or folder, read and never written
+   shape = "long"
+   date = "date"                # the column of dates
+   id = "id"                    # the column of ids
+   value = "value"              # the column of numbers
+   kind = "returns"
+   ```
+
+   A repeated (date, id) in a long file is a restatement: the last posting is kept, `check` reports
+   it as a warning, and `compare` names it as a cause.
+
+2. Declare the pair with `[[compare]]` in config.toml: `left` and `right` name two sources; `ids`
+   renames the vendor's ids to the firm's (a column is compared only when both sides have it);
+   `dates` is `exact` (the default) or `period`, for a vendor that dates each month on another day;
+   `atol` and `rtol` are the tolerances; `normalize = true` applies the scale, sign, and lag causes
+   before breaks are counted (the sample pair has it on).
+
+3. Compare, and write the pages:
+
+   ```bash
+   uv run {{ project_name }} compare {{ source_name }} vendor                                # the summary on the terminal
+   uv run {{ project_name }} compare {{ source_name }} vendor --normalize --html reports/pair.html --json reports/pair.json
+   uv run {{ project_name }} diff {{ source_name }} 0 1                                       # two versions of one source
+   ```
+
+   `--normalize` applies the causes for one run; a pair's own `normalize` does the same in `run`.
+   `--html` writes the comparison page: its structure, its causes, its columns, and the first 20
+   breaks, headed "First 20 of N breaks". `--json` writes the counts, the status, the dates setting,
+   and each cause's kind, column, and share. It counts the breaks and does not list them.
+
+   `run` compares every declared pair too: it writes one page per pair (`reports/{{ source_name }}-vendor.html`)
+   and one entry per pair in `reports/summary.json`.
+
+The exit codes of `compare`: 0 clean or warnings only (a column or date on one side is a warning),
+1 a pair with breaks, 2 refused, or nothing compared. A pair with no cell on both sides under
+`dates = "exact"` exits 2 when dates `"period"` would match them: the terminal says so, and the fix
+is `dates = "period"` for that pair. `run` uses the same codes, and a refused or empty pair makes
+it exit 2.
+
+{% endif %}
 ## Notebooks
 
 `notebooks/` holds {% if 'compare' in components %}four{% else %}three{% endif %} notebooks, written as percent scripts (`# %%` cells) so they diff and
