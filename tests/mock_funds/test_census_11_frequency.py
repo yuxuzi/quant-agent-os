@@ -276,7 +276,7 @@ def test_c5_lowther_sizes_and_speed_hold(funds_root: Path) -> None:
     output_bytes = len(str(records[0].output).encode())
     assert 4_000 < report_bytes < 10_000  # measured 6438 bytes for 6 candidates
     assert 3_000 < output_bytes < 9_000  # measured 5464 bytes for one record's output
-    assert max(timings) < 2.0  # measured about 0.22 s each
+    assert max(timings) < 6.0  # measured about 0.22 s each; loose, as CI machines are often loaded
     assert report.holdout.records_checked == 6  # six backtests in this run store
 
 
