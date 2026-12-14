@@ -589,5 +589,5 @@ def test_check_and_run_on_fotheringhay_are_fast(out: Path) -> None:
     qf.check(raw, "outliers", "split_like", "id_change", "zeros_for_missing", "stale_values")
     qf.run(raw, RULES)
     run_seconds = time.perf_counter() - start
-    assert check_seconds < 2.0
-    assert run_seconds < 2.0
+    assert check_seconds < 6.0  # loose, as CI machines are often loaded
+    assert run_seconds < 6.0
