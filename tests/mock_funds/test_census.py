@@ -1,4 +1,4 @@
-"""examples/mock-funds/census: 100 funds' files served and called as a client would, offline.
+"""examples/mock-funds/census: 125 funds' files served and called as a client would, offline.
 
 Each assertion is a census finding kept true: a figure that matches the generator's numpy-only
 known answer, or a data habit the platform must name rather than hide.
@@ -80,9 +80,9 @@ def _known(estate: Path, slug: str) -> dict[str, Any]:
     return loaded
 
 
-def test_the_census_has_100_distinct_funds_and_imports_no_platform_in_its_generator() -> None:
-    assert len(FUNDS) == 100
-    assert len({spec.kind for spec in FUNDS.values()}) == 100
+def test_the_census_has_125_distinct_funds_and_imports_no_platform_in_its_generator() -> None:
+    assert len(FUNDS) == 125
+    assert len({spec.kind for spec in FUNDS.values()}) == 125
     assert not PLATFORM.search((ROOT / "census_build.py").read_text())
 
 
@@ -92,7 +92,9 @@ def test_the_estate_is_deterministic_and_small(tmp_path: Path, estate: Path) -> 
         estate / "kittering" / "known_answers.json"
     ).read_text()
     size = sum(path.stat().st_size for path in estate.rglob("*.csv"))
-    assert size < 115_000_000
+    assert (
+        size < 150_000_000
+    )  # 140 MB at 125 funds (101.7 MB at 100); the guard grew with the census
 
 
 @pytest.mark.parametrize("slug", _plain())
