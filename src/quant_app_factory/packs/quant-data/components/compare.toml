@@ -1,0 +1,9 @@
+contract = 1
+id = "compare"
+name = "Compare two sources"
+description = "The comparison of two declared sources: [[compare]] pairs in config.toml, the diff and compare commands, run's comparison pages, and a notebook on two sources, through Quant Toolbox's qf.compare."
+version = "1"
+status = "experimental"
+compatible_profiles = ["data-quality"]
+dependencies = []
+paths = ["tests/test_compare.py", "notebooks/03_compare_sources.py", "data/sample/pair_ours.csv", "data/sample/pair_vendor.csv"]

@@ -1,0 +1,45 @@
+"""Shared fixtures: a copy of the project's config and sample, in a folder of the test's own."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+from quant_toolbox.quality import frame as qf
+
+from {{ package_name }}.config import Config, load_config
+from {{ package_name }}.rules import rules_path
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def workdir(tmp_path: Path) -> Path:
+    """A folder with the project's config.toml and its sample; every test writes only here."""
+    shutil.copyfile(PROJECT / "config.toml", tmp_path / "config.toml")
+    shutil.copytree(PROJECT / "data" / "sample", tmp_path / "data" / "sample")
+    return tmp_path
+
+
+@pytest.fixture
+def config(workdir: Path) -> Config:
+    """The configuration of `workdir`."""
+    return load_config(workdir / "config.toml")
+
+
+@pytest.fixture
+def fixing_rules(config: Config) -> Path:
+    """Rules that keep the last of the sample's repeated dates, and drop its non-positive price."""
+    source = config.sources[0]
+    path = rules_path(config, source)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rules = (
+        qf.Rules(kind=source.kind)
+        .check("nonpositive_prices")
+        .fix("keep_last_repeat")
+        .fix("drop_flagged_rows")
+        .allow("lossy")
+    )
+    rules.to_toml(path)
+    return path

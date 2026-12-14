@@ -1,0 +1,130 @@
+"""The data folder: originals kept, versions added, the current pointer moved only by promote."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import stat
+from pathlib import Path
+
+import pytest
+from quant_toolbox import cleaning
+from quant_toolbox.cleaning import Versions
+
+from {{ package_name }} import store
+from {{ package_name }}.config import Config, Source
+
+
+def _source(config: Config) -> Source:
+    return config.source("{{ source_name }}")
+
+
+def _sample(workdir: Path) -> Path:
+    return workdir / "data" / "sample" / "prices.csv"
+
+
+def _version_from(config: Config, source: Source, workdir: Path, base: int) -> None:
+    """Add a version to the delivery with no change: enough to test the folder's bookkeeping."""
+    folder = store.delivery_folder(config, source, "prices")
+    raw = Versions(folder).read(base)
+    Versions(folder).record(raw, [], made_by={"command": "test"}, base=base)
+
+
+def test_ingesting_the_same_bytes_twice_is_one_original(config: Config, workdir: Path) -> None:
+    source = _source(config)
+
+    first = store.ingest(config, source, _sample(workdir))
+    second = store.ingest(config, source, _sample(workdir))
+
+    assert first[0] == second[0] == "prices"
+    assert (first[2], second[2]) == (True, False)
+    assert Versions(store.delivery_folder(config, source, "prices")).history()[0].number == 0
+
+
+def test_a_different_file_under_an_existing_delivery_is_refused(
+    config: Config, workdir: Path
+) -> None:
+    source = _source(config)
+    store.ingest(config, source, _sample(workdir), delivery="june")
+    other = workdir / "other.csv"
+    other.write_text("date,AAA\n2026-01-05,1.0\n", "utf-8")
+
+    with pytest.raises(ValueError, match="another original"):
+        store.ingest(config, source, other, delivery="june")
+
+
+def test_the_original_is_read_only_and_byte_for_byte(config: Config, workdir: Path) -> None:
+    source = _source(config)
+    store.ingest(config, source, _sample(workdir))
+    kept = store.delivery_folder(config, source, "prices") / "original.csv"
+
+    assert kept.read_bytes() == _sample(workdir).read_bytes()
+    assert not stat.S_IMODE(kept.stat().st_mode) & stat.S_IWUSR
+
+
+def test_the_original_records_how_it_was_kept(config: Config, workdir: Path) -> None:
+    from quant_toolbox import __version__ as toolbox_version
+
+    source = _source(config)
+    store.ingest(config, source, _sample(workdir), command="ingest prices")
+
+    record = store.made_by(config, source, "prices", 0)
+    assert record["command"] == "ingest prices"
+    assert record["quant_toolbox"] == toolbox_version
+
+
+def test_promote_moves_the_pointer_and_only_promote_does(config: Config, workdir: Path) -> None:
+    source = _source(config)
+    store.ingest(config, source, _sample(workdir))
+    _version_from(config, source, workdir, 0)
+    assert store.current(config, source) is None
+
+    pointer = store.promote(config, source, 1, delivery="prices", author="tester")
+
+    assert (pointer.delivery, pointer.version, pointer.set_by) == ("prices", 1, "tester")
+    assert store.current(config, source) == pointer
+
+
+def test_a_version_that_does_not_exist_cannot_be_promoted(config: Config, workdir: Path) -> None:
+    source = _source(config)
+    store.ingest(config, source, _sample(workdir))
+
+    with pytest.raises(ValueError, match="No version 7"):
+        store.promote(config, source, 7, delivery="prices")
+
+
+def test_prune_keeps_the_original_and_the_current_version(config: Config, workdir: Path) -> None:
+    source = _source(config)
+    store.ingest(config, source, _sample(workdir))
+    for base in range(3):
+        _version_from(config, source, workdir, base)
+    store.promote(config, source, 1, delivery="prices")
+    tight = dataclasses.replace(config, keep=1)
+    folder = store.delivery_folder(config, source, "prices")
+
+    listed = store.prune(tight, source, yes=False)
+    assert (folder / "v2.csv").exists()  # a dry run removes nothing
+    store.prune(tight, source, yes=True)
+
+    assert listed and all(path.name.startswith("v2.") for path in listed)
+    assert [version.number for version in Versions(folder).history()] == [0, 1, 3]
+    assert not (folder / "v2.csv").exists()
+    assert not (folder / "v2.made.json").exists()
+    assert (folder / "v1.csv").exists() and (folder / "original.csv").exists()
+
+
+def test_a_recorded_version_reads_back_with_its_changes(config: Config, workdir: Path) -> None:
+    source = _source(config)
+    store.ingest(config, source, _sample(workdir))
+    folder = store.delivery_folder(config, source, "prices")
+    raw = Versions(folder).read(0)
+    Versions(folder).record(
+        raw,
+        [cleaning.Change(30, "CCC", "0.00", "0.01", "test")],
+        made_by={"command": "test", "fixes": ["by hand"]},
+        base=0,
+    )
+
+    assert json.loads((folder / "v1.made.json").read_text())["made_by"]["fixes"] == ["by hand"]
+    assert store.made_by(config, source, "prices", 1)["command"] == "test"
+    assert Versions(folder).changes(1)[0].op == "test"

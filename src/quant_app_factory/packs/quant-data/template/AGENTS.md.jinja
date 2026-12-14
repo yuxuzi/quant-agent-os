@@ -1,0 +1,63 @@
+# AGENTS.md: {{ project_name }}
+
+Guidance for AI coding agents working on this data-quality project. Humans read README.md.
+
+## What this project does
+
+It keeps each delivery the firm receives as a read-only original, fixes a copy into numbered
+versions with a recorded plan, checks the current version against saved rules, and writes an HTML
+and a JSON report. The data lives under `data/`, which is git-ignored except `data/sample/`.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Install | `uv sync` |
+| Lint and format | `uv run ruff check .` and `uv run ruff format --check .` |
+| Type-check | `uv run mypy {{ package_name }} tests` |
+| Test | `uv run pytest` |
+| Sources and their current versions | `uv run {{ project_name }} sources` |
+| Keep the inbox's deliveries | `uv run {{ project_name }} ingest SOURCE` |
+| Check a version | `uv run {{ project_name }} check SOURCE --html reports/SOURCE.html --json reports/SOURCE.json` |
+| The nightly job: every source, the index, a page per source, and the summary | `uv run {{ project_name }} run` |
+| Write the notebooks as `.ipynb` | `uv run {{ project_name }} notebook` |
+
+Exit codes: 0 clean, 1 a finding at error severity, 2 refused. For `run`, 2 means some source was
+refused, and the others are still reported.
+
+## Invariants
+
+- An original is never written to after `ingest`. Each version is a new file; no file is overwritten.
+- `fix` makes a new version and never makes it current. Only `promote` moves `data/<source>/current.json`.
+- Downstream code reads the current version, never "the latest file in a folder".
+- The project carries no copy of Quant Toolbox. It is imported from `quant_toolbox`, pinned in
+  `pyproject.toml` to the release that generated the project.
+- Checks are data, not code: a rules file names built-in checks and the firm's functions in
+  `{{ package_name }}/checks.py`. A firm's check is registered there by name, never discovered.
+- Commands that only read (`sources`, `check`, `history`, `rules show`) write nothing except the
+  report files they are asked for. `run` writes only `reports/`, and promotes a version only when
+  config.toml says `promote = "clean"` and that version has no error finding.
+- The notebooks are percent scripts in `notebooks/`, the source of truth; the `.ipynb` files are
+  written from them by `notebook`. Each runs on the sample in `tests/test_notebooks.py`.
+
+## Layout
+
+- `config.toml`: the sources, their inboxes, shapes, kinds, and rules files.
+- `rules/<source>.toml`: the saved rules of each source (qf.Rules as TOML).
+- `{{ package_name }}/config.py`: reads config.toml, refusing an unknown key by name.
+- `{{ package_name }}/store.py`: the data folder: deliveries, versions, the current pointer, prune.
+- `{{ package_name }}/sources.py`: reads a version into a frame (dates as the index).
+- `{{ package_name }}/rules.py` and `checks.py`: saved rules, and the firm's own checks.
+- `{{ package_name }}/pipeline.py`: the check, the fix, and `run` (the nightly job, over every source).
+- `{{ package_name }}/reports.py`: the HTML pages and the JSON summary. `notebook.py`: the `.ipynb` writer.
+- `{{ package_name }}/sample.py`: the synthetic sample, from a fixed seed, with planted problems; its
+  clean and broken variants are built in the tests.
+- `notebooks/`: the three percent notebooks.
+- `{{ package_name }}/cli.py`: the commands. `tests/`: the project's own tests.
+
+## Working here
+
+- Run the tests before and after a change: `uv run pytest`. The sample is in `data/sample/`.
+- To change a sample problem, edit `{{ package_name }}/sample.py` and run `uv run {{ project_name }} sample`;
+  the tests state which problems are planted.
+- Python 3.11 or later; strict mypy; ruff with line length 100.

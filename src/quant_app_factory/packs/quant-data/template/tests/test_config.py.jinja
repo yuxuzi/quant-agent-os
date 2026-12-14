@@ -1,0 +1,108 @@
+"""config.toml: every key is named, and every mistake is refused with the line to change."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.config import ConfigError, load_config
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+def _with(tmp_path: Path, old: str, new: str) -> Path:
+    text = (PROJECT / "config.toml").read_text("utf-8").replace(old, new)
+    (tmp_path / "config.toml").write_text(text, "utf-8")
+    return tmp_path / "config.toml"
+
+
+def test_the_shipped_config_declares_the_first_source() -> None:
+    config = load_config(PROJECT / "config.toml")
+
+    assert [source.name for source in config.sources] == ["{{ source_name }}"]
+    assert config.source("{{ source_name }}").kind == "{{ source_kind }}"
+    assert config.keep == 10
+
+
+def test_an_unknown_key_is_refused_by_name(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="keeep"):
+        load_config(_with(tmp_path, "keep = 10", "keeep = 10"))
+
+
+def test_promote_takes_never_or_clean_and_nothing_else(tmp_path: Path) -> None:
+    assert load_config(PROJECT / "config.toml").promote == "never"
+    assert load_config(_with(tmp_path, 'promote = "never"', 'promote = "clean"')).promote == "clean"
+    with pytest.raises(ConfigError, match=r"\[project\] 'promote' is 'always'"):
+        load_config(_with(tmp_path, 'promote = "never"', 'promote = "always"'))
+
+
+def test_reports_names_the_folder_of_the_run_reports(tmp_path: Path) -> None:
+    config = load_config(PROJECT / "config.toml")
+    assert config.reports == PROJECT / "reports"
+    moved = load_config(_with(tmp_path, 'reports = "reports"', 'reports = "out/checks"'))
+    assert moved.reports == tmp_path.resolve() / "out" / "checks"
+
+
+def test_a_source_the_file_does_not_declare_is_refused() -> None:
+    config = load_config(PROJECT / "config.toml")
+
+    with pytest.raises(ConfigError, match="No source 'nope'"):
+        config.source("nope")
+
+
+def test_a_missing_file_says_where_to_run(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="--config"):
+        load_config(tmp_path / "config.toml")
+
+
+def test_a_bad_keep_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="keep must be a whole number"):
+        load_config(_with(tmp_path, "keep = 10", "keep = 0"))
+
+
+def test_a_long_source_needs_its_date_id_and_value_columns(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="needs date, id, and value"):
+        load_config(_with(tmp_path, 'shape = "wide"', 'shape = "long"'))
+
+
+def test_a_long_source_with_its_columns_is_accepted(tmp_path: Path) -> None:
+    text = (
+        (PROJECT / "config.toml")
+        .read_text("utf-8")
+        .replace(
+            'shape = "wide"',
+            'shape = "long"\ndate = "date"\nid = "asset"\nvalue = "price"',
+        )
+    )
+    (tmp_path / "config.toml").write_text(text, "utf-8")
+
+    source = load_config(tmp_path / "config.toml").sources[0]
+
+    assert (source.shape, source.date, source.id, source.value) == (
+        "long",
+        "date",
+        "asset",
+        "price",
+    )
+
+
+def test_auto_is_accepted_and_an_unknown_shape_is_refused(tmp_path: Path) -> None:
+    auto = load_config(_with(tmp_path, 'shape = "wide"', 'shape = "auto"'))
+    assert auto.sources[0].shape == "auto"
+    with pytest.raises(ConfigError, match="must be one of"):
+        load_config(_with(tmp_path, 'shape = "wide"', 'shape = "tall"'))
+
+
+def test_a_compare_table_is_refused_by_name_without_the_component(tmp_path: Path) -> None:
+    text = (PROJECT / "config.toml").read_text("utf-8") + '\n[[compare]]\nleft = "a"\nright = "b"\n'
+    (tmp_path / "config.toml").write_text(text, "utf-8")
+{%- if 'compare' in components %}
+
+    with pytest.raises(ConfigError, match="names the source 'a'"):
+        load_config(tmp_path / "config.toml")
+{%- else %}
+
+    with pytest.raises(ConfigError, match=r"\[\[compare\]\] needs the compare component"):
+        load_config(tmp_path / "config.toml")
+{%- endif %}

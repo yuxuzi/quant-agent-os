@@ -1,0 +1,18 @@
+contract = 1
+id = "data-quality"
+name = "Data quality project"
+description = "One project for a firm's data: ingest each delivery as a read-only original, fix it into versions, check it against saved rules, and write an HTML and a JSON report, on Quant Toolbox's cleaning and quality checks."
+version = "1"
+kind = "cli"
+status = "experimental"
+supported_python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+lifecycle_commands = ["uv sync", "uv run ruff check .", "uv run ruff format --check .", "uv run mypy {package} tests", "uv run pytest"]
+default_components = []
+optional_components = ["compare"]
+dependencies = ["quant-toolbox[pandas,charts,interactive,excel,pandera]", "pyarrow>=15", "typer>=0.12"]
+questions = ["description", "author", "email", "python_version", "license", "source_name", "source_kind", "source_inbox", "quant_agent_os_source"]
+security_posture = "Reads the files a firm's inbox holds and writes only under the project's data and reports folders; no network, no orders, no credentials in the project. A delivery is copied, never changed."
+
+[dependency_groups]
+dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6"]
+notebook = ["jupyterlab>=4", "ipykernel>=6", "jupytext>=1.16"]
