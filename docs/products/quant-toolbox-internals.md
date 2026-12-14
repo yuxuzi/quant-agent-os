@@ -10,7 +10,7 @@ The other toolbox documents answer other questions:
 | Question | Document |
 | --- | --- |
 | What does it hold, and how do I install it? | [Quant Toolbox](quant-toolbox.md) |
-| How do I use it, step by step? | [Quant Toolbox in eight chapters](../tutorials/toolbox/README.md), with scripts in `examples/toolbox-tutorial/` |
+| How do I use it, step by step? | [Quant Toolbox in nine chapters](../tutorials/toolbox/README.md), with scripts in `examples/toolbox-tutorial/` |
 | What changed in each release? | [CHANGELOG.md](../../packages/quant-toolbox/CHANGELOG.md) |
 | How does the code work? | This document |
 
@@ -288,8 +288,8 @@ qf`). It adds a notebook interface on top of the numpy engine, which it does not
 | `check` | `_check.py` | Converts the frame to a `Subject` and calls `run_checks`, so findings are identical to the numpy engine's. Also takes a firm's callables (frame in, boolean DataFrame out) and pandera schemas. Returns a `FrameReport`: findings as a DataFrame, a mask of flagged cells, a styled view. |
 | `fix` | `_fix.py` | Applies named fixes to a copy and returns `Fixed`: the new frame and a table of every changed cell. |
 | `Rules`, `run` | `_rules.py` | `Rules` is what a notebook decided (checks, options, severities, fixes, allowed classes), saved as TOML ([decision 0040](../decisions/0040-quality-rules-in-toml.md)). It is data, never code. `run(frame, rules, functions=...)` is `check` then `fix`, nothing more. |
-| `shape`, `to_wide` | `_shape.py` | Reads whether a frame is wide, long, or a cross-section from dtypes and repetition, refusing when two readings fit. Pivots long to wide, refusing a repeated (date, id) unless told to keep the first or last. |
-| `compare`, `ids` | `_compare.py` | Aligns two sources by date and id and classifies each cell as equal, differ, missing left, or missing right, using `abs(right - left) <= atol + rtol * abs(left)`. |
+| `shape`, `to_wide` | `_shape.py` | Reads whether a frame is wide, long, or a cross-section from dtypes and repetition, refusing when two readings fit. Pivots long to wide, refusing a repeated (date, id) unless told to keep the first or last; the postings it drops are recorded in `attrs["restated"]`. |
+| `compare`, `ids` | `_compare.py` | Aligns two sources by date and id (a long side is pivoted, keeping the last posting of a date posted twice) and classifies each cell as equal, differ, missing left, or missing right, using `abs(right - left) <= atol + rtol * abs(left)`. |
 
 The **fix classes** in `FIXES` (`quality/frame/_fix.py`) decide what may run without a person's
 approval:
@@ -300,13 +300,32 @@ approval:
 | semantic | `percent_to_decimal`, `flip_sign`, `scale`, `join_ids`, `adjust_split` | only when `allow` includes `"semantic"` |
 | lossy | `ffill`, `clip`, `drop_flagged_rows`, `zeros_to_missing`, `stale_to_missing` | only when `allow` includes `"lossy"` |
 
-**How `compare` explains differences.** Before counting breaks, `quality/_causes.py` tests each
-column for a systematic cause: a scale (x100, x0.01, x10000, x0.0001), a sign flip, a lag, an
-offset, levels against returns, a restated date, and probable renames. A cause is named when it
-explains at least half of a column's cells (an offset needs 95%). With `normalize=True`, only
-scale, sign, and lag causes that explain 95% are applied, and the comparison runs again. Offsets,
-restatements, and renames are reported, never applied. `quality/_compare.py` holds the numpy
-core that both `compare` and the `source_mismatch` check use, so the two agree.
+**How `compare` explains differences.** Before counting breaks, `quality/_causes.py` looks for
+systematic causes, in this order:
+
+1. **Per column, a move:** a scale (x100, x0.01, x10000, x0.0001), a sign flip, and a lag or lead
+   of one period, tested together, so a vendor in percent and one day late is named as both. The
+   move that makes the most cells equal wins, the simplest on a tie. It is named when it explains
+   at least half of the column's cells. An offset is named only when it explains 95% and more
+   than the best move; levels against returns, only when no move explains 95%.
+2. **The file's move:** when at least half the columns take the same move, it is applied to each
+   other column it makes no worse (a column of zeros cannot show a lag), with no cause named there.
+3. **For the frame:** `zeros`, the right writing 0 where the left is blank (named when they are
+   half the cells only the right fills); `dates`, under `dates="period"`, the same period dated on
+   different days; and a restatement, either a date a long side posted twice (from `to_wide`'s
+   `attrs`) or a few dates where every column both sides fill differs, judged after normalize.
+4. **Renames:** a column only on one side whose values equal a column only on the other, as they
+   are, scaled, or one period apart, on the dates other than the column's most common value; each
+   column keeps its best match.
+
+With `normalize=True`, the moves that explain 95% of a column are applied, and the zeros when
+they are 95% of the cells only the right fills; the comparison then runs again. A date that a lag
+moves the right's values past has no right value, so it is left out with a structure note.
+Offsets, levels, restatements, and renames are named, never applied. The headline, `cause_lines`,
+and `to_notice` count one cause per kind and text, however many columns show it. An empty
+comparison's headline says what is missing (`ids=` renames, or `dates='period'`).
+`quality/_compare.py` holds the numpy cell rule that both `compare` and the `source_mismatch`
+check use, so the two agree.
 
 ### risk (layer 3): decompositions that add up
 

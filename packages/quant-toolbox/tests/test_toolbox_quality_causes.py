@@ -47,7 +47,8 @@ def test_scale_percent_against_fractions_is_named_and_normalize_applies() -> Non
     normal = qf.compare(left, right, normalize=True)
     assert set(normal.kinds.to_numpy().ravel()) == {"equal"}
     assert all(cause.applied for cause in named(normal, "scale"))
-    assert normal.headline() == "180 of 180 cells agree; 3 causes; 0 breaks in 0 columns"
+    # One cause in three columns is one cause: the headline counts kinds of difference.
+    assert normal.headline() == "180 of 180 cells agree; 1 cause; 0 breaks in 0 columns"
 
 
 @pytest.mark.parametrize(
@@ -88,10 +89,12 @@ def test_lag_right_one_period_behind_is_named() -> None:
     assert len(found) == 1
     assert found[0].text.startswith("right lags left by 1 period")
     assert found[0].applied
-    # The first date has no value on the right, and the last has no next value to move in
-    # (normalize reads the right side one date later), so both stay missing; the rest agree.
-    assert set(c.kinds.iloc[1:-1].to_numpy().ravel()) == {"equal"}
-    assert list(c.kinds.iloc[-1].to_numpy()) == ["missing_right"]
+    # The first date has no value on the right, so it stays missing. The last has no next value
+    # to move in (normalize reads the right side one date later), so it is left out, with a note;
+    # the rest agree.
+    assert set(c.kinds.iloc[1:].to_numpy().ravel()) == {"equal"}
+    assert c.kinds.index[-1] == left.index[-2]
+    assert any(note.startswith("left out: ") for note in c.structure.notes)
 
 
 def test_lead_right_one_period_ahead_is_named() -> None:
@@ -267,7 +270,7 @@ def test_causes_are_named_on_the_frame_and_read_back_in_display() -> None:
     c = qf.compare(left, -left)
     text = repr(c)
     assert "Causes:" in text and "right is left with the sign flipped" in text
-    assert "(100% explained; named, not applied)" in text
+    assert "(100% explained; named; normalize=True applies it)" in text
     page = c._repr_html_()
     assert "right is left with the sign flipped" in page
 

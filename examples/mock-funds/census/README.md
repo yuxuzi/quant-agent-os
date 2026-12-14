@@ -19,6 +19,7 @@ Every name and number is fictional and generated.
 | [`findings-11b/`](findings-11b/) | Round 1.1b at 50 funds: the released tools, Quant Toolbox's `qf`, the generated applications, and loop 2, each finding tagged for 1.0.5 or 1.1 |
 | [`findings-11c/`](findings-11c/) | Round 1.1c at 75 funds: seven more habits (stale prices, unadjusted splits, ticker changes, zeros for blanks, month-start dates, percent text, summary rows), each finding tagged for 1.0.6 or 1.1 |
 | [`findings-11d/`](findings-11d/) | Round 1.1d at 100 funds: nine more habits (identifier chains and overlaps, reverse splits, true holiday zeros, NAV levels, accounting parentheses, Excel serial dates, title lines, restated rows), each finding tagged for 1.0.7 or 1.1 |
+| [`findings-108/`](findings-108/) | Round 1.0.8 at the 35 vendor pairs: `qf.compare` and the `quant-data` pack's `compare`, scored against each pair's planted causes and five breaks |
 | [`tests/mock_funds/test_census.py`](../../../tests/mock_funds/test_census.py) | Keeps every finding true |
 
 ```bash

@@ -8,7 +8,7 @@ and needs only numpy. It is its own package, `quant-toolbox`, in `packages/quant
 [changelog](../../packages/quant-toolbox/CHANGELOG.md)
 ([decision 0027](../decisions/0027-quant-toolbox-package.md)). From 1.0.2 its version is the platform's, and
 one tag releases both ([decision 0039](../decisions/0039-tool-versions-follow-the-release.md)). For a
-guided tour, see [Quant Toolbox in eight chapters](../tutorials/toolbox/README.md). For how the code works inside, see [Quant Toolbox internals](quant-toolbox-internals.md). To install it:
+guided tour, see [Quant Toolbox in nine chapters](../tutorials/toolbox/README.md). For how the code works inside, see [Quant Toolbox internals](quant-toolbox-internals.md). To install it:
 
 ```bash
 uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.7#subdirectory=packages/quant-toolbox"
