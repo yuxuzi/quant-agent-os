@@ -8,7 +8,6 @@ opt-in smoke test, `test_factory_smoke`.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -26,15 +25,16 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "acme_dq"
 
 
-def _render(out: Path, template: str) -> Path:
+def _render(out: Path, spec_extra: dict[str, object] | None = None) -> Path:
     spec = AppSpec.model_validate(
         {
             "name": "acme-dq",
-            "template": template,
+            "template": "quant-data",
             "profile": "data-quality",
             "description": "Acme data quality",
             "output_dir": str(out),
             "quant_agent_os_source": str(ROOT),
+            **(spec_extra or {}),
         }
     )
     report = AppFactory(PytemplateUvScaffolder()).create(spec, run_checks=False)
@@ -43,30 +43,15 @@ def _render(out: Path, template: str) -> Path:
 
 @pytest.fixture(scope="module")
 def project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """One rendered project for the module, with the compare component (its default); each test
-    reads it, and none writes to it."""
-    yield _render(tmp_path_factory.mktemp("quant-data"), "quant-data")
+    """One rendered project for the module, with the compare component on (the default); each
+    test reads it, and none writes to it."""
+    yield _render(tmp_path_factory.mktemp("quant-data"))
 
 
 @pytest.fixture(scope="module")
 def project_without_compare(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """One rendered project without the compare component.
-
-    pytemplate-uv always selects a profile's default components, so the project is rendered from a
-    copy of the pack whose profile defaults no component (the same pack, minus the default).
-    """
-    base = tmp_path_factory.mktemp("quant-data-pack")
-    pack = base / "quant-data"
-    shutil.copytree(QUANT_DATA_PACK, pack)
-    profile = pack / "data-quality" / "profile.toml"
-    profile.write_text(
-        profile.read_text("utf-8").replace(
-            'default_components = ["compare"]\noptional_components = []',
-            'default_components = []\noptional_components = ["compare"]',
-        ),
-        "utf-8",
-    )
-    yield _render(tmp_path_factory.mktemp("quant-data-off"), pack.as_posix())
+    """One rendered project with the compare component deselected: its spec sets components."""
+    yield _render(tmp_path_factory.mktemp("quant-data-off"), {"components": []})
 
 
 def _tool(project: Path, *args: str) -> subprocess.CompletedProcess[str]:

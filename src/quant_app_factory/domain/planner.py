@@ -39,6 +39,10 @@ _COMPONENTS: dict[tuple[str, str], frozenset[str]] = {
     ("quant-baseline", "quant-lab"): _QUANT_DATA,
     ("quant-data", "data-quality"): frozenset({"compare"}),
 }
+# Optional components a profile turns on unless a spec sets ``components`` (even to []).
+PRESELECTED_COMPONENTS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("quant-data", "data-quality"): ("compare",),
+}
 _AUTH_MODES = frozenset({"auth-api-key", "auth-oidc"})
 
 
@@ -73,8 +77,9 @@ class ArchitecturePlanner:
         """Return the plan for ``spec``, or raise `PlanningError` with what to change."""
         template, profile = spec.target
         user_pack = template not in BUILT_IN_PACKS and template != "bundled"
+        components = self._components(spec)
         if not user_pack:
-            self._check_components(template, profile, spec.components)
+            self._check_components(template, profile, components)
         identity = {
             "description": spec.description,
             "author": spec.author,
@@ -134,15 +139,15 @@ class ArchitecturePlanner:
             )
             if "quant_agent_os_source" in spec.model_fields_set:  # a fork of a built-in pack
                 data["quant_agent_os_source"] = _source(spec.quant_agent_os_source)
-        if spec.components:
-            reasons.append(f"Optional components requested: {', '.join(spec.components)}.")
+        if components:
+            reasons.append(f"Optional components requested: {', '.join(components)}.")
         return AppPlan(
             spec=spec,
             request=ScaffoldRequest(
                 project_name=spec.name,
                 profile=profile,
                 output_dir=spec.output_dir,
-                components=sorted(spec.components),
+                components=sorted(components),
                 data=data,
                 defaults=defaults,
                 template=pack_location(template),
@@ -150,6 +155,14 @@ class ArchitecturePlanner:
             reasons=reasons,
             portable=portable,
         )
+
+    @staticmethod
+    def _components(spec: AppSpec) -> list[str]:
+        """The components a spec asks for: its own list when it sets one, even an empty one, and
+        otherwise the profile's preselected components."""
+        if "components" in spec.model_fields_set:
+            return list(spec.components)
+        return list(PRESELECTED_COMPONENTS.get(spec.target, ()))
 
     @staticmethod
     def _check_components(template: str, profile: str, components: list[str]) -> None:

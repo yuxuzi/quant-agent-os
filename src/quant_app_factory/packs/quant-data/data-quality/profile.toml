@@ -7,8 +7,8 @@ kind = "cli"
 status = "experimental"
 supported_python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 lifecycle_commands = ["uv sync", "uv run ruff check .", "uv run ruff format --check .", "uv run mypy {package} tests", "uv run pytest"]
-default_components = ["compare"]
-optional_components = []
+default_components = []
+optional_components = ["compare"]
 dependencies = ["quant-toolbox[pandas,charts,interactive,excel,pandera]", "pyarrow>=15", "typer>=0.12"]
 questions = ["description", "author", "email", "python_version", "license", "source_name", "source_kind", "source_inbox", "quant_agent_os_source"]
 security_posture = "Reads the files a firm's inbox holds and writes only under the project's data and reports folders; no network, no orders, no credentials in the project. A delivery is copied, never changed."

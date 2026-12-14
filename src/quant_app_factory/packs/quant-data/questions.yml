@@ -115,4 +115,4 @@ components:
   multiselect: true
   choices:
     - compare
-  default: []
+  default: ["compare"]

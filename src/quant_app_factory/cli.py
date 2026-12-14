@@ -24,7 +24,11 @@ from quant_app_factory.domain.connections import (
     DATABASE_SECRETS,
     Connection,
 )
-from quant_app_factory.domain.planner import BUILT_IN_PACKS, PlanningError
+from quant_app_factory.domain.planner import (
+    BUILT_IN_PACKS,
+    PRESELECTED_COMPONENTS,
+    PlanningError,
+)
 from quant_app_factory.domain.ports import ComponentInfo, ScaffoldError
 from quant_app_factory.domain.spec import (
     RESERVED_ANSWERS,
@@ -349,15 +353,26 @@ def _resolve_target(
     return target, profile
 
 
-def _pick_components(optional: list[ComponentInfo]) -> list[str]:
-    """A numbered menu; the answer is numbers or names, comma-separated."""
+def _pick_components(optional: list[ComponentInfo], preselected: tuple[str, ...] = ()) -> list[str]:
+    """A numbered menu; the answer is numbers or names, comma-separated.
+
+    With ``preselected`` components, they are the default answer and ``none`` picks none.
+    """
     if not optional:
         return []
     for number, component in enumerate(optional, 1):
         console.print(
             f"  {number}. [bold]{component.id}[/bold]: {component.description}", soft_wrap=True
         )
-    picked = str(typer.prompt("Optional components (numbers or names, blank for none)", default=""))
+    if preselected:
+        prompt = "Optional components (numbers or names, none for none)"
+        picked = str(typer.prompt(prompt, default=", ".join(preselected)))
+    else:
+        picked = str(
+            typer.prompt("Optional components (numbers or names, blank for none)", default="")
+        )
+    if picked.strip().lower() == "none":
+        return []
     chosen = []
     for item in (part.strip() for part in picked.split(",")):
         if item.isdigit() and 1 <= int(item) <= len(optional):
@@ -448,14 +463,15 @@ def new(
     if defaults:
         description = question_defaults.get("description") or name
         output_dir = Path.cwd()
-        components: list[str] = []
+        components = list(PRESELECTED_COMPONENTS.get((template, profile), ()))
     else:
         description = str(
             typer.prompt("One-line description", default=question_defaults.get("description", ""))
         )
         output_dir = Path(str(typer.prompt("Parent directory", default="."))).expanduser().resolve()
         components = _pick_components(
-            [c for c in described.components if c.id in chosen_profile.optional_components]
+            [c for c in described.components if c.id in chosen_profile.optional_components],
+            PRESELECTED_COMPONENTS.get((template, profile), ()),
         )
     selected = {*chosen_profile.default_components, *components}
     spec: dict[str, Any] = {
