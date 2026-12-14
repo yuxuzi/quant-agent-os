@@ -37,6 +37,12 @@ VersionOption = Annotated[
 ]
 
 
+NOTHING_HINT = (
+    'no cell is on both sides under dates = "exact", but dates = "period" matches them: set '
+    'dates = "period" for this [[compare]] pair in config.toml, then run again.'
+)
+
+
 @contextmanager
 def _refusals() -> Iterator[None]:
     """Print a refusal as one line, and exit 2, instead of a traceback.
@@ -301,6 +307,8 @@ def run(config: ConfigOption = Path("config.toml")) -> None:
                 typer.echo(f"{pair.name}: refused: {pair.refused}")
                 continue
             typer.echo(f"{pair.name}: {pair.status}; {pair.comparison.headline()}")
+            if pair.status == "nothing":
+                typer.echo(f"  {NOTHING_HINT}")
         for path in reports.write_run_reports(result, settings.reports):
             typer.echo(f"Wrote {path}")
     raise typer.Exit(result.exit_code)
@@ -348,7 +356,8 @@ def compare(
 ) -> None:
     """Compare the current versions of two sources, with the pair's settings in config.toml.
 
-    Exit codes: 0 clean or warnings only, 1 a pair with breaks, 2 refused.
+    Exit codes: 0 clean or warnings only, 1 a pair with breaks, 2 refused or nothing compared (no
+    cell on both sides, with dates = "period" the fix; see config.toml).
     """
     with _refusals():
         settings = _config(config)
@@ -363,10 +372,14 @@ def compare(
         typer.echo(f"{item.name}: {item.status}; {item.comparison.headline()}")
         for line in item.comparison.cause_lines():
             typer.echo(f"  cause: {line}")
+        if item.status == "nothing":
+            typer.echo(f"Refused: {NOTHING_HINT}", err=True)
         if html is not None:
             typer.echo(f"Wrote {reports.write_pair_page(item, html)}")
         if json_out is not None:
             typer.echo(f"Wrote {reports.write_pair_summary(item, json_out)}")
+    if item.status == "nothing":
+        raise typer.Exit(2)
     raise typer.Exit(1 if item.status == "errors" else 0)
 {%- else %}
 

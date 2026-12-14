@@ -16,8 +16,28 @@ kind = "{{ source_kind }}"     # returns, prices, or weights
 rules = "rules/{{ source_name }}.toml"
 {%- if 'compare' in components %}
 
+# A long source (one row per date and id, as a vendor often sends it) is declared the same way, with
+# the columns named. Its repeated (date, id) postings keep the last one: check reports it as a
+# restatement, and compare names it. Uncomment to use it:
+# [[source]]
+# name = "vendor"
+# inbox = "inbox/vendor"          # a file or folder, read and never written
+# shape = "long"
+# date = "date"                   # the column of dates
+# id = "id"                       # the column of ids
+# value = "value"                 # the column of numbers
+# kind = "returns"
+# rules = "rules/vendor.toml"
+
 # A pair compares two declared sources with qf.compare, in `compare` and in `run`. Its ids rename
-# the columns of both sides; normalize applies the scale, sign, and lag causes before breaks count.
+# the columns of both sides: a vendor's id that differs from the firm's is matched only when named here.
+# normalize = true applies the scale, sign, and lag causes before breaks count, so `run` counts the
+# breaks that remain; false counts every cell the causes move. Leave normalize on unless you want
+# the raw differences.
+# dates = "period" matches dates by their period, so a vendor that dates each month on the 1st
+# compares with a firm that dates it at month-end. Use it when the two sides' dates differ only
+# within the same period. With "exact" (the default), a pair whose dates never match compares no
+# cell and exits 2 with the line to change.
 # [[compare]]
 # left = "{{ source_name }}"
 # right = "vendor"                 # a second [[source]] with its own inbox
@@ -25,5 +45,5 @@ rules = "rules/{{ source_name }}.toml"
 # dates = "exact"                  # or "period"
 # atol = 1e-6
 # rtol = 1e-4
-# normalize = false
+# normalize = true
 {%- endif %}

@@ -22,9 +22,9 @@ without 1.1 code.
 | Part | What | Where it is today |
 | --- | --- | --- |
 | Quant Toolbox fixes | `cleaning` plans bound to their table, malformed plans refused by name, a refused `fix` writes nothing, a CSV row's physical line (#189); `Notifier` redacts secrets from every field, one missing-return convention in risk shares (#191) | On main, Unreleased |
-| Compare, C1 to C4 | `qf.shape`, `qf.to_wide`, `qf.compare` and `Comparison`, `qf.ids`, the six cause tests, `normalize=True`, `[compare]` in `qf.Rules`, a tutorial chapter | Not started |
-| Census vendors, C5 | A `vendor_pair` habit for ten census funds, and a census round at it | Not started |
-| The pack, K1 to K5 | `quant-data` 1.0.0 with the profile `data-quality` (experimental), registered as a built-in template in `quant_app_factory` | Not started |
+| Compare, C1 to C4 | `qf.shape`, `qf.to_wide`, `qf.compare` and `Comparison`, `qf.ids`, the six cause tests, `normalize=True`, `[compare]` in `qf.Rules`, a tutorial chapter | Done: #194, #197, #198, #199; the fix round after the census round, #207 |
+| Census vendors, C5 | A `vendor_pair` habit for ten census funds, and a census round at it | Done: 125 funds, 35 vendor pairs (#201); the round (#204) met the bar after #207 and #208: 72 of 72 causes, 175 of 175 breaks, no other break |
+| The pack, K1 to K5 | `quant-data` 1.0.0 with the profile `data-quality` (experimental), registered as a built-in template in `quant_app_factory` | Done: #195, #196, #200, #203; census findings fixed in #208 (P-3 deferred to 1.1) |
 | Publishing, K6 | The `quant-data` mirror repository and its hub listing | Waits for the owner at release |
 
 `qaos app create` gains one template name, `quant-data`. That is the only change outside Quant Toolbox and the
