@@ -203,8 +203,8 @@ and each does the same four things:
 
 ```python
 def annualized_return(returns, periods_per_year, *, backend=None):
-    check_periods(periods_per_year)              # 1. refuse a nonsense argument
-    values = _numpy.finite(returns)              # 2. drop NaN and infinities
+    check_periods(periods_per_year)  # 1. refuse a nonsense argument
+    values = _numpy.finite(returns)  # 2. drop NaN and infinities
     if values.size and np.prod(1 + values) < 0:  # 3. an undefined case: NaN, not a large number
         return math.nan
     return float(implementation(backend).annualized_return(values, periods_per_year))  # 4.
@@ -520,9 +520,11 @@ where the loader takes a `Path` and returns a `Table`.
 import numpy as np
 from quant_toolbox.performance import all_metrics, analyze
 
+
 def house_metrics(returns, periods_per_year, risk_free=0.0, *, backend=None):
     standard = all_metrics(returns, periods_per_year, risk_free, backend=backend)
     return {**standard, "worst_bar": float(np.nanmin(returns))}
+
 
 result = analyze(dates, returns, 252, metrics=house_metrics)
 ```
@@ -535,18 +537,26 @@ severity:
 from quant_toolbox import quality
 from quant_toolbox.notify import Severity
 
+
 def _negative_nav(subject, config):
     findings = []
     for name in subject.columns:
         bad = [day for day, v in zip(subject.dates, subject.column(name)) if v < 0]
         if bad:
-            findings.append(quality.Finding(f"{name} has a negative NAV.", name, tuple(bad), len(bad)))
+            findings.append(
+                quality.Finding(f"{name} has a negative NAV.", name, tuple(bad), len(bad))
+            )
     return findings
 
+
 NEGATIVE_NAV = quality.Check(
-    "negative_nav", Severity.ERROR, _negative_nav, kinds=("prices",), description="A NAV below zero."
+    "negative_nav",
+    Severity.ERROR,
+    _negative_nav,
+    kinds=("prices",),
+    description="A NAV below zero.",
 )
-report = quality.run_checks(subject, checks=["nonpositive_prices", NEGATIVE_NAV])
+found = quality.run_checks(subject, checks=["nonpositive_prices", NEGATIVE_NAV])
 ```
 
 **A quality check (pandas layer).** A callable that takes the frame and returns a boolean
@@ -561,6 +571,7 @@ failure. Check it with the contract test, then give it to a `Notifier`:
 from quant_toolbox import notify
 from quant_toolbox.testing import assert_channel_contract
 
+
 class PagerChannel:
     def __init__(self, name="pager"):
         self._name = name
@@ -569,12 +580,12 @@ class PagerChannel:
     def name(self):
         return self._name
 
-    def send(self, notice):
-        ...  # call the pager's API; raise on failure, with a timeout
+    def send(self, notice): ...  # call the pager's API; raise on failure, with a timeout
+
 
 assert_channel_contract(PagerChannel)
 notifier = notify.Notifier([PagerChannel()], minimum=notify.Severity.WARNING)
-deliveries = notifier.notify(report.to_notice(source="nightly"))
+deliveries = notifier.notify(found.to_notice(source="nightly"))
 ```
 
 **A report section.** A function that returns a block appears in every format:
@@ -583,6 +594,7 @@ deliveries = notifier.notify(report.to_notice(source="nightly"))
 import numpy as np
 from quant_toolbox import report
 
+
 def worst_days_table(dates, returns, top=3):
     order = np.argsort(returns)[:top]
     return report.TableBlock(
@@ -590,6 +602,7 @@ def worst_days_table(dates, returns, top=3):
         [report.Column("Date", "text"), report.Column("Return", "percent")],
         [[dates[i].isoformat(), float(returns[i])] for i in order],
     )
+
 
 document = report.Document("House report", blocks=[worst_days_table(dates, returns)])
 report.write_report(document, "house.pdf")  # or .html, .md, .json, .xlsx
