@@ -110,7 +110,8 @@ def test_csv_json_dicts_and_records_load_as_the_same_text(tmp_path: Path) -> Non
 
 def test_a_csv_row_keeps_the_physical_line_it_starts_on(tmp_path: Path) -> None:
     path = tmp_path / "multiline.csv"
-    path.write_text('a,b\n1,"hello\nworld"\n\n2,x,extra\n3,"y"\n', "utf-8")
+    # newline="" keeps the \n inside the quoted cell on Windows, where text mode writes \r\n.
+    path.write_text('a,b\n1,"hello\nworld"\n\n2,x,extra\n3,"y"\n', "utf-8", newline="")
     raw = cleaning.load(path)
     assert raw.lines == (2, 5, 6)  # the quoted cell spans lines 2 and 3; line 4 is blank
     assert raw.notes == ("Line 5 has 3 cells; the header has 2.",)
