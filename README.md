@@ -132,7 +132,8 @@ examples/  scripts/  tests/  docs/
 - Products: [Quant Research](docs/products/quant-research.md),
   [Quant Analytics](docs/products/quant-analytics.md),
   [Quant App Factory](docs/products/quant-app-factory.md), and the library under them,
-  [Quant Toolbox](docs/products/quant-toolbox.md)
+  [Quant Toolbox](docs/products/quant-toolbox.md), with a developer's guide to its
+  [internals](docs/products/quant-toolbox-internals.md)
 - [Configuration](docs/configuration.md), [security](docs/security.md), and a
   [team server in Docker](docs/deployment.md) with its [operations](docs/operations.md)
 - [Architecture](docs/architecture.md), [decisions](docs/decisions/), and
