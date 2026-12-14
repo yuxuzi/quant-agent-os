@@ -4,9 +4,12 @@ Each side is a wide frame (dates by ids) or a long one, which `to_wide` pivots f
 aligned on the dates and columns they share (after `ids=` renames and `columns=`, `start=`, `end=`
 limit them), and each cell on the overlap is one of equal, differ, missing on the left, or missing
 on the right. Before the counts, `compare` names the systematic differences (scale, sign, lag,
-offset, levels against returns, a restated date) and the probable renames of columns, as
-`quality._causes` tests them. `normalize=True` applies the scale, sign, and lag causes that
-explain at least 95% of a column's cells, and then compares again; nothing else is applied.
+offset, levels against returns, zeros written for blanks, dates of one period written on different
+days, a restated date) and the probable renames of columns, as `quality._causes` tests them. A long
+side with a date posted twice keeps its last posting, and the restatement is named.
+`normalize=True` applies the scale, sign, and lag causes that explain at least 95% of a column's
+cells, and the zeros that are 95% of the cells only the right side fills, and then compares again;
+a date a lag moves the right's values past is left out, with a note. Nothing else is applied.
 
 The result is a `Comparison`: `structure` (what is on one side only, before any value is compared),
 the causes, per-column and per-date counts, the breaking cells worst first, the aligned frames,
@@ -26,7 +29,15 @@ import numpy as np
 from quant_toolbox._optional import require
 from quant_toolbox.data import TableError, infer_frequency
 from quant_toolbox.notify import Notice, Severity
-from quant_toolbox.quality._causes import Cause, column_causes, renames, restatement
+from quant_toolbox.quality._causes import (
+    APPLIED_SHARE,
+    TRANSFORMABLE,
+    Cause,
+    column_causes,
+    renames,
+    restatement,
+    zeros,
+)
 from quant_toolbox.quality._compare import (
     DIFFER,
     EQUAL,
@@ -50,6 +61,10 @@ _CORRELATION_MIN = 10  # overlapping values a numeric column needs before its co
 _NAMES_SHOWN = 5  # column names a structure line lists before it says how many more
 # The pandas period a frequency's periods per year maps to, for dates="period".
 _PERIOD_BY_PER_YEAR = {365: "D", 252: "D", 52: "W", 12: "M", 4: "Q", 1: "Y"}
+_PERIOD_NOUNS = {"D": "day", "W": "week", "M": "month", "Q": "quarter", "Y": "year"}
+# The start of the structure note that says dates="period" would match dates exact mode cannot.
+_PERIOD_HINT = "dates='period' matches"
+_EDGE = "left out"  # the start of the note on a date a lag moves the right's values past
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -146,35 +161,68 @@ class Comparison:
     causes: tuple[Cause, ...] = ()
 
     def headline(self) -> str:
-        """One line: cells that agree, the causes named, the breaks, and their columns."""
+        """One line: cells that agree, the causes named (one per kind and text, however many
+        columns show it), the breaks, and their columns. With no cell on both sides, it says
+        what is missing: an ``ids=`` rename, or ``dates='period'``."""
         values = self.kinds.to_numpy()
         cells = int(values.size)
         if cells == 0:
-            return "no cells on both sides: nothing to compare"
+            return "no cells on both sides: nothing to compare" + self._missing()
         agree = int((values == EQUAL).sum())
         breaks = cells - agree
         broken_columns = int(self.mask.any(axis=0).sum())
         parts = [f"{agree:,} of {cells:,} cells agree"]
         if self.causes:
-            parts.append(_plural(len(self.causes), "cause"))
+            parts.append(_plural(len(_grouped(self.causes)), "cause"))
         parts.append(f"{_plural(breaks, 'break')} in {_plural(broken_columns, 'column')}")
         return "; ".join(parts)
 
+    def _missing(self) -> str:
+        """What would give the sides cells in common, for a headline with none."""
+        hints = []
+        structure = self.structure
+        if not structure.columns_both:
+            if structure.renames:
+                hints.append(
+                    "no column on both sides, and "
+                    f"{_plural(len(structure.renames), 'probable rename')} (see the structure); "
+                    "ids= makes them"
+                )
+            else:
+                hints.append("no column on both sides; ids= renames columns to match")
+        if structure.dates_both == 0 and any(_PERIOD_HINT in note for note in structure.notes):
+            hints.append("no date on both sides, but dates='period' matches them")
+        return "".join(f"; {hint}" for hint in hints)
+
     def cause_lines(self) -> list[str]:
         """Each named cause as a short line: where it is, what it is, the share it explains, and
-        whether normalize applied it."""
+        whether it was applied. A cause found in several columns is one line that counts them."""
         out = []
-        for cause in self.causes:
-            where = "all columns" if cause.column is None else repr(cause.column)
-            mark = "applied" if cause.applied else "named, not applied"
-            out.append(f"{where}: {cause.text} ({cause.share:.0%} explained; {mark})")
+        for (_kind, text), group in _grouped(self.causes).items():
+            first = group[0]
+            if first.column is None:
+                where = "all columns"
+            elif len(group) == 1:
+                where = repr(first.column)
+            else:
+                where = f"{len(group)} columns ({_names([str(c.column) for c in group])})"
+            low, high = min(c.share for c in group), max(c.share for c in group)
+            share = f"{low:.0%}" if f"{low:.0%}" == f"{high:.0%}" else f"{low:.0%} to {high:.0%}"
+            if all(c.applied for c in group):
+                mark = "applied"
+            elif first.kind in (*TRANSFORMABLE, "zeros") and low >= APPLIED_SHARE:
+                mark = "named; normalize=True applies it"
+            else:
+                mark = "named, not applied"
+            out.append(f"{where}: {text} ({share} explained; {mark})")
         return out
 
     def to_notice(
         self, *, name: str = "compare", source: str = "", link: str = "", limit: int = 10
     ) -> Notice:
-        """A notice of this comparison: its headline, and up to ``limit`` causes and breaking
-        columns as facts. A comparison that agrees is an info notice; anything else a warning.
+        """A notice of this comparison: its headline, and up to ``limit`` facts: the breaking
+        columns first, then each cause once (with the columns it is found in), then the columns on
+        one side only. A comparison that agrees is an info notice; anything else a warning.
 
         Its key changes only when the causes, the breaking columns, or the columns on one side
         only change, so a `Notifier` that mutes repeats alerts once per new problem.
@@ -198,17 +246,21 @@ class Comparison:
             | {f"one-side:{column}" for column in one_side}
         )
         digest = hashlib.sha256("\n".join(problems).encode()).hexdigest()[:12]
-        facts = [(f"cause {cause.kind}", cause.text) for cause in self.causes]
-        facts += [
+        facts = [
             (f"breaks in {column}", f"{int(counts[column])} cell(s) differ or are blank")
             for column in broken_names
         ]
+        groups = _grouped(self.causes)
+        for (kind, text), group in groups.items():
+            columns = [str(cause.column) for cause in group if cause.column is not None]
+            where = f" ({len(columns)} columns)" if len(columns) > 1 else ""
+            facts.append((f"cause {kind}", text + where))
         facts += [("only one side", column) for column in one_side]
         shown = tuple(facts[:limit])
         more = len(facts) - len(shown)
         summary = self.headline() + (f". {more} more are in the comparison." if more > 0 else "")
         return Notice(
-            f"Comparison of {name}: {len(self.causes)} cause(s), {len(broken_names)} column(s) "
+            f"Comparison of {name}: {len(groups)} cause(s), {len(broken_names)} column(s) "
             "with breaks",
             summary,
             Severity.WARNING,
@@ -331,16 +383,24 @@ def compare(
     pd = require("pandas", purpose=_PURPOSE)
     if dates not in DATE_MODES:
         raise QualityError(f"dates must be one of {', '.join(DATE_MODES)}, not {dates!r}.")
-    left_wide, left_read, left_notes = _wide(pd, left, "left", value)
-    right_wide, right_read, right_notes = _wide(pd, right, "right", value)
+    left_wide, left_read, left_notes, left_restated = _wide(pd, left, "left", value)
+    right_wide, right_read, right_notes, right_restated = _wide(pd, right, "right", value)
     left_wide = _rename(pd, left_wide, ids, "left")
     right_wide = _rename(pd, right_wide, ids, "right")
     left_wide = _window(pd, left_wide, start, end)
     right_wide = _window(pd, right_wide, start, end)
     left_frequency = _frequency(left_wide.index)
     right_frequency = _frequency(right_wide.index)
+    dated: list[Cause] = []
+    period_notes: tuple[str, ...] = ()
     if dates == "period":
+        left_days, right_days = left_wide.index, right_wide.index
         left_wide, right_wide = _periods(pd, left_wide, right_wide, left_frequency, right_frequency)
+        dated = _dated(left_wide.index, right_wide.index, left_days, right_days)
+    else:
+        period_notes = _period_hint(
+            pd, left_wide.index, right_wide.index, left_frequency, right_frequency
+        )
     overlap_dates = left_wide.index.intersection(right_wide.index).sort_values()
     shared = [name for name in left_wide.columns if name in set(right_wide.columns)]
     if columns is not None:
@@ -356,12 +416,11 @@ def compare(
     ]
     lf = _floats(pd, left_aligned)
     rf = _floats(pd, right_aligned)
-    kinds = _classify(pd, left_aligned, right_aligned, lf, rf, numeric, tolerance)
 
     # The causes, named on the values both sides have, before the counts are final.
     numbered = [j for j, ok in enumerate(numeric) if ok]
     numeric_names = [shared[j] for j in numbered]
-    next_values, previous_values = _neighbours(pd, right_wide, overlap_dates, numeric_names)
+    next_values, previous_values, edges = _neighbours(pd, right_wide, overlap_dates, numeric_names)
     found, moves = column_causes(
         lf[:, numbered],
         rf[:, numbered],
@@ -371,25 +430,60 @@ def compare(
         [tolerance[1][j] for j in numbered],
         numeric_names,
     )
-    causes = list(found)
-    frame_level = restatement(kinds != EQUAL, overlap_dates)
-    if frame_level is not None:
-        causes.append(frame_level)
+    causes = [*dated, *found]
     found_renames = _renames(pd, left_wide, right_wide, overlap_dates, columns, atol, rtol)
-    applied = set()
+
+    # The moves, then the zeros, are applied to the values each cause would leave.
+    moved_right = right_aligned.copy()
+    edge = np.zeros(len(overlap_dates), dtype=bool)
+    for name, (move, values) in moves.items():
+        moved_right[name] = values
+        if move.shift != "none":
+            column = lf[:, shared.index(name)]
+            edge |= edges[move.shift] & ~np.isnan(column)
+    moved_floats = _floats(pd, moved_right)
+    keep = ~edge
+    zero_cause, zero_cells = zeros(lf[keep][:, numbered], moved_floats[keep][:, numbered])
+    if zero_cause is not None:
+        causes.append(zero_cause)
+    normalize_zeros = normalize and zero_cause is not None and zero_cause.share >= APPLIED_SHARE
+    notes = left_notes + right_notes + period_notes
     if normalize and moves:
+        right_aligned = moved_right
+        if edge.any():
+            days = ", ".join(str(day)[:10] for day in overlap_dates[edge][:3])
+            notes += (
+                f"{_EDGE}: {days}, where the applied lag moves the right's values past its own "
+                "dates, so there is no right value to compare",
+            )
+            overlap_dates = overlap_dates[keep]
+            left_aligned = left_aligned.loc[keep]
+            right_aligned = right_aligned.loc[keep]
+            lf = lf[keep]
+    if normalize_zeros:
         right_aligned = right_aligned.copy()
-        for name, (kind, moved) in moves.items():
-            right_aligned[name] = moved
-            applied.add((name, kind))
-        rf = _floats(pd, right_aligned)
-        kinds = _classify(pd, left_aligned, right_aligned, lf, rf, numeric, tolerance)
-    causes = [
-        dataclasses.replace(cause, applied=(cause.column, cause.kind) in applied)
-        if cause.column is not None
-        else cause
-        for cause in causes
-    ]
+        blanked = np.zeros((len(overlap_dates), len(shared)), dtype=bool)
+        blanked[:, numbered] = zero_cells  # both on the rows kept
+        for j in numbered:
+            if blanked[:, j].any():
+                column = right_aligned[shared[j]].astype(float)
+                column[blanked[:, j]] = np.nan
+                right_aligned[shared[j]] = column
+    rf = _floats(pd, right_aligned)
+    kinds = _classify(pd, left_aligned, right_aligned, lf, rf, numeric, tolerance)
+    posted = _posted(left_restated, "left") + _posted(right_restated, "right")
+    causes += posted
+    if not posted:
+        both = ~np.isnan(lf) & ~np.isnan(rf)
+        frame_level = restatement(kinds == DIFFER, overlap_dates, both)
+        if frame_level is not None:
+            causes.append(frame_level)
+    applied = (
+        {(name, kind) for name, (move, _values) in moves.items() for kind in move.kinds}
+        if normalize
+        else set()
+    )
+    causes = [_applied(cause, applied, normalize_zeros) for cause in causes]
     diff = np.where(np.array(numeric, dtype=bool)[None, :], rf - lf, np.nan)
     structure = _structure(
         pd,
@@ -400,7 +494,7 @@ def compare(
         overlap_dates,
         shared,
         (left_frequency, right_frequency),
-        left_notes + right_notes,
+        notes,
         converted=tuple(
             side for side, read in (("left", left_read), ("right", right_read)) if read == "long"
         ),
@@ -429,16 +523,23 @@ def compare(
 
 def _neighbours(
     pd: Any, right: Any, overlap: Any, names: list[str]
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:
     """The right side's values one date later and one earlier in its own dates, on the overlap:
-    dates by names, NaN where the right side has no such date. A lag is read from these."""
+    dates by names, NaN where the right side has no such date. A lag is read from these. The
+    edges say, per overlap date, where the right side has no later date (``lag``) or no earlier
+    one (``lead``), so a lag there has no value to bring."""
     ordered = right.sort_index()
     rows = len(overlap)
+    position = ordered.index.get_indexer(overlap)
+    edges = {
+        "none": np.zeros(rows, dtype=bool),
+        "lag": position + 1 >= len(ordered),
+        "lead": position - 1 < 0,
+    }
     if not names:
         empty = np.empty((rows, 0))
-        return empty, empty
+        return empty, empty, edges
     values = _floats(pd, ordered[names])
-    position = ordered.index.get_indexer(overlap)
 
     def take(index: np.ndarray) -> np.ndarray:
         valid = (index >= 0) & (index < len(ordered))
@@ -446,7 +547,75 @@ def _neighbours(
         out[valid] = values[index[valid]]
         return out
 
-    return take(position + 1), take(position - 1)
+    return take(position + 1), take(position - 1), edges
+
+
+def _dated(left: Any, right: Any, left_days: Any, right_days: Any) -> list[Cause]:
+    """A ``dates`` cause, when dates='period' matched periods whose dates differ on the two sides
+    (a month-start against a month-end): named and applied, since the period mode applied it."""
+    matched = left.intersection(right)
+    if not len(matched):
+        return []
+    same = len(left_days.intersection(right_days))
+    differ = len(matched) - same
+    if differ <= 0:
+        return []
+    first = matched.sort_values()[0]
+    left_day = str(left_days[list(left).index(first)])[:10]
+    right_day = str(right_days[list(right).index(first)])[:10]
+    noun = _PERIOD_NOUNS.get(str(getattr(first, "freqstr", "M"))[:1], "period")
+    text = (
+        f"the sides date the same {noun} on different days (left {left_day}, right "
+        f"{right_day}): compared by {noun}"
+    )
+    return [Cause("dates", None, differ / len(matched), text, applied=True)]
+
+
+def _period_hint(
+    pd: Any, left: Any, right: Any, left_freq: tuple[str, int], right_freq: tuple[str, int]
+) -> tuple[str, ...]:
+    """A structure note when dates='period' would match more than half the coarser side's dates
+    that exact dates leave apart, such as month-starts against month-ends."""
+    per_year = [count for _name, count in (left_freq, right_freq) if count]
+    alias = _PERIOD_BY_PER_YEAR.get(min(per_year)) if per_year else None
+    if alias is None or alias == "D" or not len(left) or not len(right):
+        return ()
+    left_periods = left.to_period(alias)
+    right_periods = right.to_period(alias)
+    if left_periods.has_duplicates or right_periods.has_duplicates:
+        return ()
+    by_period = len(left_periods.intersection(right_periods))
+    exact = len(left.intersection(right))
+    if by_period - exact <= 0.5 * min(len(left), len(right)):
+        return ()
+    noun = _PERIOD_NOUNS[alias]
+    return (
+        f"{_PERIOD_HINT} {by_period} {noun}s that exact dates do not ({exact} dates match "
+        f"exactly): the sides date the same {noun} on different days",
+    )
+
+
+def _posted(restated: tuple[tuple[str, int, int, str], ...], side: str) -> list[Cause]:
+    """A restatement cause for each date a long side posted twice; the posting kept is compared,
+    so it is applied by `compare` itself."""
+    out = []
+    for day, count, changed, rule in restated:
+        kept = "first" if rule == "first" else "last"
+        text = (
+            f"the {side} posts {day} twice for {count} id(s), {changed} of them changed: its "
+            f"{kept} posting (a restatement) is compared"
+        )
+        out.append(Cause("restatement", None, changed / count if count else 0.0, text, True))
+    return out
+
+
+def _applied(cause: Cause, applied: set[tuple[str, str]], zeros_applied: bool) -> Cause:
+    """The cause with ``applied`` set: a column's move by normalize, or the zeros it blanked."""
+    if cause.column is not None:
+        return dataclasses.replace(cause, applied=(cause.column, cause.kind) in applied)
+    if cause.kind == "zeros":
+        return dataclasses.replace(cause, applied=zeros_applied)
+    return cause
 
 
 def _renames(
@@ -479,13 +648,20 @@ def _renames(
         return ()
     left_values = _floats(pd, left.loc[overlap, left_only])
     right_values = _floats(pd, right.loc[overlap, right_only])
+    later, earlier, _edges = _neighbours(pd, right, overlap, right_only)
     atol_left = [_tolerances(atol, [name], DEFAULT_ATOL, "atol")[0] for name in left_only]
     rtol_left = [_tolerances(rtol, [name], DEFAULT_RTOL, "rtol")[0] for name in left_only]
-    return renames(left_values, right_values, left_only, right_only, atol_left, rtol_left)
+    return renames(
+        left_values, right_values, left_only, right_only, atol_left, rtol_left, later, earlier
+    )
 
 
-def _wide(pd: Any, frame: Any, side: str, value: str | None) -> tuple[Any, str, tuple[str, ...]]:
-    """One side as a wide frame with dates as its index, the shape it was read as, and its notes."""
+def _wide(
+    pd: Any, frame: Any, side: str, value: str | None
+) -> tuple[Any, str, tuple[str, ...], tuple[tuple[str, int, int, str], ...]]:
+    """One side as a wide frame with dates as its index, the shape it was read as, its notes, and
+    its restated dates. A long side with a (date, id) posted twice keeps the last posting; a side
+    `to_wide` made says in its ``attrs`` which dates it restated, and by which rule."""
     if not isinstance(frame, pd.DataFrame):
         raise TypeError(
             f"compare reads two pandas DataFrames; the {side} is {type(frame).__name__}."
@@ -508,7 +684,7 @@ def _wide(pd: Any, frame: Any, side: str, value: str | None) -> tuple[Any, str, 
                     f"The {side} is long with several value columns ({names}); pass value= to "
                     "choose the one to compare."
                 )
-            wide, read = to_wide(frame, value=value), "long"
+            wide, read = to_wide(frame, value=value, duplicates="last"), "long"
         elif reading.kind == "wide":
             wide = frame
             if reading.date is not None and reading.date in frame.columns:
@@ -519,8 +695,14 @@ def _wide(pd: Any, frame: Any, side: str, value: str | None) -> tuple[Any, str, 
                 f"compare needs a wide or long table; the {side} is {reading.kind}: "
                 f"{reading.reason}."
             )
+    attrs = wide.attrs if read == "long" else frame.attrs
+    rule = str(attrs.get("duplicates", "last"))
+    restated = tuple(
+        (str(item["date"]), int(item["ids"]), int(item["changed"]), rule)
+        for item in attrs.get("restated", ())
+    )
     wide, notes = _date_index(pd, wide, side)
-    return wide, read, notes
+    return wide, read, notes, restated
 
 
 def _date_index(pd: Any, frame: Any, side: str) -> tuple[Any, tuple[str, ...]]:
@@ -844,6 +1026,20 @@ def _structure(
         notes=tuple(texts),
         renames=renames,
     )
+
+
+def _grouped(causes: tuple[Cause, ...]) -> dict[tuple[str, str], list[Cause]]:
+    """The causes by kind and text, in the order first named: one lag in 60 columns is one."""
+    groups: dict[tuple[str, str], list[Cause]] = {}
+    for cause in causes:
+        groups.setdefault((cause.kind, cause.text), []).append(cause)
+    return groups
+
+
+def _names(names: list[str]) -> str:
+    """A few names, then how many more."""
+    shown = ", ".join(names[:3])
+    return shown + (f", and {len(names) - 3} more" if len(names) > 3 else "")
 
 
 def _plural(count: int, word: str) -> str:

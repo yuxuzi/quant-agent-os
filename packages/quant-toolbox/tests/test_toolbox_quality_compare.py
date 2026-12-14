@@ -310,7 +310,10 @@ def test_an_empty_overlap_is_reported_not_raised() -> None:
     left = pd.DataFrame({"A": [1.0]}, index=pd.to_datetime(["2026-01-05"]))  # type: ignore[attr-defined]
     right = pd.DataFrame({"B": [1.0]}, index=pd.to_datetime(["2026-01-05"]))  # type: ignore[attr-defined]
     c = qf.compare(left, right)
-    assert c.headline() == "no cells on both sides: nothing to compare"
+    assert c.headline() == (
+        "no cells on both sides: nothing to compare; no column on both sides; ids= renames "
+        "columns to match"
+    )
     assert len(c.breaks) == 0
 
 
