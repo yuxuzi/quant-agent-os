@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A strategy protocol in Quant Toolbox** ([1.0.9 plan](docs/plans/release-1.0.9.md)):
+  `quant_toolbox.strategies` makes a firm's strategy a rule from the history up to a bar to target weights, with
+  its name, version, params, limits, and convention. `walk_forward` runs it with the look-ahead cut off by
+  construction and refuses a limit breach by bar, asset, and limit; `target_weights` gives today's weights;
+  `testing.assert_strategy_contract` checks a strategy in one line. Three examples (equal weight, inverse
+  volatility, momentum) with known answers, and tutorial chapter 10.
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the
