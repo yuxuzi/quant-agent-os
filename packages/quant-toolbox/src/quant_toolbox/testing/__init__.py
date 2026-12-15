@@ -16,7 +16,7 @@ that a `Notifier` records instead of raising. A firm runs it with a fake transpo
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from itertools import pairwise
 
@@ -26,7 +26,7 @@ from quant_toolbox._types import FloatArray
 from quant_toolbox.data import random_walk_panel
 from quant_toolbox.notify import Channel, Notice, Notifier, Severity
 from quant_toolbox.research import look_ahead_bars
-from quant_toolbox.strategies import LimitError, StrategyError, walk_forward
+from quant_toolbox.strategies import LimitError, StrategyError, StrategyResult, walk_forward
 from quant_toolbox.strategies import Strategy as StrategyDefinition
 
 Signal = Callable[[FloatArray], FloatArray]
@@ -167,8 +167,11 @@ def _returns_of(prices: FloatArray) -> FloatArray:
     return returns
 
 
+Builder = Callable[[FloatArray], Mapping[str, FloatArray]]
+
+
 def assert_strategy_contract(
-    strategy: StrategyDefinition, prices: FloatArray | None = None
+    strategy: StrategyDefinition, prices: FloatArray | None = None, *, extra: Builder | None = None
 ) -> None:
     """A strategy passes the bias checks and keeps the protocol's promises, or says what failed.
 
@@ -178,25 +181,35 @@ def assert_strategy_contract(
     hold on random walks; and an asset whose prices stop is held at 0 from then on. ``prices`` is
     one row per bar and defaults to a random walk. A breach of the protocol that `walk_forward`
     refuses, at any of these steps, is reported as an AssertionError naming the bar.
+
+    ``extra`` is the builder of prepared data, if the rule reads a signal panel through
+    ``history.extra``: it takes a price panel (one row per price row) and returns named panels with
+    one row per bar, the returns rows, as `walk_forward`'s ``extra`` takes them. Row ``b`` is the
+    value at the close of bar ``b``, and may use prices up to row ``b + 1``, no later. The contract
+    rebuilds the panels from every price panel it uses, the perturbed ones included, so a builder
+    that reads later prices moves earlier decisions and is refused as a look-ahead.
     """
     try:
-        _run_strategy_contract(strategy, prices)
+        _run_strategy_contract(strategy, prices, extra)
     except (StrategyError, LimitError) as error:
         raise AssertionError(f"Strategy {strategy.name!r} breaks the protocol: {error}") from error
 
 
-def _run_strategy_contract(strategy: StrategyDefinition, prices: FloatArray | None) -> None:
+def _run_strategy_contract(
+    strategy: StrategyDefinition, prices: FloatArray | None, extra: Builder | None
+) -> None:
     data = (
         random_walk_panel(300, 12, seed=11)[0]
         if prices is None
         else np.asarray(prices, dtype=np.float64)
     )
-    _assert_decisions_ignore_the_later_closes(strategy, data)
-    assert_future_does_not_change_the_past(strategy, data)
-    assert_costs_only_cost(lambda cost: replace(strategy, cost_bps=cost)(data))
-    assert_no_edge_on_random_walks(strategy)
+    base = _decisions(strategy, data, "the prices", extra)
+    _assert_decisions_ignore_the_later_closes(strategy, data, base, extra)
+    assert_future_does_not_change_the_past(lambda panel: _net(strategy, panel, extra), data)
+    assert_costs_only_cost(lambda cost: _net(replace(strategy, cost_bps=cost), data, extra))
+    assert_no_edge_on_random_walks(lambda panel: _net(strategy, panel, extra))
 
-    first, second = strategy(data), strategy(data)
+    first, second = _net(strategy, data, extra), _net(strategy, data, extra)
     assert np.array_equal(first, second, equal_nan=True), (
         f"Strategy {strategy.name!r} gives different returns on two calls with the same prices: "
         "the rule is not deterministic."
@@ -205,19 +218,17 @@ def _run_strategy_contract(strategy: StrategyDefinition, prices: FloatArray | No
     assert strategy.warmup < bars, (
         f"The warmup ({strategy.warmup}) leaves no bar of the {bars}-bar prices to check."
     )
-    decisions = _decisions(strategy, _returns_of(data), "the prices")
     for bar in range(strategy.warmup, bars):
-        assert bar in decisions, f"Strategy {strategy.name!r} gave no weights at bar {bar}."
-        assert decisions[bar].shape == (data.shape[1],) and np.isfinite(decisions[bar]).all(), (
+        assert bar in base, f"Strategy {strategy.name!r} gave no weights at bar {bar}."
+        assert base[bar].shape == (data.shape[1],) and np.isfinite(base[bar]).all(), (
             f"Strategy {strategy.name!r} gave weights at bar {bar} that are not one finite "
             "weight per asset."
-            "asset."
         )
 
     gone = data.copy()
     stop = bars // 2
     gone[stop:, 0] = np.nan  # asset 0's prices stop: it is delisted from bar ``stop``
-    held = _decisions(strategy, _returns_of(gone), "a delisted asset")
+    held = _decisions(strategy, gone, "a delisted asset", extra)
     for bar in range(stop, bars):
         if bar in held:
             assert held[bar][0] == 0.0, (
@@ -227,12 +238,35 @@ def _run_strategy_contract(strategy: StrategyDefinition, prices: FloatArray | No
             )
 
 
+def _walk(
+    strategy: StrategyDefinition, prices: FloatArray, extra: Builder | None
+) -> StrategyResult:
+    """The run of ``strategy`` on the returns of ``prices``, with the panels ``extra`` builds."""
+    returns = _returns_of(prices)
+    panels: dict[str, FloatArray] | None = None
+    if extra is not None:
+        panels = dict(extra(prices))
+        for name, panel in panels.items():
+            if np.shape(panel)[:1] != (returns.shape[0],):
+                raise AssertionError(
+                    f"The extra builder's panel {name!r} has shape {np.shape(panel)}; it needs one "
+                    f"row per bar ({returns.shape[0]}), where row b is the value at the close of "
+                    "bar b."
+                )
+    return walk_forward(strategy, returns, extra=panels)
+
+
+def _net(strategy: StrategyDefinition, prices: FloatArray, extra: Builder | None) -> FloatArray:
+    """Net returns per price row, as `Strategy` gives them, with the prepared panels."""
+    return _walk(strategy, prices, extra).backtest.net
+
+
 def _decisions(
-    strategy: StrategyDefinition, returns: FloatArray, what: str
+    strategy: StrategyDefinition, prices: FloatArray, what: str, extra: Builder | None
 ) -> dict[int, FloatArray]:
-    """The weights the runner decides on ``returns``, or an AssertionError naming the refusal."""
+    """The weights the runner decides on ``prices``, or an AssertionError naming the refusal."""
     try:
-        return walk_forward(strategy, returns).decisions
+        return _walk(strategy, prices, extra).decisions
     except (StrategyError, LimitError) as error:
         raise AssertionError(
             f"Strategy {strategy.name!r} breaks the protocol on {what}: {error}"
@@ -240,7 +274,10 @@ def _decisions(
 
 
 def _assert_decisions_ignore_the_later_closes(
-    strategy: StrategyDefinition, data: FloatArray
+    strategy: StrategyDefinition,
+    data: FloatArray,
+    base: dict[int, FloatArray],
+    extra: Builder | None,
 ) -> None:
     """Changing the closes after bar ``cut`` leaves each weight decided up to ``cut`` alone.
 
@@ -249,13 +286,12 @@ def _assert_decisions_ignore_the_later_closes(
     bar after that close. The changed rows start two rows after bar ``cut``'s close, so the decision
     at ``cut`` may not read them.
     """
-    base = _decisions(strategy, _returns_of(data), "the prices")
     bars = data.shape[0] - 1
     slope = np.linspace(0.5, 1.5, data.shape[1])
     for cut in sorted({bars // 4, bars // 2, (3 * bars) // 4}):
         changed = data.copy()
         changed[cut + 2 :] *= slope
-        moved = _decisions(strategy, _returns_of(changed), f"the prices after bar {cut}")
+        moved = _decisions(strategy, changed, f"the prices after bar {cut}", extra)
         for bar in range(cut + 1):
             if bar not in base:
                 continue

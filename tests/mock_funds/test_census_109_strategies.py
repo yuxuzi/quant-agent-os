@@ -107,15 +107,20 @@ def test_each_strategy_is_caught_or_passes(slug: str, built: Path) -> None:
     """A clean strategy passes the contract and runs on its own data; a planted one is refused."""
     module = _module(built, slug)
     strategy = module.STRATEGY
+    # A leaky module exposes the signal builder its rule reads through history.extra (the prepared
+    # data); the contract rebuilds it from every price panel, so a builder that reads the future is
+    # caught. A clean module without one passes None.
+    extra = getattr(module, "signals", None)
     planted = PLANTED.get(slug)
     if planted is None:
-        assert_strategy_contract(strategy)
+        assert_strategy_contract(strategy, extra=extra)
         values, names = _returns(built, slug)
         walk_forward(strategy, values, assets=names)
         return
     if planted.family == "leak":
+        assert extra is not None, f"{slug} is a planted leak with no signal builder"
         with pytest.raises(AssertionError, match="would not have had"):
-            assert_strategy_contract(strategy)
+            assert_strategy_contract(strategy, extra=extra)
     elif planted.family == "breach":
         with pytest.raises(AssertionError, match="breaks the protocol"):
             assert_strategy_contract(strategy)

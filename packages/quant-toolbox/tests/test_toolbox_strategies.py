@@ -149,40 +149,49 @@ def test_a_rule_that_writes_into_its_history_is_refused_by_the_runner() -> None:
         walk_forward(strategy, np.zeros((4, 2)))
 
 
+def _ahead(bars_ahead: int) -> Callable[[FloatArray], dict[str, FloatArray]]:
+    """A prepared-data builder that reads the return ``bars_ahead`` bars after each bar: a leak."""
+
+    def build(prices: FloatArray) -> dict[str, FloatArray]:
+        returns = prices[1:] / prices[:-1] - 1.0
+        panel = np.zeros_like(returns)
+        panel[: returns.shape[0] - bars_ahead] = returns[bars_ahead:]
+        return {"ahead": np.nan_to_num(panel)}
+
+    return build
+
+
+def _follow_the_ahead_signal(history: History) -> FloatArray:
+    """Long the names whose prepared signal at the bar is positive, equal weight."""
+    weights = np.where(history.extra["ahead"][-1] > 0.0, 1.0, 0.0)
+    return weights / max(float(weights.sum()), 1.0)
+
+
 def test_a_planted_leak_two_bars_ahead_is_caught_by_the_contract() -> None:
-    """The rule reads the bar its position earns: perfect foresight, which the edge check finds."""
-
-    def rule(history: History) -> FloatArray:
-        full = history.returns.base  # the whole returns array, past the cut: what History hides
-        t = history.returns.shape[0] - 1
-        weights = np.zeros(history.returns.shape[1])
-        if t + 2 < full.shape[0]:
-            weights = np.where(full[t + 2] > 0.0, 1.0, 0.0)
-            weights = weights / max(float(weights.sum()), 1.0)
-        return weights
-
+    """The rule reads a signal built from the return two bars after its bar, through extra."""
     leaky = Strategy(
-        name="leaky", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+        name="leaky",
+        version="1",
+        rule=_follow_the_ahead_signal,
+        params={},
+        limits=Limits(),
+        convention="x",
     )
     with pytest.raises(AssertionError, match="closes after bar"):
-        assert_strategy_contract(leaky)
+        assert_strategy_contract(leaky, extra=_ahead(2))
 
 
 def test_a_planted_leak_three_bars_ahead_is_caught_by_the_contract() -> None:
-    def rule(history: History) -> FloatArray:
-        full = history.returns.base
-        t = history.returns.shape[0] - 1
-        weights = np.zeros(history.returns.shape[1])
-        if t + 3 < full.shape[0]:
-            weights = np.where(full[t + 3] > 0.0, 1.0, 0.0)
-            weights = weights / max(float(weights.sum()), 1.0)
-        return weights
-
     leaky = Strategy(
-        name="leaky3", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+        name="leaky3",
+        version="1",
+        rule=_follow_the_ahead_signal,
+        params={},
+        limits=Limits(),
+        convention="x",
     )
     with pytest.raises(AssertionError, match="closes after bar"):
-        assert_strategy_contract(leaky)
+        assert_strategy_contract(leaky, extra=_ahead(3))
 
 
 def test_the_contract_refuses_a_rule_that_is_not_deterministic(
@@ -489,18 +498,13 @@ def test_the_cost_check_uses_the_strategy_cost_by_replacing_it() -> None:
 def test_a_one_bar_leak_is_caught_by_the_decisions_check() -> None:
     """The rule reads the close its trade is placed at, one bar after its decision. Its position
     earns the bar after that, so the returns look honest: only the weights show the leak."""
-
-    def rule(history: History) -> FloatArray:
-        full = history.returns.base  # past the cut, which History hides
-        t = history.returns.shape[0] - 1
-        weights = np.zeros(history.returns.shape[1])
-        if t + 1 < full.shape[0]:
-            weights = np.where(full[t + 1] > 0.0, 1.0, 0.0)
-            weights = weights / max(float(weights.sum()), 1.0)
-        return weights
-
     leaky = Strategy(
-        name="one_bar", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+        name="one_bar",
+        version="1",
+        rule=_follow_the_ahead_signal,
+        params={},
+        limits=Limits(),
+        convention="x",
     )
     with pytest.raises(AssertionError, match="closes after bar"):
-        assert_strategy_contract(leaky)
+        assert_strategy_contract(leaky, extra=_ahead(1))
