@@ -1,0 +1,7 @@
+contract = 1
+id = "quant-strategies"
+name = "Quant-Agent-OS strategy store"
+description = "A firm's own strategies in one project: each a plain rule with its limits, checked by a contract test, listed in STRATEGIES.md, and served through FirmApp."
+version = "1.0.0"
+categories = ["quant"]
+keywords = ["strategies", "weights", "backtest", "optimisation", "store", "contract"]

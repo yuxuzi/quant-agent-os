@@ -1,0 +1,84 @@
+"""{{ project_name }}'s strategy store as a served FirmApp: the list, weights, and backtests.
+
+Registration is explicit: the functions below are the whole of what is served. A strategy is
+named by a string, and an unknown name is refused with the names the store holds, which
+`list_strategies` also returns. Results are research, not orders: each carries its spec hash,
+its conventions, and any warnings.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pandas as pd
+from quant_agent_os.registration import FirmApp, Frame
+
+from . import backtest
+from .store import STORE
+
+
+@dataclass(frozen=True)
+class StrategyListing:
+    """One strategy in the store: its name, version, convention, and spec hash."""
+
+    name: str
+    version: str
+    spec_hash: str
+    convention: str
+    warmup: int
+
+
+def list_strategies() -> list[StrategyListing]:
+    """The store's strategies. Pass one of these names as ``strategy`` to the other tools."""
+    return [
+        StrategyListing(
+            name=strategy.name,
+            version=strategy.version,
+            spec_hash=strategy.spec_hash,
+            convention=strategy.convention,
+            warmup=strategy.warmup,
+        )
+        for strategy in STORE
+    ]
+
+
+def strategy_weights(strategy: str, returns: pd.DataFrame) -> backtest.WeightsSummary:
+    """Target weights of ``strategy`` at the last bar of ``returns``, checked against its limits.
+
+    ``strategy`` is one of the names `list_strategies` returns; any other name is refused.
+    """
+    return backtest.weights_of(strategy, returns)
+
+
+def strategy_backtest(
+    strategy: str,
+    returns: pd.DataFrame,
+    cost_bps: float = 5.0,
+    rebalance: str = "M",
+) -> backtest.BacktestSummary:
+    """Walk ``strategy`` forward over ``returns``: totals, costs, and turnover, not the series.
+
+    ``strategy`` is one of the names `list_strategies` returns. ``rebalance`` is D, W, M, or Q,
+    the period whose last bar's close is the rebalance. Refused for any other name or code.
+    """
+    return backtest.backtest_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
+
+
+store: FirmApp = FirmApp(
+    "strategies",
+    instructions="The firm's strategy store. Report results as computed; they are research, "
+    "not orders. Each result states its convention, spec hash, and warnings.",
+)
+store.expose(list_strategies, convention="The store's strategies, as its code states them")
+store.expose(
+    strategy_weights,
+    returns=Frame,
+    convention="Target weights from the named strategy at the last bar",
+)
+store.expose(
+    strategy_backtest,
+    returns=Frame,
+    convention="Walk-forward, one-bar trade lag, linear costs, rebalanced on the period's last bar",
+)
+
+__all__ = ["list_strategies", "store", "strategy_backtest", "strategy_weights"]
