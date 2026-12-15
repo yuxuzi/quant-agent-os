@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
   construction and refuses a limit breach by bar, asset, and limit; `target_weights` gives today's weights;
   `testing.assert_strategy_contract` checks a strategy in one line. Three examples (equal weight, inverse
   volatility, momentum) with known answers, and tutorial chapter 10.
+
+- **The `quant-strategies` template for `qaos app create`** (1.0.9 plan, P1; [plan](docs/plans/release-1.0.9.md#the-strategy-store-a-pack)): a firm's strategy store, one project in which each strategy is a module with a `STRATEGY` on Quant Toolbox's protocol, listed by hand in `store.py`, checked by `test_contract.py` through `assert_strategy_contract`, written up in `STRATEGIES.md`, and served through `FirmApp` as `list_strategies`, `strategy_weights`, and `strategy_backtest`, with the strategy named by a `Literal` of the store's names. It ships equal weight, inverse volatility, and momentum from Quant Toolbox, and minimum variance and risk parity, the two optimisers, whose scipy dependency stays in the generated project. `template = "quant-strategies"`, `profile = "strategy-store"` (experimental); the `serve` component is on by default. The fictional sample returns make every command and test run offline. Results are research, not orders.
+
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the
