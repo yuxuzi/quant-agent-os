@@ -958,12 +958,14 @@ weights today:
 refused: strategy 'trend_filter' needs at least 41 bars (its warmup is 40) to give target weights; got 30.
 ```
 
-**Catch a leak.** The last part plants a rule that reads the close its trade is placed at, one bar
-after its decision. Its position earns the bar after that, so its returns look honest. Only its
-weights show the leak, and the contract refuses it.
+**Catch a leak.** A rule cannot read past its bar: `History` holds copies of the bars up to it. A leak
+comes from data prepared outside the rule, so the last part builds a signal panel from all the prices at
+once, where the row for bar b holds bar b + 1's return, and passes it in as `extra`. Give the contract
+the builder (`assert_strategy_contract(PEEKING, extra=next_bar_signal)`): it rebuilds the panel from
+every price panel it tries, sees the weights move when later closes change, and refuses the rule.
 
 ```text
-refused: Strategy 'peeking_trend' decides differently at bar 74 when the closes after bar 74 change: its weights read a price it would not have had.
+refused: Strategy 'peeking_trend' decides differently at bar 1 when the closes after bar 1 change: its weights read a price it would not have had.
 ```
 
 ## What it does not do

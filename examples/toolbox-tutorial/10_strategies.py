@@ -110,19 +110,21 @@ except StrategyError as error:
 
 
 # %%
-# A planted leak, to show the check. This rule reads the close its trade is placed at, one bar after
-# its decision. Its position earns the bar after that, so the returns look honest. Only the weights
-# show it, and the contract refuses it.
+# A planted leak, to show the check. A rule cannot read past its bar: History holds copies of the
+# bars up to it. A leak comes from data prepared outside the rule, here a signal panel built from
+# all the prices at once, where the row for bar b holds bar b + 1's return. Give the contract the
+# builder, and it rebuilds the panel from every price panel it tries, so it sees the leak.
+def next_bar_signal(prices: FloatArray) -> dict[str, FloatArray]:
+    returns = prices[1:] / prices[:-1] - 1.0  # one row per bar
+    ahead: FloatArray = np.zeros_like(returns)
+    ahead[:-1] = returns[1:]  # the row for bar b holds bar b + 1: a price it would not have had
+    return {"signal": ahead}
+
+
 def peeking_trend(history: History) -> FloatArray:
-    weights: FloatArray = np.zeros(history.returns.shape[1])
-    full = history.returns.base  # past the cut: a value History does not hold
-    if full is None:
-        return weights
-    bar = history.returns.shape[0] - 1
-    if bar + 1 < full.shape[0]:
-        weights = np.where(full[bar + 1] > 0.0, 1.0, 0.0)
-        weights = weights / max(float(weights.sum()), 1.0)
-    return weights
+    signal = history.extra["signal"][-1]
+    weights: FloatArray = np.where(signal > 0.0, 1.0, 0.0)
+    return weights / max(float(weights.sum()), 1.0)
 
 
 PEEKING = Strategy(
@@ -131,10 +133,10 @@ PEEKING = Strategy(
     rule=peeking_trend,
     params={},
     limits=Limits(long_only=True, gross=1.0),
-    convention="A rule that reads the next bar: refused by the contract.",
+    convention="A rule on a signal that reads the next bar: refused by the contract.",
     warmup=0,
 )
 try:
-    assert_strategy_contract(PEEKING)
+    assert_strategy_contract(PEEKING, extra=next_bar_signal)
 except AssertionError as error:
     print(f"refused: {error}")
