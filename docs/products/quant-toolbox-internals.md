@@ -422,7 +422,7 @@ input fingerprints, and the time; `latest_run` finds the newest. `git describe` 
 `rule(history, **params)` returning one weight per asset, with `name`, `version`, `params` (JSON
 values only, since `spec_hash` hashes them with the name and version), `Limits`, `warmup`,
 `cost_bps`, and a `convention`. `walk_forward` builds a `History` cut at each rebalance bar (read-only
-views, so a rule cannot see or change a later bar), checks the weights' shape, finiteness, and
+copies of the bars up to it, so a rule cannot see a later bar, even through `.base`), checks the weights' shape, finiteness, and
 limits, holds them to the next rebalance, and runs `research.run_backtest` with the trade lag. A
 breach raises `LimitError` naming the bar, asset, and limit; nothing is clipped. `target_weights`
 is the same check on today's bar. A `Strategy` is also a returns function (`testing.Strategy`), so
@@ -434,10 +434,13 @@ momentum, each with known answers; an optimiser is a firm's own code, not the to
 `testing/__init__.py` holds assertions a project's own tests call in one line:
 `assert_no_look_ahead` (cutting later prices changes nothing), `assert_future_does_not_change_the_past`,
 `assert_costs_only_cost`, `assert_no_edge_on_random_walks`, and `assert_channel_contract` for a
-firm's own notification channel. `assert_strategy_contract` runs the three bias checks on a
-`Strategy`, then checks that the weights decided up to a bar do not move when later prices do,
-that the rule is deterministic, gives a finite weight per asset after its warmup, meets its limits
-on random walks, and leaves a delisted asset at 0. Generated applications call them in their tests.
+firm's own notification channel. `assert_strategy_contract` checks that the rule is deterministic (its weights, first), then runs
+the bias checks on a `Strategy` (the edge check at zero cost), checks that the weights decided up to
+a bar, and up to five bars where the rule re-decides, do not move when later prices do, gives a
+finite weight per asset after its warmup, meets its limits on random walks, and leaves a delisted
+asset at 0. A rule that reads prepared data through `history.extra` passes its builder as
+`extra=`; the contract rebuilds that panel from every price panel it uses, so a builder that reads
+the future is refused as a look-ahead. Generated applications call them in their tests.
 
 ### cleaning (layer 5): raw files, before they are tables
 

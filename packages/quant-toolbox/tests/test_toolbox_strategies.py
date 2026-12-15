@@ -133,8 +133,38 @@ def test_history_arrays_are_read_only_and_leave_the_callers_data_alone() -> None
         with pytest.raises(ValueError):
             array[0, 0] = 9.0
     caller[0, 0] = 5.0  # the caller's own array stays writeable and is not write-protected
-    assert history.returns[0, 0] == 5.0  # a view, as documented: it shows the caller's data
+    assert history.returns[0, 0] == 1.0  # a copy: the caller's later change does not reach it
     assert history.returns is not caller
+    assert history.returns.base is None  # it owns its data, so .base is not the caller's run
+
+
+def test_a_rule_reading_base_of_any_history_array_never_sees_a_later_bar() -> None:
+    """History holds copies of the bars up to the one a rule is called on. So ``.base`` of any of
+    its arrays, the extra panels included, is None or those bars, never the run: a rule that reads
+    ``.base`` cannot see a bar after its own."""
+    returns = np.random.default_rng(4).normal(0.0, 0.01, (9, 2))
+    panel = np.arange(18.0).reshape(9, 2)
+    cuts: list[int] = []
+
+    def rule(history: History) -> FloatArray:
+        bars = history.returns.shape[0]
+        arrays: list[FloatArray] = [history.returns, history.prices, history.held]
+        arrays += list(history.extra.values())
+        for array in arrays:
+            base = array.base
+            assert base is None or base.shape[0] <= bars, (
+                f"a History array's .base holds {base.shape[0]} rows, past the {bars}-bar cut"
+            )
+        for array in (history.returns, history.prices, *history.extra.values()):
+            assert array.shape[0] == bars
+        cuts.append(bars)
+        return np.zeros(history.returns.shape[1])
+
+    strategy = Strategy(
+        name="base", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    walk_forward(strategy, returns, extra={"signal": panel})
+    assert cuts == list(range(1, 10))
 
 
 def test_a_rule_that_writes_into_its_history_is_refused_by_the_runner() -> None:
@@ -149,54 +179,56 @@ def test_a_rule_that_writes_into_its_history_is_refused_by_the_runner() -> None:
         walk_forward(strategy, np.zeros((4, 2)))
 
 
+def _ahead(bars_ahead: int) -> Callable[[FloatArray], dict[str, FloatArray]]:
+    """A prepared-data builder that reads the return ``bars_ahead`` bars after each bar: a leak."""
+
+    def build(prices: FloatArray) -> dict[str, FloatArray]:
+        returns = prices[1:] / prices[:-1] - 1.0
+        panel = np.zeros_like(returns)
+        panel[: returns.shape[0] - bars_ahead] = returns[bars_ahead:]
+        return {"ahead": np.nan_to_num(panel)}
+
+    return build
+
+
+def _follow_the_ahead_signal(history: History) -> FloatArray:
+    """Long the names whose prepared signal at the bar is positive, equal weight."""
+    weights = np.where(history.extra["ahead"][-1] > 0.0, 1.0, 0.0)
+    return weights / max(float(weights.sum()), 1.0)
+
+
 def test_a_planted_leak_two_bars_ahead_is_caught_by_the_contract() -> None:
-    """The rule reads the bar its position earns: perfect foresight, which the edge check finds."""
-
-    def rule(history: History) -> FloatArray:
-        full = history.returns.base  # the whole returns array, past the cut: what History hides
-        t = history.returns.shape[0] - 1
-        weights = np.zeros(history.returns.shape[1])
-        if t + 2 < full.shape[0]:
-            weights = np.where(full[t + 2] > 0.0, 1.0, 0.0)
-            weights = weights / max(float(weights.sum()), 1.0)
-        return weights
-
+    """The rule reads a signal built from the return two bars after its bar, through extra."""
     leaky = Strategy(
-        name="leaky", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+        name="leaky",
+        version="1",
+        rule=_follow_the_ahead_signal,
+        params={},
+        limits=Limits(),
+        convention="x",
     )
     with pytest.raises(AssertionError, match="closes after bar"):
-        assert_strategy_contract(leaky)
+        assert_strategy_contract(leaky, extra=_ahead(2))
 
 
 def test_a_planted_leak_three_bars_ahead_is_caught_by_the_contract() -> None:
-    def rule(history: History) -> FloatArray:
-        full = history.returns.base
-        t = history.returns.shape[0] - 1
-        weights = np.zeros(history.returns.shape[1])
-        if t + 3 < full.shape[0]:
-            weights = np.where(full[t + 3] > 0.0, 1.0, 0.0)
-            weights = weights / max(float(weights.sum()), 1.0)
-        return weights
-
     leaky = Strategy(
-        name="leaky3", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+        name="leaky3",
+        version="1",
+        rule=_follow_the_ahead_signal,
+        params={},
+        limits=Limits(),
+        convention="x",
     )
     with pytest.raises(AssertionError, match="closes after bar"):
-        assert_strategy_contract(leaky)
+        assert_strategy_contract(leaky, extra=_ahead(3))
 
 
-def test_the_contract_refuses_a_rule_that_is_not_deterministic(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # The bias checks also call the rule, and a stateful rule fails them first; so this test stubs
-    # them out, to reach the determinism check on its own.
-    for check in (
-        "_assert_decisions_ignore_the_later_closes",
-        "assert_future_does_not_change_the_past",
-        "assert_costs_only_cost",
-        "assert_no_edge_on_random_walks",
-    ):
-        monkeypatch.setattr(testing, check, lambda *args, **kwargs: None)
+def test_the_contract_refuses_a_rule_that_is_not_deterministic_before_any_look_ahead_check() -> (
+    None
+):
+    """Determinism is checked first, so a rule that gives other weights on the same prices is named
+    "not deterministic", never as a look-ahead, with no bias check stubbed out."""
     counter = iter(range(10**9))
 
     def rule(history: History) -> FloatArray:
@@ -207,8 +239,9 @@ def test_the_contract_refuses_a_rule_that_is_not_deterministic(
     flaky = Strategy(
         name="flaky", version="1", rule=rule, params={}, limits=Limits(), convention="x"
     )
-    with pytest.raises(AssertionError, match="not deterministic"):
+    with pytest.raises(AssertionError, match="not deterministic") as refused:
         testing.assert_strategy_contract(flaky)
+    assert "would not have had" not in str(refused.value)
 
 
 def test_the_contract_refuses_a_rule_that_holds_a_delisted_asset() -> None:
@@ -233,6 +266,77 @@ def test_the_contract_refuses_a_warmup_too_short_for_the_rule() -> None:
     )
     with pytest.raises(AssertionError, match="protocol"):
         assert_strategy_contract(short)
+
+
+def test_a_first_decision_refusal_names_the_warmup_and_its_bar() -> None:
+    """A rule with a warmup of 0 that needs 5 bars refuses its first decision, and names the bar,
+    that this is the first bar after the warmup, and that the warmup may be too short."""
+
+    def rule(history: History) -> FloatArray:
+        if history.returns.shape[0] < 5:
+            return np.full(history.returns.shape[1], np.nan)
+        return np.zeros(history.returns.shape[1])
+
+    short = Strategy(
+        name="short", version="1", rule=rule, params={}, limits=Limits(), convention="x", warmup=0
+    )
+    with pytest.raises(StrategyError) as refused:
+        walk_forward(short, np.zeros((8, 2)))
+    message = str(refused.value)
+    assert "bar 0" in message
+    assert "first bar after the warmup (0 bars)" in message
+    assert "the warmup may be shorter than the history the rule needs" in message
+
+    with pytest.raises(AssertionError, match="warmup") as contract:
+        assert_strategy_contract(short)
+    assert "bar 0" in str(contract.value)
+
+
+def test_a_wrong_shape_on_the_first_decision_names_the_warmup_too() -> None:
+    def rule(history: History) -> FloatArray:
+        return np.zeros(3)  # two assets, three weights
+
+    wrong = Strategy(
+        name="wide", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    with pytest.raises(StrategyError, match="first bar after the warmup"):
+        walk_forward(wrong, np.zeros((6, 2)))
+
+
+def test_a_refusal_after_the_first_decision_does_not_talk_of_the_warmup() -> None:
+    def rule(history: History) -> FloatArray:
+        if history.returns.shape[0] < 3:
+            return np.zeros(history.returns.shape[1])
+        return np.full(history.returns.shape[1], np.nan)
+
+    later = Strategy(
+        name="later", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    with pytest.raises(StrategyError) as refused:
+        walk_forward(later, np.zeros((6, 2)))
+    assert "bar 2" in str(refused.value)
+    assert "warmup" not in str(refused.value)
+
+
+def test_a_rule_that_only_loses_to_its_costs_is_not_called_an_edge() -> None:
+    """A rule that flips every bar on the sign of the last return earns nothing before costs, and
+    loses to its turnover after them. The edge check runs at zero cost, so it passes; the costs
+    check still sees the loss rise with the cost."""
+
+    def rule(history: History) -> FloatArray:
+        return np.sign(np.nan_to_num(history.returns[-1]))
+
+    flipper = Strategy(
+        name="flipper",
+        version="1",
+        rule=rule,
+        params={},
+        limits=Limits(long_only=False),
+        convention="x",
+        warmup=1,
+        cost_bps=5.0,
+    )
+    assert_strategy_contract(flipper)
 
 
 def test_a_contract_passes_a_clean_strategy() -> None:
@@ -486,21 +590,42 @@ def test_the_cost_check_uses_the_strategy_cost_by_replacing_it() -> None:
     assert dear < cheap
 
 
+def _monthly_ahead(history: History, *, every: int) -> FloatArray:
+    """Re-decides every ``every`` bars from the prepared signal at that bar, and holds between."""
+    t = history.returns.shape[0] - 1
+    if t % every and history.held.any():
+        return history.held.copy()
+    weights = np.where(history.extra["ahead"][-1] > 0.0, 1.0, 0.0)
+    return weights / max(float(weights.sum()), 1.0)
+
+
+def test_a_one_bar_leak_at_a_monthly_redecision_is_caught_by_the_contract() -> None:
+    """The fixed cuts (a quarter, a half, three quarters) fall between this rule's re-decisions,
+    so only a cut at one of its own re-decision bars shows the leak: the contract must find it."""
+    monthly = Strategy(
+        name="monthly_leak",
+        version="1",
+        rule=_monthly_ahead,
+        params={"every": 30},
+        limits=Limits(),
+        convention="x",
+    )
+    with pytest.raises(AssertionError, match="closes after bar"):
+        assert_strategy_contract(
+            monthly, prices=random_walk_panel(300, 6, seed=21)[0], extra=_ahead(1)
+        )
+
+
 def test_a_one_bar_leak_is_caught_by_the_decisions_check() -> None:
     """The rule reads the close its trade is placed at, one bar after its decision. Its position
     earns the bar after that, so the returns look honest: only the weights show the leak."""
-
-    def rule(history: History) -> FloatArray:
-        full = history.returns.base  # past the cut, which History hides
-        t = history.returns.shape[0] - 1
-        weights = np.zeros(history.returns.shape[1])
-        if t + 1 < full.shape[0]:
-            weights = np.where(full[t + 1] > 0.0, 1.0, 0.0)
-            weights = weights / max(float(weights.sum()), 1.0)
-        return weights
-
     leaky = Strategy(
-        name="one_bar", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+        name="one_bar",
+        version="1",
+        rule=_follow_the_ahead_signal,
+        params={},
+        limits=Limits(),
+        convention="x",
     )
     with pytest.raises(AssertionError, match="closes after bar"):
-        assert_strategy_contract(leaky)
+        assert_strategy_contract(leaky, extra=_ahead(1))

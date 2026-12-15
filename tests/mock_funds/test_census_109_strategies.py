@@ -2,7 +2,6 @@ import importlib.util
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import Any
 
 ROOT = Path(__file__).parents[2] / "examples" / "mock-funds" / "census"
 if str(ROOT) not in sys.path:
@@ -13,44 +12,18 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from quant_toolbox.strategies import LimitError, walk_forward  # noqa: E402
+from quant_toolbox.strategies import History, LimitError, Limits, Strategy, walk_forward  # noqa: E402
 from quant_toolbox.testing import assert_strategy_contract  # noqa: E402
 
 # Census round 1.0.9, step 4: every census fund writes a strategy. Each of the 125 funds' module is
 # built from its funds.toml entry; 30 carry a planted fault and 95 are clean. A planted leak must be
 # caught by the leak check, a planted breach refused by name (bar, asset or group, and limit), and a
-# planted defect caught by the matching contract check. A clean strategy must not be refused.
-# Each xfail names the finding that records a miss or a false refusal (findings-109/strategies.md).
+# planted defect caught by the matching contract check. A clean strategy must not be refused. Every
+# finding of the census round is fixed (findings-109/strategies.md), so no test is an xfail.
 
 FUNDS = {str(spec["slug"]): spec for spec in census_strategies.load_funds()}
 PLANTED = {entry.slug: entry for entry in census_strategies.PLANTED}
 SLUGS = sorted(FUNDS)
-
-# Misses and misnamings the contract shows today, each with the finding that records it.
-FINDINGS: dict[str, tuple[str, str]] = {
-    "tidewater": ("F-109-01", "a one-bar look-ahead passes the bias check on a monthly rebalance"),
-    "kittering": ("F-109-01", "a one-bar look-ahead passes the bias check on a monthly rebalance"),
-    "juniper": ("F-109-01", "a one-bar look-ahead passes the bias check on a monthly rebalance"),
-    "dunmore": ("F-109-02", "non-determinism is named as a look-ahead"),
-    "quarrington": ("F-109-02", "non-determinism is named as a look-ahead"),
-    "alfriston": ("F-109-02", "non-determinism is named as a look-ahead"),
-    "farrowgate": ("F-109-03", "a too-short warmup is named as a missing weight, not a warmup"),
-    "cranleigh": ("F-109-03", "a too-short warmup is named as a missing weight, not a warmup"),
-    "wolvercote": ("F-109-03", "a too-short warmup is named as a missing weight, not a warmup"),
-    "bellmoor": ("F-109-03", "a too-short warmup is named as a missing weight, not a warmup"),
-    "ashwell": ("F-109-04", "a clean rule refused: costs make its random-walk mean negative"),
-}
-
-
-def _param(slug: str) -> Any:
-    if slug in FINDINGS:
-        finding, reason = FINDINGS[slug]
-        return pytest.param(
-            slug,
-            marks=pytest.mark.xfail(strict=True, reason=f"{finding}: {reason}"),
-            id=slug,
-        )
-    return pytest.param(slug, id=slug)
 
 
 @pytest.fixture(scope="module")
@@ -102,20 +75,25 @@ def test_planted_faults_sit_in_different_kinds_of_fund() -> None:
     assert len(rules) >= 4
 
 
-@pytest.mark.parametrize("slug", [_param(slug) for slug in SLUGS])
+@pytest.mark.parametrize("slug", SLUGS)
 def test_each_strategy_is_caught_or_passes(slug: str, built: Path) -> None:
     """A clean strategy passes the contract and runs on its own data; a planted one is refused."""
     module = _module(built, slug)
     strategy = module.STRATEGY
+    # A leaky module exposes the signal builder its rule reads through history.extra (the prepared
+    # data); the contract rebuilds it from every price panel, so a builder that reads the future is
+    # caught. A clean module without one passes None.
+    extra = getattr(module, "signals", None)
     planted = PLANTED.get(slug)
     if planted is None:
-        assert_strategy_contract(strategy)
+        assert_strategy_contract(strategy, extra=extra)
         values, names = _returns(built, slug)
         walk_forward(strategy, values, assets=names)
         return
     if planted.family == "leak":
+        assert extra is not None, f"{slug} is a planted leak with no signal builder"
         with pytest.raises(AssertionError, match="would not have had"):
-            assert_strategy_contract(strategy)
+            assert_strategy_contract(strategy, extra=extra)
     elif planted.family == "breach":
         with pytest.raises(AssertionError, match="breaks the protocol"):
             assert_strategy_contract(strategy)
@@ -140,3 +118,22 @@ def test_each_strategy_is_caught_or_passes(slug: str, built: Path) -> None:
         assert "bar 0" in str(refused.value)
     else:  # pragma: no cover - PLANTED names only the faults above
         raise AssertionError(f"no check for {planted.fault!r}")
+
+
+def test_a_base_read_no_longer_sees_the_future(built: Path) -> None:
+    """The leaks used to read ``history.returns.base``, the whole run. History holds a copy of the
+    bars up to the rule's own now, so a rule that reads ``.base`` sees no bar after its bar."""
+    values, names = _returns(built, SLUGS[0])
+    visible: list[tuple[int, int]] = []
+
+    def rule(history: History) -> np.ndarray:
+        base = history.returns.base
+        bars = history.returns.shape[0]
+        visible.append((bars, bars if base is None else base.shape[0]))
+        return np.zeros(history.returns.shape[1])
+
+    strategy = Strategy(
+        name="base_read", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    walk_forward(strategy, values, assets=names)
+    assert visible and all(seen <= cut for cut, seen in visible), visible

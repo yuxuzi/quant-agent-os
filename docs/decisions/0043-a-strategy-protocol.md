@@ -50,11 +50,15 @@ of `{"name", "version", "params"}`, the same bytes for every route:
 So a study counts a firm's `minimum_variance` and a served signal backtest the same way, and a strategy's
 hash in a store's results is the hash a study reports.
 
-**One look-ahead rule, two routes, both by structure.** A rule never receives a later bar (`History` is
-cut at the bar it is called on), and the trade lags the decision by at least one bar. A study adds the
-window: a tagged call reads only the in-sample dates. The contract test
-(`testing.assert_strategy_contract`) catches what structure cannot: a rule that reads the close its own
-trade uses, non-determinism, a warmup too short.
+**One look-ahead rule, two routes, both by structure.** A rule never receives a later bar: `History` holds
+read-only copies of the bars up to the one it is called on, so `.base` of any of its arrays is never the
+run, and the trade lags the decision by at least one bar. A study adds the window: a tagged call reads
+only the in-sample dates. Prepared data a rule reads through `extra` (a signal panel built from the prices)
+is the one route a firm can still get wrong, so the contract takes its builder,
+`testing.assert_strategy_contract(strategy, extra=builder)`, and rebuilds it from every price panel it
+uses. The contract test catches what structure cannot: a rule or builder that reads a close its own trade
+uses, non-determinism (checked on the weights first), a warmup too short, and a loss to costs (the edge
+check runs at zero cost).
 
 **Limits are refused, not clipped.** A breach names the bar, the asset, and the limit, as per-caller access
 fails closed ([decision 0021](0021-per-caller-access.md)). A rule that wants clipping calls `cap_weights`

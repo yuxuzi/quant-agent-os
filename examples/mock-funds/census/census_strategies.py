@@ -185,24 +185,14 @@ def _fault_body(fault: str) -> str:
     """The body of ``_target`` for a planted fault, in the fund's own module."""
     if fault == "next_bar":
         return (
-            "    t = history.returns.shape[0] - 1\n"
-            "    full = _full(history)\n"
-            "    if t + 1 >= full.shape[0]:\n"
-            "        return history.held.copy()\n"
-            "    return _book(np.sign(np.nan_to_num(full[t + 1])), long_only=LONG_ONLY)\n"
+            "    signal = np.nan_to_num(history.extra['signal'][-1])\n"
+            "    return _book(np.sign(signal), long_only=LONG_ONLY)\n"
         )
     if fault == "centred_window":
-        return (
-            "    t = history.returns.shape[0] - 1\n"
-            "    full = _full(history)\n"
-            "    half = lookback // 2\n"
-            "    window = np.nan_to_num(full[max(0, t - half) : t + half + 1])\n"
-            "    return _book(np.sign(window.mean(axis=0)), long_only=LONG_ONLY)\n"
-        )
+        return "    return _book(np.sign(history.extra['signal'][-1]), long_only=LONG_ONLY)\n"
     if fault == "full_sample":
         return (
-            "    full = np.nan_to_num(_full(history))\n"
-            "    volatility = np.std(full, axis=0, ddof=1)\n"
+            "    volatility = history.extra['volatility'][-1]\n"
             "    usable = volatility > 0.0\n"
             "    score = np.where(usable, 1.0 / np.where(usable, volatility, 1.0), 0.0)\n"
             "    return _book(score, long_only=LONG_ONLY)\n"
@@ -227,6 +217,43 @@ def _fault_body(fault: str) -> str:
         )
     raise ValueError(f"no body for fault {fault!r}")
 
+
+# The leaks' signal builders. Each takes the price panel and returns one row per bar (the returns
+# rows), row b being the value at the close of bar b. The defence test passes it as ``extra=``.
+_SIGNAL_BUILDERS = {
+    "next_bar": (
+        "def signals(prices: np.ndarray) -> dict[str, np.ndarray]:\n"
+        '    """LEAK: row b is the return of bar b + 1, the bar after the one it is read on."""\n'
+        "    returns = _bar_returns(prices)\n"
+        "    panel = np.zeros_like(returns)\n"
+        "    panel[:-1] = returns[1:]\n"
+        '    return {"signal": panel}\n'
+    ),
+    "centred_window": (
+        "def signals(prices: np.ndarray) -> dict[str, np.ndarray]:\n"
+        '    """LEAK: row b is the mean return of a window centred on bar b: it reads ahead."""\n'
+        "    returns = _bar_returns(prices)\n"
+        "    half = LOOKBACK // 2\n"
+        "    panel = np.zeros_like(returns)\n"
+        "    for bar in range(returns.shape[0]):\n"
+        "        panel[bar] = returns[max(0, bar - half) : bar + half + 1].mean(axis=0)\n"
+        '    return {"signal": panel}\n'
+    ),
+    "full_sample": (
+        "def signals(prices: np.ndarray) -> dict[str, np.ndarray]:\n"
+        '    """LEAK: every row holds the volatility of all bars, not of those up to its bar."""\n'
+        "    returns = _bar_returns(prices)\n"
+        "    volatility = np.std(returns, axis=0, ddof=1)\n"
+        '    return {"volatility": np.broadcast_to(volatility, returns.shape).copy()}\n'
+    ),
+}
+_BAR_RETURNS = (
+    "def _bar_returns(prices: np.ndarray) -> np.ndarray:\n"
+    '    """One-bar returns of a price panel, with a missing or zero price as 0."""\n'
+    "    with np.errstate(divide='ignore', invalid='ignore'):\n"
+    "        returns = prices[1:] / prices[:-1] - 1.0\n"
+    "    return np.nan_to_num(returns)\n"
+)
 
 _INVVOL_BODY = (
     "    window = np.nan_to_num(history.returns[-lookback:])\n"
@@ -371,12 +398,6 @@ def _module(fund: dict[str, Any], planted: Planted | None) -> str:
         "    return GROSS * values / total if total > 0.0 else np.zeros_like(values)",
         "",
         "",
-        "def _full(history: History) -> np.ndarray:",
-        '    """The whole return panel of the run, beyond bar t: a rule must not read it."""',
-        "    base = history.returns.base",
-        "    return history.returns if base is None else base",
-        "",
-        "",
     ]
     if breach:
         body = _BREACH_BODIES[fault]
@@ -395,6 +416,8 @@ def _module(fund: dict[str, Any], planted: Planted | None) -> str:
             "",
         ]
     elif planted is not None:
+        if fault in _SIGNAL_BUILDERS:
+            lines += [_BAR_RETURNS, _SIGNAL_BUILDERS[fault]]
         lines += [
             "def _target(history: History, lookback: int) -> np.ndarray:",
             '    """The weights at bar t."""',
