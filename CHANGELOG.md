@@ -60,6 +60,11 @@ All notable changes to this project are documented here. The format follows
   tutorial 5 seeing its reads of the holdout. `walkthrough study` makes its calls with no model.
   [Quant Toolbox chapter 8](docs/tutorials/toolbox/README.md#8-data-quality-on-pandas-in-a-notebook) explores,
   checks, and fixes a DataFrame with `qf`, in `# %%` cells that open as a notebook.
+- **[Quant Toolbox internals](docs/products/quant-toolbox-internals.md)**, a developer's guide to the toolbox's
+  code for firms that run it on their own machines. It covers the rules the code keeps and the tests that hold
+  them, the layers, what each subpackage does inside, one request traced end to end, where a firm adds its own
+  loaders, metrics, checks, channels, and report sections, and what each error means. The product page now counts
+  35 quality scenarios, not 32.
 
 ### Fixed
 
