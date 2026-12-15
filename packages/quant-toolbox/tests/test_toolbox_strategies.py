@@ -318,6 +318,27 @@ def test_a_refusal_after_the_first_decision_does_not_talk_of_the_warmup() -> Non
     assert "warmup" not in str(refused.value)
 
 
+def test_a_rule_that_only_loses_to_its_costs_is_not_called_an_edge() -> None:
+    """A rule that flips every bar on the sign of the last return earns nothing before costs, and
+    loses to its turnover after them. The edge check runs at zero cost, so it passes; the costs
+    check still sees the loss rise with the cost."""
+
+    def rule(history: History) -> FloatArray:
+        return np.sign(np.nan_to_num(history.returns[-1]))
+
+    flipper = Strategy(
+        name="flipper",
+        version="1",
+        rule=rule,
+        params={},
+        limits=Limits(long_only=False),
+        convention="x",
+        warmup=1,
+        cost_bps=5.0,
+    )
+    assert_strategy_contract(flipper)
+
+
 def test_a_contract_passes_a_clean_strategy() -> None:
     def rule(history: History) -> FloatArray:
         return np.zeros(history.returns.shape[1])

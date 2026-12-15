@@ -2,7 +2,6 @@ import importlib.util
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import Any
 
 ROOT = Path(__file__).parents[2] / "examples" / "mock-funds" / "census"
 if str(ROOT) not in sys.path:
@@ -19,28 +18,12 @@ from quant_toolbox.testing import assert_strategy_contract  # noqa: E402
 # Census round 1.0.9, step 4: every census fund writes a strategy. Each of the 125 funds' module is
 # built from its funds.toml entry; 30 carry a planted fault and 95 are clean. A planted leak must be
 # caught by the leak check, a planted breach refused by name (bar, asset or group, and limit), and a
-# planted defect caught by the matching contract check. A clean strategy must not be refused.
-# Each xfail names the finding that records a miss or a false refusal (findings-109/strategies.md).
+# planted defect caught by the matching contract check. A clean strategy must not be refused. Every
+# finding of the census round is fixed (findings-109/strategies.md), so no test is an xfail.
 
 FUNDS = {str(spec["slug"]): spec for spec in census_strategies.load_funds()}
 PLANTED = {entry.slug: entry for entry in census_strategies.PLANTED}
 SLUGS = sorted(FUNDS)
-
-# Misses and misnamings the contract shows today, each with the finding that records it.
-FINDINGS: dict[str, tuple[str, str]] = {
-    "ashwell": ("F-109-04", "a clean rule refused: costs make its random-walk mean negative"),
-}
-
-
-def _param(slug: str) -> Any:
-    if slug in FINDINGS:
-        finding, reason = FINDINGS[slug]
-        return pytest.param(
-            slug,
-            marks=pytest.mark.xfail(strict=True, reason=f"{finding}: {reason}"),
-            id=slug,
-        )
-    return pytest.param(slug, id=slug)
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +75,7 @@ def test_planted_faults_sit_in_different_kinds_of_fund() -> None:
     assert len(rules) >= 4
 
 
-@pytest.mark.parametrize("slug", [_param(slug) for slug in SLUGS])
+@pytest.mark.parametrize("slug", SLUGS)
 def test_each_strategy_is_caught_or_passes(slug: str, built: Path) -> None:
     """A clean strategy passes the contract and runs on its own data; a planted one is refused."""
     module = _module(built, slug)

@@ -176,10 +176,13 @@ def assert_strategy_contract(
 ) -> None:
     """A strategy passes the bias checks and keeps the protocol's promises, or says what failed.
 
-    The bias checks are `assert_future_does_not_change_the_past`, `assert_costs_only_cost` (by
-    varying the cost), and `assert_no_edge_on_random_walks`. Then: two calls on the same prices
-    agree; from its warmup on, the rule gives one finite weight per asset at every bar; the limits
-    hold on random walks; and an asset whose prices stop is held at 0 from then on. ``prices`` is
+    First, two calls on the same prices must decide the same weights and give the same returns.
+    Then the bias checks: the weights decided up to a bar must not change when later closes do
+    (`_assert_decisions_ignore_the_later_closes`), `assert_future_does_not_change_the_past`,
+    `assert_costs_only_cost` (by varying the cost), and `assert_no_edge_on_random_walks` at zero
+    cost, so a strategy that only loses to its costs is not called an edge. Then: from its warmup
+    on, the rule gives one finite weight per asset at every bar; the limits hold on random walks;
+    and an asset whose prices stop is held at 0 from then on. ``prices`` is
     one row per bar and defaults to a random walk. A breach of the protocol that `walk_forward`
     refuses, at any of these steps, is reported as an AssertionError naming the bar.
 
@@ -210,7 +213,9 @@ def _run_strategy_contract(
     _assert_decisions_ignore_the_later_closes(strategy, data, base, extra)
     assert_future_does_not_change_the_past(lambda panel: _net(strategy, panel, extra), data)
     assert_costs_only_cost(lambda cost: _net(replace(strategy, cost_bps=cost), data, extra))
-    assert_no_edge_on_random_walks(lambda panel: _net(strategy, panel, extra))
+    # At zero cost: a strategy that loses to its costs is not an edge, so it is not refused here.
+    zero_cost = replace(strategy, cost_bps=0.0)
+    assert_no_edge_on_random_walks(lambda panel: _net(zero_cost, panel, extra))
 
     bars = data.shape[0] - 1
     assert strategy.warmup < bars, (
