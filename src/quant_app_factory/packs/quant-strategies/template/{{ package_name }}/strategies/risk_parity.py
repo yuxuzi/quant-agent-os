@@ -1,76 +1,67 @@
-"""Equal risk contributions, long only and fully invested, by scipy's SLSQP.
+"""Equal risk contributions, long only, fully invested.
 
-The risk contribution of asset i is w_i (C w)_i. The solver minimises the squared gaps between
-the shares of total variance, and a result that is not within 1e-7 of equal is refused by name.
+The rule minimises ``0.5 w' C w - (1/n) sum(log w)`` for the sample covariance ``C`` (ddof 1) of
+the last ``lookback`` returns, with ``scipy.optimize.minimize`` (SLSQP), and scales the answer to
+sum to 1; at that solution every asset contributes the same share of volatility. A solver that
+does not converge raises `StrategyError` naming the bar. An asset with a missing return in the
+window gets 0.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 import numpy as np
-from numpy.typing import NDArray
+from quant_toolbox._types import FloatArray
 from quant_toolbox.strategies import History, Limits, Strategy, StrategyError
-from scipy.optimize import minimize
+from scipy.optimize import minimize  # type: ignore[import-untyped,unused-ignore]
 
-Matrix = NDArray[np.float64]
-Vector = NDArray[np.float64]
+from ._covariance import usable_window
 
-__all__ = ["STRATEGY", "risk_parity", "risk_parity_weights"]
-
-_EQUAL = 1e-7  # each asset's share of variance must be this close to 1 / n, or it is refused
+NAME = "risk_parity"
 
 
-def risk_parity_weights(cov: Matrix, *, bar: int = -1) -> Vector:
-    """Long-only weights summing to 1 whose variance shares are all 1 / n, from covariance ``cov``."""
-    n = cov.shape[0]
+def risk_parity(history: History, *, lookback: int = 126) -> FloatArray:
+    """Long-only weights, summing to 1, with equal risk contributions on the window."""
+    covariance, usable, bar = usable_window(history, lookback, NAME)
+    count = int(usable.sum())
+    scale = float(np.mean(np.diag(covariance)))
+    if not scale > 0.0:
+        raise StrategyError(f"{NAME} bar {bar}: the window has no variance.")
+    matrix: FloatArray = covariance / scale
 
-    def gaps(w: Vector) -> Vector:
-        contribution = w * (cov @ w)
-        total = float(w @ cov @ w)
-        return np.asarray(contribution / total - 1.0 / n, dtype=np.float64)
+    def objective(x: FloatArray) -> float:
+        return float(0.5 * x @ matrix @ x - np.log(x).sum() / count)
 
-    def objective(w: Vector) -> float:
-        return float(np.sum(gaps(w) ** 2))
+    def gradient(x: FloatArray) -> FloatArray:
+        grad: FloatArray = matrix @ x - 1.0 / (count * x)
+        return grad
 
-    result = minimize(
+    start: FloatArray = np.full(count, 1.0 / np.sqrt(count))
+    outcome = minimize(
         objective,
-        np.full(n, 1.0 / n),
+        start,
+        jac=gradient,
+        bounds=[(1e-10, None)] * count,
         method="SLSQP",
-        bounds=[(0.0, 1.0)] * n,
-        constraints=[{"type": "eq", "fun": lambda w: float(w.sum() - 1.0)}],
         options={"ftol": 1e-16, "maxiter": 1000},
     )
-    weights: Vector = np.asarray(result.x, dtype=np.float64)
-    if not np.isfinite(weights).all() or float(np.abs(gaps(weights)).max()) > _EQUAL:
-        raise StrategyError(
-            f"bar {bar}: the risk parity solver did not reach equal risk contributions "
-            f"({result.message}); no weights returned."
-        )
+    if not outcome.success:
+        raise StrategyError(f"{NAME} bar {bar}: the solver did not converge: {outcome.message}")
+    solved: FloatArray = np.asarray(outcome.x, dtype=np.float64)
+    solved = solved / solved.sum()
+    weights: FloatArray = np.zeros(len(usable))
+    weights[usable] = solved
     return weights
 
 
-def risk_parity(history: History, *, lookback: int = 126) -> Vector:
-    """Risk parity weights from the sample covariance of the last ``lookback`` returns."""
-    bar = history.returns.shape[0] - 1
-    window = history.returns[-lookback:]
-    if window.shape[0] < lookback:
-        raise StrategyError(f"bar {bar}: needs {lookback} bars of returns; got {window.shape[0]}.")
-    if not np.isfinite(window).all():
-        raise StrategyError(f"bar {bar}: the window has a missing return; no weights returned.")
-    cov = np.atleast_2d(np.cov(window, rowvar=False, ddof=1))
-    return risk_parity_weights(cov, bar=bar)
-
-
 STRATEGY = Strategy(
-    name="risk_parity",
+    name=NAME,
     version="1.0.0",
     rule=risk_parity,
     params={"lookback": 126},
-    limits=Limits(long_only=True, gross=1.0, net=1.0),
+    limits=Limits(long_only=True, net=1.0),
     convention=(
-        "Equal risk contributions on the sample covariance (ddof 1) of 126 bars of simple "
-        "returns; long only, fully invested; traded one bar after the close."
+        "Equal risk contributions on the sample covariance (ddof 1) of simple returns over 126 "
+        "bars; long only, fully invested; SLSQP; traded one bar after the close."
     ),
     warmup=126,
 )

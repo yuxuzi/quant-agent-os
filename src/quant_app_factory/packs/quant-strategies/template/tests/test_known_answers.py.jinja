@@ -1,0 +1,74 @@
+"""Known answers: the two optimiser examples against closed forms and by hand, and a refusal."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from quant_toolbox.risk import euler_contributions
+from quant_toolbox.strategies import History, LimitError, Limits, Strategy, StrategyError
+from quant_toolbox.strategies import walk_forward
+
+from {{ package_name }}.strategies.minimum_variance import min_variance_weights
+from {{ package_name }}.strategies.risk_parity import risk_parity_weights
+
+
+def test_minimum_variance_is_the_closed_form_when_no_bound_binds() -> None:
+    cov = np.array([[0.04, 0.01, 0.0], [0.01, 0.09, 0.02], [0.0, 0.02, 0.16]])
+    ones = np.ones(3)
+    closed = np.linalg.solve(cov, ones)
+    closed = closed / (ones @ closed)  # inv(C) 1 / (1' inv(C) 1)
+    assert np.all((closed > 0.0) & (closed < 1.0))
+
+    weights = min_variance_weights(cov, max_weight=1.0)
+
+    assert weights == pytest.approx(closed, abs=1e-6)
+
+
+def test_minimum_variance_hand_solved_two_assets_with_the_cap_binding() -> None:
+    # Unconstrained, the weight on asset 1 is (1 / 0.25) / (1 / 0.25 + 1 / 1) = 0.8.
+    # With the cap at 0.6, asset 1 sits at the cap and asset 2 takes the rest: (0.6, 0.4).
+    cov = np.diag([0.25, 1.0])
+
+    weights = min_variance_weights(cov, max_weight=0.6)
+
+    assert weights == pytest.approx([0.6, 0.4], abs=1e-6)
+
+
+def test_minimum_variance_refuses_a_cap_too_tight_for_a_full_book() -> None:
+    with pytest.raises(StrategyError, match="bar 7"):
+        min_variance_weights(np.eye(3), max_weight=0.3, bar=7)
+
+
+def test_risk_parity_gives_equal_risk_contributions() -> None:
+    rng = np.random.default_rng(3)
+    returns = rng.standard_normal((250, 4)) @ np.diag([0.01, 0.02, 0.015, 0.03])
+    cov = np.cov(returns, rowvar=False, ddof=1)
+    names = [f"A{i}" for i in range(4)]
+
+    weights = risk_parity_weights(cov)
+    breakdown = euler_contributions(names, weights, cov)
+
+    components = [breakdown.contributions[name].component for name in names]
+    assert all(component is not None for component in components)
+    values = [float(component) for component in components if component is not None]
+    assert max(values) - min(values) <= 1e-6
+    assert weights.sum() == pytest.approx(1.0, abs=1e-9)
+    assert np.all(weights >= 0.0)
+
+
+def test_a_breach_of_a_limit_is_refused_by_bar_and_asset() -> None:
+    def concentrated(history: History) -> np.ndarray:
+        return np.array([0.9, 0.1])
+
+    strategy = Strategy(
+        name="concentrated",
+        version="1.0.0",
+        rule=concentrated,
+        params={},
+        limits=Limits(long_only=True, max_weight=0.5),
+        convention="A test rule that breaks its own limit",
+    )
+    returns = np.full((5, 2), 0.001)
+
+    with pytest.raises(LimitError, match="asset 'asset0'"):
+        walk_forward(strategy, returns)

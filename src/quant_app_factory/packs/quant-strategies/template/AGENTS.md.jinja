@@ -1,0 +1,50 @@
+# AGENTS.md: {{ project_name }}
+
+Guidance for AI coding agents working on this strategy store. Humans read README.md.
+
+## What this project does
+
+It holds the firm's strategies, each a rule from the history up to a bar to target weights with
+its limits and convention. Quant Toolbox runs them walk-forward and checks them against its
+protocol. The project computes; it places no orders and reads no positions.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Install | `uv sync` |
+| Lint and format | `uv run ruff check .` and `uv run ruff format --check .` |
+| Type-check | `uv run mypy {{ package_name }} tests` |
+| Test | `uv run pytest` |
+| List and check the store | `uv run {{ project_name }} strategies list` and `... strategies check` |
+| Write STRATEGIES.md | `uv run {{ project_name }} strategies card` |
+
+## Invariants
+
+- A strategy is a module in `{{ package_name }}/strategies/` ending in `STRATEGY`, and it is listed
+  by hand in `{{ package_name }}/store.py`. No discovery, no scanning, no loading by name.
+- A rule sees the history up to its bar and nothing later. Do not read the returns array beyond
+  `History.returns`, and do not change a strategy's limits to make a test pass.
+- The contract test runs every strategy in the store. A strategy that fails it is fixed, not
+  excluded from the store.
+- Quant Toolbox is imported from `quant_toolbox`, pinned in `pyproject.toml` to the release that
+  generated the project. The project carries no copy of it.
+- scipy is used only by the two optimiser strategies, in this project and never in Quant Toolbox.
+- {%- if 'serve' in components %} The served tools are in `{{ package_name }}/server.py`. A tool
+  whose name or arguments change needs a version bump and a new lock.{%- else %} This project has no
+  served tools: it was generated without the `serve` component.{%- endif %}
+
+## Layout
+
+- `{{ package_name }}/strategies/`: one module per strategy, re-exporting or defining `STRATEGY`.
+- `{{ package_name }}/store.py`: the explicit `STORE` tuple.
+- `{{ package_name }}/backtest.py`: weights and backtests of a store strategy, used by the CLI.
+- `{{ package_name }}/card.py`: writes STRATEGIES.md from the store.
+- `{{ package_name }}/cli.py`: the `strategies` commands.
+- `tests/`: the contract test over the store, the known answers, the CLI, and the server.
+- `data/sample_returns.csv`: the fictional returns the tests and the server run on.
+
+## Working here
+
+- Run the tests before and after a change: `uv run pytest`.
+- Python 3.11 or later; strict mypy; ruff with line length 100.

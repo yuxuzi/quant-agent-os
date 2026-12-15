@@ -1,1 +1,1 @@
-"""The firm's strategies: one module each, ending in ``STRATEGY``, listed in ``store.py``."""
+"""The firm's strategies: one module each, each with a `STRATEGY`; `store.STORE` lists them."""

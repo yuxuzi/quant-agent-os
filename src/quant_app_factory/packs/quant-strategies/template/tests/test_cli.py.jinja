@@ -1,0 +1,62 @@
+"""The commands: the list, the card, the check, and a backtest over the sample returns."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from {{ package_name }}.cli import app
+from {{ package_name }}.store import STORE
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+def _run(*args: str) -> tuple[int, str]:
+    result = CliRunner().invoke(app, list(args))
+    return result.exit_code, result.output
+
+
+def test_list_names_every_strategy_in_the_store() -> None:
+    code, output = _run("strategies", "list")
+
+    assert code == 0
+    for strategy in STORE:
+        assert strategy.name in output
+
+
+def test_card_writes_the_store_to_strategies_md(tmp_path: Path) -> None:
+    out = tmp_path / "STRATEGIES.md"
+
+    code, _ = _run("strategies", "card", "--out", str(out))
+
+    assert code == 0
+    text = out.read_text("utf-8")
+    for strategy in STORE:
+        assert f"`{strategy.name}`" in text and strategy.spec_hash in text
+
+
+def test_check_passes_for_every_strategy() -> None:
+    code, output = _run("strategies", "check")
+
+    assert code == 0, output
+
+
+def test_backtest_runs_over_the_sample_returns() -> None:
+    code, output = _run(
+        "strategies",
+        "backtest",
+        "equal_weight",
+        "--returns",
+        str(PROJECT / "data" / "sample_returns.csv"),
+    )
+
+    assert code == 0, output
+    assert "total return" in output
+
+
+def test_an_unknown_strategy_is_refused_with_exit_two() -> None:
+    code, output = _run("strategies", "backtest", "nope")
+
+    assert code == 2
+    assert "No strategy 'nope'" in output

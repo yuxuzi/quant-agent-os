@@ -1,7 +1,8 @@
-"""The firm's strategy store: every strategy the project serves, listed here by hand.
+"""The store: every strategy the firm keeps, listed by name in this file.
 
-There is no discovery: a strategy joins the store by its module in ``strategies/`` and one line
-below. Names must be unique; the store refuses to import otherwise.
+To add a strategy, write its module in `strategies/` with a `STRATEGY`, import it here, and add
+it to `STORE`. Nothing is discovered: a strategy that is not listed is not in the store, not
+checked, not carded, and not served.
 """
 
 from __future__ import annotations
@@ -20,4 +21,17 @@ STORE: tuple[Strategy, ...] = (
 
 _names = [strategy.name for strategy in STORE]
 if len(set(_names)) != len(_names):
-    raise ValueError(f"Strategy names in STORE must be unique; got {_names}.")
+    raise ValueError(f"strategy names in STORE must be unique; got {_names}.")
+
+
+def names() -> list[str]:
+    """The names of the strategies in the store, in order."""
+    return list(_names)
+
+
+def get(name: str) -> Strategy:
+    """The strategy called ``name``; a `ValueError` listing the names when there is none."""
+    for strategy in STORE:
+        if strategy.name == name:
+            return strategy
+    raise ValueError(f"no strategy {name!r} in the store; the store has {', '.join(_names)}.")
