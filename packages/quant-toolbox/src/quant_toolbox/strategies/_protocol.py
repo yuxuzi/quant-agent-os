@@ -10,9 +10,10 @@ backtest have one more row, because `research.prices_from_returns` does: row ``t
 decision made at bar ``t``, row 0 holds nothing. `StrategyResult.backtest` therefore has one entry
 per price row, and its ``net[b]`` is the return of bar ``b - 1``.
 
-What a rule is given is read-only. Its arrays are views of the data, marked read-only, so it cannot
-write into the caller's data. `History.held` is the last target the runner decided, not the drifted
-book, and is zeros before the first decision.
+What a rule is given is read-only. Its arrays are copies of the bars up to its own, marked
+read-only: a rule cannot write into the caller's data, and ``.base`` of any of them is never the
+run, so no later bar is reachable from them. `History.held` is the last target the runner decided,
+not the drifted book, and is zeros before the first decision.
 """
 
 from __future__ import annotations
@@ -59,14 +60,13 @@ class StrategyError(ValueError):
 
 
 def _read_only(values: Any, name: str) -> FloatArray:
-    """A read-only view of ``values`` as float64, so the caller's array is not write-protected."""
+    """A read-only copy of ``values`` as float64: it owns its data, so it holds no later bar."""
     try:
-        array: FloatArray = np.asarray(values, dtype=np.float64)
+        array: FloatArray = np.array(values, dtype=np.float64)
     except (TypeError, ValueError) as error:
         raise ValueError(f"{name} must hold numbers: {error}") from error
-    view: FloatArray = array.view()
-    view.setflags(write=False)
-    return view
+    array.setflags(write=False)
+    return array
 
 
 @dataclass(frozen=True)
@@ -76,7 +76,8 @@ class History:
     ``returns`` and ``prices`` have one row per bar (``prices[j]`` is the close of bar ``j``, so
     ``prices[j] / prices[j - 1] - 1`` is ``returns[j]``), cut at ``t``. ``held`` is the last target
     the runner decided, one weight per asset. ``extra`` holds named panels, each with one row per
-    bar and cut at ``t``. Every array is a read-only view.
+    bar and cut at ``t``. Every array is a read-only copy of those bars: it owns its data, so
+    ``.base`` of it is None and never the run, and a rule cannot reach a bar after ``t`` from it.
     """
 
     returns: FloatArray

@@ -7,7 +7,8 @@ have one. Each raises ``AssertionError`` with a message saying what failed.
 
 `assert_strategy_contract` runs the bias checks on a `strategies.Strategy`, then checks its
 protocol: deterministic, one finite weight per asset after its warmup, its limits met on random
-walks, and a delisted asset held at 0 after it.
+walks, and a delisted asset held at 0 after it. Its ``extra`` takes the builder of any prepared
+panel the rule reads, so a leak in that panel is caught too.
 
 `assert_channel_contract` checks a firm's own notification channel (Slack, Teams, a pager) against
 the `notify.Channel` contract: a name, a send that returns nothing for any notice, and a failure

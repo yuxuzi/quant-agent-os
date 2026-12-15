@@ -13,7 +13,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from quant_toolbox.strategies import LimitError, walk_forward  # noqa: E402
+from quant_toolbox.strategies import History, LimitError, Limits, Strategy, walk_forward  # noqa: E402
 from quant_toolbox.testing import assert_strategy_contract  # noqa: E402
 
 # Census round 1.0.9, step 4: every census fund writes a strategy. Each of the 125 funds' module is
@@ -145,3 +145,22 @@ def test_each_strategy_is_caught_or_passes(slug: str, built: Path) -> None:
         assert "bar 0" in str(refused.value)
     else:  # pragma: no cover - PLANTED names only the faults above
         raise AssertionError(f"no check for {planted.fault!r}")
+
+
+def test_a_base_read_no_longer_sees_the_future(built: Path) -> None:
+    """The leaks used to read ``history.returns.base``, the whole run. History holds a copy of the
+    bars up to the rule's own now, so a rule that reads ``.base`` sees no bar after its bar."""
+    values, names = _returns(built, SLUGS[0])
+    visible: list[tuple[int, int]] = []
+
+    def rule(history: History) -> np.ndarray:
+        base = history.returns.base
+        bars = history.returns.shape[0]
+        visible.append((bars, bars if base is None else base.shape[0]))
+        return np.zeros(history.returns.shape[1])
+
+    strategy = Strategy(
+        name="base_read", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    walk_forward(strategy, values, assets=names)
+    assert visible and all(seen <= cut for cut, seen in visible), visible

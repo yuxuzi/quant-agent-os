@@ -133,8 +133,38 @@ def test_history_arrays_are_read_only_and_leave_the_callers_data_alone() -> None
         with pytest.raises(ValueError):
             array[0, 0] = 9.0
     caller[0, 0] = 5.0  # the caller's own array stays writeable and is not write-protected
-    assert history.returns[0, 0] == 5.0  # a view, as documented: it shows the caller's data
+    assert history.returns[0, 0] == 1.0  # a copy: the caller's later change does not reach it
     assert history.returns is not caller
+    assert history.returns.base is None  # it owns its data, so .base is not the caller's run
+
+
+def test_a_rule_reading_base_of_any_history_array_never_sees_a_later_bar() -> None:
+    """History holds copies of the bars up to the one a rule is called on. So ``.base`` of any of
+    its arrays, the extra panels included, is None or those bars, never the run: a rule that reads
+    ``.base`` cannot see a bar after its own."""
+    returns = np.random.default_rng(4).normal(0.0, 0.01, (9, 2))
+    panel = np.arange(18.0).reshape(9, 2)
+    cuts: list[int] = []
+
+    def rule(history: History) -> FloatArray:
+        bars = history.returns.shape[0]
+        arrays: list[FloatArray] = [history.returns, history.prices, history.held]
+        arrays += list(history.extra.values())
+        for array in arrays:
+            base = array.base
+            assert base is None or base.shape[0] <= bars, (
+                f"a History array's .base holds {base.shape[0]} rows, past the {bars}-bar cut"
+            )
+        for array in (history.returns, history.prices, *history.extra.values()):
+            assert array.shape[0] == bars
+        cuts.append(bars)
+        return np.zeros(history.returns.shape[1])
+
+    strategy = Strategy(
+        name="base", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    walk_forward(strategy, returns, extra={"signal": panel})
+    assert cuts == list(range(1, 10))
 
 
 def test_a_rule_that_writes_into_its_history_is_refused_by_the_runner() -> None:
