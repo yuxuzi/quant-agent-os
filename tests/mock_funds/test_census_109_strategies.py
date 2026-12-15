@@ -28,9 +28,6 @@ SLUGS = sorted(FUNDS)
 
 # Misses and misnamings the contract shows today, each with the finding that records it.
 FINDINGS: dict[str, tuple[str, str]] = {
-    "dunmore": ("F-109-02", "non-determinism is named as a look-ahead"),
-    "quarrington": ("F-109-02", "non-determinism is named as a look-ahead"),
-    "alfriston": ("F-109-02", "non-determinism is named as a look-ahead"),
     "farrowgate": ("F-109-03", "a too-short warmup is named as a missing weight, not a warmup"),
     "cranleigh": ("F-109-03", "a too-short warmup is named as a missing weight, not a warmup"),
     "wolvercote": ("F-109-03", "a too-short warmup is named as a missing weight, not a warmup"),

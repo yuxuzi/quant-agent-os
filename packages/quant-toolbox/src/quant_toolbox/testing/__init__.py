@@ -204,17 +204,14 @@ def _run_strategy_contract(
         if prices is None
         else np.asarray(prices, dtype=np.float64)
     )
-    base = _decisions(strategy, data, "the prices", extra)
+    # Determinism comes first: a rule that gives other weights on the same prices is named so, and
+    # never reported as a look-ahead by the checks below.
+    base = _assert_deterministic(strategy, data, extra)
     _assert_decisions_ignore_the_later_closes(strategy, data, base, extra)
     assert_future_does_not_change_the_past(lambda panel: _net(strategy, panel, extra), data)
     assert_costs_only_cost(lambda cost: _net(replace(strategy, cost_bps=cost), data, extra))
     assert_no_edge_on_random_walks(lambda panel: _net(strategy, panel, extra))
 
-    first, second = _net(strategy, data, extra), _net(strategy, data, extra)
-    assert np.array_equal(first, second, equal_nan=True), (
-        f"Strategy {strategy.name!r} gives different returns on two calls with the same prices: "
-        "the rule is not deterministic."
-    )
     bars = data.shape[0] - 1
     assert strategy.warmup < bars, (
         f"The warmup ({strategy.warmup}) leaves no bar of the {bars}-bar prices to check."
@@ -237,6 +234,35 @@ def _run_strategy_contract(
                 f"{bar}, after "
                 f"its prices stop at bar {stop}: a delisted asset must be held at 0."
             )
+
+
+def _assert_deterministic(
+    strategy: StrategyDefinition, data: FloatArray, extra: Builder | None
+) -> dict[int, FloatArray]:
+    """Two runs on the same prices decide the same weights and give the same returns.
+
+    Returns the decisions of the first run. A difference is named "not deterministic", at the first
+    bar where the two runs differ, so it is never mistaken for a look-ahead.
+    """
+    first = _checked(strategy, data, "the prices", extra)
+    second = _checked(strategy, data, "the prices", extra)
+    for bar in sorted(set(first.decisions) | set(second.decisions)):
+        if bar not in first.decisions or bar not in second.decisions:
+            raise AssertionError(
+                f"Strategy {strategy.name!r} is not deterministic: two runs on the same prices "
+                f"decide at bar {bar} in one and not the other."
+            )
+        if not np.array_equal(first.decisions[bar], second.decisions[bar], equal_nan=True):
+            raise AssertionError(
+                f"Strategy {strategy.name!r} is not deterministic: two runs on the same prices "
+                f"give different weights at bar {bar}."
+            )
+    if not np.array_equal(first.backtest.net, second.backtest.net, equal_nan=True):
+        raise AssertionError(
+            f"Strategy {strategy.name!r} is not deterministic: two runs on the same prices give "
+            "different returns."
+        )
+    return first.decisions
 
 
 def _walk(
@@ -262,16 +288,23 @@ def _net(strategy: StrategyDefinition, prices: FloatArray, extra: Builder | None
     return _walk(strategy, prices, extra).backtest.net
 
 
-def _decisions(
+def _checked(
     strategy: StrategyDefinition, prices: FloatArray, what: str, extra: Builder | None
-) -> dict[int, FloatArray]:
-    """The weights the runner decides on ``prices``, or an AssertionError naming the refusal."""
+) -> StrategyResult:
+    """The run on ``prices``, or an AssertionError naming the refusal and what it was run on."""
     try:
-        return _walk(strategy, prices, extra).decisions
+        return _walk(strategy, prices, extra)
     except (StrategyError, LimitError) as error:
         raise AssertionError(
             f"Strategy {strategy.name!r} breaks the protocol on {what}: {error}"
         ) from error
+
+
+def _decisions(
+    strategy: StrategyDefinition, prices: FloatArray, what: str, extra: Builder | None
+) -> dict[int, FloatArray]:
+    """The weights the runner decides on ``prices``, or an AssertionError naming the refusal."""
+    return _checked(strategy, prices, what, extra).decisions
 
 
 def _re_decision_bars(base: dict[int, FloatArray], limit: int = 5) -> list[int]:

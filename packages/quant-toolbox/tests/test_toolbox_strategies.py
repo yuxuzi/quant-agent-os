@@ -224,18 +224,11 @@ def test_a_planted_leak_three_bars_ahead_is_caught_by_the_contract() -> None:
         assert_strategy_contract(leaky, extra=_ahead(3))
 
 
-def test_the_contract_refuses_a_rule_that_is_not_deterministic(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # The bias checks also call the rule, and a stateful rule fails them first; so this test stubs
-    # them out, to reach the determinism check on its own.
-    for check in (
-        "_assert_decisions_ignore_the_later_closes",
-        "assert_future_does_not_change_the_past",
-        "assert_costs_only_cost",
-        "assert_no_edge_on_random_walks",
-    ):
-        monkeypatch.setattr(testing, check, lambda *args, **kwargs: None)
+def test_the_contract_refuses_a_rule_that_is_not_deterministic_before_any_look_ahead_check() -> (
+    None
+):
+    """Determinism is checked first, so a rule that gives other weights on the same prices is named
+    "not deterministic", never as a look-ahead, with no bias check stubbed out."""
     counter = iter(range(10**9))
 
     def rule(history: History) -> FloatArray:
@@ -246,8 +239,9 @@ def test_the_contract_refuses_a_rule_that_is_not_deterministic(
     flaky = Strategy(
         name="flaky", version="1", rule=rule, params={}, limits=Limits(), convention="x"
     )
-    with pytest.raises(AssertionError, match="not deterministic"):
+    with pytest.raises(AssertionError, match="not deterministic") as refused:
         testing.assert_strategy_contract(flaky)
+    assert "would not have had" not in str(refused.value)
 
 
 def test_the_contract_refuses_a_rule_that_holds_a_delisted_asset() -> None:
