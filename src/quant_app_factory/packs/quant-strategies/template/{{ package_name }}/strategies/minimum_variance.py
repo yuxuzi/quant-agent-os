@@ -12,11 +12,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 import numpy as np
-from quant_toolbox._types import FloatArray
+from numpy.typing import NDArray
 from quant_toolbox.strategies import History, Limits, Strategy, StrategyError
 from scipy.optimize import minimize  # type: ignore[import-untyped,unused-ignore]
 
 from ._covariance import usable_window
+
+FloatArray = NDArray[np.float64]
 
 NAME = "minimum_variance"
 _SLACK = 1e-9
@@ -80,7 +82,9 @@ def minimum_variance(
     if solved.max() > max_weight + _SLACK:
         raise StrategyError(f"{NAME} bar {bar}: the solution breaks max_weight {max_weight:g}.")
     for group, cap in (group_max or {}).items():
-        total = sum(w for w, name in zip(solved, names, strict=True) if (groups or {}).get(name) == group)
+        total = sum(
+            w for w, name in zip(solved, names, strict=True) if (groups or {}).get(name) == group
+        )
         if total > cap + _SLACK:
             raise StrategyError(
                 f"{NAME} bar {bar}: the solution puts {total:.6g} in group {group!r}, above "

@@ -11,9 +11,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from quant_toolbox.strategies import Strategy, target_weights, walk_forward
 
-from .store import STORE
+from .store import STORE, names
 
 REBALANCE_CODES = ("D", "W", "M", "Q")
 
@@ -52,11 +53,6 @@ class BacktestSummary:
     warnings: list[str] = field(default_factory=list)
 
 
-def names() -> tuple[str, ...]:
-    """The names of the store's strategies, in order."""
-    return tuple(strategy.name for strategy in STORE)
-
-
 def find(name: str) -> Strategy:
     """The store's strategy called ``name``; refuses an unknown name with the names it holds."""
     for strategy in STORE:
@@ -76,10 +72,11 @@ def read_returns(path: Path) -> pd.DataFrame:
     return numeric
 
 
-def rebalance_flags(index: pd.Index, rebalance: str) -> np.ndarray:  # type: ignore[type-arg]
+def rebalance_flags(index: pd.Index, rebalance: str) -> NDArray[np.bool_]:
     """One flag per bar: True on the last bar of each ``rebalance`` period (D, W, M, or Q)."""
     if rebalance not in REBALANCE_CODES:
-        raise ValueError(f"rebalance must be one of {', '.join(REBALANCE_CODES)}; got {rebalance!r}.")
+        codes = ", ".join(REBALANCE_CODES)
+        raise ValueError(f"rebalance must be one of {codes}; got {rebalance!r}.")
     dates = pd.DatetimeIndex(pd.to_datetime(index))
     periods = dates.to_period(rebalance)
     return np.append(periods[1:] != periods[:-1], True)

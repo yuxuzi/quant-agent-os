@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import numpy as np
-from quant_toolbox._types import FloatArray
+from numpy.typing import NDArray
 from quant_toolbox.strategies import History, StrategyError
+
+FloatArray = NDArray[np.float64]
 
 
 def usable_window(
     history: History, lookback: int, name: str
-) -> tuple[FloatArray, FloatArray, int]:
+) -> tuple[FloatArray, NDArray[np.bool_], int]:
     """The covariance of the last ``lookback`` returns of the assets that have all of them.
 
     Returns ``(covariance, usable, bar)``: the sample covariance (ddof 1) of the usable assets,
@@ -24,7 +26,7 @@ def usable_window(
             f"{name} bar {bar}: needs {lookback} bars of returns, has {history.returns.shape[0]}."
         )
     window = history.returns[-lookback:]
-    usable: FloatArray = np.isfinite(window).all(axis=0)
+    usable: NDArray[np.bool_] = np.isfinite(window).all(axis=0)
     if not usable.any():
         raise StrategyError(f"{name} bar {bar}: no asset has a full window of {lookback} returns.")
     covariance: FloatArray = np.atleast_2d(np.cov(window[:, usable], rowvar=False, ddof=1))

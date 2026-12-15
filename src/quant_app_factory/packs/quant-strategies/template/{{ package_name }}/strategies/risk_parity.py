@@ -10,11 +10,13 @@ window gets 0.
 from __future__ import annotations
 
 import numpy as np
-from quant_toolbox._types import FloatArray
+from numpy.typing import NDArray
 from quant_toolbox.strategies import History, Limits, Strategy, StrategyError
 from scipy.optimize import minimize  # type: ignore[import-untyped,unused-ignore]
 
 from ._covariance import usable_window
+
+FloatArray = NDArray[np.float64]
 
 NAME = "risk_parity"
 

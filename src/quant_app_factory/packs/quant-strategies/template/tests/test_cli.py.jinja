@@ -6,6 +6,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
+from {{ package_name }}.card import render_card
 from {{ package_name }}.cli import app
 from {{ package_name }}.store import STORE
 
@@ -34,6 +35,11 @@ def test_card_writes_the_store_to_strategies_md(tmp_path: Path) -> None:
     text = out.read_text("utf-8")
     for strategy in STORE:
         assert f"`{strategy.name}`" in text and strategy.spec_hash in text
+
+
+def test_the_shipped_strategies_md_is_the_store_card() -> None:
+    """STRATEGIES.md is generated: after a change to the store, run `strategies card` again."""
+    assert (PROJECT / "STRATEGIES.md").read_text("utf-8") == render_card()
 
 
 def test_check_passes_for_every_strategy() -> None:

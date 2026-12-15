@@ -24,9 +24,7 @@ app.add_typer(strategies_app, name="strategies")
 def list_strategies() -> None:
     """List each strategy: its name, version, and limits."""
     for strategy in STORE:
-        typer.echo(
-            f"{strategy.name} {strategy.version}: {card.describe_limits(strategy.limits)}"
-        )
+        typer.echo(f"{strategy.name} {strategy.version}: {card.describe_limits(strategy.limits)}")
 
 
 @strategies_app.command("card")
@@ -61,7 +59,9 @@ def run_backtest(
     returns: Annotated[
         Path, typer.Option("--returns", help="A returns CSV: dates first, one column per asset.")
     ] = Path("data/sample_returns.csv"),
-    cost_bps: Annotated[float, typer.Option("--cost-bps", help="Linear cost per unit traded.")] = 5.0,
+    cost_bps: Annotated[
+        float, typer.Option("--cost-bps", help="Linear cost per unit traded.")
+    ] = 5.0,
     rebalance: Annotated[
         str, typer.Option("--rebalance", help="D, W, M, or Q: rebalance at each period's close.")
     ] = "M",
@@ -78,7 +78,9 @@ def run_backtest(
         f"{summary.strategy} {summary.version} ({summary.spec_hash[:12]}): "
         f"{summary.bars} bars, {summary.decisions} decisions, rebalance {summary.rebalance}"
     )
-    typer.echo(f"total return {summary.total_return:.4%}, mean turnover {summary.mean_turnover:.4f}")
+    typer.echo(
+        f"total return {summary.total_return:.4%}, mean turnover {summary.mean_turnover:.4f}"
+    )
     typer.echo(f"total costs {summary.total_costs:.6f} at {summary.cost_bps:g} bps")
     for warning in summary.warnings:
         typer.echo(f"warning: {warning}")

@@ -27,11 +27,3 @@ if len(set(_names)) != len(_names):
 def names() -> list[str]:
     """The names of the strategies in the store, in order."""
     return list(_names)
-
-
-def get(name: str) -> Strategy:
-    """The strategy called ``name``; a `ValueError` listing the names when there is none."""
-    for strategy in STORE:
-        if strategy.name == name:
-            return strategy
-    raise ValueError(f"no strategy {name!r} in the store; the store has {', '.join(_names)}.")
