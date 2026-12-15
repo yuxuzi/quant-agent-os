@@ -14,11 +14,13 @@ AGENT_TOOL_PACK = PACKS / "agent-tool"
 QUANT_BASELINE_PACK = PACKS / "quant-baseline"
 QUANT_APPS_PACK = PACKS / "quant-apps"
 QUANT_DATA_PACK = PACKS / "quant-data"
+QUANT_STRATEGIES_PACK = PACKS / "quant-strategies"
 BUILT_IN_PACKS = {
     "agent-tool": AGENT_TOOL_PACK,
     "quant-apps": QUANT_APPS_PACK,
     "quant-baseline": QUANT_BASELINE_PACK,
     "quant-data": QUANT_DATA_PACK,
+    "quant-strategies": QUANT_STRATEGIES_PACK,
 }
 # One application per stage of a fund's investment process (decision 0022).
 QUANT_APP_PROFILES = ("alpha-research", "strategy-backtest", "risk-monitor", "performance-report")
@@ -38,10 +40,12 @@ _COMPONENTS: dict[tuple[str, str], frozenset[str]] = {
     ),
     ("quant-baseline", "quant-lab"): _QUANT_DATA,
     ("quant-data", "data-quality"): frozenset({"compare"}),
+    ("quant-strategies", "strategy-store"): frozenset({"serve"}),
 }
 # Optional components a profile turns on unless a spec sets ``components`` (even to []).
 PRESELECTED_COMPONENTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("quant-data", "data-quality"): ("compare",),
+    ("quant-strategies", "strategy-store"): ("serve",),
 }
 _AUTH_MODES = frozenset({"auth-api-key", "auth-oidc"})
 
@@ -126,6 +130,14 @@ class ArchitecturePlanner:
                 "A data-quality project keeps a firm's deliveries as read-only originals, fixes "
                 "them into versions, and checks them with Quant Toolbox's cleaning and quality "
                 "checks, pinned to the release that generated it."
+            )
+        elif template == "quant-strategies":
+            data["quant_agent_os_source"] = _source(spec.quant_agent_os_source)
+            portable = False
+            reasons.append(
+                "A strategy store keeps a firm's strategies as plain rules with limits, each "
+                "checked by a contract test and listed in STRATEGIES.md, pinned to the Quant "
+                "Toolbox release that generated it."
             )
         elif template == "bundled":
             reasons.append(

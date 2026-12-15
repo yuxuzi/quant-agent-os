@@ -27,7 +27,7 @@ DEFAULT_QUANT_AGENT_OS_SOURCE = f"git+https://github.com/yuxuzi/quant-agent-os@v
 _ONE_LINE = re.compile(r'^[^"\\\n]+$')  # what pytemplate-uv's questions accept
 
 BUILT_IN_TEMPLATES = frozenset(
-    {"agent-tool", "quant-apps", "quant-baseline", "quant-data", "bundled"}
+    {"agent-tool", "quant-apps", "quant-baseline", "quant-data", "quant-strategies", "bundled"}
 )
 TEMPLATE_NAME = re.compile(r"^[a-z][a-z0-9-]*$")  # built-in, or registered in factory.toml
 
