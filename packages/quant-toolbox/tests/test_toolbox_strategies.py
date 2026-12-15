@@ -355,6 +355,21 @@ def test_the_strategy_result_carries_the_spec_hash_and_conventions() -> None:
     assert result.warnings == []
 
 
+def test_the_strategy_result_carries_its_dates_and_cost_so_net_rebuilds_at_any_rate() -> None:
+    returns = np.random.default_rng(7).normal(0, 0.01, (12, 2))
+    dates = [f"2026-01-{day:02d}" for day in range(1, 13)]
+    strategy = fixed([0.6, 0.4], cost_bps=10.0)
+    result = walk_forward(strategy, returns, dates=dates)
+    doubled = walk_forward(strategy, returns, dates=dates, cost_bps=20.0)
+
+    assert result.dates == tuple(dates)
+    assert len(result.backtest.gross) == len(dates) + 1  # row 0 is the start
+    assert result.cost_bps == 10.0
+    rebuilt = result.backtest.gross - result.backtest.turnover * 20.0 / 10_000
+    np.testing.assert_allclose(rebuilt, doubled.backtest.net, atol=1e-12)
+    assert walk_forward(strategy, returns).dates is None
+
+
 def test_a_rule_that_never_holds_anything_is_warned_about() -> None:
     result = walk_forward(fixed([0.0, 0.0]), np.zeros((5, 2)))
 

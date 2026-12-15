@@ -294,7 +294,11 @@ class StrategyResult:
     """What `walk_forward` returns: the backtest, the decisions, the spec hash, and the conventions.
 
     ``decisions`` maps each returns bar at which the rule was called to the weights it returned.
-    ``warnings`` names anything the run should not pass without a look.
+    ``warnings`` names anything the run should not pass without a look. ``dates`` are the dates
+    given to `walk_forward` (None if none were), one per returns bar: ``backtest`` has one row more,
+    the start, so ``dates[j]`` is the date of its row ``j + 1``. ``cost_bps`` is the rate the run
+    charged per unit of turnover, so the net return at any other rate can be rebuilt from
+    ``backtest.gross`` and ``backtest.turnover``.
     """
 
     backtest: BacktestResult
@@ -302,6 +306,8 @@ class StrategyResult:
     spec_hash: str
     conventions: dict[str, str]
     warnings: list[str]
+    dates: tuple[Any, ...] | None
+    cost_bps: float
 
 
 def _decide(strategy: Strategy, history: History, t: int) -> FloatArray:
@@ -437,6 +443,8 @@ def walk_forward(
         spec_hash=strategy.spec_hash,
         conventions=conventions,
         warnings=warnings,
+        dates=None if dates is None else tuple(dates),
+        cost_bps=rate,
     )
 
 
