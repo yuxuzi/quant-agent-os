@@ -23,7 +23,7 @@ def flat(text: str) -> str:
 
 def quoted_lines() -> dict[int, list[str]]:
     """Each chapter's number, and the lines of its text blocks that a run must print."""
-    chapters = re.split(r"(?m)^## (\d)\. ", DOC.read_text(encoding="utf-8"))[1:]
+    chapters = re.split(r"(?m)^## (\d+)\. ", DOC.read_text(encoding="utf-8"))[1:]
     lines: dict[int, list[str]] = {}
     for number, body in zip(chapters[::2], chapters[1::2], strict=True):
         blocks = re.findall(r"(?ms)^```text\n(.*?)^```", body)
@@ -38,8 +38,8 @@ QUOTED = quoted_lines()
 
 
 def test_every_chapter_has_a_script_and_quotes_its_output() -> None:
-    scripts = sorted(path.name for path in SCRIPTS.glob("[1-9]_*.py"))
-    assert len(scripts) == len(QUOTED) == 9
+    scripts = sorted(path.name for path in SCRIPTS.glob("[0-9]*_*.py"))
+    assert len(scripts) == len(QUOTED) == 10
     assert all(QUOTED.values())
 
 

@@ -10,7 +10,7 @@ The other toolbox documents answer other questions:
 | Question | Document |
 | --- | --- |
 | What does it hold, and how do I install it? | [Quant Toolbox](quant-toolbox.md) |
-| How do I use it, step by step? | [Quant Toolbox in nine chapters](../tutorials/toolbox/README.md), with scripts in `examples/toolbox-tutorial/` |
+| How do I use it, step by step? | [Quant Toolbox in ten chapters](../tutorials/toolbox/README.md), with scripts in `examples/toolbox-tutorial/` |
 | What changed in each release? | [CHANGELOG.md](../../packages/quant-toolbox/CHANGELOG.md) |
 | How does the code work? | This document |
 
