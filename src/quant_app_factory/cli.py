@@ -336,6 +336,7 @@ SHORTCUTS = {
     "library": ("bundled", "library"),
     "fastapi": ("bundled", "fastapi"),
     "data-quality": ("quant-data", "data-quality"),
+    "strategy-store": ("quant-strategies", "strategy-store"),
 }
 
 
@@ -399,7 +400,8 @@ def new(
     template: Annotated[
         str | None,
         typer.Option(
-            help="quant-apps, quant-baseline, quant-data, agent-tool, bundled, or a pack path."
+            help="quant-apps, quant-baseline, quant-data, quant-strategies, agent-tool, bundled, "
+            "or a pack path."
         ),
     ] = None,
     profile: Annotated[str | None, typer.Option(help="The profile to build.")] = None,

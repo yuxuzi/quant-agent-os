@@ -1,0 +1,28 @@
+"""The served app: its tools honour the platform contract over the sample returns."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from quant_agent_os.data.datasets import MemoryDatasetStore
+from quant_agent_os.testing import check_app
+
+from {{ package_name }}.backtest import read_returns
+from {{ package_name }}.server import store
+
+SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample_returns.csv"
+
+
+def test_the_app_honours_the_platform_contract() -> None:
+    datasets = MemoryDatasetStore()
+    datasets.put("returns", read_returns(SAMPLE))
+    examples = {
+        "list_strategies": {},
+        "strategy_weights": {"strategy": "equal_weight", "returns": {"dataset": "returns"}},
+        "strategy_backtest": {"strategy": "equal_weight", "returns": {"dataset": "returns"}},
+    }
+
+    records = check_app(store, examples, datasets=datasets)
+
+    assert len(records) == 3
+    assert {record.tool for record in records} == set(examples)
