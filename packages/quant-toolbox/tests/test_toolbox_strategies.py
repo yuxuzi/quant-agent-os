@@ -268,6 +268,56 @@ def test_the_contract_refuses_a_warmup_too_short_for_the_rule() -> None:
         assert_strategy_contract(short)
 
 
+def test_a_first_decision_refusal_names_the_warmup_and_its_bar() -> None:
+    """A rule with a warmup of 0 that needs 5 bars refuses its first decision, and names the bar,
+    that this is the first bar after the warmup, and that the warmup may be too short."""
+
+    def rule(history: History) -> FloatArray:
+        if history.returns.shape[0] < 5:
+            return np.full(history.returns.shape[1], np.nan)
+        return np.zeros(history.returns.shape[1])
+
+    short = Strategy(
+        name="short", version="1", rule=rule, params={}, limits=Limits(), convention="x", warmup=0
+    )
+    with pytest.raises(StrategyError) as refused:
+        walk_forward(short, np.zeros((8, 2)))
+    message = str(refused.value)
+    assert "bar 0" in message
+    assert "first bar after the warmup (0 bars)" in message
+    assert "the warmup may be shorter than the history the rule needs" in message
+
+    with pytest.raises(AssertionError, match="warmup") as contract:
+        assert_strategy_contract(short)
+    assert "bar 0" in str(contract.value)
+
+
+def test_a_wrong_shape_on_the_first_decision_names_the_warmup_too() -> None:
+    def rule(history: History) -> FloatArray:
+        return np.zeros(3)  # two assets, three weights
+
+    wrong = Strategy(
+        name="wide", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    with pytest.raises(StrategyError, match="first bar after the warmup"):
+        walk_forward(wrong, np.zeros((6, 2)))
+
+
+def test_a_refusal_after_the_first_decision_does_not_talk_of_the_warmup() -> None:
+    def rule(history: History) -> FloatArray:
+        if history.returns.shape[0] < 3:
+            return np.zeros(history.returns.shape[1])
+        return np.full(history.returns.shape[1], np.nan)
+
+    later = Strategy(
+        name="later", version="1", rule=rule, params={}, limits=Limits(), convention="x"
+    )
+    with pytest.raises(StrategyError) as refused:
+        walk_forward(later, np.zeros((6, 2)))
+    assert "bar 2" in str(refused.value)
+    assert "warmup" not in str(refused.value)
+
+
 def test_a_contract_passes_a_clean_strategy() -> None:
     def rule(history: History) -> FloatArray:
         return np.zeros(history.returns.shape[1])

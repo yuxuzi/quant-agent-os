@@ -311,19 +311,30 @@ class StrategyResult:
     cost_bps: float
 
 
-def _decide(strategy: Strategy, history: History, t: int) -> FloatArray:
-    """Call the rule at bar ``t``; refuse weights of the wrong shape or not finite."""
+def _decide(strategy: Strategy, history: History, t: int, *, first: bool) -> FloatArray:
+    """Call the rule at bar ``t``; refuse weights of the wrong shape or not finite.
+
+    ``first`` marks the first decision of a run: a refusal there names the warmup, because a warmup
+    shorter than the history the rule reads (a volatility over 63 bars after no warmup) fails first
+    on that bar.
+    """
     decided = np.asarray(strategy.rule(history, **dict(strategy.params)), dtype=np.float64)
+    note = (
+        f" This is the first bar after the warmup ({strategy.warmup} bars): the warmup may be "
+        "shorter than the history the rule needs."
+        if first
+        else ""
+    )
     if decided.shape != (len(history.assets),):
         raise StrategyError(
             f"strategy {strategy.name!r} bar {t}: the rule returned shape {decided.shape}, but "
-            f"needs one weight per asset ({len(history.assets)})."
+            f"needs one weight per asset ({len(history.assets)}).{note}"
         )
     if not np.isfinite(decided).all():
         index = int(np.flatnonzero(~np.isfinite(decided))[0])
         raise StrategyError(
             f"strategy {strategy.name!r} bar {t}: the rule returned a missing or infinite weight "
-            f"for asset {history.assets[int(index)]!r}; give 0 for no position."
+            f"for asset {history.assets[int(index)]!r}; give 0 for no position.{note}"
         )
     strategy.limits.check(decided, history.assets, t)
     return decided.copy()
@@ -416,7 +427,7 @@ def walk_forward(
                 dates=None if dates is None else tuple(dates[: t + 1]),
                 extra={name: array[: t + 1] for name, array in panels.items()},
             )
-            current = _decide(strategy, history, t)
+            current = _decide(strategy, history, t, first=not decisions)
             decisions[t] = current
             held = current
             if t + 1 + lag <= bars:
@@ -480,5 +491,5 @@ def target_weights(
         held=np.zeros(columns),
         extra={name: array for name, array in _cut_extra(extra, bars).items()},
     )
-    decided = _decide(strategy, history, bars - 1)
+    decided = _decide(strategy, history, bars - 1, first=True)
     return {name: float(weight) for name, weight in zip(names, decided, strict=True)}
