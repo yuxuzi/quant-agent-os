@@ -527,13 +527,16 @@ def test_a_sector_capped_fund_with_under_ten_names_is_served_as_a_book_of_zeros(
 ) -> None:
     """Finding F-109-S05 (bug, in the census generator). With fewer than ten names the rule's cap
     is floor(0.5 * k) with k = 1, which is 0, so no name is eligible and the book is empty. The fund
-    passes its contract and is served as a book of zeros with a zero return. Passes today."""
+    passes its contract and is served as a book of zeros with a zero return. The store does say so
+    in its warnings, which is the part that works; the generator's rule is the defect. Passes today.
+    """
     item = _adopt(template, slug, tmp_path / slug, contract=False)
     assert item.served.code == 0
     values = [_weights(item)[column] for column in _columns(tmp_path / slug / "census", slug)]
     assert np.count_nonzero(values) == 0
     backtest = item.served.output("strategy_backtest")
     assert backtest is not None and backtest["total_return"] == 0.0
+    assert any("zero weights" in warning for warning in backtest["warnings"])
 
 
 @pytest.mark.parametrize("slug", [s for s in CLEAN if FUNDS[s]["frequency"] == "D"])
