@@ -28,9 +28,6 @@ SLUGS = sorted(FUNDS)
 
 # Misses and misnamings the contract shows today, each with the finding that records it.
 FINDINGS: dict[str, tuple[str, str]] = {
-    "tidewater": ("F-109-01", "a one-bar look-ahead passes the bias check on a monthly rebalance"),
-    "kittering": ("F-109-01", "a one-bar look-ahead passes the bias check on a monthly rebalance"),
-    "juniper": ("F-109-01", "a one-bar look-ahead passes the bias check on a monthly rebalance"),
     "dunmore": ("F-109-02", "non-determinism is named as a look-ahead"),
     "quarrington": ("F-109-02", "non-determinism is named as a look-ahead"),
     "alfriston": ("F-109-02", "non-determinism is named as a look-ahead"),

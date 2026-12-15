@@ -274,6 +274,24 @@ def _decisions(
         ) from error
 
 
+def _re_decision_bars(base: dict[int, FloatArray], limit: int = 5) -> list[int]:
+    """Up to ``limit`` bars, spread across the run, where the weights change from the bar before.
+
+    These are the bars the rule actually re-decides. A monthly rule changes its book on its
+    rebalance bars and holds it between, so a leak at one of them shows only at a cut there: the
+    fixed quarters can fall between two rebalances and miss it.
+    """
+    changes = [
+        bar
+        for bar in sorted(base)
+        if bar - 1 in base and not np.array_equal(base[bar], base[bar - 1], equal_nan=True)
+    ]
+    if len(changes) <= limit:
+        return changes
+    picks = np.linspace(0, len(changes) - 1, limit).round().astype(int)
+    return [changes[index] for index in sorted(set(picks.tolist()))]
+
+
 def _assert_decisions_ignore_the_later_closes(
     strategy: StrategyDefinition,
     data: FloatArray,
@@ -282,14 +300,16 @@ def _assert_decisions_ignore_the_later_closes(
 ) -> None:
     """Changing the closes after bar ``cut`` leaves each weight decided up to ``cut`` alone.
 
-    This compares weights, not returns, so it catches a one-bar look-ahead: a rule that reads the
-    close the trade is placed at. The returns check cannot see that, because the position earns the
-    bar after that close. The changed rows start two rows after bar ``cut``'s close, so the decision
-    at ``cut`` may not read them.
+    The cuts are the three fixed quarters and up to five bars where the rule re-decides. This
+    compares weights, not returns, so it catches a one-bar look-ahead: a rule that reads the close
+    the trade is placed at. The returns check cannot see that, because the position earns the bar
+    after that close. The changed rows start two rows after bar ``cut``'s close, so the decision at
+    ``cut`` may not read them.
     """
     bars = data.shape[0] - 1
     slope = np.linspace(0.5, 1.5, data.shape[1])
-    for cut in sorted({bars // 4, bars // 2, (3 * bars) // 4}):
+    cuts = {bars // 4, bars // 2, (3 * bars) // 4} | set(_re_decision_bars(base))
+    for cut in sorted(cuts):
         changed = data.copy()
         changed[cut + 2 :] *= slope
         moved = _decisions(strategy, changed, f"the prices after bar {cut}", extra)

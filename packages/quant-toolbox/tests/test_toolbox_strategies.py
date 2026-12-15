@@ -525,6 +525,32 @@ def test_the_cost_check_uses_the_strategy_cost_by_replacing_it() -> None:
     assert dear < cheap
 
 
+def _monthly_ahead(history: History, *, every: int) -> FloatArray:
+    """Re-decides every ``every`` bars from the prepared signal at that bar, and holds between."""
+    t = history.returns.shape[0] - 1
+    if t % every and history.held.any():
+        return history.held.copy()
+    weights = np.where(history.extra["ahead"][-1] > 0.0, 1.0, 0.0)
+    return weights / max(float(weights.sum()), 1.0)
+
+
+def test_a_one_bar_leak_at_a_monthly_redecision_is_caught_by_the_contract() -> None:
+    """The fixed cuts (a quarter, a half, three quarters) fall between this rule's re-decisions,
+    so only a cut at one of its own re-decision bars shows the leak: the contract must find it."""
+    monthly = Strategy(
+        name="monthly_leak",
+        version="1",
+        rule=_monthly_ahead,
+        params={"every": 30},
+        limits=Limits(),
+        convention="x",
+    )
+    with pytest.raises(AssertionError, match="closes after bar"):
+        assert_strategy_contract(
+            monthly, prices=random_walk_panel(300, 6, seed=21)[0], extra=_ahead(1)
+        )
+
+
 def test_a_one_bar_leak_is_caught_by_the_decisions_check() -> None:
     """The rule reads the close its trade is placed at, one bar after its decision. Its position
     earns the bar after that, so the returns look honest: only the weights show the leak."""
