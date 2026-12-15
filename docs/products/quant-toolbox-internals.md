@@ -93,6 +93,7 @@ quant_toolbox/
            research/     signal statistics, transforms, weights, the backtest engine
   layer 4  report/       documents as data, sections, renderers (HTML, Markdown, PDF, Excel)
            audit/        run folders, provenance, JSON-safe output
+           strategies/   the strategy protocol, the walk-forward runner, three examples
   layer 5  testing/      bias checks a project's own tests call
            cleaning/     profile a raw table, plan fixes, keep versions; a command line
 ```
@@ -414,12 +415,29 @@ null; `provenance` records the code version (package version and `git describe` 
 input fingerprints, and the time; `latest_run` finds the newest. `git describe` runs with a
 5-second timeout and returns None on any failure.
 
+### strategies (layer 4): a firm's rule, run without look-ahead
+
+`strategies/_protocol.py` holds the protocol of
+[decision 0043](../decisions/0043-a-strategy-protocol.md). A `Strategy` is a frozen dataclass: a
+`rule(history, **params)` returning one weight per asset, with `name`, `version`, `params` (JSON
+values only, since `spec_hash` hashes them with the name and version), `Limits`, `warmup`,
+`cost_bps`, and a `convention`. `walk_forward` builds a `History` cut at each rebalance bar (read-only
+views, so a rule cannot see or change a later bar), checks the weights' shape, finiteness, and
+limits, holds them to the next rebalance, and runs `research.run_backtest` with the trade lag. A
+breach raises `LimitError` naming the bar, asset, and limit; nothing is clipped. `target_weights`
+is the same check on today's bar. A `Strategy` is also a returns function (`testing.Strategy`), so
+every bias check takes it. `strategies/examples.py` holds equal weight, inverse volatility, and
+momentum, each with known answers; an optimiser is a firm's own code, not the toolbox's.
+
 ### testing (layer 5): bias checks for a firm's own strategies
 
 `testing/__init__.py` holds assertions a project's own tests call in one line:
 `assert_no_look_ahead` (cutting later prices changes nothing), `assert_future_does_not_change_the_past`,
 `assert_costs_only_cost`, `assert_no_edge_on_random_walks`, and `assert_channel_contract` for a
-firm's own notification channel. Generated applications call them in their tests.
+firm's own notification channel. `assert_strategy_contract` runs the three bias checks on a
+`Strategy`, then checks that the weights decided up to a bar do not move when later prices do,
+that the rule is deterministic, gives a finite weight per asset after its warmup, meets its limits
+on random walks, and leaves a delisted asset at 0. Generated applications call them in their tests.
 
 ### cleaning (layer 5): raw files, before they are tables
 
@@ -632,7 +650,7 @@ a firm's holiday database with `name`, `first`, `last`, and `sessions(start, end
 with `data.set_default_calendar`, or for a block of code with `data.using_calendar`.
 
 **A firm's bias checks.** Call the `quant_toolbox.testing` assertions on the firm's own signals
-and strategies in its test suite.
+and strategies in its test suite; for a `Strategy`, `assert_strategy_contract` is the one line.
 
 ## Changing the toolbox itself
 
