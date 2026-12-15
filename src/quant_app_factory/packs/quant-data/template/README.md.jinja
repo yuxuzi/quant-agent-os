@@ -1,0 +1,174 @@
+# {{ project_name }}
+
+{{ description }}
+
+The project keeps each delivery a firm receives as a read-only original, fixes a copy into
+numbered versions with a recorded plan of every change, checks the current version against saved
+rules, and writes an HTML report a person can read and a JSON summary a scheduler can act on.
+It is built on Quant Toolbox's cleaning and quality checks (`quant_toolbox`).
+
+## Start
+
+```bash
+uv sync                                  # installs Quant Toolbox and the notebook group
+uv run {{ project_name }} sample                # rebuild the synthetic sample (data/sample)
+uv run {{ project_name }} ingest {{ source_name }}              # keep the inbox's deliveries as originals
+uv run {{ project_name }} history {{ source_name }}
+uv run {{ project_name }} check {{ source_name }}              # what the rules find on the current version
+uv run {{ project_name }} run                   # every source's check, and the reports (the nightly job)
+```
+
+`ingest` finds nothing until a delivery is in the inbox (`{{ source_inbox }}`), and a version is current
+only after `promote`. Until then, `check` says so and names the command to run.
+
+## The daily routine
+
+1. `ingest SOURCE`: each file in the inbox is kept as the original of a delivery. The same bytes
+   again change nothing; a different file under a name that exists is refused.
+2. `rules init SOURCE` once, then edit `rules/SOURCE.toml` (which checks run).
+3. `fix SOURCE --dry-run`: read the changes the rules' fix steps would make, then `fix SOURCE`.
+   A fix that loses information needs `--allow-lossy` as well as the rules' allowance; `--promote`
+   makes the new version current.
+4. `promote SOURCE N`: make version N current. A fix never does this by itself.
+5. `check SOURCE --html reports/SOURCE.html --json reports/SOURCE.json`: the report of one source,
+   or `run` for every source at once (see below).
+
+To go back, `promote` an earlier version. `history SOURCE` lists every delivery and version, and
+`prune SOURCE` lists the versions beyond `keep` in config.toml (`--yes` removes them). The original
+and the current version are never pruned.
+
+{% if 'compare' in components %}
+## Compare two sources
+
+A firm's own file and a vendor's file of the same data are compared in three steps.
+
+1. Declare the vendor's file in config.toml. A long file (one row per date and id) names its
+   columns; a wide one needs only its inbox:
+
+   ```toml
+   [[source]]
+   name = "vendor"
+   inbox = "inbox/vendor"       # a file or folder, read and never written
+   shape = "long"
+   date = "date"                # the column of dates
+   id = "id"                    # the column of ids
+   value = "value"              # the column of numbers
+   kind = "returns"
+   ```
+
+   A repeated (date, id) in a long file is a restatement: the last posting is kept, `check` reports
+   it as a warning, and `compare` names it as a cause.
+
+2. Declare the pair with `[[compare]]` in config.toml: `left` and `right` name two sources; `ids`
+   renames the vendor's ids to the firm's (a column is compared only when both sides have it);
+   `dates` is `exact` (the default) or `period`, for a vendor that dates each month on another day;
+   `atol` and `rtol` are the tolerances; `normalize = true` applies the scale, sign, and lag causes
+   before breaks are counted (the sample pair has it on).
+
+3. Compare, and write the pages:
+
+   ```bash
+   uv run {{ project_name }} compare {{ source_name }} vendor                                # the summary on the terminal
+   uv run {{ project_name }} compare {{ source_name }} vendor --normalize --html reports/pair.html --json reports/pair.json
+   uv run {{ project_name }} diff {{ source_name }} 0 1                                       # two versions of one source
+   ```
+
+   `--normalize` applies the causes for one run; a pair's own `normalize` does the same in `run`.
+   `--html` writes the comparison page: its structure, its causes, its columns, and the first 20
+   breaks, headed "First 20 of N breaks". `--json` writes the counts, the status, the dates setting,
+   and each cause's kind, column, and share. It counts the breaks and does not list them.
+
+   `run` compares every declared pair too: it writes one page per pair (`reports/{{ source_name }}-vendor.html`)
+   and one entry per pair in `reports/summary.json`.
+
+The exit codes of `compare`: 0 clean or warnings only (a column or date on one side is a warning),
+1 a pair with breaks, 2 refused, or nothing compared. A pair with no cell on both sides under
+`dates = "exact"` exits 2 when dates `"period"` would match them: the terminal says so, and the fix
+is `dates = "period"` for that pair. `run` uses the same codes, and a refused or empty pair makes
+it exit 2.
+
+{% endif %}
+## Notebooks
+
+`notebooks/` holds {% if 'compare' in components %}four{% else %}three{% endif %} notebooks, written as percent scripts (`# %%` cells) so they diff and
+review like code: `01_explore` profiles a delivery, `02_fix_and_save_rules` tries the fixes and
+saves them as the rules, and `03_compare_versions` compares a version with its fix{% if 'compare' in components %}, and `03_compare_sources` compares a firm's prices with a vendor's file{% endif %}. Each one runs
+on the sample. Open them in one of two ways:
+
+```bash
+uv sync                                   # once: installs the notebook group (JupyterLab, ipykernel, jupytext)
+uv run {{ project_name }} notebook            # writes notebooks/NAME.ipynb beside each script (no group needed)
+uv run jupyter lab                        # open notebooks/01_explore.ipynb (or a .py, with jupytext)
+```
+
+No kernel needs registering by hand: `uv run` starts JupyterLab from the project's own
+environment, whose ipykernel is the "Python 3" kernel. VS Code and PyCharm also open the `.py`
+scripts as notebooks. To run one as a script: `uv run python notebooks/01_explore.py`. A machine
+that only runs the nightly job can leave the group out with `uv run --no-group notebook`:
+the scripts and `notebook`, which writes the .ipynb files with the standard library, need no group.
+
+## The nightly job
+
+`run` checks the current version of every source against its rules, in config.toml's order, and
+writes:
+
+- `reports/index.html`: one row per source, with its status (clean, warnings, errors, or refused),
+  the version checked, the counts, and the worst finding, and the source's page;
+- `reports/SOURCE.html`: one page per source, with its findings and the first and last rows;
+- `reports/summary.json`: the same statuses, counts, and findings, with no data values, so it can
+  go to a chat channel or a ticket.
+
+A source that cannot be checked (no current version, an unreadable file, an unknown column) is
+refused: its reason is printed, written to the index and the summary, and the other sources still
+run. `promote = "never"` (the default) means `run` never changes what is current. With
+`promote = "clean"` in config.toml, `run` makes the latest version of the latest delivery current
+when that version has no error finding; a version with an error stays as it is, and the run says
+why it was not promoted.
+
+Schedule it. Each line below is text to copy, not a file the project writes. With cron, on the
+machine that holds the project and its inbox (`crontab -e`):
+
+```bash
+# every night at 02:00; the project folder is the working directory
+0 2 * * * cd /srv/{{ project_name }} && uv run --no-group notebook {{ project_name }} run >> /var/log/{{ project_name }}.log 2>&1
+```
+
+`--no-group notebook` leaves Jupyter out of the job's environment. It is needed on every run, not
+once: `uv run` installs the default groups, which include the notebook group, each time it starts.
+A CI job runs the same way, as a sketch to adapt (its runner must reach the inbox, and the
+`data/` folder must persist between runs, since versions and the current pointer live there):
+
+```yaml
+on:
+  schedule:
+    - cron: "0 2 * * *"
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-group notebook {{ project_name }} run
+```
+
+The scheduler reads the exit code: a job that exits 1 or 2 has a finding or a refusal to look at,
+and `reports/summary.json` says which.
+
+## Exit codes
+
+For every command: 0 clean. 1: a finding at error severity. 2: refused, with the line to change, such
+as an unknown key in config.toml, an inbox that matches nothing, or a version that does not exist.
+For `run`: 2 if any source was refused (the others are still reported), else 1 if any source has an
+error finding, else 0.
+
+## Files
+
+- `config.toml`: the sources and their settings. Every key is named there.
+- `data/`: every delivery and version (git-ignored), with `data/sample/` committed.
+- `rules/`: the saved rules of each source.
+- `reports/`: the HTML pages and the JSON summary of `check` and `run` (git-ignored).
+- `notebooks/`: the three percent notebooks, and the `.ipynb` files `notebook` writes from them.
+- `{{ package_name }}/checks.py`: the firm's own checks, registered by name.
+- `tests/`: the project's tests, which run on the sample.
+
+See `LIMITATIONS.md` for what this version does not do yet.

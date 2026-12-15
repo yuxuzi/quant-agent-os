@@ -1,0 +1,39 @@
+# Limitations of {{ project_name }}
+
+This is what the project does not do, and what it assumes. Read it before a firm relies on a
+number the project produced.
+
+- **Shape.** A wide source has dates in the first column and one numeric column per id. A long
+  source (one row per date and id) is pivoted with `qf.to_wide`. A repeated (date, id) is a
+  restatement: the last posting is kept, `check` reports it as a warning, and `compare` names it.
+  The first posting is not kept; to keep it, dedupe the file before ingest. `auto` reads each
+  delivery with `qf.shape` and refuses a table that fits neither.
+- **Fixes are the rules' fix steps.** `fix` runs the fix steps named in the source's rules file, and
+  keeps the result as a version with its record (the rules' path and sha256, the Quant Toolbox
+  version, and the command). A fix that loses information needs `--allow-lossy`, and the rules must
+  allow it too. Cleaning's text-level plan is used only to read each column's kind.
+- **Checks are Quant Toolbox's built-in quality checks, plus the firm's own.** A check's
+  thresholds are the toolbox's defaults unless a rules file sets them. A finding is a signal for a
+  person to read, not a verdict.
+- **Versions are CSV text.** Parquet versions for large sources are not written yet.
+{%- if 'compare' in components %}
+- **Comparison is qf.compare's, with its limits.** A pair's causes are the six tests of Quant
+  Toolbox (scale, sign, lag, offset, levels against returns, restatement) on the values both sides
+  have; normalize applies only the scale, sign, and lag causes that explain 95% of a column. A
+  probable rename is named, never applied; use `ids` to make it. A lag shows at the edge of the
+  overlap unless the vendor's file carries the day after. `dates = "exact"` compares no cell for a
+  monthly vendor that dates each month on the 1st; the pair then exits 2 and says to use
+  `dates = "period"`.
+{%- else %}
+- **No comparison between sources.** This project was generated without the compare component, so
+  config.toml refuses `[[compare]]` and there are no `diff` or `compare` commands. Notebook 03
+  compares two versions of one source.
+{%- endif %}
+- **No network, no credentials.** The project reads the files in its inbox and writes its data and
+  reports folders. A delivery is copied, never changed; nothing is sent anywhere.
+- **Dates are read as the cleaning check reads them.** An ambiguous date (01/02/2024) is refused
+  until the plan names a reading; it is not guessed.
+- **Installed release.** The project's Quant Toolbox is the release that generated it
+  (`{{ quant_agent_os_source }}`). Upgrading it is a change to `pyproject.toml` and a test run.
+- **Not reviewed by a second person.** The planted sample problems in `{{ package_name }}/sample.py`
+  show what the checks catch; they are not a measure of what a real vendor file will show.

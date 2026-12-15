@@ -1,0 +1,114 @@
+"""The notebooks: each percent script runs to its end on the sample, and each .ipynb is a notebook.
+
+The scripts run as plain Python, and `notebook` writes the .ipynb with the standard library, so no
+kernel and no notebook group is needed to test them.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from {{ package_name }}.cli import app
+from {{ package_name }}.notebook import NOTEBOOKS, NotebookError, cells, to_notebook
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def notebook_workdir(workdir: Path) -> Path:
+    """The sample's folder with the project's notebooks copied in; each test writes only here."""
+    shutil.copytree(PROJECT / "notebooks", workdir / "notebooks", dirs_exist_ok=True)
+    return workdir
+
+
+def _lines(text: str | list[str]) -> list[str]:
+    """The non-blank lines of a cell, which the writer may space differently."""
+    joined = text if isinstance(text, str) else "".join(text)
+    return [line for line in joined.splitlines() if line.strip()]
+
+
+def _percent_cells(script: Path) -> list[tuple[str, str]]:
+    """The cells of a percent script as (kind, text), kind being code or markdown."""
+    cells: list[tuple[str, list[str]]] = []
+    for line in script.read_text("utf-8").splitlines():
+        if line.startswith("# %%"):
+            kind = "markdown" if "[markdown]" in line else "code"
+            cells.append((kind, []))
+        elif cells:
+            cells[-1][1].append(line)
+    return [(kind, "\n".join(lines).strip("\n")) for kind, lines in cells]
+
+
+def test_the_notebooks_are_the_percent_scripts_in_the_folder() -> None:
+    scripts = sorted(path.stem for path in (PROJECT / "notebooks").glob("*.py"))
+
+    assert scripts == sorted(NOTEBOOKS)
+
+
+@pytest.mark.parametrize("name", NOTEBOOKS)
+def test_each_notebook_runs_to_the_end_on_the_sample(notebook_workdir: Path, name: str) -> None:
+    env = {**os.environ, "PYTHONPATH": str(PROJECT)}
+    done = subprocess.run(
+        [sys.executable, str(notebook_workdir / "notebooks" / f"{name}.py")],
+        cwd=notebook_workdir,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+    assert done.stdout.strip() != ""
+
+
+def test_the_notebooks_write_a_valid_ipynb_with_the_same_cells(
+    notebook_workdir: Path,
+) -> None:
+    result = CliRunner().invoke(
+        app, ["notebook", "--config", str(notebook_workdir / "config.toml")]
+    )
+
+    assert result.exit_code == 0, result.output
+    for name in NOTEBOOKS:
+        target = notebook_workdir / "notebooks" / f"{name}.ipynb"
+        document = json.loads(target.read_text("utf-8"))
+        assert document["nbformat"] == 4
+        assert document["metadata"]["kernelspec"]["name"] == "python3"
+        written = [cell["cell_type"] for cell in document["cells"]]
+        script = _percent_cells(notebook_workdir / "notebooks" / f"{name}.py")
+        assert written == [kind for kind, _ in script]
+        assert len({cell["id"] for cell in document["cells"]}) == len(written)
+        for cell, (kind, text) in zip(document["cells"], script, strict=True):
+            if kind == "code":
+                assert _lines(cell["source"]) == _lines(text)
+            else:
+                assert "# %%" not in "".join(cell["source"])
+
+
+def test_the_same_script_gives_the_same_notebook_bytes(notebook_workdir: Path) -> None:
+    script = (notebook_workdir / "notebooks" / "01_explore.py").read_text("utf-8")
+
+    assert to_notebook("01_explore", script) == to_notebook("01_explore", script)
+
+
+def test_a_script_that_starts_with_text_is_refused_by_name() -> None:
+    with pytest.raises(NotebookError, match="before the first one"):
+        cells("import os\n# %%\nprint(1)\n")
+
+
+def test_a_notebook_the_folder_lacks_is_refused_by_name(notebook_workdir: Path) -> None:
+    result = CliRunner().invoke(
+        app, ["notebook", "nope", "--config", str(notebook_workdir / "config.toml")]
+    )
+
+    assert result.exit_code == 2
+    assert "No notebook 'nope'" in result.output

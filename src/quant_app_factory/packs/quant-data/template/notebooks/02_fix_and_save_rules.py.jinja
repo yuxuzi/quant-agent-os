@@ -1,0 +1,81 @@
+# %% [markdown]
+# # Fix and save the rules for {{ source_name }}
+#
+# A data scientist decides what is wrong, writes the decision as rules, and the same rules run
+# every night from the command line. This notebook tries a fix on the original, reads what it
+# changed, saves the rules as `rules/{{ source_name }}.toml`, and checks that the saved rules give
+# the same frame. Run it as a script with `uv run python notebooks/02_fix_and_save_rules.py`.
+
+# %%
+from pathlib import Path
+
+from quant_toolbox.quality import frame as qf
+
+from {{ package_name }} import pipeline, store
+from {{ package_name }}.config import load_config
+from {{ package_name }}.rules import rules_path
+from {{ package_name }}.sources import frame_of
+
+ROOT = Path.cwd() if (Path.cwd() / "config.toml").is_file() else Path.cwd().parent
+config = load_config(ROOT / "config.toml")
+source = config.source("{{ source_name }}")
+for path in store.inbox_files(config, source):
+    store.ingest(config, source, path, command="notebook 02_fix_and_save_rules")
+delivery = store.deliveries(config, source)[-1]
+frame = frame_of(store.read_version(config, source, delivery=delivery, number=0), source)
+
+# %% [markdown]
+# ## Try the fixes
+#
+# `qf.check` finds the problem; `qf.fix` applies the fixes to a copy, in the order given, on the
+# cells the check flagged. The lossy fix (dropping a flagged row) runs only when it is allowed, so
+# the allowance is written out here as well.
+
+# %%
+report = qf.check(frame, "nonpositive_prices", kind=source.kind)
+print(report.headline())
+fixed = qf.fix(frame, "keep_last_repeat", "drop_flagged_rows", on=report, allow=("lossy",))
+print(f"{fixed.changes.shape[0]} changes; {fixed.dropped} rows dropped, {fixed.moved} moved")
+print(fixed.changes.head(20))
+
+# %% [markdown]
+# ## Save the decision as rules
+#
+# `qf.Rules` is data, written as TOML. The rules name the check that found the problem, the fixes
+# that answer it, and the allowance. A rules file the project already has is kept as it is.
+
+# %%
+rules = (
+    qf.Rules(kind=source.kind)
+    .check("nonpositive_prices")
+    .fix("keep_last_repeat")
+    .fix("drop_flagged_rows")
+    .allow("lossy")
+)
+path = rules_path(config, source)
+if path.exists():
+    print(f"{path.relative_to(ROOT)} exists and is kept; the notebook does not overwrite it.")
+else:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rules.to_toml(path)
+    print(f"Wrote {path.relative_to(ROOT)}")
+
+# %% [markdown]
+# ## Prove the saved rules give the same frame
+#
+# `qf.run` applies the rules as they are on the file. Its fixed frame equals the one above.
+
+# %%
+saved = qf.Rules.from_toml(path)
+run = qf.run(frame, saved)
+print("same frame as the fixes above:", run.fixed is not None and run.frame.equals(fixed.frame))
+
+# %% [markdown]
+# ## Check a version from the command line
+#
+# The nightly job is `uv run {{ project_name }} run`, and a single source is checked with
+# `uv run {{ project_name }} check {{ source_name }}`. The pipeline reads the same rules file:
+
+# %%
+found = pipeline.check_source(config, source, delivery=delivery, number=0)
+print(f"{found.source} {found.delivery} v{found.version}: {found.counts()}")

@@ -1,0 +1,137 @@
+"""The commands: their output, their exit codes (0 clean, 1 error finding, 2 refused)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from {{ package_name }}.cli import app
+from {{ package_name }}.sample import SAMPLE, sample_rows
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+def _run(workdir: Path, *args: str) -> tuple[int, str]:
+    result = CliRunner().invoke(app, [*args, "--config", str(workdir / "config.toml")])
+    return result.exit_code, result.output
+
+
+def test_sources_lists_the_declared_source(workdir: Path) -> None:
+    code, output = _run(workdir, "sources")
+
+    assert code == 0
+    assert "{{ source_name }}: {{ source_kind }}" in output
+    assert "current none yet" in output
+
+
+def test_ingest_then_promote_then_check_writes_both_reports(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(workdir)
+    assert _run(workdir, "ingest", "{{ source_name }}")[0] == 0
+    assert _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")[0] == 0
+
+    code, output = _run(
+        workdir,
+        "check",
+        "{{ source_name }}",
+        "--html",
+        "reports/p.html",
+        "--json",
+        "reports/p.json",
+    )
+
+    assert code in (0, 1), output
+    assert (workdir / "reports" / "p.html").is_file()
+    assert (workdir / "reports" / "p.json").is_file()
+
+
+def test_an_unknown_source_is_refused_with_exit_two(workdir: Path) -> None:
+    code, output = _run(workdir, "check", "nope")
+
+    assert code == 2
+    assert "No source 'nope'" in output
+
+
+def test_a_check_with_no_current_version_says_what_to_do(workdir: Path) -> None:
+    code, output = _run(workdir, "check", "{{ source_name }}")
+
+    assert code == 2
+    assert "promote" in output
+
+
+def test_fix_dry_run_prints_changes_and_writes_nothing(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, fixing_rules: Path
+) -> None:
+    monkeypatch.chdir(workdir)
+    _run(workdir, "ingest", "{{ source_name }}")
+    _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
+
+    code, output = _run(workdir, "fix", "{{ source_name }}", "--dry-run", "--allow-lossy")
+
+    assert code == 0, output
+    assert "Dry run:" in output
+    assert not (workdir / "data" / "{{ source_name }}" / "prices" / "v1.csv").exists()
+
+
+def test_a_lossy_fix_without_the_flag_exits_two(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, fixing_rules: Path
+) -> None:
+    monkeypatch.chdir(workdir)
+    _run(workdir, "ingest", "{{ source_name }}")
+    _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
+
+    code, output = _run(workdir, "fix", "{{ source_name }}")
+
+    assert code == 2
+    assert "--allow-lossy" in output
+
+
+def test_rules_show_says_when_there_is_no_file(workdir: Path) -> None:
+    code, output = _run(workdir, "rules", "show", "{{ source_name }}")
+
+    assert code == 0
+    assert "every built-in check runs" in output
+
+
+def test_the_sample_command_rebuilds_the_committed_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(app, ["sample"])
+
+    assert result.exit_code == 0, result.output
+    # git on Windows may check the committed sample out with \r\n line ends; the rows must match.
+    rebuilt, committed = ((path / SAMPLE).read_bytes() for path in (tmp_path, PROJECT))
+    assert rebuilt.replace(b"\r\n", b"\n") == committed.replace(b"\r\n", b"\n")
+    assert sample_rows()[0] == ["date", "AAA", "BBB", "CCC", "DDD"]
+
+
+def test_explore_writes_the_html_profile(workdir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(workdir)
+    _run(workdir, "ingest", "{{ source_name }}")
+    _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
+
+    code, output = _run(workdir, "explore", "{{ source_name }}", "--html", "reports/e.html")
+
+    assert code == 0, output
+    assert (workdir / "reports" / "e.html").is_file()
+
+
+def test_history_shows_how_each_version_was_made(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, fixing_rules: Path
+) -> None:
+    monkeypatch.chdir(workdir)
+    _run(workdir, "ingest", "{{ source_name }}")
+    _run(workdir, "promote", "{{ source_name }}", "0", "--delivery", "prices")
+    _run(workdir, "fix", "{{ source_name }}", "--allow-lossy")
+
+    code, output = _run(workdir, "history", "{{ source_name }}")
+
+    assert code == 0
+    assert "made by 'ingest {{ source_name }}'" in output
+    assert "made by 'fix {{ source_name }}'" in output
+    assert "rules " in output

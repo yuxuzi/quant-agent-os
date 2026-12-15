@@ -1,0 +1,451 @@
+"""{{ project_name }}: ingest the firm's deliveries, fix them into versions, check them, and report.
+
+Run it from the project folder. Exit codes: 0 clean, 1 a finding at error severity, 2 refused
+(a bad config, an unreadable file, or a version that does not exist).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from . import notebook as notebook_files
+from . import pipeline, reports, rules, store
+from .config import Config, load_config
+from .sample import SAMPLE, {% if 'compare' in components %}write_pair_sample, {% endif %}write_sample
+from .sources import frame_of
+
+app = typer.Typer(help=__doc__, no_args_is_help=True)
+rules_app = typer.Typer(
+    help="Saved rules: write them from the data, or show them.", no_args_is_help=True
+)
+app.add_typer(rules_app, name="rules")
+
+ConfigOption = Annotated[
+    Path, typer.Option("--config", help="The project's config.toml (default: ./config.toml).")
+]
+SourceArgument = Annotated[str, typer.Argument(help="A source's name, as config.toml names it.")]
+DeliveryOption = Annotated[
+    str | None, typer.Option("--delivery", help="A delivery (default: the current one).")
+]
+VersionOption = Annotated[
+    int | None, typer.Option("--version", help="A version number (default: the current one).")
+]
+
+
+NOTHING_HINT = (
+    'no cell is on both sides under dates = "exact", but dates = "period" matches them: set '
+    'dates = "period" for this [[compare]] pair in config.toml, then run again.'
+)
+
+
+@contextmanager
+def _refusals() -> Iterator[None]:
+    """Print a refusal as one line, and exit 2, instead of a traceback.
+
+    A refusal is a ValueError (a bad config, an unknown name, a file that cannot be read), or an
+    OSError (a report folder that cannot be written): either way the exit code is 2, never 1.
+    """
+    try:
+        yield
+    except (ValueError, OSError) as error:
+        typer.echo(f"Refused: {error}", err=True)
+        raise typer.Exit(2) from None
+
+
+def _config(path: Path) -> Config:
+    return load_config(path)
+
+
+@app.command()
+def sources(config: ConfigOption = Path("config.toml")) -> None:
+    """List each source: its inbox, its kind, its deliveries, and its current version."""
+    with _refusals():
+        settings = _config(config)
+        for source in settings.sources:
+            pointer = store.current(settings, source)
+            current = "none yet" if pointer is None else f"{pointer.delivery} v{pointer.version}"
+            names = store.deliveries(settings, source)
+            typer.echo(
+                f"{source.name}: {source.kind}, inbox {source.inbox}, "
+                f"{len(names)} deliveries, current {current}"
+            )
+
+
+@app.command()
+def check(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+    version: VersionOption = None,
+    html: Annotated[Path | None, typer.Option(help="Write the HTML report here.")] = None,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the JSON summary here.")
+    ] = None,
+) -> None:
+    """Check a version of a source against its saved rules, and print what was found."""
+    with _refusals():
+        settings = _config(config)
+        found = pipeline.check_source(
+            settings, settings.source(source), delivery=delivery, number=version
+        )
+        typer.echo(
+            f"{found.source} {found.delivery} v{found.version}: {found.rows} rows, "
+            f"{found.columns} columns, rules: {found.rules}"
+        )
+        for item in found.findings():
+            typer.echo(f"  [{item['severity']}] {item['check']}: {item['message']}")
+        counts = found.counts()
+        typer.echo(f"{counts['error']} error, {counts['warning']} warning, {counts['info']} info")
+        for path in reports.write_check_report(found, html=html, json_path=json_out):
+            typer.echo(f"Wrote {path}")
+    raise typer.Exit(0 if found.clean else 1)
+
+
+@app.command()
+def ingest(
+    source: SourceArgument,
+    file: Annotated[
+        Path | None, typer.Argument(help="A delivered file (default: the inbox).")
+    ] = None,
+    as_name: Annotated[str | None, typer.Option("--as", help="The delivery's name.")] = None,
+    config: ConfigOption = Path("config.toml"),
+) -> None:
+    """Keep a delivered file as the original of a new delivery; the file itself is not changed."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        files = [file] if file is not None else store.inbox_files(settings, chosen)
+        for path in files:
+            name, original, new = store.ingest(
+                settings, chosen, path, delivery=as_name, command=f"ingest {source}"
+            )
+            status = "kept" if new else "already kept"
+            typer.echo(f"{status}: {path} as {name} v{original.number}")
+
+
+@app.command()
+def fix(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+    version: VersionOption = None,
+    allow_lossy: Annotated[
+        bool, typer.Option("--allow-lossy", help="Allow fix steps that lose information.")
+    ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print the changes; write nothing.")
+    ] = False,
+    promote_now: Annotated[
+        bool, typer.Option("--promote", help="Make the new version current.")
+    ] = False,
+) -> None:
+    """Run the rules' fix steps on a version and keep the result as the next version."""
+    with _refusals():
+        settings = _config(config)
+        made = pipeline.fix_source(
+            settings,
+            settings.source(source),
+            delivery=delivery,
+            number=version,
+            allow_lossy=allow_lossy,
+            dry_run=dry_run,
+            promote=promote_now,
+            command=f"fix {source}",
+        )
+        for change in made.changes:
+            column = change.column or "-"
+            typer.echo(f"  line {change.line}: {column} {change.before!r} -> {change.after!r}")
+        if made.version is None:
+            typer.echo(f"Dry run: {len(made.changes)} changes from {made.delivery} v{made.parent}")
+        else:
+            current = " and current" if promote_now else ", not current"
+            typer.echo(f"Version {made.version.number}: {made.version.changes} changes{current}")
+
+
+@app.command()
+def promote(
+    source: SourceArgument,
+    number: Annotated[int, typer.Argument(help="The version to make current.")],
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+) -> None:
+    """Make a version current; this is what downstream code and the check read."""
+    with _refusals():
+        settings = _config(config)
+        pointer = store.promote(settings, settings.source(source), number, delivery=delivery)
+        typer.echo(f"Current: {pointer.delivery} v{pointer.version}")
+
+
+@app.command()
+def history(source: SourceArgument, config: ConfigOption = Path("config.toml")) -> None:
+    """List every delivery and version of a source, and which one is current."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        pointer = store.current(settings, chosen)
+        for name, versions in store.history(settings, chosen):
+            typer.echo(f"{name}:")
+            for version in versions:
+                parent = "" if version.parent is None else f" from v{version.parent}"
+                record = store.made_by(settings, chosen, name, version.number)
+                rules = record.get("rules_sha256")
+                how = (
+                    f"made by '{record.get('command', '?')}', "
+                    f"quant-toolbox {record.get('quant_toolbox', '?')}, "
+                    + (f"rules {str(rules)[:12]}" if rules else "no rules file")
+                )
+                is_current = pointer is not None and (pointer.delivery, pointer.version) == (
+                    name,
+                    version.number,
+                )
+                mark = " (current)" if is_current else ""
+                typer.echo(
+                    f"  v{version.number}{parent}: {version.changes} changes, "
+                    f"{version.note}{mark}; {how}"
+                )
+
+
+@app.command()
+def explore(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+    version: VersionOption = None,
+    html: Annotated[Path | None, typer.Option(help="Write the profile as HTML here.")] = None,
+) -> None:
+    """Profile a version: its size, dates, missing cells, repeated dates, and frequency."""
+    with _refusals():
+        settings = _config(config)
+        profile = pipeline.explore_source(
+            settings, settings.source(source), delivery=delivery, number=version
+        )
+        typer.echo(profile.headline())
+        typer.echo(profile.info)
+        if html is not None:
+            html.parent.mkdir(parents=True, exist_ok=True)
+            html.write_text(profile._repr_html_(), "utf-8")
+            typer.echo(f"Wrote {html}")
+
+
+@app.command()
+def prune(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    yes: Annotated[bool, typer.Option("--yes", help="Remove the listed files.")] = False,
+) -> None:
+    """List the versions beyond keep, then remove them with --yes. The original and current stay."""
+    with _refusals():
+        settings = _config(config)
+        listed = store.prune(settings, settings.source(source), yes=yes)
+        verb = "Removed" if yes else "Would remove"
+        for path in listed:
+            typer.echo(f"{verb} {path}")
+        if not listed:
+            typer.echo("Nothing to prune.")
+
+
+@rules_app.command("init")
+def rules_init(
+    source: SourceArgument,
+    config: ConfigOption = Path("config.toml"),
+    force: Annotated[bool, typer.Option("--force", help="Replace an existing rules file.")] = False,
+) -> None:
+    """Write a source's rules file from the checks that flag its current version."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        name, number = store.locate(settings, chosen, delivery=None, number=None)
+        raw = store.read_version(settings, chosen, delivery=name, number=number)
+        frame = frame_of(raw, chosen)
+        path = rules.init_rules(settings, chosen, frame, force=force)
+        typer.echo(f"Wrote {path}")
+
+
+@rules_app.command("show")
+def rules_show(source: SourceArgument, config: ConfigOption = Path("config.toml")) -> None:
+    """Print the rules as a check will read them."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        path = rules.rules_path(settings, chosen)
+        if path.is_file():
+            typer.echo(path.read_text("utf-8"), nl=False)
+        else:
+            typer.echo(f"No rules file at {path}; every built-in check runs.")
+
+
+@app.command()
+def run(config: ConfigOption = Path("config.toml")) -> None:
+    """Check every source against its rules, and write the reports: the nightly job.
+
+    Writes reports/index.html, one page per source, and reports/summary.json. Exit codes: 0 clean,
+    1 a finding at error severity, 2 a source refused (its reason is printed and written).
+    """
+    with _refusals():
+        settings = _config(config)
+        result = pipeline.run_sources(settings)
+        for item in result.sources:
+            if item.check is None:
+                typer.echo(f"{item.source}: refused: {item.refused}")
+                continue
+            counts = item.check.counts()
+            promoted = " (promoted by run)" if item.promoted else ""
+            typer.echo(
+                f"{item.source}: {item.status}, {item.check.delivery} v{item.check.version}"
+                f"{promoted}; {counts['error']} error, {counts['warning']} warning, "
+                f"{counts['info']} info"
+            )
+            if item.note is not None:
+                typer.echo(f"  {item.note}")
+        for pair in result.pairs:
+            if pair.comparison is None:
+                typer.echo(f"{pair.name}: refused: {pair.refused}")
+                continue
+            typer.echo(f"{pair.name}: {pair.status}; {pair.comparison.headline()}")
+            if pair.status == "nothing":
+                typer.echo(f"  {NOTHING_HINT}")
+        for path in reports.write_run_reports(result, settings.reports):
+            typer.echo(f"Wrote {path}")
+    raise typer.Exit(result.exit_code)
+
+
+{%- if 'compare' in components %}
+
+
+@app.command()
+def diff(
+    source: SourceArgument,
+    first: Annotated[int, typer.Argument(help="The earlier version (the A of A against B).")],
+    second: Annotated[int, typer.Argument(help="The later version, whose changes are listed.")],
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+) -> None:
+    """Compare two versions of a source with qf.compare, beside the changes recorded for B."""
+    with _refusals():
+        settings = _config(config)
+        chosen = settings.source(source)
+        comparison, changes = pipeline.diff_versions(
+            settings, chosen, first, second, delivery=delivery
+        )
+        typer.echo(f"{source} v{first} against v{second}: {comparison.headline()}")
+        for line in comparison.cause_lines():
+            typer.echo(f"  cause: {line}")
+        typer.echo(f"Recorded changes to v{second}: {len(changes)}")
+        for change in changes:
+            column = change.column or "-"
+            typer.echo(f"  line {change.line}: {column} {change.before!r} -> {change.after!r}")
+
+
+@app.command()
+def compare(
+    left: Annotated[str, typer.Argument(help="The left source, as config.toml names it.")],
+    right: Annotated[str, typer.Argument(help="The right source, as config.toml names it.")],
+    config: ConfigOption = Path("config.toml"),
+    normalize: Annotated[
+        bool, typer.Option("--normalize", help="Apply the scale, sign, and lag causes found.")
+    ] = False,
+    html: Annotated[Path | None, typer.Option(help="Write the comparison page here.")] = None,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the JSON summary here.")
+    ] = None,
+) -> None:
+    """Compare the current versions of two sources, with the pair's settings in config.toml.
+
+    Exit codes: 0 clean or warnings only, 1 a pair with breaks, 2 refused or nothing compared (no
+    cell on both sides, with dates = "period" the fix; see config.toml).
+    """
+    with _refusals():
+        settings = _config(config)
+        settings.source(left)
+        settings.source(right)
+        item = pipeline.compare_frames(
+            settings, settings.pair(left, right), left, right, normalize=normalize
+        )
+        if item.comparison is None:
+            typer.echo(f"Refused: {item.refused}", err=True)
+            raise typer.Exit(2)
+        typer.echo(f"{item.name}: {item.status}; {item.comparison.headline()}")
+        for line in item.comparison.cause_lines():
+            typer.echo(f"  cause: {line}")
+        if item.status == "nothing":
+            typer.echo(f"Refused: {NOTHING_HINT}", err=True)
+        if html is not None:
+            typer.echo(f"Wrote {reports.write_pair_page(item, html)}")
+        if json_out is not None:
+            typer.echo(f"Wrote {reports.write_pair_summary(item, json_out)}")
+    if item.status == "nothing":
+        raise typer.Exit(2)
+    raise typer.Exit(1 if item.status == "errors" else 0)
+{%- else %}
+
+
+@app.command()
+def diff(
+    source: SourceArgument,
+    first: Annotated[int, typer.Argument(help="The earlier version (the A of A against B).")],
+    second: Annotated[int, typer.Argument(help="The later version, whose changes are listed.")],
+    config: ConfigOption = Path("config.toml"),
+    delivery: DeliveryOption = None,
+) -> None:
+    """Refused: this project was generated without the compare component."""
+    with _refusals():
+        raise ValueError(
+            f"diff {source} {first} {second} needs the compare component, and this project was "
+            "generated without it. Generate the project with the compare component to use diff."
+        )
+
+
+@app.command()
+def compare(
+    left: Annotated[str, typer.Argument(help="The left source, as config.toml names it.")],
+    right: Annotated[str, typer.Argument(help="The right source, as config.toml names it.")],
+    config: ConfigOption = Path("config.toml"),
+    normalize: Annotated[
+        bool, typer.Option("--normalize", help="Apply the scale, sign, and lag causes found.")
+    ] = False,
+    html: Annotated[Path | None, typer.Option(help="Write the comparison page here.")] = None,
+    json_out: Annotated[
+        Path | None, typer.Option("--json", help="Write the JSON summary here.")
+    ] = None,
+) -> None:
+    """Refused: this project was generated without the compare component."""
+    with _refusals():
+        raise ValueError(
+            f"compare {left} {right} needs the compare component, and this project was generated "
+            "without it. Generate the project with the compare component to use compare."
+        )
+{%- endif %}
+
+
+@app.command()
+def notebook(
+    name: Annotated[
+        str | None, typer.Argument(help="A notebook's name, without .py (default: all of them).")
+    ] = None,
+    config: ConfigOption = Path("config.toml"),
+) -> None:
+    """Write notebooks/NAME.ipynb from its percent script (all of them with no name)."""
+    with _refusals():
+        settings = _config(config)
+        for item in [name] if name is not None else notebook_files.names(settings):
+            typer.echo(f"Wrote {notebook_files.write_notebook(settings, item)}")
+
+
+@app.command()
+def sample() -> None:
+    """Rebuild the synthetic sample in data/sample from its seed, the same bytes every time."""
+    path = write_sample(SAMPLE)
+    typer.echo(f"Wrote {path}")
+{%- if 'compare' in components %}
+    for pair_path in write_pair_sample():
+        typer.echo(f"Wrote {pair_path}")
+{%- endif %}
+
+
+if __name__ == "__main__":
+    app()

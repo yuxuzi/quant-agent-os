@@ -1,0 +1,75 @@
+# %% [markdown]
+# # Explore {{ source_name }}
+#
+# This notebook reads the project's own files. It keeps the inbox's deliveries as originals
+# (read-only, as `acme-dq ingest` does) and profiles the first one. Open it in JupyterLab, VS Code,
+# or PyCharm as a notebook (the README says how), or run it as a script with
+# `uv run python notebooks/01_explore.py`.
+
+# %%
+from pathlib import Path
+
+from quant_toolbox.quality import frame as qf
+
+from {{ package_name }} import store
+from {{ package_name }}.config import load_config
+from {{ package_name }}.sources import frame_of
+
+ROOT = Path.cwd() if (Path.cwd() / "config.toml").is_file() else Path.cwd().parent
+config = load_config(ROOT / "config.toml")
+source = config.source("{{ source_name }}")
+
+# %% [markdown]
+# ## Keep the deliveries as originals
+#
+# Each file in the inbox becomes a delivery's version 0. A file already kept changes nothing.
+
+# %%
+for path in store.inbox_files(config, source):
+    name, original, new = store.ingest(config, source, path, command="notebook 01_explore")
+    print(f"{'kept' if new else 'already kept'}: {path.name} as {name} v{original.number}")
+delivery = store.deliveries(config, source)[-1]
+
+# %% [markdown]
+# ## Read the original as the checks read it
+#
+# The frame has dates as its index and one column per id. `sources.py` shows what it did to read
+# the file, so a report can say the same.
+
+# %%
+frame = frame_of(store.read_version(config, source, delivery=delivery, number=0), source)
+print(f"{len(frame)} rows, {len(frame.columns)} columns, from {delivery} v0")
+print(frame.head())
+
+# %% [markdown]
+# ## Profile it
+#
+# `qf.explore` describes the frame without judging it: its size, its dates, its missing cells,
+# its repeated dates, and its frequency.
+
+# %%
+profile = qf.explore(frame, name=f"{source.name} {delivery} v0")
+print(profile.headline())
+
+# %% [markdown]
+# ## Check it
+#
+# `qf.check` runs every built-in check. The rules file (`rules/{{ source_name }}.toml`) names the
+# ones a project keeps; the notebook 02 shows how to save them.
+
+# %%
+report = qf.check(frame, kind=source.kind)
+print(report.headline())
+for item in report.findings.to_dict("records"):
+    print(f"  [{item['severity']}] {item['check']} {item['column']}: {item['message']}")
+
+# %% [markdown]
+# ## The flagged cells
+#
+# In Jupyter, `report.style(frame)` shows the frame with the flagged cells coloured. The flagged
+# rows as a table:
+
+# %%
+flagged = frame[report.mask.any(axis=1)]
+print(f"{len(flagged)} rows with a flagged cell")
+print(flagged)

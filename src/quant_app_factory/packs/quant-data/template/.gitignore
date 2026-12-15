@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/
+reports/
+# Deliveries and their versions stay out of git; the sample folder is committed for the tests.
+data/*
+!data/sample/

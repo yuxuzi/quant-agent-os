@@ -260,6 +260,26 @@ def test_risk_shares_sum_to_one_and_are_zero_for_an_exact_hedge() -> None:
     assert risk.risk_shares(np.array([1.0, -1.0]), hedged).tolist() == [0.0, 0.0]
 
 
+def test_risk_shares_treats_missing_returns_as_zero_and_refuses_infinity() -> None:
+    weights = np.array([0.6, 0.4])
+    returns = np.array([[0.01, np.nan], [-0.01, 0.02], [0.03, 0.01], [0.02, -0.02]])
+    filled = np.nan_to_num(returns, nan=0.0)
+
+    np.testing.assert_allclose(
+        risk.risk_shares(weights, returns), risk.risk_shares(weights, filled)
+    )
+    with pytest.raises(ValueError, match="asset_returns must not contain infinite values"):
+        risk.risk_shares(weights, np.array([[0.01, 0.02], [0.02, np.inf]]))
+
+
+def test_empty_exposure_is_explicitly_an_empty_book() -> None:
+    empty = risk.exposures(np.array([]))
+
+    assert empty.gross == empty.net == empty.long == empty.short == 0.0
+    assert empty.positions == 0
+    assert empty.effective_positions == empty.herfindahl == 0.0
+
+
 # Reports
 
 

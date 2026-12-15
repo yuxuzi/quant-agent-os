@@ -42,7 +42,7 @@ demonstration, which runs one fictional firm's portfolio research and risk analy
 [uv](https://docs.astral.sh/uv/) is the only prerequisite. From nothing to a first answer:
 
 ```bash
-uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.7"
+uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.8"
 qaos ingest ~/research            # or `qaos init --sample` to try it first
 qaos data add returns.csv
 qaos connect claude --write       # or cursor, vscode; `qaos doctor` explains anything missing
@@ -127,7 +127,7 @@ examples/  scripts/  tests/  docs/
 
 - [Getting started](docs/getting-started.md), then the [tutorial](docs/tutorial.md) and
   [Quant Analytics with an AI client](docs/tutorials/analytics/README.md)
-- [Quant Toolbox in seven chapters](docs/tutorials/toolbox/README.md): the library in Python, with no
+- [Quant Toolbox in nine chapters](docs/tutorials/toolbox/README.md): the library in Python, with no
   AI client
 - Products: [Quant Research](docs/products/quant-research.md),
   [Quant Analytics](docs/products/quant-analytics.md),

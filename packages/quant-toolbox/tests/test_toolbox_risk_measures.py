@@ -307,6 +307,23 @@ def test_euler_contributions_match_volatility_contributions() -> None:
         euler_contributions(["a"], [1.0, 2.0], np.eye(2))
 
 
+def test_volatility_contributions_treats_missing_returns_as_zero() -> None:
+    weights = {"a": 0.6, "b": 0.4}
+    returns = {"a": [0.01, -0.02, 0.03, 0.0], "b": [np.nan, 0.02, 0.01, -0.02]}
+    filled = {name: np.nan_to_num(values, nan=0.0) for name, values in returns.items()}
+
+    assert volatility_contributions(weights, returns, 252) == volatility_contributions(
+        weights, filled, 252
+    )
+
+
+def test_volatility_contributions_refuses_infinite_returns_by_asset() -> None:
+    with pytest.raises(ValueError, match="Returns for 'b' must not contain infinite values"):
+        volatility_contributions(
+            {"a": 0.6, "b": 0.4}, {"a": [0.01, 0.02], "b": [0.03, np.inf]}, 252
+        )
+
+
 def test_volatility_contributions_refuses_no_assets_with_what_to_pass() -> None:
     with pytest.raises(ValueError, match="at least one weight, with that asset's returns"):
         volatility_contributions({}, {}, 252)

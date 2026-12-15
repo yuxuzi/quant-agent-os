@@ -1,0 +1,171 @@
+"""`run`, the nightly job: its exit codes, its reports, and its summary, on three samples.
+
+The clean sample has no planted problem, the planted one has the sample's problems, and the broken
+one has a first column no date reading takes. Each is built from the seed in the test's own folder.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from typer.testing import CliRunner
+
+from {{ package_name }} import store
+from {{ package_name }}.cli import app
+from {{ package_name }}.config import Config, load_config
+from {{ package_name }}.pipeline import RunResult, SourceRun, check_source
+from {{ package_name }}.reports import summary_document
+from {{ package_name }}.sample import broken_rows, sample_rows, write_rows
+
+SOURCE = "{{ source_name }}"
+
+
+def _use_sample(workdir: Path, rows: list[list[str]]) -> None:
+    write_rows(rows, workdir / "data" / "sample" / "prices.csv")
+
+
+def _ingest(config: Config) -> None:
+    store.ingest(config, config.source(SOURCE), config.root / "data" / "sample" / "prices.csv")
+
+
+def _promote_first_delivery(config: Config) -> None:
+    _ingest(config)
+    store.promote(config, config.source(SOURCE), 0, delivery="prices")
+
+
+def _allow_promotion(workdir: Path) -> Config:
+    text = (workdir / "config.toml").read_text("utf-8")
+    (workdir / "config.toml").write_text(text.replace('promote = "never"', 'promote = "clean"'))
+    return load_config(workdir / "config.toml")
+
+
+def _run(workdir: Path) -> tuple[int, str]:
+    result = CliRunner().invoke(app, ["run", "--config", str(workdir / "config.toml")])
+    return result.exit_code, result.output
+
+
+def _summary(workdir: Path) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads((workdir / "reports" / "summary.json").read_text("utf-8"))
+    return loaded
+
+
+def _the_source(workdir: Path) -> dict[str, Any]:
+    sources: list[dict[str, Any]] = _summary(workdir)["sources"]
+    assert len(sources) == 1
+    return sources[0]
+
+
+def test_the_clean_sample_exits_zero_and_writes_every_report(workdir: Path) -> None:
+    _use_sample(workdir, sample_rows(planted=False))
+    _promote_first_delivery(load_config(workdir / "config.toml"))
+
+    code, output = _run(workdir)
+
+    assert code == 0, output
+    assert (workdir / "reports" / "index.html").is_file()
+    assert (workdir / "reports" / f"{SOURCE}.html").is_file()
+    assert _summary(workdir)["exit_code"] == 0
+    assert _the_source(workdir)["status"] == "clean"
+    assert _the_source(workdir)["promoted"] is False
+
+
+def test_the_planted_sample_exits_one_with_its_errors_in_the_summary(workdir: Path) -> None:
+    _promote_first_delivery(load_config(workdir / "config.toml"))
+
+    code, output = _run(workdir)
+
+    assert code == 1, output
+    assert _summary(workdir)["exit_code"] == 1
+    source = _the_source(workdir)
+    assert source["status"] == "errors"
+    assert source["counts"]["error"] == 2
+    checks = {item["check"] for item in source["findings"]}
+    assert {"duplicate_dates", "nonpositive_prices"} <= checks
+
+
+def test_a_broken_sample_exits_two_and_says_why(workdir: Path) -> None:
+    _use_sample(workdir, broken_rows())
+    _promote_first_delivery(load_config(workdir / "config.toml"))
+
+    code, output = _run(workdir)
+
+    assert code == 2, output
+    assert _summary(workdir)["exit_code"] == 2
+    assert "refused" in output
+    source = _the_source(workdir)
+    assert source["status"] == "refused"
+    assert "first column" in source["reason"]
+    assert (workdir / "reports" / "index.html").is_file()
+
+
+def test_a_source_with_no_current_version_is_refused_and_names_promote(workdir: Path) -> None:
+    code, output = _run(workdir)
+
+    assert code == 2
+    assert "promote" in output
+
+
+def test_clean_promotes_a_clean_version_and_says_so(workdir: Path) -> None:
+    _use_sample(workdir, sample_rows(planted=False))
+    config = _allow_promotion(workdir)
+    _ingest(config)
+
+    code, output = _run(workdir)
+
+    assert code == 0, output
+    pointer = store.current(config, config.source(SOURCE))
+    assert pointer is not None
+    assert (pointer.delivery, pointer.version, pointer.set_by) == ("prices", 0, "run")
+    assert _the_source(workdir)["promoted"] is True
+
+
+def test_clean_does_not_promote_a_version_with_an_error(workdir: Path) -> None:
+    config = _allow_promotion(workdir)
+    _ingest(config)
+
+    code, output = _run(workdir)
+
+    assert code == 2, output
+    assert "did not promote it" in output
+    assert store.current(config, config.source(SOURCE)) is None
+
+
+def _cell_values() -> set[str]:
+    return {cell for row in sample_rows()[1:] for cell in row[1:] if "." in cell}
+
+
+def test_the_summary_holds_no_data_values(workdir: Path) -> None:
+    _promote_first_delivery(load_config(workdir / "config.toml"))
+    _run(workdir)
+    text = (workdir / "reports" / "summary.json").read_text("utf-8")
+
+    assert _cell_values()
+    assert [value for value in _cell_values() if value in text] == []
+
+
+def test_a_finding_message_that_quotes_a_cell_never_reaches_the_summary(workdir: Path) -> None:
+    config = load_config(workdir / "config.toml")
+    _promote_first_delivery(config)
+    found = check_source(config, config.source(SOURCE))
+    quoted = sorted(_cell_values())[0]
+    # A firm's own check may word its message with a value; the summary must not carry it.
+    found.report.findings["message"] = f"a price of {quoted} was flagged"
+    summary = summary_document(RunResult((SourceRun(SOURCE, found),)), "2026-12-13T00:00:00+00:00")
+    text = json.dumps(summary)
+
+    assert quoted not in text
+    assert "message" not in summary["sources"][0]["findings"][0]
+    assert summary["sources"][0]["findings"][0]["first_date"] is not None
+
+
+def test_a_report_folder_that_cannot_be_written_is_refused_with_exit_two(workdir: Path) -> None:
+    (workdir / "reports").write_text("a file, not a folder", "utf-8")
+    _promote_first_delivery(load_config(workdir / "config.toml"))
+
+    result = CliRunner().invoke(app, ["run", "--config", str(workdir / "config.toml")])
+
+    assert result.exit_code == 2
+    assert "Refused:" in result.output
+    assert "Traceback" not in result.output

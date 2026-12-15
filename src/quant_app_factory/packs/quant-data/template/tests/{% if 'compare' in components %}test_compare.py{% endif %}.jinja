@@ -1,0 +1,301 @@
+"""The compare component: a planted vendor pair, its causes named, its breaks counted.
+
+The pair is ``data/sample/pair_ours.csv`` (the firm's closes) and ``data/sample/pair_vendor.csv``
+(a vendor's file of the same days, with a scale on AAA, a one-day lag on BBB, five real breaks on
+DDD, and one trailing day). A test copies the sample, declares the two sources and their pair in a
+config of its own, and never writes to the project.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from {{ package_name }} import store
+from {{ package_name }}.cli import app
+from {{ package_name }}.config import Config, load_config
+from {{ package_name }}.pipeline import PairRun, check_source, compare_pair
+
+PROJECT_HEADER = """
+[project]
+data = "data"
+reports = "reports"
+"""
+PAIR_CONFIG = """
+[[source]]
+name = "ours"
+inbox = "data/sample/pair_ours.csv"
+rules = "rules/ours.toml"
+
+[[source]]
+name = "vendor"
+inbox = "data/sample/pair_vendor.csv"
+rules = "rules/vendor.toml"
+
+[[compare]]
+left = "ours"
+right = "vendor"
+ids."AAA US Equity" = "AAA"
+ids."BBB US Equity" = "BBB"
+ids."CCC US Equity" = "CCC"
+ids."DDD US Equity" = "DDD"
+dates = "exact"
+atol = 1e-6
+rtol = 1e-4
+normalize = NORMALIZE
+"""
+
+
+def _pair_config(workdir: Path, *, normalize: bool) -> Path:
+    """The sample's config with the two sources and their pair, both ingested and current."""
+    text = PROJECT_HEADER + PAIR_CONFIG.replace("NORMALIZE", "true" if normalize else "false")
+    path = workdir / "config.toml"
+    path.write_text(text, "utf-8")
+    config = load_config(path)
+    for name in ("ours", "vendor"):
+        source = config.source(name)
+        for file in store.inbox_files(config, source):
+            delivery, original, _ = store.ingest(config, source, file)
+            store.promote(config, source, original.number, delivery=delivery)
+    return path
+
+
+def _compare(workdir: Path, *, normalize: bool) -> PairRun:
+    config: Config = load_config(_pair_config(workdir, normalize=normalize))
+    pair = config.pair("ours", "vendor")
+    assert pair is not None
+    return compare_pair(config, pair)
+
+
+LONG_CONFIG = """
+[[source]]
+name = "ours"
+inbox = "data/sample/pair_ours.csv"
+
+[[source]]
+name = "longvendor"
+inbox = "data/sample/long_vendor.csv"
+shape = "long"
+date = "date"
+id = "id"
+value = "value"
+
+[[compare]]
+left = "ours"
+right = "longvendor"
+ids."AAA US Equity" = "AAA"
+ids."BBB US Equity" = "BBB"
+ids."CCC US Equity" = "CCC"
+ids."DDD US Equity" = "DDD"
+"""
+
+MONTHLY_CONFIG = """
+[[source]]
+name = "ours"
+inbox = "data/sample/monthly_ours.csv"
+
+[[source]]
+name = "vendor"
+inbox = "data/sample/monthly_vendor.csv"
+
+[[compare]]
+left = "ours"
+right = "vendor"
+dates = "DATES"
+"""
+
+
+def _declare(workdir: Path, text: str, sources: tuple[str, ...]) -> Config:
+    """Write config.toml with the project header and ``text``; ingest and promote each source."""
+    (workdir / "config.toml").write_text(PROJECT_HEADER + text, "utf-8")
+    config = load_config(workdir / "config.toml")
+    for name in sources:
+        source = config.source(name)
+        for file in store.inbox_files(config, source):
+            delivery, original, _ = store.ingest(config, source, file)
+            store.promote(config, source, original.number, delivery=delivery)
+    return config
+
+
+def _write_long_vendor(workdir: Path, *, restate: bool) -> None:
+    """The sample's vendor file as one row per date and id; with ``restate``, the first date's AAA
+    is posted again at the end with a changed value, so the last posting is the restatement."""
+    with (workdir / "data" / "sample" / "pair_vendor.csv").open(encoding="utf-8") as handle:
+        wide = list(csv.reader(handle))
+    names = wide[0][1:]
+    rows = [
+        [day, name, value]
+        for day, *values in wide[1:]
+        for name, value in zip(names, values, strict=True)
+    ]
+    if restate:
+        rows.append([wide[1][0], "AAA US Equity", "10023.00"])
+    target = workdir / "data" / "sample" / "long_vendor.csv"
+    with target.open("w", newline="", encoding="utf-8") as handle:
+        csv.writer(handle).writerows([["date", "id", "value"], *rows])
+
+
+def _write_monthly(workdir: Path) -> None:
+    """Six months: the firm dates each on its last day, the vendor on the 1st. The same values."""
+    values = ["100", "101", "102", "103", "104", "105"]
+    firm = ["2026-01-30", "2026-02-27", "2026-03-31", "2026-04-30", "2026-05-29", "2026-06-30"]
+    vendor = [f"2026-{month:02d}-01" for month in range(1, 7)]
+    for name, days in (("monthly_ours.csv", firm), ("monthly_vendor.csv", vendor)):
+        target = workdir / "data" / "sample" / name
+        with target.open("w", newline="", encoding="utf-8") as handle:
+            csv.writer(handle).writerows([["date", "AAA"], *zip(days, values, strict=True)])
+
+
+def test_a_restated_long_delivery_is_kept_last_and_named_by_check_and_compare(
+    workdir: Path,
+) -> None:
+    _write_long_vendor(workdir, restate=True)
+    config = _declare(workdir, LONG_CONFIG, ("ours", "longvendor"))
+    source = config.source("longvendor")
+
+    found = check_source(config, source)
+    restated = [item for item in found.findings() if item["check"] == "restated"]
+    assert len(restated) == 1
+    assert restated[0]["severity"] == "warning"
+    assert restated[0]["dates"] == ["2026-01-05"]
+    assert found.clean  # a warning, not an error: the delivery is ingested, not refused
+
+    pair = config.pair("ours", "longvendor")
+    assert pair is not None
+    run = compare_pair(config, pair)
+    assert run.comparison is not None
+    assert "restatement" in {cause.kind for cause in run.comparison.causes}
+    assert float(run.comparison.right.iloc[0]["AAA"]) == 10023.0  # the last posting is compared
+
+
+def test_a_monthly_pair_under_exact_dates_compares_nothing_and_exits_two(
+    workdir: Path,
+) -> None:
+    _write_monthly(workdir)
+    config = _declare(workdir, MONTHLY_CONFIG.replace("DATES", "exact"), ("ours", "vendor"))
+    summary = workdir / "pair.json"
+
+    done = CliRunner().invoke(
+        app,
+        [
+            "compare",
+            "ours",
+            "vendor",
+            "--config",
+            str(config.root / "config.toml"),
+            "--json",
+            str(summary),
+        ],
+    )
+
+    assert done.exit_code == 2, done.output
+    assert 'dates = "period"' in done.output
+    pair = json.loads(summary.read_text("utf-8"))
+    assert pair["status"] == "nothing"
+    assert pair["counts"]["cells"] == 0
+    assert pair["period_hint"] is True
+    assert pair["dates"] == "exact"
+
+
+def test_the_same_monthly_pair_under_period_compares_every_month(workdir: Path) -> None:
+    _write_monthly(workdir)
+    config = _declare(workdir, MONTHLY_CONFIG.replace("DATES", "period"), ("ours", "vendor"))
+    pair = config.pair("ours", "vendor")
+    assert pair is not None
+
+    run = compare_pair(config, pair)
+
+    assert run.status == "warnings"  # the month-start dates are named as a cause, not a break
+    assert run.counts()["cells"] == 6
+    assert run.counts()["breaks"] == 0
+
+
+def test_the_planted_causes_are_named_and_not_applied(workdir: Path) -> None:
+    found = _compare(workdir, normalize=False)
+
+    assert found.comparison is not None
+    named = {(cause.kind, cause.column) for cause in found.comparison.causes}
+    assert ("scale", "AAA") in named
+    assert ("lag", "BBB") in named
+    assert not any(cause.applied for cause in found.comparison.causes)
+
+
+def test_without_normalize_the_breaks_are_every_cell_the_causes_move(workdir: Path) -> None:
+    found = _compare(workdir, normalize=False)
+
+    assert found.comparison is not None
+    assert found.status == "errors"
+    assert found.counts()["columns_with_breaks"] == 3  # AAA, BBB, and DDD
+    assert set(found.comparison.breaks["column"]) == {"AAA", "BBB", "DDD"}
+
+
+def test_normalize_applies_only_scale_sign_and_lag_and_keeps_the_real_breaks(
+    workdir: Path,
+) -> None:
+    found = _compare(workdir, normalize=True)
+
+    assert found.comparison is not None
+    applied = [cause for cause in found.comparison.causes if cause.applied]
+    assert {cause.kind for cause in applied} == {"scale", "lag"}
+    assert all(cause.share >= 0.95 for cause in applied)
+    assert all(cause.kind in {"scale", "sign", "lag"} for cause in applied)
+    breaks = found.comparison.breaks
+    assert len(breaks) == 5
+    assert set(breaks["column"]) == {"DDD"}
+    assert found.counts()["breaks"] == 5
+    assert found.status == "errors"
+
+
+def test_run_counts_a_pairs_breaks_in_its_exit_code_and_summary(workdir: Path) -> None:
+    config_path = _pair_config(workdir, normalize=True)
+    done = CliRunner().invoke(app, ["run", "--config", str(config_path)])
+
+    assert done.exit_code == 1, done.output
+    assert "ours-vendor: errors" in done.output
+    summary = json.loads((workdir / "reports" / "summary.json").read_text("utf-8"))
+    (pair,) = summary["pairs"]
+    assert pair["pair"] == "ours-vendor"
+    assert pair["counts"]["breaks"] == 5
+    assert pair["causes"] and all("kind" in cause for cause in pair["causes"])
+    assert pair["normalize"] is True  # the normalization the pair asked for applied
+    assert pair["dates"] == "exact"
+    assert "message" not in json.dumps(summary)
+    assert (workdir / "reports" / "ours-vendor.html").is_file()
+
+
+def test_the_compare_command_writes_its_page_and_summary(workdir: Path) -> None:
+    config_path = _pair_config(workdir, normalize=False)
+    html = workdir / "out" / "pair.html"
+    summary = workdir / "out" / "pair.json"
+
+    done = CliRunner().invoke(
+        app,
+        [
+            "compare",
+            "ours",
+            "vendor",
+            "--normalize",
+            "--config",
+            str(config_path),
+            "--html",
+            str(html),
+            "--json",
+            str(summary),
+        ],
+    )
+
+    assert done.exit_code == 1, done.output
+    assert html.is_file()
+    assert json.loads(summary.read_text("utf-8"))["counts"]["breaks"] == 5
+
+
+def test_a_pair_with_an_unknown_source_is_refused_by_name(workdir: Path) -> None:
+    path = _pair_config(workdir, normalize=False)
+    path.write_text(path.read_text("utf-8").replace('right = "vendor"', 'right = "nope"'), "utf-8")
+
+    with pytest.raises(ValueError, match="'nope'"):
+        load_config(path)

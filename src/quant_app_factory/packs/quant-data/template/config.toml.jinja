@@ -1,0 +1,49 @@
+# The project's configuration: where each source's deliveries land, what shape and kind its values
+# are, and the saved rules that check it. Paths are relative to this file. Every key is named
+# here; an unknown key is refused by name.
+
+[project]
+data = "data"          # every delivery and version of every source
+reports = "reports"    # the HTML pages and the JSON summary that `run` writes
+keep = 10              # versions kept per delivery by `prune`; the original always stays
+promote = "never"      # or "clean": `run` makes a version with no error finding current
+
+[[source]]
+name = "{{ source_name }}"
+inbox = "{{ source_inbox }}"   # where deliveries land; read, never written
+shape = "wide"                 # dates in the first column, one column per id
+kind = "{{ source_kind }}"     # returns, prices, or weights
+rules = "rules/{{ source_name }}.toml"
+{%- if 'compare' in components %}
+
+# A long source (one row per date and id, as a vendor often sends it) is declared the same way, with
+# the columns named. Its repeated (date, id) postings keep the last one: check reports it as a
+# restatement, and compare names it. Uncomment to use it:
+# [[source]]
+# name = "vendor"
+# inbox = "inbox/vendor"          # a file or folder, read and never written
+# shape = "long"
+# date = "date"                   # the column of dates
+# id = "id"                       # the column of ids
+# value = "value"                 # the column of numbers
+# kind = "returns"
+# rules = "rules/vendor.toml"
+
+# A pair compares two declared sources with qf.compare, in `compare` and in `run`. Its ids rename
+# the columns of both sides: a vendor's id that differs from the firm's is matched only when named here.
+# normalize = true applies the scale, sign, and lag causes before breaks count, so `run` counts the
+# breaks that remain; false counts every cell the causes move. Leave normalize on unless you want
+# the raw differences.
+# dates = "period" matches dates by their period, so a vendor that dates each month on the 1st
+# compares with a firm that dates it at month-end. Use it when the two sides' dates differ only
+# within the same period. With "exact" (the default), a pair whose dates never match compares no
+# cell and exits 2 with the line to change.
+# [[compare]]
+# left = "{{ source_name }}"
+# right = "vendor"                 # a second [[source]] with its own inbox
+# ids = { "AAA US Equity" = "AAA" }
+# dates = "exact"                  # or "period"
+# atol = 1e-6
+# rtol = 1e-4
+# normalize = true
+{%- endif %}

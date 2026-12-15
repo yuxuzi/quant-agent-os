@@ -71,10 +71,10 @@ def clean_calder(inbox: Path) -> Path:
     shutil.copy(DATA / "calder_returns.csv", inbox)
     cleaning(inbox, "check", "calder_returns.csv", "--plan", "calder-plan.json", exit_code=1)
     plan = inbox / "calder-plan.json"
-    steps = json.loads(plan.read_text(encoding="utf-8"))
-    for step in steps:
+    edited = json.loads(plan.read_text(encoding="utf-8"))
+    for step in edited["steps"]:
         step["enabled"] = step["enabled"] or step["op"] == "keep_last"
-    plan.write_text(json.dumps(steps), encoding="utf-8")
+    plan.write_text(json.dumps(edited), encoding="utf-8")
     cleaning(
         inbox,
         "fix",

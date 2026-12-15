@@ -11,9 +11,37 @@ import argparse
 import sys
 from pathlib import Path
 
-from quant_toolbox.cleaning._check import check, load_plan
-from quant_toolbox.cleaning._table import CleaningError
+from quant_toolbox.cleaning._check import check, read_plan
+from quant_toolbox.cleaning._fix import fix
+from quant_toolbox.cleaning._table import CleaningError, load
 from quant_toolbox.cleaning._versions import Versions
+
+
+def _fix(file: Path, folder: Path, plan_path: Path | None, note: str) -> None:
+    """Commit the next version; refuse a plan made for another table before writing anything."""
+    versions = Versions(folder)
+    if versions.history():
+        versions.start(file)  # refuses a folder that keeps another table, and writes nothing
+        base, named = versions.read(), folder / versions.history()[-1].file
+    else:
+        base, named = load(file), file
+    if plan_path is None:
+        plan = check(base).plan
+    else:
+        plan, made_for = read_plan(plan_path)
+        if made_for != base.fingerprint():
+            said = (
+                "does not name the table it was made for"
+                if not made_for
+                else (f"was made for another table than {named}, which this fix would change")
+            )
+            raise CleaningError(
+                f"{plan_path} {said}. Run check {named} --plan again and edit the new plan."
+            )
+    fix(base, plan)  # a plan that needs a choice, or names a missing column, is refused here
+    versions.start(file)
+    made = versions.commit(plan, note=note)
+    print(f"Version {made.number}: {folder / made.file}, {made.changes} changes")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -56,11 +84,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Plan: {found.save_plan(args.plan)}")
             return 1 if found.counts()["error"] else 0
         if args.command == "fix":
-            versions = Versions(args.into)
-            versions.start(args.file)
-            plan = load_plan(args.plan) if args.plan else check(versions.read()).plan
-            made = versions.commit(plan, note=args.note)
-            print(f"Version {made.number}: {args.into / made.file}, {made.changes} changes")
+            _fix(args.file, args.into, args.plan, args.note)
             return 0
         for version in Versions(args.folder).history():
             parent = "" if version.parent is None else f" from v{version.parent}"
