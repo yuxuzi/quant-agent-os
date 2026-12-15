@@ -33,18 +33,20 @@ A new subpackage, `quant_toolbox.strategies`. A firm writes a plain function and
 ```python
 from quant_toolbox.strategies import History, Limits, Strategy
 
+
 def inverse_volatility(history: History, *, lookback: int = 63) -> FloatArray:
     """Weights proportional to 1 / volatility over the last ``lookback`` bars."""
     vol = np.nanstd(history.returns[-lookback:], axis=0, ddof=1)
     w = np.where(vol > 0, 1 / vol, 0.0)
     return w / w.sum()
 
+
 STRATEGY = Strategy(
     name="inverse_volatility",
     version="1.0.0",
     rule=inverse_volatility,
     params={"lookback": 63},
-    warmup=63,                                   # bars before the first weight
+    warmup=63,  # bars before the first weight
     limits=Limits(long_only=True, max_weight=0.25, gross=1.0),
     convention="Sample volatility (n - 1) of simple returns; fully invested",
 )
@@ -61,7 +63,9 @@ STRATEGY = Strategy(
 
 The look-ahead is cut by construction: `rule` never receives a later bar. `testing` gains one check,
 `assert_strategy_contract(strategy)`, which runs the existing `assert_future_does_not_change_the_past`,
-`assert_costs_only_cost`, and `assert_no_edge_on_random_walks`, then checks that the rule is deterministic, returns
+`assert_costs_only_cost`, and `assert_no_edge_on_random_walks`; checks that the weights decided up to a bar do not
+change when later prices do (returns alone miss a rule that reads the close its own trade uses); then checks that
+the rule is deterministic, returns
 one finite weight per asset after its warmup, meets its limits on random walks, and leaves a delisted asset at 0.
 A firm's test file needs one line per strategy.
 
@@ -113,10 +117,15 @@ in `store.py`; the contract test then runs on it without being edited.
 **Served** with what 1.0.8 already has, `FirmApp.expose`, so the platform does not change:
 
 ```python
-store = FirmApp("strategies", instructions="Strategies from the firm's store. Report results as computed; "
-                "they are research, not orders.")
+store = FirmApp(
+    "strategies",
+    instructions="Strategies from the firm's store. Report results as computed; "
+    "they are research, not orders.",
+)
 store.expose(strategy_weights, returns=Frame, convention="Target weights from the named strategy")
-store.expose(strategy_backtest, returns=Frame, convention="Walk-forward, one-bar trade lag, linear costs")
+store.expose(
+    strategy_backtest, returns=Frame, convention="Walk-forward, one-bar trade lag, linear costs"
+)
 store.expose(list_strategies)
 ```
 
