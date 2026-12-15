@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-14
+
 ### Added
 
 - **`quality.frame.compare`: two tables of the same figures, side by side, in a notebook** (compare plan step C2). `qf.compare(left, right, *, value=None, dates="exact", ids=None, columns=None, start=None, end=None, atol, rtol) -> Comparison` aligns a wide or long table on its dates and ids (a long side is pivoted with `to_wide` for `value=`), then classifies every shared cell as equal, differ, missing on the left, or missing on the right; a blank on both sides is equal, and a zero against a blank is named. `Comparison` has `structure` (a `Structure`: columns and dates on one side only, dtypes that differ, each side's frequency, the overlap and its share of each side's grid, and any time of day or time zone dropped), `columns` and `rows` (counts per column and per date, with the largest and mean absolute difference and the correlation for numeric columns), `breaks` (every break, differences first and the largest first), the aligned `left` and `right`, `diff`, `mask`, `kinds`, and `style()`. `dates="period"` matches dates by the coarser side's frequency; `ids=` takes a mapping or a function, with `qf.ids.strip_suffix`, `upper`, and `chain`. Tolerances follow numpy's `isclose` (defaults `atol=1e-8`, `rtol=1e-5`) and may be mappings by column. Causes and `normalize=` are in the next entry. Needs the `pandas` extra. Plan: [quant-toolbox-compare](../../docs/plans/quant-toolbox-compare.md#4-values-equal-different-or-missing-on-one-side).
