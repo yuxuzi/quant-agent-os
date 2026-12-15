@@ -5,6 +5,13 @@ follow so qaos can take them in easily, a few simple example strategies, and a w
 strategies in a store of its own, in 1.0.9, before 1.1. This plan does not authorize a release; the tag waits for
 the owner's word.
 
+## Where it stands (2026-12-15)
+
+Steps 1 and 2 are on main (#214), with the plan (#212) and the 1.0.8 merge-back (#213). Step 0's decision is
+[0043](../decisions/0043-a-strategy-protocol.md), which also gives "strategy" one meaning across Quant Research,
+studies, and the packs, and one identity for a candidate. Step 3 (the pack) and step 4's census build are in
+progress; step 1b is new.
+
 ## Why
 
 Strategies are written by the funds and firms, not by qaos. Today a firm that wants its own allocation (say,
@@ -70,7 +77,10 @@ one finite weight per asset after its warmup, meets its limits on random walks, 
 A firm's test file needs one line per strategy.
 
 `testing.Strategy`, the existing alias for "prices in, returns per bar out", keeps its name and meaning; the new
-class satisfies it. Decision 0043 records the protocol.
+class satisfies it. [Decision 0043](../decisions/0043-a-strategy-protocol.md) records the protocol, and the
+vocabulary the rest of qaos uses for it: a *specification* is Quant Research's cited text, a *strategy* is this
+code, a *store* is a firm's list of them, and a *candidate* is one strategy at one set of parameters as a study
+counts it.
 
 ## Example strategies
 
@@ -146,6 +156,7 @@ Toolbox as a whole, the pack and its registration by cherry-pick, as for 1.0.8.
 | --- | --- | --- | --- |
 | 0 | Decision 0043 (the protocol) and the owner's decisions below | me, owner | Decisions written |
 | 1 | S1 the protocol: `strategies` (`History`, `Strategy`, `Limits`, `walk_forward`, `target_weights`), `testing.assert_strategy_contract` | worker | A planted leaky rule is caught; a limit breach is refused by bar and asset; `walk_forward` with a rule that returns fixed weights equals `run_backtest` on those weights to 1e-12; numpy-only suite passes; API lock and changelog |
+| 1b | `StrategyResult` carries the bar dates and the cost rate of its run, so the 1.1 ledger can rebuild a candidate's net returns at any cost from it (decision 0043). Added before 1.0.9's API lock, so it is part of the first release of the names | worker | Its test; the API lock and the changelog entry amended, not added to |
 | 2 | S2 the three toolbox examples, their known answers, and a tutorial chapter (`10_strategies.py`) | worker | Known answers pass; the chapter runs offline |
 | 3 | P1 the pack and profile, with the two scipy examples, the store, the server, and the contract test | worker (in parallel with 2 once 1 merges) | The generated project passes its lifecycle on every supported Python offline; `check_app` passes on its server; `tests/factory` renders and runs it |
 | 4 | Census round at all 125 funds: each fund adopts the protocol (toolbox) and the store (pack) and writes one strategy of its own in its own habit (its data shape, its limits, its rebalance calendar). Planted at 30 funds: ten leaky rules (reading bar t+1, a centred window, a full-sample normalisation), ten breaking their limits (a group cap, gross, a short in a long-only book), ten with a defect the contract names (NaN after a delisting, non-determinism, warmup too short). The other 95 must pass untouched | fund-round agents | Each of the 30 planted faults found and named by the contract test or the runner; none of the 95 clean strategies refused; each correction a user makes recorded as a finding; each `bug` fixed or deferred here |
@@ -179,10 +190,10 @@ Toolbox as a whole, the pack and its registration by cherry-pick, as for 1.0.8.
 
 ## Later, with or after 1.1
 
-- **Strategies in studies.** `strategy_backtest` calls tagged with a study count as trials by `spec_hash`, so
-  `selection_report` gates a firm's strategies as it gates signals, and the holdout opens once for them too.
-  Needs the ledger and studies of 1.1, and a platform change (`FirmApp` marking a tool as a backtest for the
-  ledger); planned after 1.1 ships.
+- **Strategies in studies**, now a step of [1.1](release-1.1.md#strategies-in-studies): a firm's tool that
+  returns a `StrategyResult` has its series and `spec_hash` noted for the ledger, so `selection_report` gates a
+  firm's strategies as it gates signals, under one candidate identity (decision 0043). No flag on `FirmApp`: the
+  return type says it.
 - **Weights into the served `run_backtest`**, for a firm that has weights but no strategy code. A new input on a
   served tool, so a tool lock change; only if asked.
 - Rebalancing on events rather than a calendar; transaction costs that depend on size.

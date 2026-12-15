@@ -32,8 +32,9 @@ are step 2b, [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need). St
 | 2b | [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need): identifier changes, missing values written as 0, splits on returns, summary rows and percent text, stale runs cell by cell | worker, then review | `test_census_11c_*.py` flipped where fixed; the API lock and changelog. Done in Quant Toolbox (2026-12-12); the platform's loaders, risk, and mapping key read `Successor` in step 3 |
 | 3 | Loop 1: H2 (`check_dataset`, the mapping's `quality` key) and the onboarding skill of H5; the mapping's date-format key and a weights table (R-4, R-5) | worker, then review | H2's acceptance evidence above; juniper and trevose served through a mapping; the agent-efficiency delta reported |
 | 5 | Open findings: the census's ranked gaps (autocorrelation C-1/C-6, warnings and cost reaching the gate D-12/A-5, related studies E-2/E-3, revisions B-21), a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
+| 5c | [Strategies in studies](#strategies-in-studies): one candidate identity, `{"name", "version", "params"}`, for `run_backtest` and a firm's strategies alike; a `FirmApp` tool returning a `StrategyResult` noted for the ledger; the `quant-strategy` skill's study loop over a store | worker | A study counts a store's strategy and a served backtest in one *N*; the same strategy at a new version is a new candidate; the client sees a summary, never the series; the agent-efficiency delta reported |
 | 5b | [Claude Desktop from `qaos connect`](#claude-desktop-from-qaos-connect): a `claude-desktop` client that prints and, with `--write`, merges the entry into Desktop's own config file | worker | Its tests below; getting started teaches `qaos connect claude-desktop --write`; a changelog entry |
-| 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
+| 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); `strategy-backtest`'s own portfolio rule is a `Strategy` run by `walk_forward` ([decision 0043](../decisions/0043-a-strategy-protocol.md)); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
 | 7 | C6 again, with a mapping and loop 1, from a clean environment | fund-round | Time and corrections recorded |
 | 8 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe; whether a -100% return is accepted as data | owner | Written decisions |
 | 9 | Release candidate: the census at 75 funds rerun (criterion C11); 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs, mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
@@ -92,10 +93,12 @@ A fund engineer asks their client to get `px_ret_usd` ready to serve.
 A researcher asks their client whether 12-1 momentum works on the fund's universe.
 
 ```text
-1. Hypothesis  find_related_signals, the quant-strategy skill  -> a cited spec
+1. Hypothesis  find_related_signals, the quant-strategy skill  -> a cited specification
+   Strategy    the served signal backtest, or a strategy in the firm's store (code, decision 0043)
 2. Contract    the client drafts studies/mom-12-1.toml; the user runs
                qaos study new studies/mom-12-1.toml           -> contract hashed into the run store
-3. Search      run_backtest(..., study="mom-12-1")             -> confined to the in-sample window
+3. Search      run_backtest(..., study="mom-12-1"), or the store's
+               strategy_backtest(..., study="mom-12-1")        -> confined to the in-sample window
 4. Gate        selection_report(study="mom-12-1")              -> trials, PSR or DSR, PBO, costs, pass/fail
 5. Holdout     the user runs qaos study holdout mom-12-1 --candidate <hash>
                -> receipt written first, frozen spec run once on the holdout, result recorded
@@ -121,7 +124,10 @@ counts are both reported.
 
 **The statistics, defined.**
 
-- The trials *N* are the distinct candidates (by canonical spec hash) that returned a series. Failed calls are
+- The trials *N* are the distinct candidates that returned a series. A candidate is one strategy at one set of
+  parameters, identified by the hash of `{"name", "version", "params"}`
+  ([decision 0043](../decisions/0043-a-strategy-protocol.md)); for `run_backtest`, the tool's name, its major
+  version, and its arguments less the window, costs, and tags. Failed calls are
   reported beside them, outside *N*.
 - *V* is the sample variance of those candidates' annual in-sample Sharpe ratios.
 - *N* = 1 (a pre-registered hypothesis, run once): the probabilistic Sharpe ratio (PSR) against the
@@ -161,6 +167,26 @@ wants isolation runs studies against its team server, with holdout data the rese
 read; the contract may record the operator's statement that this is so, and the report shows it as a
 statement, not a measurement. The report also says that a holdout before the client model's training cutoff
 cannot rule out the model's memory.
+
+## Strategies in studies
+
+1.0.9 gives a firm's strategies one shape and a store
+([decision 0043](../decisions/0043-a-strategy-protocol.md)). Loop 2 counts them the way it counts signal
+backtests, with two changes and no new tool:
+
+- **One candidate identity.** `quant_analytics.selection.spec_hash` hashes `{"name", "version", "params"}`,
+  the bytes `Strategy.spec_hash` hashes. `run_backtest` is the built-in strategy "signal to quantile weights":
+  its name, its major version (a minor upgrade mid-study keeps a candidate), and its arguments less
+  `NOT_THE_CANDIDATE`. Studies have not been released, so no stored study changes meaning.
+- **A firm's backtest reaches the ledger by its return type.** When a function registered with
+  `FirmApp.expose` returns a `quant_toolbox.strategies.StrategyResult`, the platform notes its per-bar gross
+  return and turnover by date (`CallSeries`) with its `spec_hash`, and the client gets a summary: totals, the
+  hash, the conventions, never the series. The study's window and lag rules apply to such a call as to
+  `run_backtest`: it states `start` and `end`, and the lag is at least the contract's.
+
+The `quant-strategy` skill goes specification → strategy in the store → study, and says which is which. A
+strategy's limits still refuse a breach inside a study; a refused call fails and is reported beside *N*, not in
+it.
 
 ## Claude Desktop from `qaos connect`
 
@@ -228,7 +254,7 @@ strategy tasks; calls and bytes.
 | H2 | **Onboarding.** `check_dataset` (findings, draft, dry-run gate) and a `quality` key per dataset in the mapping file | Every `quality.scenarios` case: planted problems found, clean data untouched, no semantic or lossy fix on in a draft; Corvane's and Sablecroft's real problems fixed only through saved rules |
 | H3 | **Studies.** `qaos study new`, `show`, and `holdout`; optional `study`, `start`, and `end` on the backtest and signal tools; `selection_report`; PBO by CSCV in Quant Toolbox | Known answers for PSR at *N* = 1 and DSR and PBO at *N* ≥ 2; the doubled-cost result rebuilt from stored series; stdio and team-server attribution; a planted look-ahead caught by structure; the holdout refused a second time and spent by a crash |
 | H4 | **Benchmark.** The generator, the scripted target in CI, the Claude Code target opt-in, and the sealed-seed procedure | Baselines committed for the dev seeds, like the agent-efficiency evaluation; the owner's sealed report for the release |
-| H5 | **Skills.** A data-onboarding skill, and the study loop in `quant-strategy` | `tests/server/test_skills.py`; agent-efficiency delta reported |
+| H5 | **Skills.** A data-onboarding skill, and the study loop in `quant-strategy`, over a served backtest or a store's strategy | `tests/server/test_skills.py`; agent-efficiency delta reported |
 | C1, C2 | **The mapping as a promise** (carried from 1.0.4): the mapping file in the configuration reference, `MappedDatasetStore` in `quant_platform`'s `__all__`, and `qaos` commands to validate and preview a mapping | As 1.0.4 lists them, plus the `quality` key |
 | C6 | **First use again,** with a mapping and loop 1 | A clean-environment rehearsal with its time and corrections recorded |
 | C10 | **Valid data references** in tool schemas, per caller (carried from 1.0.4) | As 1.0.4 lists it |
@@ -275,6 +301,10 @@ authorization.
    file in the user's application data. Recommend allowing it: the user runs it and names `--write`, it
    changes only its own entry, and it keeps a backup. The alternative is printing only, as now. The owner
    accepted the recommendation on 2026-12-12.
+7. **One meaning of "strategy" ([decision 0043](../decisions/0043-a-strategy-protocol.md)).** Recommend
+   accepting it, with step 5c: one candidate identity, a firm's `StrategyResult` noted for the ledger, and
+   `strategy-backtest`'s rule as a `Strategy`. The alternative keeps two hashes and waits for a `FirmApp`
+   flag after 1.1, as the 1.0.9 plan first said.
 
 ## Out of scope
 

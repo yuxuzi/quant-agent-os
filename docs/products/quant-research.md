@@ -72,6 +72,10 @@ To draft a strategy specification whose every item cites its passages, run
 `uv run qaos strategy "trend following"`. Add `--json` to save the spec. What the
 corpus leaves undecided is listed as open questions, not filled with defaults.
 
+A specification is text, not a strategy. It is where a hypothesis starts: the user answers its open
+questions, a strategy is written as code in the firm's store, and a study tests it
+([the path from one to the other](../architecture.md#strategies-from-a-specification-to-a-study)).
+
 `find_related_signals` can search part of the corpus: `source_prefix` keeps sources whose
 location starts with it, such as `notes/`, and `published_from` and `published_to` keep sources
 whose `published` front matter (a year, month, or day) overlaps the range. A source with no
