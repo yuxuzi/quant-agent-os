@@ -90,6 +90,7 @@ def _surface() -> dict[str, dict[str, str]]:
         "report.interactive",
         "report.excel",
         "report.pdf",
+        "strategies.examples",
     ):
         module = importlib.import_module(f"quant_toolbox.{leaf}")
         surface[module.__name__] = {
