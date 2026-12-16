@@ -18,7 +18,7 @@ that a `Notifier` records instead of raising. A firm runs it with a fake transpo
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
@@ -171,8 +171,38 @@ def _returns_of(prices: FloatArray) -> FloatArray:
 Builder = Callable[[FloatArray], Mapping[str, FloatArray]]
 
 
+@dataclass(frozen=True)
+class _Run:
+    """What a contract run is given: the builder of prepared panels, and the asset names, if any."""
+
+    extra: Builder | None
+    assets: tuple[str, ...] | None
+
+
+def _names_of(
+    strategy: StrategyDefinition, assets: Sequence[str] | None, prices: FloatArray | None
+) -> tuple[str, ...] | None:
+    """The asset names a contract run uses: ``assets``, else the keys of the rule's groups.
+
+    With neither, the contract names assets asset0..N (None), as walk_forward does.
+    """
+    if assets is not None:
+        names = tuple(str(name) for name in assets)
+    elif strategy.limits.groups is not None:
+        names = tuple(strategy.limits.groups)
+    else:
+        return None
+    if len(set(names)) != len(names):
+        raise ValueError(f"The asset names must be unique; got {list(names)}.")
+    return names
+
+
 def assert_strategy_contract(
-    strategy: StrategyDefinition, prices: FloatArray | None = None, *, extra: Builder | None = None
+    strategy: StrategyDefinition,
+    prices: FloatArray | None = None,
+    *,
+    extra: Builder | None = None,
+    assets: Sequence[str] | None = None,
 ) -> None:
     """A strategy passes the bias checks and keeps the protocol's promises, or says what failed.
 
@@ -192,30 +222,44 @@ def assert_strategy_contract(
     value at the close of bar ``b``, and may use prices up to row ``b + 1``, no later. The contract
     rebuilds the panels from every price panel it uses, the perturbed ones included, so a builder
     that reads later prices moves earlier decisions and is refused as a look-ahead.
+
+    ``assets`` names the columns the rule is run on, in order, and is passed to every `walk_forward`
+    the contract makes. The random-walk prices then have ``len(assets)`` columns, so a rule whose
+    limits name assets (a sector cap keyed by name) is checked on those names. With ``assets`` None
+    and ``strategy.limits.groups`` set, the columns are named by the keys of ``groups``, in their
+    order, so a cap keyed by the firm's real names is checked on those names with no extra step.
+    With neither, the columns are asset0..N. Given ``prices``, their column count must match.
     """
     try:
-        _run_strategy_contract(strategy, prices, extra)
+        names = _names_of(strategy, assets, prices)
+        _run_strategy_contract(strategy, prices, _Run(extra, names))
     except (StrategyError, LimitError) as error:
         raise AssertionError(f"Strategy {strategy.name!r} breaks the protocol: {error}") from error
 
 
 def _run_strategy_contract(
-    strategy: StrategyDefinition, prices: FloatArray | None, extra: Builder | None
+    strategy: StrategyDefinition, prices: FloatArray | None, run: _Run
 ) -> None:
+    columns = 12 if run.assets is None else len(run.assets)
     data = (
-        random_walk_panel(300, 12, seed=11)[0]
+        random_walk_panel(300, columns, seed=11)[0]
         if prices is None
         else np.asarray(prices, dtype=np.float64)
     )
+    if run.assets is not None and data.shape[1] != len(run.assets):
+        raise ValueError(
+            f"assets names {len(run.assets)} assets, but the prices have {data.shape[1]} columns."
+        )
     # Determinism comes first: a rule that gives other weights on the same prices is named so, and
     # never reported as a look-ahead by the checks below.
-    base = _assert_deterministic(strategy, data, extra)
-    _assert_decisions_ignore_the_later_closes(strategy, data, base, extra)
-    assert_future_does_not_change_the_past(lambda panel: _net(strategy, panel, extra), data)
-    assert_costs_only_cost(lambda cost: _net(replace(strategy, cost_bps=cost), data, extra))
+    base = _assert_deterministic(strategy, data, run)
+    _assert_decisions_ignore_the_later_closes(strategy, data, base, run)
+    assert_future_does_not_change_the_past(lambda panel: _net(strategy, panel, run), data)
+    assert_costs_only_cost(lambda cost: _net(replace(strategy, cost_bps=cost), data, run))
     # At zero cost: a strategy that loses to its costs is not an edge, so it is not refused here.
     zero_cost = replace(strategy, cost_bps=0.0)
-    assert_no_edge_on_random_walks(lambda panel: _net(zero_cost, panel, extra))
+    edge_assets = 20 if run.assets is None else len(run.assets)
+    assert_no_edge_on_random_walks(lambda panel: _net(zero_cost, panel, run), assets=edge_assets)
 
     bars = data.shape[0] - 1
     assert strategy.warmup < bars, (
@@ -231,7 +275,7 @@ def _run_strategy_contract(
     gone = data.copy()
     stop = bars // 2
     gone[stop:, 0] = np.nan  # asset 0's prices stop: it is delisted from bar ``stop``
-    held = _decisions(strategy, gone, "a delisted asset", extra)
+    held = _decisions(strategy, gone, "a delisted asset", run)
     for bar in range(stop, bars):
         if bar in held:
             assert held[bar][0] == 0.0, (
@@ -242,15 +286,15 @@ def _run_strategy_contract(
 
 
 def _assert_deterministic(
-    strategy: StrategyDefinition, data: FloatArray, extra: Builder | None
+    strategy: StrategyDefinition, data: FloatArray, run: _Run
 ) -> dict[int, FloatArray]:
     """Two runs on the same prices decide the same weights and give the same returns.
 
     Returns the decisions of the first run. A difference is named "not deterministic", at the first
     bar where the two runs differ, so it is never mistaken for a look-ahead.
     """
-    first = _checked(strategy, data, "the prices", extra)
-    second = _checked(strategy, data, "the prices", extra)
+    first = _checked(strategy, data, "the prices", run)
+    second = _checked(strategy, data, "the prices", run)
     for bar in sorted(set(first.decisions) | set(second.decisions)):
         if bar not in first.decisions or bar not in second.decisions:
             raise AssertionError(
@@ -270,14 +314,12 @@ def _assert_deterministic(
     return first.decisions
 
 
-def _walk(
-    strategy: StrategyDefinition, prices: FloatArray, extra: Builder | None
-) -> StrategyResult:
+def _walk(strategy: StrategyDefinition, prices: FloatArray, run: _Run) -> StrategyResult:
     """The run of ``strategy`` on the returns of ``prices``, with the panels ``extra`` builds."""
     returns = _returns_of(prices)
     panels: dict[str, FloatArray] | None = None
-    if extra is not None:
-        panels = dict(extra(prices))
+    if run.extra is not None:
+        panels = dict(run.extra(prices))
         for name, panel in panels.items():
             if np.shape(panel)[:1] != (returns.shape[0],):
                 raise AssertionError(
@@ -285,20 +327,20 @@ def _walk(
                     f"row per bar ({returns.shape[0]}), where row b is the value at the close of "
                     "bar b."
                 )
-    return walk_forward(strategy, returns, extra=panels)
+    return walk_forward(strategy, returns, assets=run.assets, extra=panels)
 
 
-def _net(strategy: StrategyDefinition, prices: FloatArray, extra: Builder | None) -> FloatArray:
+def _net(strategy: StrategyDefinition, prices: FloatArray, run: _Run) -> FloatArray:
     """Net returns per price row, as `Strategy` gives them, with the prepared panels."""
-    return _walk(strategy, prices, extra).backtest.net
+    return _walk(strategy, prices, run).backtest.net
 
 
 def _checked(
-    strategy: StrategyDefinition, prices: FloatArray, what: str, extra: Builder | None
+    strategy: StrategyDefinition, prices: FloatArray, what: str, run: _Run
 ) -> StrategyResult:
     """The run on ``prices``, or an AssertionError naming the refusal and what it was run on."""
     try:
-        return _walk(strategy, prices, extra)
+        return _walk(strategy, prices, run)
     except (StrategyError, LimitError) as error:
         raise AssertionError(
             f"Strategy {strategy.name!r} breaks the protocol on {what}: {error}"
@@ -306,10 +348,10 @@ def _checked(
 
 
 def _decisions(
-    strategy: StrategyDefinition, prices: FloatArray, what: str, extra: Builder | None
+    strategy: StrategyDefinition, prices: FloatArray, what: str, run: _Run
 ) -> dict[int, FloatArray]:
     """The weights the runner decides on ``prices``, or an AssertionError naming the refusal."""
-    return _checked(strategy, prices, what, extra).decisions
+    return _checked(strategy, prices, what, run).decisions
 
 
 def _re_decision_bars(base: dict[int, FloatArray], limit: int = 5) -> list[int]:
@@ -334,7 +376,7 @@ def _assert_decisions_ignore_the_later_closes(
     strategy: StrategyDefinition,
     data: FloatArray,
     base: dict[int, FloatArray],
-    extra: Builder | None,
+    run: _Run,
 ) -> None:
     """Changing the closes after bar ``cut`` leaves each weight decided up to ``cut`` alone.
 
@@ -350,7 +392,7 @@ def _assert_decisions_ignore_the_later_closes(
     for cut in sorted(cuts):
         changed = data.copy()
         changed[cut + 2 :] *= slope
-        moved = _decisions(strategy, changed, f"the prices after bar {cut}", extra)
+        moved = _decisions(strategy, changed, f"the prices after bar {cut}", run)
         for bar in range(cut + 1):
             if bar not in base:
                 continue

@@ -434,6 +434,6 @@
     "assert_future_does_not_change_the_past": "def(strategy: 'Strategy', prices: 'FloatArray | None' = None, cut: 'int | None' = None) -> 'None'",
     "assert_no_edge_on_random_walks": "def(strategy: 'Strategy', *, seeds: 'int' = 40, bars: 'int' = 500, assets: 'int' = 20) -> 'None'",
     "assert_no_look_ahead": "def(signal: 'Signal', prices: 'FloatArray | None' = None) -> 'None'",
-    "assert_strategy_contract": "def(strategy: 'StrategyDefinition', prices: 'FloatArray | None' = None, *, extra: 'Builder | None' = None) -> 'None'"
+    "assert_strategy_contract": "def(strategy: 'StrategyDefinition', prices: 'FloatArray | None' = None, *, extra: 'Builder | None' = None, assets: 'Sequence[str] | None' = None) -> 'None'"
   }
 }
