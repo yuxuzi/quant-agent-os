@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
-from quant_agent_os.registration import FirmApp, Frame
+from quant_agent_os.registration import FirmApp, Frame, Refused
+from quant_toolbox.strategies import LimitError, StrategyError
 
 from . import backtest
 from .store import STORE, names
@@ -52,9 +53,13 @@ def list_strategies() -> list[StrategyListing]:
 def strategy_weights(strategy: StrategyName, returns: pd.DataFrame) -> backtest.WeightsSummary:
     """Target weights of ``strategy`` at the last bar of ``returns``, checked against its limits.
 
-    ``strategy`` is one of the names `list_strategies` returns; any other name is refused.
+    ``strategy`` is one of the names `list_strategies` returns; any other name is refused. A rule
+    that breaks its limits or the protocol on these returns is refused with the reason.
     """
-    return backtest.weights_of(strategy, returns)
+    try:
+        return backtest.weights_of(strategy, returns)
+    except _REFUSALS as error:
+        raise Refused(str(error)) from error
 
 
 def strategy_backtest(
@@ -66,10 +71,17 @@ def strategy_backtest(
     """Walk ``strategy`` forward over ``returns``: totals, costs, and turnover, not the series.
 
     ``strategy`` is one of the names `list_strategies` returns. ``rebalance`` is D, W, M, or Q,
-    the period whose last bar's close is the rebalance. Refused for any other name or code.
+    the period whose last bar's close is the rebalance. Refused for any other name or code, and for
+    a rule that breaks its limits or the protocol on these returns, with the reason.
     """
-    return backtest.backtest_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
+    try:
+        return backtest.backtest_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
+    except _REFUSALS as error:
+        raise Refused(str(error)) from error
 
+
+# What a tool refuses, with the reason: the store's own refusals and the toolbox's protocol checks.
+_REFUSALS = (StrategyError, LimitError, backtest.UnknownStrategyError, backtest.RebalanceCodeError)
 
 store: FirmApp = FirmApp(
     "strategies",

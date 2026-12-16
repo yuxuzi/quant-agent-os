@@ -1,0 +1,190 @@
+"""The backtest's refusals, its prepared data, its calendar warning, and its missing returns.
+
+A strategy that reads prepared data is built here, in the test, and put into the store's STORE and
+BUILDERS for each test, so the project's own strategies stay as they ship.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from quant_agent_os.registration import Refused
+from quant_toolbox.strategies import History, Limits, Strategy
+from quant_toolbox.testing import assert_strategy_contract
+
+from {{ package_name }} import backtest, server
+from {{ package_name }}.strategies.equal_weight import STRATEGY as EQUAL_WEIGHT
+
+SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample_returns.csv"
+
+
+def _trend_rule(history: History) -> np.ndarray:
+    """Hold each asset whose 5-bar trend is up, equally: a rule that reads prepared data."""
+    trend = history.extra["trend"][-1]
+    up = np.isfinite(trend) & (trend > 0.0)
+    count = max(int(up.sum()), 1)
+    return np.where(up, 1.0 / count, 0.0)
+
+
+TREND = Strategy(
+    name="trend",
+    version="1.0.0",
+    rule=_trend_rule,
+    params={},
+    limits=Limits(long_only=True, gross=1.0),
+    convention="Equal weight over the assets whose 5-bar trend is up.",
+    warmup=5,
+)
+
+
+def trend_builder(prices: np.ndarray) -> dict[str, np.ndarray]:
+    """The 5-bar trend known at each bar's close: row b uses prices up to row b + 1, no later."""
+    trend = np.full((prices.shape[0] - 1, prices.shape[1]), np.nan)
+    for bar in range(4, prices.shape[0] - 1):
+        trend[bar] = prices[bar + 1] / prices[bar - 4] - 1.0
+    return {"trend": trend}
+
+
+def leaking_builder(prices: np.ndarray) -> dict[str, np.ndarray]:
+    """A builder that reads the next bar's close: the look-ahead the contract must refuse."""
+    trend = np.full((prices.shape[0] - 1, prices.shape[1]), np.nan)
+    for bar in range(4, prices.shape[0] - 2):
+        trend[bar] = prices[bar + 2] / prices[bar + 1] - 1.0
+    return {"trend": trend}
+
+
+def _daily_returns(bars: int = 300, assets: int = 3) -> pd.DataFrame:
+    rng = np.random.default_rng(4)
+    index = pd.bdate_range("2020-01-01", periods=bars, name="date")
+    values = rng.normal(0.0004, 0.01, (bars, assets))
+    return pd.DataFrame(values, index=index, columns=[f"A{i}" for i in range(assets)])
+
+
+@pytest.fixture
+def prepared(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The store holds the trend strategy, and its builder, for the test that asks for it."""
+    monkeypatch.setattr(backtest, "STORE", (TREND,))
+    monkeypatch.setattr(backtest, "BUILDERS", {"trend": trend_builder})
+
+
+# ------------------------------------------------------------ duplicate columns (F-109-S04)
+
+
+def test_a_repeated_column_is_refused_by_name(tmp_path: Path) -> None:
+    path = tmp_path / "returns.csv"
+    path.write_text("date,A,B,A\n2020-01-01,0.01,0.02,0.03\n2020-01-02,0.00,0.01,0.02\n")
+
+    with pytest.raises(ValueError, match="repeats the column 'A'"):
+        backtest.read_returns(path)
+
+
+def test_a_file_with_distinct_columns_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "returns.csv"
+    path.write_text("date,A,B\n2020-01-01,0.01,0.02\n2020-01-02,0.00,0.01\n")
+
+    frame = backtest.read_returns(path)
+
+    assert list(frame.columns) == ["A", "B"]
+
+
+# ------------------------------------------------------------ missing returns (F-109-S06)
+
+
+def test_a_missing_return_is_passed_as_nan_and_the_warning_says_so() -> None:
+    returns = _daily_returns()
+    returns.iloc[10, 1] = np.nan
+
+    summary = backtest.backtest_of(EQUAL_WEIGHT.name, returns, rebalance="D")
+
+    text = " ".join(summary.warnings)
+    assert "passed as NaN, never as zero" in text and "A1" in text
+
+
+def test_a_missing_return_is_not_a_flat_bar_in_the_prices() -> None:
+    """The builders' prices: the gap's price is NaN, and the next return compounds from the price
+    before the gap, so the missing move is not counted as zero."""
+    returns = np.array([[0.1], [np.nan], [0.1]])
+
+    prices = backtest.prices_from_returns(returns)
+
+    assert prices[1, 0] == pytest.approx(1.1)
+    assert np.isnan(prices[2, 0])
+    assert prices[3, 0] == pytest.approx(1.21)
+
+
+# ------------------------------------------------------------ the calendar (F-109-S03)
+
+
+def test_a_monthly_code_on_a_daily_file_says_how_many_decisions_and_the_code_to_pass() -> None:
+    returns = _daily_returns(bars=300)
+
+    summary = backtest.backtest_of(EQUAL_WEIGHT.name, returns, rebalance="M")
+
+    calendar = [w for w in summary.warnings if w.startswith("rebalance 'M'")]
+    assert len(calendar) == 1
+    assert f"decided on {summary.decisions} month ends of 300 bars" in calendar[0]
+    assert "pass rebalance='D' to decide every bar" in calendar[0]
+
+
+def test_the_daily_code_on_a_daily_file_says_nothing_about_the_calendar() -> None:
+    summary = backtest.backtest_of(EQUAL_WEIGHT.name, _daily_returns(), rebalance="D")
+
+    assert not [w for w in summary.warnings if "rebalance" in w]
+
+
+# ------------------------------------------------------------ bad rebalance codes are refused
+
+
+def test_a_bad_rebalance_code_is_refused_by_the_served_tool() -> None:
+    with pytest.raises(Refused, match="rebalance must be one of D, W, M, Q"):
+        server.strategy_backtest(EQUAL_WEIGHT.name, _daily_returns(), rebalance="X")
+
+
+# ------------------------------------------------------------ prepared data (F-109-S01)
+
+
+def test_a_strategy_with_a_builder_passes_the_contract_with_it(prepared: None) -> None:
+    assert_strategy_contract(TREND, extra=trend_builder)
+
+
+def test_a_leaking_builder_is_refused_by_the_contract_as_a_look_ahead() -> None:
+    with pytest.raises(AssertionError, match="would not have had"):
+        assert_strategy_contract(TREND, extra=leaking_builder)
+
+
+def test_a_prepared_strategy_is_served_by_both_tools(prepared: None) -> None:
+    returns = _daily_returns(bars=120)
+
+    weights = server.strategy_weights(TREND.name, returns)
+    summary = server.strategy_backtest(TREND.name, returns, rebalance="M")
+
+    assert weights.spec_hash == TREND.spec_hash
+    assert all(np.isfinite(value) for value in weights.weights.values())
+    assert summary.spec_hash == TREND.spec_hash
+    assert summary.decisions > 0
+
+
+def test_a_builder_is_used_only_for_the_strategy_it_names(prepared: None) -> None:
+    assert backtest._prepared(EQUAL_WEIGHT, np.ones((5, 2))) is None
+    panels = backtest._prepared(TREND, np.full((30, 2), 0.01))
+    assert panels is not None and panels["trend"].shape == (30, 2)
+
+
+# ------------------------------------------------------------ served refusals
+
+
+def test_a_limit_the_served_call_breaks_is_refused_with_its_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cap on a group the file does not hold: walk_forward refuses the asset with no group, and
+    the served call says so as a refusal, not an internal error."""
+    capped = replace(
+        EQUAL_WEIGHT,
+        limits=Limits(long_only=True, gross=1.0, groups={"NOPE": "energy"}, group_max={"energy": 0.5}),
+    )
+    monkeypatch.setattr(backtest, "STORE", (capped,))
+
+    with pytest.raises(Refused, match="group"):
+        server.strategy_weights(capped.name, _daily_returns())
