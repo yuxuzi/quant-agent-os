@@ -131,15 +131,16 @@ SECTOR_TREND = Strategy(
         groups=SECTOR_OF,
         group_max={"equity": 0.5, "bonds": 0.5},
     ),
-    convention="Equal weight on assets up over 40 bars, each at most a quarter; a sector at most half.",
+    convention=(
+        "Equal weight on assets up over 40 bars, each at most a quarter; a sector at most half."
+    ),
     warmup=40,
 )
 assert_strategy_contract(SECTOR_TREND)
 print("sector cap: contract passed, checked on the asset names")
 result = walk_forward(SECTOR_TREND, returns, assets=ASSETS)
-print(
-    f"sector cap: {len(result.decisions)} decisions, net return {float(np.prod(1.0 + result.backtest.net) - 1.0):+.2%}"
-)
+capped_growth = float(np.prod(1.0 + result.backtest.net) - 1.0)
+print(f"sector cap: {len(result.decisions)} decisions, net return {capped_growth:+.2%}")
 
 # %%
 # A cap keyed by names the data does not carry is refused by the contract, naming the asset with no
