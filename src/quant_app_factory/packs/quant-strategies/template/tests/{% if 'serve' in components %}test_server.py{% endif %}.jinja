@@ -2,20 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
-import pytest
 from quant_agent_os.data.datasets import MemoryDatasetStore
 from quant_agent_os.testing import check_app
-from quant_toolbox.strategies import Limits
 
-from quant_agent_os.registration import Refused
-
-from {{ package_name }} import backtest, server
 from {{ package_name }}.backtest import read_returns
 from {{ package_name }}.server import store
-from {{ package_name }}.strategies.equal_weight import STRATEGY as EQUAL_WEIGHT
 
 SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample_returns.csv"
 
@@ -33,20 +26,3 @@ def test_the_app_honours_the_platform_contract() -> None:
 
     assert len(records) == 3
     assert {record.tool for record in records} == set(examples)
-
-
-
-def test_a_limit_the_call_breaks_is_refused_with_its_reason(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A cap on a group the file does not hold: the tool raises Refused with the toolbox's reason,
-    which the platform records as denied (a refusal the client is told not to retry), never as an
-    internal error. check_app needs every example to succeed, so this calls the tool directly."""
-    capped = replace(
-        EQUAL_WEIGHT,
-        limits=Limits(
-            long_only=True, gross=1.0, groups={"NOPE": "energy"}, group_max={"energy": 0.5}
-        ),
-    )
-    monkeypatch.setattr(backtest, "STORE", (capped,))
-
-    with pytest.raises(Refused, match="has no group"):
-        server.strategy_weights("equal_weight", read_returns(SAMPLE))

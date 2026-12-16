@@ -12,8 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
-from quant_agent_os.registration import FirmApp, Frame, Refused
-from quant_toolbox.strategies import LimitError, StrategyError
+from quant_agent_os.registration import FirmApp, Frame
 
 from . import backtest
 from .store import STORE, names
@@ -56,10 +55,7 @@ def strategy_weights(strategy: StrategyName, returns: pd.DataFrame) -> backtest.
     ``strategy`` is one of the names `list_strategies` returns; any other name is refused. A rule
     that breaks its limits or the protocol on these returns is refused with the reason.
     """
-    try:
-        return backtest.weights_of(strategy, returns)
-    except _REFUSALS as error:
-        raise Refused(str(error)) from error
+    return backtest.weights_of(strategy, returns)
 
 
 def strategy_backtest(
@@ -74,14 +70,8 @@ def strategy_backtest(
     the period whose last bar's close is the rebalance. Refused for any other name or code, and for
     a rule that breaks its limits or the protocol on these returns, with the reason.
     """
-    try:
-        return backtest.backtest_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
-    except _REFUSALS as error:
-        raise Refused(str(error)) from error
+    return backtest.backtest_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
 
-
-# What a tool refuses, with the reason: the store's own refusals and the toolbox's protocol checks.
-_REFUSALS = (StrategyError, LimitError, backtest.UnknownStrategyError, backtest.RebalanceCodeError)
 
 store: FirmApp = FirmApp(
     "strategies",

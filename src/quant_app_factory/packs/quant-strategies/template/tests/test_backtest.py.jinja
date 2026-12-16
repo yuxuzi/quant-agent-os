@@ -12,8 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from quant_agent_os.registration import Refused
-from quant_toolbox.strategies import History, Limits, Strategy
+from quant_toolbox.strategies import History, LimitError, Limits, Strategy
 from quant_toolbox.testing import assert_strategy_contract
 
 from {{ package_name }} import backtest, server
@@ -140,7 +139,7 @@ def test_the_daily_code_on_a_daily_file_says_nothing_about_the_calendar() -> Non
 
 
 def test_a_bad_rebalance_code_is_refused_by_the_served_tool() -> None:
-    with pytest.raises(Refused, match="rebalance must be one of D, W, M, Q"):
+    with pytest.raises(backtest.RebalanceCodeError, match="rebalance must be one of D, W, M, Q"):
         server.strategy_backtest(EQUAL_WEIGHT.name, _daily_returns(), rebalance="X")
 
 
@@ -178,13 +177,13 @@ def test_a_builder_is_used_only_for_the_strategy_it_names(prepared: None) -> Non
 
 
 def test_a_limit_the_served_call_breaks_is_refused_with_its_reason(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A cap on a group the file does not hold: walk_forward refuses the asset with no group, and
-    the served call says so as a refusal, not an internal error."""
+    """A cap on a group the file does not hold: walk_forward refuses the asset with no group. A
+    LimitError is a ValueError, which the platform passes to the client with its reason."""
     capped = replace(
         EQUAL_WEIGHT,
         limits=Limits(long_only=True, gross=1.0, groups={"NOPE": "energy"}, group_max={"energy": 0.5}),
     )
     monkeypatch.setattr(backtest, "STORE", (capped,))
 
-    with pytest.raises(Refused, match="group"):
+    with pytest.raises(LimitError, match="has no group"):
         server.strategy_weights(capped.name, _daily_returns())
