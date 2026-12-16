@@ -175,7 +175,7 @@ def has_sector_cap(fund: dict[str, Any]) -> bool:
     )
 
 
-def names(fund: dict[str, Any]) -> int:
+def names(fund: dict[str, Any]) -> int:  # the number of names the rule's sector map holds
     """How many assets the module names by position: the contract's 20, and the fund's own plus
     the columns a fund's quirks add (a ticker change, a duplicated column)."""
     return max(int(fund["assets"]) + 3, 20)
@@ -312,7 +312,7 @@ _XSEC_OPEN = (
 _XSEC_CAPPED = (
     _USABLE + "    window = np.nan_to_num(history.returns[-lookback:])\n"
     "    signal = np.where(usable, np.prod(1.0 + window, axis=0) - 1.0, -np.inf)\n"
-    "    k = max(1, signal.size // 5)\n"
+    "    k = max(2, signal.size // 5)  # two names at least: one name would be the whole gross\n"
     "    cap = int(np.floor(0.5 * k + 1e-9))  # a sector holds at most half the names held\n"
     "    chosen = np.zeros(signal.size)\n"
     "    per_sector: dict[str, int] = {}\n"
@@ -381,11 +381,15 @@ def _module(fund: dict[str, Any], planted: Planted | None) -> str:
         f"LONG_ONLY = {long_book}",
         f"WARMUP = {warmup}",
     ]
+    prefix = str(fund["slug"])[:3].upper()  # census_build's name for the fund's assets
     if sector:
         lines += [
             f"SECTORS = {SECTORS!r}",
-            "# Each asset's sector, by position: asset0, asset1, ... as the contract names them.",
-            f'GROUPS = {{f"asset{{i}}": SECTORS[i % len(SECTORS)] for i in range({names(fund)})}}',
+            "# Each asset's sector, by its name in the returns file, in file order.",
+            # Keyed by the file's own asset names (census_build: the first three letters of the id,
+            # then the position), so the store's limits and the served call name the same assets.
+            f'GROUPS = {{f"{prefix}{{i:03d}}": SECTORS[i % len(SECTORS)] '
+            f"for i in range({int(fund['assets'])})}}",
         ]
     lines += ["", ""]
     lines += [

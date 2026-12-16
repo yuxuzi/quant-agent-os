@@ -52,7 +52,8 @@ def list_strategies() -> list[StrategyListing]:
 def strategy_weights(strategy: StrategyName, returns: pd.DataFrame) -> backtest.WeightsSummary:
     """Target weights of ``strategy`` at the last bar of ``returns``, checked against its limits.
 
-    ``strategy`` is one of the names `list_strategies` returns; any other name is refused.
+    ``strategy`` is one of the names `list_strategies` returns; any other name is refused. A rule
+    that breaks its limits or the protocol on these returns is refused with the reason.
     """
     return backtest.weights_of(strategy, returns)
 
@@ -66,7 +67,8 @@ def strategy_backtest(
     """Walk ``strategy`` forward over ``returns``: totals, costs, and turnover, not the series.
 
     ``strategy`` is one of the names `list_strategies` returns. ``rebalance`` is D, W, M, or Q,
-    the period whose last bar's close is the rebalance. Refused for any other name or code.
+    the period whose last bar's close is the rebalance. Refused for any other name or code, and for
+    a rule that breaks its limits or the protocol on these returns, with the reason.
     """
     return backtest.backtest_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
 

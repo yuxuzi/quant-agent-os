@@ -13,7 +13,7 @@ import typer
 from quant_toolbox.testing import assert_strategy_contract
 
 from . import backtest, card
-from .store import STORE
+from .store import BUILDERS, STORE
 
 app = typer.Typer(help=__doc__, no_args_is_help=True)
 strategies_app = typer.Typer(help="The firm's strategy store.", no_args_is_help=True)
@@ -44,7 +44,7 @@ def check() -> None:
     failed = 0
     for strategy in STORE:
         try:
-            assert_strategy_contract(strategy)
+            assert_strategy_contract(strategy, extra=BUILDERS.get(strategy.name))
         except AssertionError as error:
             failed += 1
             typer.echo(f"FAIL {strategy.name}: {error}", err=True)

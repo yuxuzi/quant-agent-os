@@ -102,6 +102,67 @@ for name, weight in today.items():
     print(f"  {name:<12} {weight:6.1%}")
 
 # %%
+# A sector cap keyed by the asset names. The limit names each asset's sector by the name the data
+# uses, so the contract checks it on those names: with no `assets=`, its random walks are named by
+# the keys of `groups`. Here each name is held at most a quarter, so a sector of two holds half.
+SECTOR_OF = {"us_large": "equity", "europe": "equity", "treasuries": "bonds", "credit": "bonds"}
+
+
+def capped_trend(history: History, *, lookback: int = 40) -> FloatArray:
+    """Equal weight on the assets up over the last ``lookback`` bars, each at most a quarter."""
+    window = history.returns[-lookback:]
+    trailing = np.prod(1.0 + window, axis=0) - 1.0
+    up = np.isfinite(trailing) & (trailing > 0.0)
+    weights: FloatArray = np.zeros(up.shape)
+    count = int(up.sum())
+    if count:
+        weights[up] = min(1.0 / count, 0.25)
+    return weights
+
+
+SECTOR_TREND = Strategy(
+    name="sector_trend",
+    version="1.0.0",
+    rule=capped_trend,
+    params={"lookback": 40},
+    limits=Limits(
+        long_only=True,
+        gross=1.0,
+        groups=SECTOR_OF,
+        group_max={"equity": 0.5, "bonds": 0.5},
+    ),
+    convention=(
+        "Equal weight on assets up over 40 bars, each at most a quarter; a sector at most half."
+    ),
+    warmup=40,
+)
+assert_strategy_contract(SECTOR_TREND)
+print("sector cap: contract passed, checked on the asset names")
+result = walk_forward(SECTOR_TREND, returns, assets=ASSETS)
+capped_growth = float(np.prod(1.0 + result.backtest.net) - 1.0)
+print(f"sector cap: {len(result.decisions)} decisions, net return {capped_growth:+.2%}")
+
+# %%
+# A cap keyed by names the data does not carry is refused by the contract, naming the asset with no
+# group, before any walk-forward runs on the data.
+WRONG_NAMES = {"ASSET0": "equity", "ASSET1": "equity", "ASSET2": "bonds", "ASSET3": "bonds"}
+MISNAMED = Strategy(
+    name="misnamed_sector_trend",
+    version="1.0.0",
+    rule=capped_trend,
+    params={"lookback": 40},
+    limits=Limits(
+        long_only=True, gross=1.0, groups=WRONG_NAMES, group_max={"equity": 0.5, "bonds": 0.5}
+    ),
+    convention="The same rule, with a cap keyed by names the data does not carry.",
+    warmup=40,
+)
+try:
+    assert_strategy_contract(MISNAMED, assets=ASSETS)
+except AssertionError as error:
+    print(f"refused: {error}")
+
+# %%
 # A history shorter than the warmup is refused, not guessed at.
 try:
     target_weights(TREND, returns[:30], assets=ASSETS)

@@ -920,7 +920,7 @@ after its prices stop. The rule is a few lines. The protocol supplies the rest.
 uv run python examples/toolbox-tutorial/10_strategies.py
 ```
 
-[`10_strategies.py`](../../../examples/toolbox-tutorial/10_strategies.py) does five things, and it
+[`10_strategies.py`](../../../examples/toolbox-tutorial/10_strategies.py) does these things, and it
 writes no files.
 
 **Write the rule.** A rule takes the `History` up to the bar it is called on. Its `returns` end at
@@ -956,6 +956,17 @@ warnings: none
 weights today:
   credit        50.0%
 refused: strategy 'trend_filter' needs at least 41 bars (its warmup is 40) to give target weights; got 30.
+```
+
+**Cap a sector by name.** A limit can name each asset's sector by the name the data uses. The contract
+checks it on those names: with no `assets=`, its random walks are named by the keys of `groups`, so the
+cap is checked on the data's names, not on `asset0`. A cap keyed by names the data does not carry is
+refused by the contract, naming the asset with no group, before any walk-forward runs.
+
+```text
+sector cap: contract passed, checked on the asset names
+sector cap: 460 decisions, net return -0.37%
+refused: Strategy 'misnamed_sector_trend' breaks the protocol on the prices: bar 40: asset 'us_large' has no group, but group_max is set, so it is refused.
 ```
 
 **Catch a leak.** A rule cannot read past its bar: `History` holds copies of the bars up to it. A leak
@@ -999,6 +1010,6 @@ Chapters 1 to 7 were run end to end on Quant Toolbox 1.0.3 on 2026-12-06, and ch
 before 1.1 on 2026-12-10. Chapter 8 needs a clone at main (or 1.1, once tagged): 1.0.4 has
 `qf.explore` but not `qf.check` or `qf.fix`. Chapter 9 needs `qf.compare` and `Rules.compare`, which
 the compare plan's step C4 adds; it was run on that branch on 2026-12-13. Chapter 10 needs
-`quant_toolbox.strategies`, which the 1.0.9 plan's step S1 adds; it was run on that branch on 2026-12-14.
+`quant_toolbox.strategies`, which the 1.0.9 plan's step S1 adds; it was run on that branch on 2026-12-15, and its sector-cap section is checked the same way.
 `tests/integration/test_toolbox_tutorial.py` runs each script and checks that every line of output
 quoted here is still printed.
