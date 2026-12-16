@@ -3,22 +3,22 @@
 The `quant-strategies` project (its `strategy-store` profile) is rendered once per worker, offline,
 from this checkout, as tests/factory/test_quant_strategies.py does. Each fund is then adopted the
 way the project's README tells a user to: its `<slug>_strategy.py` goes into `strategies/`, one
-import and one line go into `store.py`, `strategies card` writes `STRATEGIES.md`, and the project's
-own contract test runs. The 30 planted faults must be refused by that test with the right name;
-the 95 clean funds must pass it, and then be served: `check_app` on the store's FirmApp calls
-`list_strategies`, `strategy_weights` and `strategy_backtest` on the fund's own returns file,
-and the
-served spec hash and weights are checked against the module and the fund's mandate.toml.
+import and one line go into `store.py` (and, for a fund that reads prepared data, its builder goes
+into `BUILDERS`), `strategies card` writes `STRATEGIES.md`, and the project's contract test runs on
+that fund's strategy alone. The 30 planted faults must be refused by that test with the right name;
+the clean funds must pass it and then be served: `check_app` on the store's FirmApp calls
+`list_strategies`, `strategy_weights` and `strategy_backtest` on the fund's own returns file, and
+the served spec hash and weights are checked against the module and the fund's mandate.toml.
 
-Where a first try fails, the test applies the correction a user would make and records it in
-`Adopted.corrections`; the first try is kept too, so a test can say what happened before it.
-Tests that record a finding pass on today's behaviour and say so in their names. The findings are
-written up in examples/mock-funds/census/findings-109/store.md.
+The five template strategies are contract-checked once, in one test, not once per fund. Each fund
+is adopted in its own folder, one copy of the project per fund, and scripts that import the project
+run in a subprocess with the project first on PYTHONPATH, since every copy has the same package
+name.
 
-Each fund is adopted in its own folder, one copy of the project per fund, and each test adopts only
-its own fund, so every fund's full adoption runs once. Scripts that import the project run in a
-subprocess with the project first on PYTHONPATH, since every copy has the same package name, and
-with one thread each, so eight workers do not oversubscribe the machine.
+The 1.0.9 store findings are asserted as fixed here, under their findings' names: F-109-S01 (the
+store has a place for a builder), F-109-S02 (a sector cap is checked on the file's names), F-109-S03
+(a rebalance calendar that is coarser than the file is named), F-109-S04 (a repeated column is
+refused by name), F-109-S05 (the generator's sector cap holds a book with fewer than ten names).
 """
 
 from __future__ import annotations
@@ -57,23 +57,24 @@ PLANTED = {entry.slug: entry for entry in census_strategies.PLANTED}
 CLEAN = [slug for slug in SLUGS if slug not in PLANTED]
 LEAKS = [slug for slug in PLANTED if PLANTED[slug].family == "leak"]
 BREACHES_AND_DEFECTS = [slug for slug in PLANTED if PLANTED[slug].family != "leak"]
-SECTOR_CAPPED = [slug for slug in CLEAN if census_strategies.has_sector_cap(FUNDS[slug])]
+DUPLICATES = [slug for slug in CLEAN if "duplicate_column" in FUNDS[slug]["quirks"]]
+SERVED = [slug for slug in CLEAN if slug not in DUPLICATES]
+SECTOR_CAPPED = [slug for slug in SERVED if census_strategies.has_sector_cap(FUNDS[slug])]
+SHORT_CAPPED = [slug for slug in SECTOR_CAPPED if int(FUNDS[slug]["assets"]) < 10]
+DAILY = [slug for slug in SERVED if FUNDS[slug]["frequency"] == "D"]
 SECTORS = census_strategies.SECTORS
 
 # The rebalance code a user passes to strategy_backtest for each census frequency. The store takes
 # D, W, M or Q; a calendar-day fund (D365) has no code for "every 30 calendar days", so it takes D.
 REBALANCE_CODE = {"D": "D", "D365": "D", "W": "W", "M": "M", "Q": "Q"}
 
-# Lines of the template that the README's step 2 asks a user to extend by hand.
+# Lines of the template that the README's steps ask a user to extend by hand.
 IMPORT_ANCHOR = (
     "from .strategies import equal_weight, inverse_volatility, minimum_variance, momentum, "
     "risk_parity\n"
 )
 STORE_ANCHOR = "    risk_parity.STRATEGY,\n)\n"
-CONTRACT_IMPORT = f"from {PACKAGE}.store import STORE\n"
-CONTRACT_CALL = "    assert_strategy_contract(strategy)\n"
-LEAK_CORRECTION = "wire the signals builder into the contract test (extra=)"
-SECTOR_CORRECTION = "sector cap keyed by position, not by asset name"
+BUILDERS_ANCHOR = "BUILDERS: Mapping[str, Builder] = {}\n"
 
 CARD_SCRIPT = (
     "import sys\n"
@@ -113,7 +114,7 @@ print(json.dumps(
 
 @dataclass
 class Contract:
-    """The project's contract test on one fund's store: each strategy's failure, if any."""
+    """The project's contract test on one fund's strategy: its failure, if any, and its output."""
 
     code: int
     failures: dict[str, str] = field(default_factory=dict)
@@ -140,7 +141,7 @@ class Served:
 
 @dataclass
 class Adopted:
-    """One fund as a user adopted it: its project, contract, served calls, and corrections."""
+    """One fund as a user adopted it: its project, its card and contract, and its served calls."""
 
     slug: str
     planted: census_strategies.Planted | None
@@ -148,13 +149,10 @@ class Adopted:
     name: str
     card_code: int = -1
     card_text: str = ""
-    contract_first: Contract = field(default_factory=lambda: Contract(-1))
     contract: Contract = field(default_factory=lambda: Contract(-1))
-    served_first: Served = field(default_factory=lambda: Served(-1, ""))
     served: Served = field(default_factory=lambda: Served(-1, ""))
     probe_monthly: Served = field(default_factory=lambda: Served(-1, ""))
     rebalance: str = ""
-    corrections: list[str] = field(default_factory=list)
 
 
 def _python(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -213,23 +211,30 @@ def _write_fund(slug: str, folder: Path) -> Path:
     return folder
 
 
-def _add_to_store(project: Path, module_file: Path) -> None:
-    """The README's steps 1 and 2: the module into strategies/, and one import and one line in
-    STORE. The template's anchors are asserted, so a changed template fails here, not silently."""
+def _add_to_store(project: Path, module_file: Path, name: str, leak: bool) -> None:
+    """The README's steps 1 to 3: the module into strategies/, one import and one line in STORE,
+    and for a leak its builder in BUILDERS. The template's anchors are asserted, so a changed
+    template fails here, not silently."""
     shutil.copy(module_file, project / PACKAGE / "strategies" / module_file.name)
     slug = module_file.name.removesuffix("_strategy.py")
     store = project / PACKAGE / "store.py"
     text = store.read_text("utf-8")
     assert IMPORT_ANCHOR in text and STORE_ANCHOR in text, "the store's template changed"
+    assert BUILDERS_ANCHOR in text, "the store's BUILDERS anchor changed"
     text = text.replace(IMPORT_ANCHOR, IMPORT_ANCHOR + f"from .strategies import {slug}_strategy\n")
     text = text.replace(
         STORE_ANCHOR, f"    risk_parity.STRATEGY,\n    {slug}_strategy.STRATEGY,\n)\n"
     )
+    if leak:
+        text = text.replace(
+            BUILDERS_ANCHOR,
+            f'BUILDERS: Mapping[str, Builder] = {{\n    "{name}": {slug}_strategy.signals,\n}}\n',
+        )
     store.write_text(text, "utf-8")
 
 
 def _card(project: Path) -> tuple[int, str]:
-    """The README's step 4: `strategies card` writes STRATEGIES.md in the project."""
+    """The README's step 5: `strategies card` writes STRATEGIES.md in the project."""
     done = _python(project, "-c", CARD_SCRIPT)
     target = project / "STRATEGIES.md"
     if done.returncode != 0 or not target.exists():
@@ -237,9 +242,9 @@ def _card(project: Path) -> tuple[int, str]:
     return done.returncode, target.read_text("utf-8")
 
 
-def _contract(project: Path) -> Contract:
-    """The README's step 3: the project's own contract test, read from its junit report."""
-    report = project.parent / f"{project.name}-contract.xml"
+def _contract(project: Path, node: str) -> Contract:
+    """The README's step 4: the project's contract test, for one strategy, from its junit report."""
+    report = project.parent / f"{project.name}-{node}.xml"
     done = _python(
         project,
         "-m",
@@ -247,7 +252,7 @@ def _contract(project: Path) -> Contract:
         "-q",
         "-p",
         "no:cacheprovider",
-        "tests/test_contract.py",
+        f"tests/test_contract.py::test_the_strategy_passes_the_contract[{node}]",
         f"--junitxml={report}",
     )
     result = Contract(done.returncode, text=done.stdout + done.stderr)
@@ -273,52 +278,10 @@ def _served(project: Path, name: str, returns: Path, rebalance: str) -> Served:
     return Served(done.returncode, done.stdout + done.stderr)
 
 
-def _wire_builder(project: Path, slug: str, name: str) -> None:
-    """The correction for a leak: the store names the builder its rule reads through `extra`, and
-    the contract test passes it. Nothing in the template does this, so the user writes it."""
-    store = project / PACKAGE / "store.py"
-    store.write_text(
-        store.read_text("utf-8") + f"\nBUILDERS = {{{name!r}: {slug}_strategy.signals}}\n",
-        "utf-8",
-    )
-    contract = project / "tests" / "test_contract.py"
-    text = contract.read_text("utf-8")
-    assert CONTRACT_IMPORT in text and CONTRACT_CALL in text, "the contract test changed"
-    text = text.replace(CONTRACT_IMPORT, f"from {PACKAGE}.store import BUILDERS, STORE\n")
-    text = text.replace(
-        CONTRACT_CALL, "    assert_strategy_contract(strategy, extra=BUILDERS.get(strategy.name))\n"
-    )
-    contract.write_text(text, "utf-8")
-
-
-def _key_sectors_by_position(project: Path, slug: str) -> None:
-    """The correction for a sector cap on named assets. The served call names the file's columns,
-    while the contract's random walks name them asset0..N, so a map keyed by name passes one or the
-    other. The cap moves into the rule, keyed by position, and out of the store's Limits."""
-    module = project / PACKAGE / "strategies" / f"{slug}_strategy.py"
-    text = module.read_text("utf-8")
-    edits = [
-        ("        groups=GROUPS,\n", "        groups=None,\n"),
-        (
-            "        group_max={sector: 0.5 * GROSS for sector in SECTORS},\n",
-            "        group_max=None,\n",
-        ),
-        (
-            "        sector = GROUPS[history.assets[int(index)]]\n",
-            "        sector = SECTORS[int(index) % len(SECTORS)]\n",
-        ),
-    ]
-    for old, new in edits:
-        assert old in text, f"{slug}: the module's text changed ({old.strip()!r})"
-        text = text.replace(old, new)
-    module.write_text(text, "utf-8")
-
-
-def _adopt(template: Path, slug: str, folder: Path, *, contract: bool = True) -> Adopted:
-    """Adopt one fund the way the README tells a user to, then make the corrections it needs.
-
-    With ``contract`` the README's card and contract steps run as well; without it, only the store
-    and its served calls run, which is all a finding about the served path needs."""
+def _adopt(template: Path, slug: str, folder: Path) -> Adopted:
+    """Adopt one fund the way the README tells a user to. A clean fund is also served on its own
+    returns, with the rebalance code its calendar needs; a daily fund is also served on the
+    monthly code, as a probe of what a user who did not take its calendar gets back."""
     folder.mkdir(parents=True)
     root = _write_fund(slug, folder / "census")
     project = folder / "acme-strat"
@@ -327,38 +290,17 @@ def _adopt(template: Path, slug: str, folder: Path, *, contract: bool = True) ->
     spec = FUNDS[slug]
     name = f"{slug}_{census_strategies.archetype(spec)}"
     adopted = Adopted(slug, planted, project, name)
-    _add_to_store(project, root / slug / f"{slug}_strategy.py")
-
-    if contract:
-        adopted.card_code, adopted.card_text = _card(project)
-        adopted.contract_first = adopted.contract = _contract(project)
-        refused_for_no_builder = (
-            planted is not None
-            and planted.family == "leak"
-            and any("KeyError" in message for message in adopted.contract.failures.values())
-        )
-        if refused_for_no_builder:
-            # As shipped, the store's contract test has no builder to pass, so the leak's rule
-            # fails with a KeyError. The correction is to wire the builder and run the test again.
-            _wire_builder(project, slug, name)
-            adopted.corrections.append(LEAK_CORRECTION)
-            adopted.card_code, adopted.card_text = _card(project)
-            adopted.contract = _contract(project)
+    leak = planted is not None and planted.family == "leak"
+    _add_to_store(project, root / slug / f"{slug}_strategy.py", name, leak)
+    adopted.card_code, adopted.card_text = _card(project)
+    adopted.contract = _contract(project, name)
 
     if planted is None:
         returns = root / slug / f"{slug}_returns.csv"
         adopted.rebalance = REBALANCE_CODE[str(spec["frequency"])]
-        adopted.served_first = adopted.served = _served(project, name, returns, adopted.rebalance)
-        if adopted.served.code != 0 and census_strategies.has_sector_cap(spec):
-            _key_sectors_by_position(project, slug)
-            adopted.corrections.append(SECTOR_CORRECTION)
-            if contract:
-                adopted.card_code, adopted.card_text = _card(project)
-                adopted.contract = _contract(project)
-            adopted.served = _served(project, name, returns, adopted.rebalance)
-        # The probe: the same fund with the default monthly code, to see what a user who did not
-        # take the fund's own calendar would get back.
-        adopted.probe_monthly = _served(project, name, returns, "M")
+        adopted.served = _served(project, name, returns, adopted.rebalance)
+        if spec["frequency"] == "D" and slug in SERVED:
+            adopted.probe_monthly = _served(project, name, returns, "M")
     return adopted
 
 
@@ -380,6 +322,21 @@ def _columns(root: Path, slug: str) -> list[str]:
     return [str(column) for column in frame.columns]
 
 
+def _unmapped(root: Path, slug: str, module: ModuleType) -> list[str]:
+    """The file's columns that a sector cap does not name: a ticker change adds a new id the fund's
+    sector map has never seen (F-109-S07), and the store refuses an asset with no group."""
+    groups = module.STRATEGY.limits.groups
+    if not groups:
+        return []
+    return [column for column in _columns(root, slug) if column not in groups]
+
+
+def _assert_refused_by_missing_group(item: Adopted, unmapped: list[str]) -> None:
+    """The store refuses the served call and names the first asset its sector cap does not cover."""
+    assert item.served.code != 0 and item.served.output("strategy_weights") is None
+    assert f"asset {unmapped[0]!r} has no group" in item.served.text, item.served.text[-600:]
+
+
 def _weights(item: Adopted) -> dict[str, float]:
     """The served weights at the last bar, by asset name."""
     output = item.served.output("strategy_weights")
@@ -388,7 +345,7 @@ def _weights(item: Adopted) -> dict[str, float]:
     return weights
 
 
-# ---------------------------------------------------------------- the plan
+# ---------------------------------------------------------------- the plan and the template
 
 
 def test_the_census_has_thirty_planted_faults_and_ninety_five_clean_funds() -> None:
@@ -403,6 +360,19 @@ def test_the_census_has_thirty_planted_faults_and_ninety_five_clean_funds() -> N
         10,
         10,
     )
+
+
+def test_the_five_template_strategies_pass_the_contract_once(
+    template: Path, tmp_path: Path
+) -> None:
+    """The template's own five strategies are checked once here, not in each fund's run."""
+    project = tmp_path / "acme-strat"
+    shutil.copytree(template, project)
+    done = _python(
+        project, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_contract.py"
+    )
+
+    assert done.returncode == 0, done.stdout[-800:] + done.stderr[-400:]
 
 
 # ---------------------------------------------------------------- the planted faults
@@ -430,57 +400,39 @@ def test_a_planted_breach_or_defect_is_refused_by_the_store_test_by_name(
 
 
 @pytest.mark.parametrize("slug", LEAKS)
-def test_a_planted_leak_is_refused_as_shipped_by_a_key_error_and_by_name_once_wired(
+def test_a_planted_leak_is_refused_by_name_once_its_builder_is_in_the_store(
     slug: str, template: Path, tmp_path: Path
 ) -> None:
-    """Finding F-109-S01 (bug). As shipped, the store's contract test has no place for a builder,
-    so a leak's rule fails on a missing `extra` key: refused, but not named, because the leak check
-    never runs. Once the user wires the builder into the contract test (the correction), the same
-    store's test refuses the leak by name, with "would not have had". Passes on today's behaviour.
-    """
+    """Finding F-109-S01, fixed. The store has BUILDERS, and the contract test passes a fund's
+    builder to its rule, so the leak check runs and refuses the leak by name, "would not have had"
+    (not a KeyError on the missing panel). The fund's builder is added as the README says."""
     item = _adopt(template, slug, tmp_path / slug)
-    as_shipped = item.contract_first.failures.get(item.name, "")
-    assert "KeyError" in as_shipped, as_shipped
-    assert "would not have had" not in as_shipped
-    assert item.corrections == [LEAK_CORRECTION]
+    assert item.card_code == 0 and item.name in item.card_text
     assert "would not have had" in item.contract.failures.get(item.name, ""), item.contract.text[
         -600:
     ]
 
 
-@pytest.mark.parametrize("slug", LEAKS[:1])
-def test_a_leak_with_its_builder_still_cannot_be_served_by_the_store(
-    slug: str, template: Path, tmp_path: Path
-) -> None:
-    """Finding F-109-S01 (gap). The served tools never pass `extra`, so a rule that reads prepared
-    data fails on its first call through the server, whatever the store's own test says. Checked
-    on the first leak only: the served path is the same for all ten. Passes on today's behaviour."""
-    item = _adopt(template, slug, tmp_path / slug, contract=False)
-    served = _served(
-        item.project,
-        item.name,
-        tmp_path / slug / "census" / slug / f"{slug}_returns.csv",
-        REBALANCE_CODE[str(FUNDS[slug]["frequency"])],
-    )
-    assert served.code != 0 and "KeyError" in served.text
-
-
 # ---------------------------------------------------------------- the clean funds
 
 
-@pytest.mark.parametrize("slug", CLEAN)
+@pytest.mark.parametrize("slug", SERVED)
 def test_a_clean_fund_passes_the_store_test_and_is_served_within_its_mandate(
     slug: str, template: Path, tmp_path: Path
 ) -> None:
-    """A clean fund's strategy passes the store's contract test (after any correction recorded),
-    and the store's FirmApp serves it: the spec hash is the module's, and the served weights meet
-    the fund's mandate.toml (gross, long only, net, and any sector cap)."""
+    """A clean fund's strategy passes the store's contract test, and the store's FirmApp serves
+    it: the spec hash is the module's, and the served weights meet the fund's mandate.toml (gross,
+    long only, net, and any sector cap)."""
     item = _adopt(template, slug, tmp_path / slug)
     assert item.card_code == 0 and item.name in item.card_text
-    assert item.name in item.contract.passed, (item.corrections, item.contract.failures)
-    assert item.served.code == 0, (item.corrections, item.served.text[-800:])
+    assert item.name in item.contract.passed, item.contract.failures
     root = tmp_path / slug / "census"
     module = _load(root / slug / f"{slug}_strategy.py")
+    unmapped = _unmapped(root, slug, module)
+    if unmapped:
+        _assert_refused_by_missing_group(item, unmapped)
+        return
+    assert item.served.code == 0, item.served.text[-800:]
     listing = item.served.output("list_strategies")
     backtest = item.served.output("strategy_backtest")
     assert listing is not None and backtest is not None
@@ -505,69 +457,75 @@ def test_a_clean_fund_passes_the_store_test_and_is_served_within_its_mandate(
     assert backtest["decisions"] > 0
 
 
-# ---------------------------------------------------------------- the findings, as they are today
-
-
 @pytest.mark.parametrize("slug", SECTOR_CAPPED)
-def test_a_sector_capped_fund_fails_its_first_served_call_on_the_file_names(
+def test_a_sector_cap_is_keyed_by_the_files_names_and_checked_on_them(
     slug: str, template: Path, tmp_path: Path
 ) -> None:
-    """Finding F-109-S02 (bug). A sector cap keyed by asset name passes the store's contract test,
-    whose random walks name assets asset0..N, and fails the served call, which names the file's
-    columns, with a KeyError. Passes on today's behaviour, and records the correction it needed."""
-    item = _adopt(template, slug, tmp_path / slug, contract=False)
-    assert item.served_first.code != 0
-    assert "KeyError" in item.served_first.text
-    assert item.corrections == [SECTOR_CORRECTION]
+    """Finding F-109-S02, fixed. The fund's Limits(groups=...) is keyed by the names its returns
+    file carries, so the contract names its columns by them (no correction needed), and the served
+    call on the file passes the cap."""
+    item = _adopt(template, slug, tmp_path / slug)
+    root = tmp_path / slug / "census"
+    module = _load(root / slug / f"{slug}_strategy.py")
+    assert set(module.STRATEGY.limits.groups or {}) <= set(_columns(root, slug))
+    assert item.name in item.contract.passed, item.contract.failures
+    unmapped = _unmapped(root, slug, module)
+    if unmapped:
+        _assert_refused_by_missing_group(item, unmapped)
+    else:
+        assert item.served.code == 0, item.served.text[-800:]
 
 
-@pytest.mark.parametrize("slug", [s for s in SECTOR_CAPPED if int(FUNDS[s]["assets"]) < 10])
-def test_a_sector_capped_fund_with_under_ten_names_is_served_as_a_book_of_zeros(
+@pytest.mark.parametrize("slug", SHORT_CAPPED)
+def test_a_sector_capped_fund_with_under_ten_names_holds_a_book(
     slug: str, template: Path, tmp_path: Path
 ) -> None:
-    """Finding F-109-S05 (bug, in the census generator). With fewer than ten names the rule's cap
-    is floor(0.5 * k) with k = 1, which is 0, so no name is eligible and the book is empty. The fund
-    passes its contract and is served as a book of zeros with a zero return. The store does say so
-    in its warnings, which is the part that works; the generator's rule is the defect. Passes today.
-    """
-    item = _adopt(template, slug, tmp_path / slug, contract=False)
-    assert item.served.code == 0
+    """Finding F-109-S05, fixed in the generator. With fewer than ten names the cap's k was one,
+    and the sector cap of half of one name was zero, so the fund was served as a book of zeros. Its
+    rule now holds at least two names, one per sector, and the book is not empty."""
+    item = _adopt(template, slug, tmp_path / slug)
+    assert item.served.code == 0, item.served.text[-800:]
     values = [_weights(item)[column] for column in _columns(tmp_path / slug / "census", slug)]
-    assert np.count_nonzero(values) == 0
+    assert np.count_nonzero(values) >= 2
     backtest = item.served.output("strategy_backtest")
-    assert backtest is not None and backtest["total_return"] == 0.0
-    assert any("zero weights" in warning for warning in backtest["warnings"])
+    assert backtest is not None
+    assert not any("zero weights" in warning for warning in backtest["warnings"])
 
 
-@pytest.mark.parametrize("slug", [s for s in CLEAN if FUNDS[s]["frequency"] == "D"])
-def test_a_daily_fund_served_with_the_default_monthly_code_decides_on_month_ends_silently(
+@pytest.mark.parametrize("slug", DAILY)
+def test_a_daily_fund_served_on_the_monthly_code_is_named_as_decided_on_month_ends(
     slug: str, template: Path, tmp_path: Path
 ) -> None:
-    """Finding F-109-S03 (gap). The store takes a rebalance code, and the rule keeps its own cadence
-    in bars. A daily fund served with the default "M" is decided on month ends only, so it makes
-    far fewer decisions than on its own calendar, and no warning says so: the warnings are about
-    missing values, not about the calendar. Passes today."""
-    item = _adopt(template, slug, tmp_path / slug, contract=False)
+    """Finding F-109-S03, fixed. Served with the default monthly code, a daily fund is decided on
+    month ends only, and the store now says so: the warning gives the decisions, the bars, and the
+    code that decides on every bar. Served with its own code, it is not warned."""
+    item = _adopt(template, slug, tmp_path / slug)
+    root = tmp_path / slug / "census"
+    module = _load(root / slug / f"{slug}_strategy.py")
+    unmapped = _unmapped(root, slug, module)
+    if unmapped:
+        _assert_refused_by_missing_group(item, unmapped)
+        return
     own = item.served.output("strategy_backtest")
     monthly = item.probe_monthly.output("strategy_backtest")
     assert own is not None and monthly is not None
     assert own["rebalance"] == "D" and monthly["rebalance"] == "M"
     assert monthly["decisions"] < own["decisions"]
-    cadence = [w for w in monthly["warnings"] if "rebalanc" in w or "calendar" in w]
-    assert cadence == []
+    calendar = [w for w in monthly["warnings"] if w.startswith("rebalance 'M'")]
+    assert calendar == [
+        f"rebalance 'M': decided on {monthly['decisions']} month ends of {monthly['bars']} bars; "
+        "pass rebalance='D' to decide every bar"
+    ], monthly["warnings"]
+    assert not [w for w in own["warnings"] if w.startswith("rebalance")]
 
 
-@pytest.mark.parametrize("slug", [s for s in CLEAN if "duplicate_column" in FUNDS[s]["quirks"]])
-def test_a_repeated_column_is_held_as_a_tenth_asset(
-    slug: str, template: Path, tmp_path: Path
-) -> None:
-    """Finding F-109-S04 (bug). A file that repeats a column is read by the store's read_returns
-    with pandas' renamed header ("NAME.1"), so the repeat becomes a separate asset that an equal
-    weight rule holds, and nothing warns about it. Passes on today's behaviour."""
-    item = _adopt(template, slug, tmp_path / slug, contract=False)
-    columns = _columns(tmp_path / slug / "census", slug)
-    weights = _weights(item)
-    assert len(weights) == len(columns)
-    repeats = [name for name in columns if name.endswith(".1")]
-    assert repeats and repeats[0] in weights
-    assert weights[repeats[0]] > 0.0
+@pytest.mark.parametrize("slug", DUPLICATES)
+def test_a_repeated_column_is_refused_by_name(slug: str, template: Path, tmp_path: Path) -> None:
+    """Finding F-109-S04, fixed. A returns file that repeats a column is refused by the store's
+    read_returns, naming the column, before any rule runs. The strategy passes the contract."""
+    item = _adopt(template, slug, tmp_path / slug)
+    assert item.name in item.contract.passed, item.contract.failures
+    assert item.served.code != 0
+    first_column = _columns(tmp_path / slug / "census", slug)[0]
+    assert f"repeats the column {first_column!r}" in item.served.text, item.served.text[-600:]
+    assert item.served.output("strategy_weights") is None

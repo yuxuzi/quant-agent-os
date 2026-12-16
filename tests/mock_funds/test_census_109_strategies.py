@@ -46,10 +46,11 @@ def _module(root: Path, slug: str) -> ModuleType:
 
 
 def _returns(root: Path, slug: str) -> tuple[np.ndarray, list[str]]:
-    """The fund's own returns file as a float array, with its columns named by position."""
+    """The fund's own returns file as a float array, with its columns named as the file names them
+    (the names the store serves, and that a sector cap is keyed by)."""
     frame = pd.read_csv(root / slug / f"{slug}_returns.csv", index_col=0)
     values = frame.to_numpy(dtype=np.float64)
-    return values, [f"asset{i}" for i in range(values.shape[1])]
+    return values, [str(column) for column in frame.columns]
 
 
 def test_the_plan_is_thirty_planted_faults_in_three_families() -> None:
@@ -88,6 +89,13 @@ def test_each_strategy_is_caught_or_passes(slug: str, built: Path) -> None:
     if planted is None:
         assert_strategy_contract(strategy, extra=extra)
         values, names = _returns(built, slug)
+        unmapped = [
+            name for name in names if strategy.limits.groups and name not in strategy.limits.groups
+        ]
+        if unmapped:  # a ticker change: an id the fund's sector map does not name (F-109-S07)
+            with pytest.raises(LimitError, match=f"asset {unmapped[0]!r} has no group"):
+                walk_forward(strategy, values, assets=names)
+            return
         walk_forward(strategy, values, assets=names)
         return
     if planted.family == "leak":

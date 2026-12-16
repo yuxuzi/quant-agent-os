@@ -1,67 +1,76 @@
-# Census 1.0.9, part 2: the 125 funds adopt the quant-strategies store
+# Census 1.0.9, part 2: the 125 funds adopt the quant-strategies store, and the store's findings fixed
 
-Test: `tests/mock_funds/test_census_109_store.py` (189 passed, no xfail). The `quant-strategies` project
+Test: `tests/mock_funds/test_census_109_store.py` (185 passed, no xfail). The `quant-strategies` project
 (`strategy-store` profile) is rendered once per worker from this checkout. Each fund is then adopted as the
 project's README tells a user to: its `<slug>_strategy.py` goes into `strategies/`, one import and one line
-go into `store.py`, `strategies card` writes `STRATEGIES.md`, and the project's own contract test runs. The
-clean funds are then served: `check_app` on the store's FirmApp calls `list_strategies`, `strategy_weights`
-and `strategy_backtest` on the fund's own returns file, and the served spec hash and weights are checked
-against the module and `mandate.toml`.
+go into `store.py`, a leak's builder goes into `BUILDERS`, `strategies card` writes `STRATEGIES.md`, and the
+project's contract test runs on that fund's strategy. The five template strategies are checked once, in
+their own test. The clean funds are then served: `check_app` on the store's FirmApp calls
+`list_strategies`, `strategy_weights` and `strategy_backtest` on the fund's own returns file, and the served
+spec hash and weights are checked against the module and `mandate.toml`.
+
+This file records part 2 as first run (the first try, with the store as it shipped in 1.0.9 part 2) and the
+fixes made after it. Part 3 of 1.0.9 is the store's fixes, in the same branch.
 
 ## Detection
 
 | Family | Planted | Refused by the store's test, by name | Refused, not by name | Missed |
 | --- | --- | --- | --- | --- |
-| Look-ahead leak | 10 | 0 as shipped; 10 once the builder is wired ("would not have had") | 10 as shipped (`KeyError`) | 0 |
-| Limit breach | 10 | 10 ("breaks the protocol", group, gross, or long only) | 0 | 0 |
+| Look-ahead leak | 10 | 10 ("would not have had"), once its builder is in `BUILDERS` | 0 (as shipped, 10 `KeyError`s: the store had no place for a builder) | 0 |
+| Limit breach | 10 | 10 ("breaks the protocol": group, gross, or long only) | 0 | 0 |
 | Defect | 10 | 10 (delisted asset 3; not deterministic 3; warmup, bar 0, 4) | 0 | 0 |
 
-| Clean | Passed the store's contract (as adopted) | Served (`check_app`, spec hash and mandate) |
-| --- | --- | --- |
-| 95 | 95 (12 after the sector-cap correction) | 95 |
+| Clean | Passed the store's contract | Served (`check_app`, spec hash and mandate) | Refused when served, by name |
+| --- | --- | --- | --- |
+| 95 | 95 | 91 | 4: 2 by `read_returns` (repeated column: langridge, zetland); 2 by the sector cap (a ticker change adds an id the cap does not name: kersey, zelston, F-109-S07) |
 
-Timing: `uv run pytest tests/mock_funds/test_census_109_store.py -q -n auto` took 1066 s (17m46s) on this
-machine with the full suite's coverage option. Each contract run takes about 19 s (six strategies, five of
-them the template's examples, which are the same in every fund), and the module makes about 147 of them. The
-brief's "a few minutes" is not met; see "What was guessed".
+Timing: `uv run pytest tests/mock_funds/test_census_109_store.py -q -n auto` took **1066 s before** (17m46s,
+with the full suite's coverage option) and **138 s after** (2m18s, `--no-cov`, eight workers), with 185 tests.
+The cut comes from running each fund's own strategy in the project's contract test (a node id, not the whole
+list), rendering once per worker, and checking the five template strategies once. The sibling module
+`tests/mock_funds/test_census_109_strategies.py` runs in 18 s.
 
 ## Findings
 
 | # | Tag | Funds | What happened | Status, and the test that holds it |
 | --- | --- | --- | --- | --- |
-| F-109-S01 | bug, gap | the 10 planted leaks (tidewater, eskerfield, ivelmoor, kittering, harrowby, rosscarbery, netherby, alderbury, juniper, orby) | The template's contract test calls `assert_strategy_contract(strategy)` with no `extra`, and the template has no place to give a builder. A leak's rule reads `history.extra`, so it fails on a missing key, `KeyError: 'signal'` (for the `next_bar` and `centred_window` leaks) or `KeyError: 'volatility'` (for `full_sample`), read from the rule. It is refused, but not by the leak check. The served tools never pass `extra` either, so a leak's rule fails on the first served call with `KeyError` too. Reproduction: render the project, copy `tidewater_strategy.py` into `strategies/`, add it to `STORE`, run `pytest tests/test_contract.py`: `tidewater_trend` fails with `KeyError: 'signal'`. Correction a user made: a `BUILDERS` map in `store.py` and `extra=BUILDERS.get(strategy.name)` in the contract test. After that the same test refuses the leak with "decides differently at bar 84 ... its weights read a price it would not have had". **Not fixed here.** Tests: `test_a_planted_leak_is_refused_as_shipped_by_a_key_error_and_by_name_once_wired`, `test_a_leak_with_its_builder_still_cannot_be_served_by_the_store`. |
-| F-109-S02 | bug | the 12 clean funds with a sector cap (pellingham, saltash, zennor, chedworth, kersey, uffington, zelston, meldreth, northcote, wrington, zouch, ashwell) | A sector cap keyed by asset name (`GROUPS["asset3"]`, as the census module writes it) passes the store's contract, because the contract's random walks name assets `asset0..N`. The served call names the file's columns (`ASH000`, ...), so `GROUPS[...]` raises `KeyError: 'ASH002'`. `check_app` shows the `KeyError`; a client sees "failed with an internal error" and a call id, which is by design (finding F-5). A map keyed by the file's names fails the contract, and one keyed by `asset{i}` fails the served call. Keying the cap by position in the rule passes both, and `Limits(groups=...)` then has to go. A map carrying both sets of names would also pass; not tried. Correction a user made: sector cap keyed by position in the rule, `groups=None`, `group_max=None`. Tests: `test_a_sector_capped_fund_fails_its_first_served_call_on_the_file_names`. | 
-| F-109-S03 | gap | the 47 daily funds (`frequency = "D"`) | The store's `strategy_backtest` takes a rebalance code (D, W, M or Q), and the rule keeps its own cadence in bars (21 for a daily fund). A daily fund served with the default `"M"` is decided at month ends only: `brackenridge` and `zetland` make 46 decisions where their own calendar makes 981. The book is held between decisions, so the total return moves only a little for these equal-weight rules (zetland 0.1561 against 0.1566; brackenridge 0.0997 against 0.1009), but nothing says the calendar was not the fund's. The warnings the store gives are about missing values, not the calendar. A calendar-day fund (`D365`, 4 funds) has no code: the store takes `D`, the rule's 30-bar cadence still holds, and this is recorded as a doc point rather than a defect. Correction a user made: pass each fund's own code (`D` for daily and calendar-day funds, `W`, `M` or `Q`). Tests: `test_a_daily_fund_served_with_the_default_monthly_code_decides_on_month_ends_silently`. |
-| F-109-S04 | bug | langridge, zetland (the duplicate-column habit: the file repeats its first asset's column at the end) | The store's `read_returns` reads the file with pandas, which renames the repeat `ZET000.1`. The repeat is then a tenth asset: the equal-weight rule holds 0.1 of it, so the first asset is held at 0.2 in effect. The mandate checks pass and no warning is given. Reproduction: `strategy_weights` of `zetland_equal` on `zetland_returns.csv`: ten weights of 0.1, including `ZET000.1`. The store should refuse a repeated name (or warn) rather than hold it as a new asset. Tests: `test_a_repeated_column_is_held_as_a_tenth_asset`. |
-| F-109-S05 | bug (census generator, not the store) | ashwell (the only capped fund with fewer than ten names: 9) | The generator's cap is `floor(0.5 * k)` with `k = max(1, n // 5)`. With `n = 9`, `k = 1` and the cap is 0, so no name is eligible and the rule holds nothing. The fund passes its contract and is served as zeros. The store does say so: "the rule returned zero weights at every rebalance bar: the book never held a position." This is the store working as designed; the fault is in `census_strategies.py`, which this part does not change. Tests: `test_a_sector_capped_fund_with_under_ten_names_is_served_as_a_book_of_zeros`. |
-| F-109-S06 | doc | all funds with missing returns | The store passes missing returns as NaN and says so in its warnings (for example "returns: 1 of 20 columns have missing values (522 cells), passed as NaN: BRA019."). No clean rule failed on a gap. The served output and the warning are the place a user looks; the docs should say that a gap is not a zero. Not tested beyond the warnings above. |
+| F-109-S01 | bug, gap | the 10 planted leaks (tidewater, eskerfield, ivelmoor, kittering, harrowby, rosscarbery, netherby, alderbury, juniper, orby) | The template's contract test called `assert_strategy_contract(strategy)` with no `extra`, and the template had no place for a builder. A leak's rule reads `history.extra`, so it failed on a missing key (`KeyError`), not on its leak. The served tools never passed `extra` either. | **Fixed.** `store.py` has `BUILDERS: Mapping[str, Builder]`, checked at import (each key names a strategy in `STORE`). The contract test and the CLI's `check` pass `extra=BUILDERS.get(name)`. `backtest.py` builds the panels from the served returns (prices compound from 1.0; a missing return is a missing price, see the README) and passes them to the rule, weights and backtest alike. Held by `test_a_planted_leak_is_refused_by_name_once_its_builder_is_in_the_store` (10), and by the pack's `tests/test_backtest.py` (a builder-strategy passes with its builder, is served by both tools, and a leaking builder is refused with "would not have had"). |
+| F-109-S02 | bug | the 12 clean funds with a sector cap (pellingham, saltash, zennor, chedworth, kersey, uffington, zelston, meldreth, northcote, wrington, zouch, ashwell) | A sector cap keyed by asset name passed the store's contract, whose random walks named assets `asset0..N`, and failed the served call, which names the file's columns (`KeyError`). | **Fixed in the toolbox and the store.** `assert_strategy_contract` takes `assets=`, passed to every `walk_forward` it makes; with none, the contract names its columns by the keys of `limits.groups`. The census generator keys the groups by the file's own names (`ASH000`, ...), and the cap stays in `Limits(groups=...)`. The served refusal of a limit is a `Refused` (see the pack), not "internal error". Held by `packages/quant-toolbox/tests/test_toolbox_contract_assets.py` (7) and `test_a_sector_cap_is_keyed_by_the_files_names_and_checked_on_them` (12). |
+| F-109-S03 | gap | the 47 daily funds (`frequency = "D"`) | Served with the default `"M"`, a daily fund is decided at month ends only (`brackenridge`, `zetland`: 46 decisions where the calendar makes 981). Nothing said so. | **Fixed.** A backtest warns when its rebalance code is at least twice as coarse as the file's bar spacing, with the decisions, the bars, the code used, and the code that decides every bar: "rebalance 'M': decided on 46 month ends of 981 bars; pass rebalance='D' to decide every bar". The README says the code is the store's calendar and the rule's own cadence runs inside it. Held by `test_a_daily_fund_served_on_the_monthly_code_is_named_as_decided_on_month_ends` (47) and the pack's `test_a_monthly_code_on_a_daily_file_...`. A calendar-day fund (`D365`, 4 funds) takes `D`, as before: its 30-bar cadence holds, and it is a doc point. |
+| F-109-S04 | bug | langridge, zetland (the file repeats its first asset's column at the end) | pandas renamed the repeat `ZET000.1`, so it was held as a tenth asset. | **Fixed.** `read_returns` reads the header itself and refuses a repeated asset name, naming it. Held by `test_a_repeated_column_is_refused_by_name` (2) and the pack's `test_a_repeated_column_is_refused_by_name`. The served tools take a dataset already read by the platform; a repeat the platform renames is not seen there (see below). |
+| F-109-S05 | bug (census generator, not the store) | ashwell (the only capped fund with fewer than ten names: 9) | The generator's cap `floor(0.5 * k)` with `k = max(1, n // 5) = 1` is zero, so no name was eligible and the fund was served as zeros. | **Fixed in `census_strategies.py`.** The capped rule uses `k = max(2, n // 5)`. The brief asked for `max(1, ...)` on the cap; that is not enough: with one name held, its weight is the whole gross, which breaks the sector's half-of-gross cap, so the contract refuses it. Two names, one per sector, hold. The census is reproducible (the same seed, the same funds; only ashwell's rule changes, since `k` is 2 only when `n < 10`). Held by `test_a_sector_capped_fund_with_under_ten_names_holds_a_book`. |
+| F-109-S06 | doc | all funds with missing returns | The store passed a gap as NaN, and said so only in the toolbox's terms. | **Fixed (doc and warning).** The README says a missing return is passed as NaN, never as zero, and each result says how many cells are missing and in which assets: "returns: N of M columns have missing values (C cells), passed as NaN, never as zero: ...". Held by the pack's `test_a_missing_return_is_passed_as_nan_and_the_warning_says_so` and `test_a_missing_return_is_not_a_flat_bar_in_the_prices`. |
+| F-109-S07 | gap (new in part 3) | kersey, zelston (both sector-capped, with a ticker change in the file: a new id `...N` at the change) | The ticker change adds a column the fund's sector map does not name. The store refuses the served call: "asset 'KER044N' has no group, but group_max is set". The refusal is correct (fail closed); the census's sector map is what is incomplete. | **Not a store fault: recorded.** Held by `test_a_clean_fund_passes_the_store_test_and_is_served_within_its_mandate` and `test_a_sector_cap_is_keyed_by_the_files_names_and_checked_on_them` (branch `_assert_refused_by_missing_group`), and by `tests/mock_funds/test_census_109_strategies.py`. A firm adds the new id to its map when the id changes. |
 
-## Corrections a user had to make
+## Limits that remain
 
-1. Leaks (10 funds): wire the signals builder into `store.py` and the contract test (F-109-S01).
-2. Sector-capped funds (12): move the sector cap into the rule, keyed by position, and out of `Limits` (F-109-S02).
-3. Rebalance code (47 daily, 4 calendar-day funds, and the rest): pass the fund's own code, not the default `M` (F-109-S03).
-4. Duplicate columns (2 funds): none made; the store held the repeat as an asset, and the test records it (F-109-S04).
+- The served tools do not run the contract. A leak whose builder is registered is refused by the project's
+  contract test (run in CI and by `strategies check`), not by `strategy_weights`. The served path would
+  serve it. A firm that serves a store runs the contract test with it.
+- A repeated column is refused by `read_returns` (the CLI and the census). A served call takes a dataset
+  the platform has already read; a platform that renames the repeat (`NAME.1`) hands the store a tenth
+  asset it cannot tell from a real one.
+- A calendar-day fund has no rebalance code; it takes `D`.
+
+## Corrections a user had to make (part 2, the first try)
+
+1. Leaks (10 funds): wire the builder into `store.py` and the contract test (F-109-S01). Now the store has
+   `BUILDERS` and the contract test passes it; the census adds the builder as the README says.
+2. Sector-capped funds (12): move the sector cap into the rule, keyed by position (F-109-S02). Now the cap is
+   keyed by the file's names in `Limits`, and the rule uses them too.
+3. Rebalance code (47 daily, 4 calendar-day funds): pass the fund's own code (F-109-S03). Now the store warns
+   when the code is coarser than the file, and the census still passes each fund's code.
+4. Duplicate columns (2 funds): none made; the store held the repeat as an asset (F-109-S04). Now refused by name.
 
 ## What was guessed
 
-- "As a user would" is the README's four steps run in a subprocess per fund. `uv sync` is not run (the
-  project's dependencies are this checkout's, through its `PYTHONPATH`). `strategies card` runs as
-  `python -c` on the project's CLI, not as `uv run acme-strat`, which needs the console script.
-- Each fund is adopted in its own copy of the rendered project. The 5 template strategies stay in `STORE`,
-  so each fund's contract run checks six strategies, as the README's `uv run pytest` would.
-- The served calls use `check_app` with the fund's returns read by the store's `read_returns`, so each
-  tool runs up to three times (the platform's determinism check). That is how the platform checks a tool,
-  not a benchmark.
-- The rebalance code mapping: D and D365 to `D`, W to `W`, M to `M`, Q to `Q`. The calendar-day code is the
-  one a user has to choose for himself, and `D` is the closest the store offers.
-- The sector-cap check in the mandate test uses the census convention (sector = position mod 6 in the file's
-  column order). The module's own `GROUPS` is not read after the correction.
-- Subprocesses, not in-process imports, because each fund's copy has the same package name `acme_strat`. The
-  brief asked for in-process checks: `check_app` is in-process inside each subprocess, which is the platform's
-  own check, but the test process itself does not import the package.
-- The leak correction (a `BUILDERS` map) is the simplest one that works; the template has no place for a
-  builder, and this part does not design one.
-- Runtime: 1066 s with `-n auto` on this machine. The cost is the project's own contract test, which this
-  part runs as written. Running only each fund's case would cut it by about 70% but would change what the
-  test runs; not done.
+- The brief asked for `max(1, ...)` in the generator's cap (F-109-S05). That is not enough, as above: `max(2, ...)` on `k`.
+- `assets=` on the contract: a column count mismatch with given prices is refused, and so are duplicate names. The
+  rule is run on the groups' keys when `assets` is None, so a rule with groups but no matching file is refused
+  on the first asset with no group, not silently.
+- The calendar warning fires when the code is at least twice as coarse as the file's median bar spacing (D 1 day,
+  W 7, M 31, Q 92); a file's spacing code is D up to two days, W up to ten, M up to 45, otherwise Q.
+- The served refusals: the toolbox's `StrategyError` and `LimitError`, the store's unknown name and bad rebalance
+  code, reach the client as `Refused` with the message. Any other exception is still an internal error.
+- The census's "clean" count: 95 clean, of which 91 are served. The 2 duplicate-column funds are clean strategies on
+  a bad file, refused by name; the 2 ticker-change funds are refused by the store's no-group check.
