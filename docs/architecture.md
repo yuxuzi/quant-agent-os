@@ -259,8 +259,9 @@ needs a network. Tests fail on any drop below their baselines.
 
 ## Quant Toolbox
 
-Ten subpackages in layers: `data` and `notify`; `performance` and `quality`; `risk` and `research`; `report` and
-`audit`; `testing` and `cleaning` ([decision 0038](decisions/0038-data-quality-and-notices.md) added `notify` and `quality`). The
+Eleven subpackages in layers: `data` and `notify`; `performance` and `quality`; `risk` and `research`; `report`,
+`audit`, and `strategies`; `testing` and `cleaning` ([decision 0038](decisions/0038-data-quality-and-notices.md) added
+`notify` and `quality`, [decision 0043](decisions/0043-a-strategy-protocol.md) `strategies`). The
 metrics empyrical has run through it when it imports, and through numpy formulas otherwise; a test holds them
 to 1e-12. pygal draws static charts and plotly interactive ones, each loaded only when used. The public API is
 locked ([Quant Toolbox](products/quant-toolbox.md)).
@@ -277,6 +278,31 @@ for daily, dated returns, and risk under a vendor's factor model read by dataset
 `run_backtest` take a signal frame and a returns frame by reference, dates by instruments, and compute through
 the toolbox's `research`, with its one timing convention: a signal is traded `TRADE_LAG` bars after its close.
 Known-answer tests pin the conventions ([Quant Analytics](products/quant-analytics.md)).
+
+## Strategies, from a specification to a study
+
+One word, one shape ([decision 0043](decisions/0043-a-strategy-protocol.md)). A **strategy** is code: a rule
+from the history up to a bar to target weights, with a name, version, parameters, limits, and convention
+(`quant_toolbox.strategies.Strategy`). The other steps are named for what they are:
+
+```text
+specification ──▶ strategy ──────────▶ store ─────────────▶ candidate ──────────▶ study
+Quant Research    a rule + its limits    a firm's list,      one strategy at one    contract, gate,
+(cited text)      (Quant Toolbox, or     tested and served   set of params, by      one-use holdout
+                  the firm's code)       (quant-strategies)  spec_hash (ledger)     (1.1)
+```
+
+- **One identity.** A candidate is the hash of `{"name", "version", "params"}`. The served `run_backtest` is the
+  built-in strategy "signal to quantile weights" under the same hash, so a study counts a firm's strategy and a
+  served backtest alike.
+- **One look-ahead rule, by structure.** A rule never receives a later bar, and trades lag decisions by at least
+  one bar; a study also confines its calls to the in-sample window. `testing.assert_strategy_contract` checks
+  what structure cannot.
+- **Limits refuse, never clip.** A breach names its bar, asset, and limit.
+- **Into a study through the ledger** (1.1): a tool registered with `FirmApp.expose` that returns a
+  `StrategyResult` has its series and `spec_hash` noted, as `run_backtest`'s are; the client gets a summary.
+- **No optimiser in Quant Toolbox, no orders anywhere.** Solver-based examples live in the firm's project;
+  `target_weights` proposes and the firm's systems trade.
 
 ## Quant App Factory
 

@@ -127,7 +127,7 @@ def test_names_stay_names_and_paths_must_be_absolute(tmp_path: Path) -> None:
 
 
 def test_every_built_in_template_checks_clean() -> None:
-    for name in ("agent-tool", "quant-baseline", "quant-data", "bundled"):
+    for name in ("agent-tool", "quant-baseline", "quant-data", "quant-strategies", "bundled"):
         check = _factory().check_template(name)
 
         assert check.ok, (name, check)

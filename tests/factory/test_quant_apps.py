@@ -296,7 +296,7 @@ def test_shared_files_stay_identical(relative: str, profiles: tuple[str, ...]) -
 def test_the_default_source_pins_this_release() -> None:
     from quant_agent_os import __version__
 
-    for pack in ("quant-apps", "quant-baseline", "quant-data", "agent-tool"):
+    for pack in ("quant-apps", "quant-baseline", "quant-data", "quant-strategies", "agent-tool"):
         questions = (BUILT_IN_PACKS[pack] / "questions.yml").read_text("utf-8")
         assert f"quant-agent-os@v{__version__}\n" in questions, pack
 

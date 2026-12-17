@@ -1,0 +1,87 @@
+"""{{ project_name }}: list the store's strategies, check them, write their card, and backtest one.
+
+Exit codes: 0 clean, 1 a strategy fails its contract check, 2 refused (an unknown strategy, a
+returns file that cannot be read, or a rebalance code that does not exist).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from quant_toolbox.testing import assert_strategy_contract
+
+from . import backtest, card
+from .store import BUILDERS, STORE
+
+app = typer.Typer(help=__doc__, no_args_is_help=True)
+strategies_app = typer.Typer(help="The firm's strategy store.", no_args_is_help=True)
+app.add_typer(strategies_app, name="strategies")
+
+
+@strategies_app.command("list")
+def list_strategies() -> None:
+    """List each strategy: its name, version, and limits."""
+    for strategy in STORE:
+        typer.echo(f"{strategy.name} {strategy.version}: {card.describe_limits(strategy.limits)}")
+
+
+@strategies_app.command("card")
+def write_card(
+    out: Annotated[Path, typer.Option("--out", help="Where to write the card.")] = Path(
+        "STRATEGIES.md"
+    ),
+) -> None:
+    """Write STRATEGIES.md from the store: names, versions, conventions, limits, and hashes."""
+    out.write_text(card.render_card(), encoding="utf-8")
+    typer.echo(f"Wrote {out}")
+
+
+@strategies_app.command("check")
+def check() -> None:
+    """Run the contract check on every strategy in the store; exit 1 on any failure."""
+    failed = 0
+    for strategy in STORE:
+        try:
+            assert_strategy_contract(strategy, extra=BUILDERS.get(strategy.name))
+        except AssertionError as error:
+            failed += 1
+            typer.echo(f"FAIL {strategy.name}: {error}", err=True)
+        else:
+            typer.echo(f"ok {strategy.name}")
+    raise typer.Exit(1 if failed else 0)
+
+
+@strategies_app.command("backtest")
+def run_backtest(
+    name: Annotated[str, typer.Argument(help="A strategy's name, as `strategies list` names it.")],
+    returns: Annotated[
+        Path, typer.Option("--returns", help="A returns CSV: dates first, one column per asset.")
+    ] = Path("data/sample_returns.csv"),
+    cost_bps: Annotated[
+        float, typer.Option("--cost-bps", help="Linear cost per unit traded.")
+    ] = 5.0,
+    rebalance: Annotated[
+        str, typer.Option("--rebalance", help="D, W, M, or Q: rebalance at each period's close.")
+    ] = "M",
+) -> None:
+    """Walk one strategy forward over a returns file and print the totals."""
+    try:
+        summary = backtest.backtest_of(
+            name, backtest.read_returns(returns), cost_bps=cost_bps, rebalance=rebalance
+        )
+    except (ValueError, OSError) as error:
+        typer.echo(f"Refused: {error}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(
+        f"{summary.strategy} {summary.version} ({summary.spec_hash[:12]}): "
+        f"{summary.bars} bars, {summary.decisions} decisions, rebalance {summary.rebalance}"
+    )
+    typer.echo(
+        f"total return {summary.total_return:.4%}, mean turnover {summary.mean_turnover:.4f}"
+    )
+    typer.echo(f"total costs {summary.total_costs:.6f} at {summary.cost_bps:g} bps")
+    for warning in summary.warnings:
+        typer.echo(f"warning: {warning}")
+    typer.echo(f"convention: {summary.conventions['strategy']}")
