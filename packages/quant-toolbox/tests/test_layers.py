@@ -30,6 +30,7 @@ LAYERS = {
     "research": 3,
     "report": 4,
     "audit": 4,
+    "strategies": 4,
     "testing": 5,
     "cleaning": 5,
 }

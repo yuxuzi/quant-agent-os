@@ -1,0 +1,28 @@
+# Limitations of {{ project_name }}
+
+This is what the project does not do, and what it assumes. Read it before a firm relies on a
+number the project produced.
+
+- **Not advice, and no orders.** A weight is a computed target under a stated rule. Nothing here
+  places an order, reads a position, or knows the firm's capital. A firm's own systems decide what
+  to trade.
+- **The solver is scipy's SLSQP.** The two optimiser strategies (minimum variance and risk parity)
+  use scipy's SLSQP on a sample covariance. A solve that does not converge is refused by bar, never
+  returned. A problem SLSQP handles badly (many assets, nearly collinear returns, a cap close to
+  1/n) can still take a long time or be refused; a different solver is a change to the rule.
+- **Covariance is a sample.** Both optimisers use the sample covariance of the last `lookback`
+  bars, so their weights move with that window. Short windows over many assets give noisy weights.
+- **Limits are checked, not enforced.** A breach is refused by name, not clipped. A rule that
+  wants clipping must do it itself, and then the result says gross exposure fell.
+- **Costs are linear.** Trading costs are `cost_bps` per unit of turnover. Size, market impact,
+  and borrowing are not modelled.
+- **Rebalancing is on a calendar.** A rebalance happens on the last bar of each D, W, M, or Q
+  period; drift between them is kept. Events do not trigger a rebalance.
+- **Fictional sample.** `data/sample_returns.csv` is seeded and invented. Its numbers show the
+  project runs, not how any strategy would have done.
+- **Installed release.** The project's Quant Toolbox is the release that generated it
+  (`{{ quant_agent_os_source }}`). Upgrading it is a change to `pyproject.toml` and a test run.
+{%- if 'serve' in components %}
+- **Served results carry no account.** The served tools take the returns they are given. They do
+  not know which fund or book the numbers belong to.
+{%- endif %}

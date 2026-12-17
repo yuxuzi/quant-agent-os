@@ -1,6 +1,6 @@
-# Quant Analytics with an AI client: six tutorials
+# Quant Analytics with an AI client: seven tutorials
 
-Six working sessions at one fictional fund, each a problem a fund meets in a normal week, solved by
+Seven working sessions at one fictional fund, each a problem a fund meets in a normal week, solved by
 asking an AI client that uses the fund's own analytics tools. You type questions in plain English.
 The platform computes every figure from the fund's files, states how it computed it, and records the
 call. The client explains the result and says what it cannot tell you.
@@ -13,9 +13,10 @@ call. The client explains the result and says what it cannot tell you.
 | 4 | [What really drives our risk](4-what-drives-risk.md) | A book that looks balanced, its crises, and a what-if before the committee | Risk committee, CRO | 15 min |
 | 5 | [Does the signal pay after costs?](5-does-the-signal-pay.md) | A backtest with a Sharpe of 1.15 that loses 9% a year once traded | Research, CIO | 15 min |
 | 6 | [The board pack in a minute](6-board-pack.md) | The quarter's tear sheet, risk report, and deck in the house style | COO, investor relations | 15 min |
+| 8 | [A strategy store: one rule, tested and served](8-a-strategy-store.md) | A firm's rules in one place, each tested the same way, with weights and a backtest served to a client | Research, CIO | 15 min |
 
 Do the setup below first, then any tutorial in any order. Tutorial 3 uses the file that tutorial 2
-cleans. A research series, on answers cited from a fund's own documents, will follow separately.
+cleans. Tutorial 7, a search held to a study, comes with 1.1. A research series, on answers cited from a fund's own documents, will follow separately.
 
 ## What these tutorials show, and what they don't
 

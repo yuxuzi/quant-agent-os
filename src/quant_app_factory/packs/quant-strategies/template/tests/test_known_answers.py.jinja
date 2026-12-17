@@ -1,0 +1,81 @@
+"""Known answers for the two optimiser strategies: closed forms, a hand-solved case, and refusals.
+
+Each test builds its own `History`; the covariances are exact where a test needs them to be.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from quant_toolbox.risk import euler_contributions
+from quant_toolbox.strategies import History, StrategyError
+
+from {{ package_name }}.strategies.minimum_variance import minimum_variance
+from {{ package_name }}.strategies.risk_parity import risk_parity
+
+
+def _history(returns: np.ndarray) -> History:
+    """A history of ``returns`` with the prices they compound to and no book held."""
+    assets = tuple(f"A{i}" for i in range(returns.shape[1]))
+    return History(
+        returns=returns,
+        prices=np.cumprod(1.0 + returns, axis=0),
+        assets=assets,
+        held=np.zeros(returns.shape[1]),
+    )
+
+
+def test_minimum_variance_is_the_closed_form_when_no_bound_binds() -> None:
+    rng = np.random.default_rng(3)
+    returns = rng.standard_normal((126, 3)) @ np.diag([0.010, 0.020, 0.015])
+    covariance = np.cov(returns, rowvar=False, ddof=1)
+    ones = np.ones(3)
+    inverse_times_ones = np.linalg.solve(covariance, ones)
+    closed = inverse_times_ones / (ones @ inverse_times_ones)  # inv(C) 1 / (1' inv(C) 1)
+    assert np.all(closed > 0.0), "the premise: no long-only bound binds at this seed"
+
+    weights = minimum_variance(_history(returns), lookback=126, max_weight=1.0)
+
+    assert weights == pytest.approx(closed, abs=1e-6)
+
+
+def test_minimum_variance_hand_solved_two_assets_with_the_cap_binding() -> None:
+    # Two uncorrelated assets with variances 0.25 and 1.00, built so the sample covariance is
+    # exact: each column is a scaled pattern with zero mean, and the two patterns are orthogonal.
+    bars = 128
+    alternate = np.where(np.arange(bars) % 2 == 0, 1.0, -1.0)
+    quarters = np.tile([1.0, 1.0, -1.0, -1.0], bars // 4)
+    shrink = np.sqrt((bars - 1) / bars)  # makes the sample variance of each pattern exactly 1
+    returns = np.column_stack([0.5 * shrink * alternate, 1.0 * shrink * quarters])
+    assert np.cov(returns, rowvar=False, ddof=1) == pytest.approx(np.diag([0.25, 1.0]))
+
+    # Unconstrained, the weights are proportional to 1 / variance: (4, 1) / 5 = (0.8, 0.2).
+    # With the cap at 0.6, asset 0 sits at the cap and asset 1 takes the rest: (0.6, 0.4).
+    weights = minimum_variance(_history(returns), lookback=bars, max_weight=0.6)
+
+    assert weights == pytest.approx([0.6, 0.4], abs=1e-6)
+
+
+def test_minimum_variance_refuses_a_cap_too_tight_for_a_full_book() -> None:
+    rng = np.random.default_rng(5)
+    returns = rng.standard_normal((10, 3)) * 0.01
+
+    with pytest.raises(StrategyError, match="bar 9"):
+        minimum_variance(_history(returns), lookback=10, max_weight=0.3)
+
+
+def test_risk_parity_gives_equal_risk_contributions() -> None:
+    rng = np.random.default_rng(3)
+    returns = rng.standard_normal((126, 4)) @ np.diag([0.010, 0.020, 0.015, 0.030])
+    covariance = np.cov(returns, rowvar=False, ddof=1)
+    names = [f"A{i}" for i in range(4)]
+
+    weights = risk_parity(_history(returns), lookback=126)
+    breakdown = euler_contributions(names, weights, covariance)
+
+    components = [breakdown.contributions[name].component for name in names]
+    assert all(component is not None for component in components)
+    values = [float(component) for component in components if component is not None]
+    assert max(values) - min(values) <= 1e-6 * breakdown.volatility
+    assert weights.sum() == pytest.approx(1.0, abs=1e-9)
+    assert np.all(weights >= 0.0)

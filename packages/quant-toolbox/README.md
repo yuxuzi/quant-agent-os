@@ -12,7 +12,7 @@ platform. MIT licensed.
 Releases are tagged in the Quant-Agent-OS repository; install with uv:
 
 ```bash
-uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.8#subdirectory=packages/quant-toolbox"
+uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.0.9#subdirectory=packages/quant-toolbox"
 ```
 
 | Extra | Adds | For |
@@ -329,5 +329,5 @@ firm's tests replace `urllib.request.urlopen` (or the channel's send) with a stu
 body and returns, and the broken case with one that raises.
 
 More: the [product page](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/products/quant-toolbox.md),
-and [Quant Toolbox in nine chapters](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/tutorials/toolbox/README.md),
+and [Quant Toolbox in ten chapters](https://github.com/yuxuzi/quant-agent-os/blob/main/docs/tutorials/toolbox/README.md),
 a tutorial with a runnable script per chapter.

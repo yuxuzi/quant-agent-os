@@ -1,0 +1,79 @@
+# {{ project_name }}
+
+{{ description }}
+
+The project holds a firm's own strategies. Each is a plain rule from the history up to a bar to
+target weights, with its name, version, parameters, limits, and convention, written on Quant
+Toolbox's strategy protocol (`quant_toolbox.strategies`). Each is checked by a contract test, listed
+in `STRATEGIES.md`, and, with the `serve` component, served through `FirmApp`.
+
+## Start
+
+```bash
+uv sync                                          # installs Quant Toolbox, scipy, and typer
+uv run {{ project_name }} strategies list        # the store's strategies and their limits
+uv run {{ project_name }} strategies check       # the contract check on every strategy
+uv run {{ project_name }} strategies card        # writes STRATEGIES.md
+uv run {{ project_name }} strategies backtest equal_weight --returns data/sample_returns.csv
+```
+
+`data/sample_returns.csv` is fictional: 500 seeded bars of eight assets, so every command runs
+offline. Replace it with the firm's own returns (dates first, one column per asset).
+
+## How to add a strategy
+
+1. Write one module in `{{ package_name }}/strategies/`: a rule that takes a `History` and returns
+   one weight per asset, and a module-level `STRATEGY = Strategy(...)` with its name, version,
+   parameters, limits, and convention. Copy an existing module and change it.
+2. Add one line to `STORE` in `{{ package_name }}/store.py`, importing the module.
+3. If the rule reads prepared data (see below), add its builder to `BUILDERS` in the same file.
+4. Run `uv run pytest`. The contract test runs on the new strategy without being edited.
+5. Run `uv run {{ project_name }} strategies card` to write it into `STRATEGIES.md`.
+
+The rule sees only the bars up to the one it is called on. Its limits are checked on every weight
+it returns, and a breach is refused by bar and asset, never clipped. The `Limits` must match what
+the rule does: a parameter that changes a limit (such as `group_max`) needs the limit set too.
+
+## Strategies that read prepared data
+
+A rule that reads a signal panel built from the prices (through `history.extra`) names the builder
+in `BUILDERS`, by the strategy's name: `BUILDERS = {"my_strategy": my_strategy_module.signals}`.
+A builder takes the price panel (one row per price row) and returns its panels, one row per return
+row, where row `b` is the value at the close of bar `b`. It may use prices up to row `b + 1`, no
+later. The contract test and the served tools both pass the builder's panels to the rule, so a
+builder that reads a later price moves earlier decisions and is refused with "would not have had".
+
+The prices a builder receives are a wealth index that starts at 1.0 and compounds the returns. A
+missing return leaves its price missing (NaN) on that bar, and the next return compounds from the
+last price before the gap: a gap is never priced as a flat bar.
+
+## Missing returns and the rebalance calendar
+
+A missing return is passed as NaN, never as zero, and a backtest or weights result says how many
+cells are missing and in which assets. A blank in the file is unknown; a `0.0` in the file is a
+flat bar, so write blanks, not zeros, for a missing return.
+
+`strategy_backtest` takes the store's rebalance calendar, `D`, `W`, `M`, or `Q`: the rebalance is
+the last bar of each such period. A rule's own cadence (for example 21 bars) runs inside that
+calendar. When the code is coarser than the file's bar spacing, the result says how many decisions
+and bars there were and the code used, and names the code that decides on every bar. Pass the code
+that matches the file: `D` for a daily file, `W` for weekly, `M` for monthly, `Q` for quarterly.
+
+## Checks
+
+| Task | Command |
+| --- | --- |
+| Install | `uv sync` |
+| Lint and format | `uv run ruff check .` and `uv run ruff format --check .` |
+| Type-check | `uv run mypy {{ package_name }} tests` |
+| Test | `uv run pytest` |
+
+{%- if 'serve' in components %}
+
+## Served
+
+With the `serve` component, `{{ package_name }}/server.py` is a `FirmApp` named `strategies`. Its
+tools are `list_strategies`, `strategy_weights`, and `strategy_backtest`, each taking a dataset
+reference for its returns. A strategy is named by a string; an unknown name is refused with the
+names the store holds. Results are research, not orders.
+{%- endif %}
