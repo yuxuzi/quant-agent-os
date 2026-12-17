@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-17
+
 ### Added
 
 - **A strategy protocol in Quant Toolbox** ([1.0.9 plan](docs/plans/release-1.0.9.md)):

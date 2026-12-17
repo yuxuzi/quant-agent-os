@@ -5,12 +5,13 @@ follow so qaos can take them in easily, a few simple example strategies, and a w
 strategies in a store of its own, in 1.0.9, before 1.1. This plan does not authorize a release; the tag waits for
 the owner's word.
 
-## Where it stands (2026-12-15)
+## Where it stands (2026-12-17)
 
-Steps 1 and 2 are on main (#214), with the plan (#212) and the 1.0.8 merge-back (#213). Step 0's decision is
-[0043](../decisions/0043-a-strategy-protocol.md), which also gives "strategy" one meaning across Quant Research,
-studies, and the packs, and one identity for a candidate. Step 3 (the pack) and step 4's census build are in
-progress; step 1b is new.
+Steps 0 to 4 are on main: the plan (#212), decision [0043](../decisions/0043-a-strategy-protocol.md) (#215),
+the protocol and examples (#214), step 1b (#216), the pack (#217), and the census round at all 125 funds (#218)
+with its fixes (#219, #220). The round found and named all 30 planted faults and refused none of the 95 clean
+strategies; its findings F-109-01 to F-109-05 and F-109-S01 to F-109-S07 are fixed, so no `bug` is open and the
+pack ships (decision 4). Step 5, the release candidate, is on `release/1.0.9`; the census stays at main.
 
 ## Why
 
