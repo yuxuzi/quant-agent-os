@@ -411,6 +411,21 @@
     "value_at_risk": "def(returns: 'Series', cutoff: 'float' = 0.05, *, backend: 'str | None' = None) -> 'float'",
     "volatility_contributions": "def(weights: 'Mapping[str, float]', asset_returns: 'Mapping[str, Sequence[float]]', periods_per_year: 'int') -> 'VolatilityBreakdown'"
   },
+  "quant_toolbox.strategies": {
+    "History": "dataclass(returns: FloatArray, prices: FloatArray, assets: tuple[str, ...], held: FloatArray, dates: tuple[Any, ...] | None, extra: Mapping[str, FloatArray])",
+    "LimitError": "class",
+    "Limits": "dataclass(long_only: bool, max_weight: float | None, gross: float | None, net: float | None, groups: Mapping[str, str] | None, group_max: Mapping[str, float] | None)",
+    "Strategy": "dataclass(name: str, version: str, rule: Callable[..., FloatArray], params: Mapping[str, object], limits: Limits, convention: str, warmup: int, cost_bps: float)",
+    "StrategyError": "class",
+    "StrategyResult": "dataclass(backtest: BacktestResult, decisions: dict[int, FloatArray], spec_hash: str, conventions: dict[str, str], warnings: list[str], dates: tuple[Any, ...] | None, cost_bps: float)",
+    "target_weights": "def(strategy: 'Strategy', returns: 'Any', *, assets: 'Sequence[object] | None' = None, extra: 'Mapping[str, Any] | None' = None) -> 'dict[str, float]'",
+    "walk_forward": "def(strategy: 'Strategy', returns: 'Any', *, dates: 'Sequence[Any] | None' = None, assets: 'Sequence[object] | None' = None, rebalance: 'BoolArray | None' = None, cost_bps: 'float | None' = None, lag: 'int' = 1, extra: 'Mapping[str, Any] | None' = None) -> 'StrategyResult'"
+  },
+  "quant_toolbox.strategies.examples": {
+    "equal_weight": "def(history: 'History') -> 'FloatArray'",
+    "inverse_volatility": "def(history: 'History', *, lookback: 'int' = 63) -> 'FloatArray'",
+    "momentum": "def(history: 'History', *, lookback: 'int' = 63, quantiles: 'int' = 5, max_weight: 'float | None' = None) -> 'FloatArray'"
+  },
   "quant_toolbox.testing": {
     "Signal": "callable: (ndarray) -> ndarray",
     "Strategy": "callable: (ndarray) -> ndarray",
@@ -418,6 +433,7 @@
     "assert_costs_only_cost": "def(strategy_at_cost: 'Callable[[float], FloatArray]', costs: 'Sequence[float]' = (0.0, 5.0, 50.0)) -> 'None'",
     "assert_future_does_not_change_the_past": "def(strategy: 'Strategy', prices: 'FloatArray | None' = None, cut: 'int | None' = None) -> 'None'",
     "assert_no_edge_on_random_walks": "def(strategy: 'Strategy', *, seeds: 'int' = 40, bars: 'int' = 500, assets: 'int' = 20) -> 'None'",
-    "assert_no_look_ahead": "def(signal: 'Signal', prices: 'FloatArray | None' = None) -> 'None'"
+    "assert_no_look_ahead": "def(signal: 'Signal', prices: 'FloatArray | None' = None) -> 'None'",
+    "assert_strategy_contract": "def(strategy: 'StrategyDefinition', prices: 'FloatArray | None' = None, *, extra: 'Builder | None' = None, assets: 'Sequence[str] | None' = None) -> 'None'"
   }
 }

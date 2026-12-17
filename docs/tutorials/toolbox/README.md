@@ -1,4 +1,4 @@
-# Quant Toolbox in nine chapters
+# Quant Toolbox in ten chapters
 
 Quant Toolbox is the Python library under every figure Quant-Agent-OS computes. The
 [analytics tutorials](../analytics/README.md) ask an AI client for those figures. This tutorial puts
@@ -19,6 +19,7 @@ what the output means.
 | 6 | [Reports as data](#6-reports-as-data) | One document written as HTML, PDF, Markdown, JSON, Excel, and slides, in a house style | `report` |
 | 7 | [A nightly job](#7-a-nightly-job) | Check, compute, record, and notify, with a record no one has to write up | `audit`, `notify` |
 | 8 | [Data quality on pandas, in a notebook](#8-data-quality-on-pandas-in-a-notebook) | A DataFrame explored, checked, and fixed, with every changed cell listed and the risky fixes off until you allow them (new in 1.1) | `quality.frame` |
+| 10 | [A strategy as a rule, checked](#10-a-strategy-as-a-rule-checked) | A rule written in a few lines, wrapped with its limits, refused by the contract check when it reads the next bar, and run walk-forward | `strategies`, `testing` |
 
 Allow about 100 minutes in all. Each chapter stands alone, so you can run them in any order.
 
@@ -909,6 +910,75 @@ The breaking columns come first, then each cause once, however many columns it i
 - `Rules().compare(atol={"treasuries": 0.03})` tolerates a difference in one column only; a mapping
   of column to tolerance is saved in the same `[compare]` table.
 
+## 10. A strategy as a rule, checked
+
+**The situation.** Harwick Vale's research desk wants a trend rule that a risk officer can read and
+a test can hold to account: no weight from later data, no book past its limits, and no held asset
+after its prices stop. The rule is a few lines. The protocol supplies the rest.
+
+```bash
+uv run python examples/toolbox-tutorial/10_strategies.py
+```
+
+[`10_strategies.py`](../../../examples/toolbox-tutorial/10_strategies.py) does these things, and it
+writes no files.
+
+**Write the rule.** A rule takes the `History` up to the bar it is called on. Its `returns` end at
+that bar, so the rule cannot read a later one.
+
+```python
+def trend_filter(history: History, *, lookback: int = 40) -> FloatArray:
+    window = history.returns[-lookback:]
+    trailing = np.prod(1.0 + window, axis=0) - 1.0
+    ...
+```
+
+**Wrap it.** A `Strategy` states the name, version, parameters, warmup, limits, and convention. Its
+`spec_hash` identifies the rule and its parameters, so a result can say exactly what produced it.
+
+**Check it.** `assert_strategy_contract` runs the bias checks, then the protocol: the rule is
+deterministic, the weights are finite, the limits hold, and a delisted asset is held at 0.
+
+```text
+contract: passed
+```
+
+**Run it.** `walk_forward` calls the rule at each bar from the warmup on, holds the weights until the
+next, and backtests them with a one-bar lag and costs. `target_weights` gives the weights the rule
+says today, and refuses a history shorter than its warmup.
+
+```text
+returns: 500 bars, 4 assets
+strategy: trend_filter 1.0.0, spec hash 0ccd56eb1c6c
+decisions: 460 bars, the first at bar 40
+net return over the run: -0.47%
+warnings: none
+weights today:
+  credit        50.0%
+refused: strategy 'trend_filter' needs at least 41 bars (its warmup is 40) to give target weights; got 30.
+```
+
+**Cap a sector by name.** A limit can name each asset's sector by the name the data uses. The contract
+checks it on those names: with no `assets=`, its random walks are named by the keys of `groups`, so the
+cap is checked on the data's names, not on `asset0`. A cap keyed by names the data does not carry is
+refused by the contract, naming the asset with no group, before any walk-forward runs.
+
+```text
+sector cap: contract passed, checked on the asset names
+sector cap: 460 decisions, net return -0.37%
+refused: Strategy 'misnamed_sector_trend' breaks the protocol on the prices: bar 40: asset 'us_large' has no group, but group_max is set, so it is refused.
+```
+
+**Catch a leak.** A rule cannot read past its bar: `History` holds copies of the bars up to it. A leak
+comes from data prepared outside the rule, so the last part builds a signal panel from all the prices at
+once, where the row for bar b holds bar b + 1's return, and passes it in as `extra`. Give the contract
+the builder (`assert_strategy_contract(PEEKING, extra=next_bar_signal)`): it rebuilds the panel from
+every price panel it tries, sees the weights move when later closes change, and refuses the rule.
+
+```text
+refused: Strategy 'peeking_trend' decides differently at bar 1 when the closes after bar 1 change: its weights read a price it would not have had.
+```
+
 ## What it does not do
 
 Be exact about the limits:
@@ -939,6 +1009,7 @@ Be exact about the limits:
 Chapters 1 to 7 were run end to end on Quant Toolbox 1.0.3 on 2026-12-06, and chapter 8 on main
 before 1.1 on 2026-12-10. Chapter 8 needs a clone at main (or 1.1, once tagged): 1.0.4 has
 `qf.explore` but not `qf.check` or `qf.fix`. Chapter 9 needs `qf.compare` and `Rules.compare`, which
-the compare plan's step C4 adds; it was run on that branch on 2026-12-13.
+the compare plan's step C4 adds; it was run on that branch on 2026-12-13. Chapter 10 needs
+`quant_toolbox.strategies`, which the 1.0.9 plan's step S1 adds; it was run on that branch on 2026-12-15, and its sector-cap section is checked the same way.
 `tests/integration/test_toolbox_tutorial.py` runs each script and checks that every line of output
 quoted here is still printed.
