@@ -191,7 +191,7 @@ Toolbox as a whole, the pack and its registration by cherry-pick, as for 1.0.8.
 
 ## Later, with or after 1.1
 
-- **Strategies in studies**, now a step of [1.1](release-1.1.md#strategies-in-studies): a firm's tool that
+- **Strategies in studies**, now a step of [1.1](release-1.1.md): a firm's tool that
   returns a `StrategyResult` has its series and `spec_hash` noted for the ledger, so `selection_report` gates a
   firm's strategies as it gates signals, under one candidate identity (decision 0043). No flag on `FirmApp`: the
   return type says it.
