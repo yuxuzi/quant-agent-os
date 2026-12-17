@@ -1,8 +1,8 @@
 """The quant-strategies pack: a strategy store, rendered offline and checked in this environment.
 
-The project's own tests, ruff, its strict mypy, its CLI, and its served app run here, on the rendered project, against
-this checkout of Quant Toolbox. Its locked install and the full lifecycle (uv sync included) run in
-the opt-in smoke test, `test_factory_smoke`.
+The project's own tests, ruff, its strict mypy, its CLI, and its served app run here, on the
+rendered project, against this checkout of Quant Toolbox. Its locked install and the full lifecycle
+(uv sync included) run in the opt-in smoke test, `test_factory_smoke`.
 """
 
 from __future__ import annotations
