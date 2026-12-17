@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from quant_toolbox.research import prices_from_returns
 from quant_toolbox.strategies import History, LimitError, Limits, Strategy
 from quant_toolbox.testing import assert_strategy_contract
 
@@ -108,7 +109,7 @@ def test_a_missing_return_is_not_a_flat_bar_in_the_prices() -> None:
     before the gap, so the missing move is not counted as zero."""
     returns = np.array([[0.1], [np.nan], [0.1]])
 
-    prices = backtest.prices_from_returns(returns)
+    prices = prices_from_returns(returns)
 
     assert prices[1, 0] == pytest.approx(1.1)
     assert np.isnan(prices[2, 0])
@@ -176,12 +177,16 @@ def test_a_builder_is_used_only_for_the_strategy_it_names(prepared: None) -> Non
 # ------------------------------------------------------------ served refusals
 
 
-def test_a_limit_the_served_call_breaks_is_refused_with_its_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_limit_the_served_call_breaks_is_refused_with_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A cap on a group the file does not hold: walk_forward refuses the asset with no group. A
     LimitError is a ValueError, which the platform passes to the client with its reason."""
     capped = replace(
         EQUAL_WEIGHT,
-        limits=Limits(long_only=True, gross=1.0, groups={"NOPE": "energy"}, group_max={"energy": 0.5}),
+        limits=Limits(
+            long_only=True, gross=1.0, groups={"NOPE": "energy"}, group_max={"energy": 0.5}
+        ),
     )
     monkeypatch.setattr(backtest, "STORE", (capped,))
 
