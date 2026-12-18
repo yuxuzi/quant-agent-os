@@ -71,6 +71,15 @@ All notable changes to this project are documented here. The format follows
   the table, the part, and the column, before anything is served; `qaos mapping check` with it. A SQL
   source's columns are still checked on its first read.
 
+- **The selection report carries what its candidates' calls said** (census round 1.1, findings D-12,
+  A-5, B-21, C-1, E-2, E-3). Each candidate lists its last call's warnings, and fails the new check
+  `returns_are_fractions` when they say its returns look like percentages or levels (returns x100 passed
+  before). It says when its call charged a cost other than the contract's (it is re-costed, as before),
+  when its calls read different versions of a dataset, and when its net returns are autocorrelated;
+  `run_backtest` warns when the returns themselves are (smoothed marks let a look-ahead pay at lag 1). The
+  report lists related studies on the same signals and returns, with their tagged calls, and says an
+  untagged call counts in each. A Lo-adjusted Sharpe ratio in the gate remains the owner's decision.
+
 - **A plain `uv tool install quant-agent-os` runs.** Every `qaos` command failed without an extra, even
   `--version`, because the CLI and the default analytics toolset import Quant Toolbox. Quant Toolbox, with numpy
   alone and at the release's version, is now a base dependency; its extras (`toolbox`, `analytics`, and the rest)

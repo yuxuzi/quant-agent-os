@@ -77,7 +77,11 @@ def test_a1_untried_contract_signals_are_silent_today(funds_root: Path) -> None:
 
     assert len(bench.contract().signals) == 6
     assert report.trials.n == 1
-    assert not any("signal" in text.lower() for text in report.statements)
+    # The candidate's own warnings now reach the statements (finding D-12); none of them, nor any
+    # other statement, says that five of the contract's signals were never tried.
+    assert not any(
+        "never" in text or "not tried" in text or "6 signals" in text for text in report.statements
+    )
 
 
 # A2 jessamine: N = 1 on a noise candidate.
@@ -247,7 +251,7 @@ def test_a5_every_candidate_is_priced_at_the_contract_cost(funds_root: Path) -> 
         assert row.checks["positive_net_at_multiple"] is False
 
 
-def test_a5_a_call_at_another_cost_is_accepted_and_repriced_silently_today(
+def test_a5_a_call_at_another_cost_is_repriced_and_says_so(
     funds_root: Path,
 ) -> None:
     # The contract says 60 bps; this backtest runs at the default 5 bps. The call succeeds and its
@@ -263,3 +267,5 @@ def test_a5_a_call_at_another_cost_is_accepted_and_repriced_silently_today(
     turnover = np.asarray(record.series.turnover)
 
     assert row.mean_net == pytest.approx(float(gross.mean() - turnover.mean() * 60.0 / 10_000))
+    # A-5, fixed for 1.1: the candidate says its call charged 5 bps and was re-costed at 60.
+    assert any("charged 5 bps" in text and "60 bps" in text for text in row.warnings)

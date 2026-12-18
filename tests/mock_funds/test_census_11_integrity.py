@@ -297,7 +297,9 @@ def test_b5_revised_candidate_has_a_new_fingerprint_and_one_candidate(census_roo
     report = bench.report()
     assert report.trials.n == 1 and report.trials.raw_calls == 2
     assert len(report.candidates) == 1
-    assert "revis" not in report.model_dump_json().lower()
+    # B-21, fixed for 1.1: the candidate names the dataset whose versions differ between its calls.
+    (warning,) = [text for text in report.candidates[0].warnings if "different versions" in text]
+    assert f"'{bench.planted}'" in warning and bench.returns not in warning
 
 
 def test_b5_directory_store_reparses_a_rewritten_file(census_root: Path) -> None:

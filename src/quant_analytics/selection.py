@@ -45,6 +45,10 @@ NOT_THE_CANDIDATE = frozenset(
 )
 SHOWN = 20
 """The most candidates and call ids a report lists; the counts are always complete."""
+SMOOTHED = 0.4
+"""Lag-1 autocorrelation of net returns above which a candidate is warned about (finding C-1)."""
+DATA_WARNINGS = ("look like percentages", "look like levels")
+"""A call's warnings that say its returns are not fractions: its candidate fails (finding D-12)."""
 NOT_ADVICE = "A study's report is research on simulated returns, not a recommendation to trade."
 
 
@@ -78,8 +82,15 @@ class Candidate(BaseModel):
     confidence: float | None = Field(description="PSR at N = 1, DSR at N >= 2")
     mean_net: float
     mean_net_at_multiple: float
+    autocorrelation: float | None = Field(
+        default=None, description="Lag-1 autocorrelation of the net returns"
+    )
     checks: dict[str, bool]
     passed: bool
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Its calls' own warnings, and what the report noticed about them",
+    )
 
 
 class Holdout(BaseModel):
@@ -114,6 +125,10 @@ class SelectionReport(BaseModel):
         description="Years of data the best candidate's Sharpe ratio needs to pass at this bar"
     )
     gate_bars: dict[str, float]
+    related_studies: list[str] = Field(
+        default_factory=list,
+        description="Other studies on the same signals and returns, with their tagged calls",
+    )
     scope: str
     operator_statement: str | None
     statements: list[str]
@@ -251,6 +266,7 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
     succeeded = [record for record in counted if record.status == "ok"]
     unattributed: list[str] = []
     latest: dict[str, ToolCallRecord] = {}
+    fingerprints: dict[str, dict[str, set[str]]] = {}
     for record in succeeded:
         named = {_dataset(record.arguments, "signal"), _dataset(record.arguments, "returns")}
         dated = [read for read in record.reads if read.dataset in named]
@@ -261,6 +277,9 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
             unattributed.append(record.call_id)
             continue
         latest[candidate_hash(record)] = record
+        versions = fingerprints.setdefault(candidate_hash(record), {})
+        for read in dated:
+            versions.setdefault(read.dataset, set()).add(read.fingerprint)
     reasons: list[str] = []
     if unattributed:
         reasons.append(
@@ -355,8 +374,19 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
             )
         # An untagged call is not refused at lag 0, but it still counts, so it cannot pass either.
         lag = record.arguments.get("lag", TRADE_LAG)
+        warnings = _candidate_warnings(record, contract.cost_bps, fingerprints.get(key, {}))
+        autocorrelation = _autocorrelation(net)
+        if autocorrelation is not None and autocorrelation > SMOOTHED:
+            warnings.append(
+                f"Its net returns are autocorrelated ({autocorrelation:.2f} at lag 1), as smoothed "
+                "or stale returns are: the Sharpe ratio and its confidence overstate it, and a "
+                "look-ahead can pay at lag 1."
+            )
         checks = {
             "lag_at_least_contract": isinstance(lag, int) and lag >= contract.min_lag,
+            "returns_are_fractions": not any(
+                phrase in warning for warning in warnings for phrase in DATA_WARNINGS
+            ),
             f"{statistic}_at_bar": math.isfinite(confidence)
             and confidence >= gate.sharpe_confidence,
             "positive_net_at_costs": float(net.mean()) > 0.0,
@@ -376,8 +406,10 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
                 confidence=_defined(confidence),
                 mean_net=float(net.mean()),
                 mean_net_at_multiple=float(stressed.mean()),
+                autocorrelation=autocorrelation,
                 checks=checks,
                 passed=all(checks.values()),
+                warnings=warnings,
             )
         )
     candidates.sort(
@@ -404,7 +436,8 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
         + (f", from its first record on {first_record.date()}" if first_record else "")
         + ". Calls a client made elsewhere (its shell, files, or other servers) are not seen."
     )
-    statements = _statements(study, trials, candidates, selected, pbo, years, failed)
+    related = _related_studies(study, store, every)
+    statements = _statements(study, trials, candidates, selected, pbo, years, failed, related)
     return SelectionReport(
         study=study.study_id,
         contract_sha256=study.sha256,
@@ -427,6 +460,7 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
             "cost_bps": contract.cost_bps,
             "benchmark_sharpe": contract.benchmark_sharpe,
         },
+        related_studies=related,
         scope=scope,
         operator_statement=contract.operator_statement,
         statements=statements,
@@ -442,6 +476,7 @@ def _statements(
     pbo: float | None,
     years: float | None,
     failed: list[ToolCallRecord],
+    related: list[str],
 ) -> list[str]:
     bound = " (a lower bound)" if trials.lower_bound else ""
     lines = [
@@ -457,6 +492,7 @@ def _statements(
             f"{chosen.statistic.upper()} {chosen.confidence:.3f}, Sharpe ratio "
             f"{chosen.sharpe_ratio:.2f} net of the contract's costs."
         )
+        lines.extend(f"Candidate {selected[:12]}: {warning}" for warning in chosen.warnings)
     elif candidates:
         best = candidates[0]
         failing = ", ".join(name for name, ok in best.checks.items() if not ok)
@@ -478,8 +514,60 @@ def _statements(
             f"The best candidate's Sharpe ratio would need about {years:.1f} years of data to "
             "pass the contract's bar."
         )
+    if related:
+        lines.append(
+            f"Related studies on the same signals and returns: {', '.join(related)}. Their trials "
+            "are counted separately, and an untagged call on these data counts in each of them."
+        )
     lines.append(NOT_ADVICE)
     return lines
+
+
+def _autocorrelation(values: np.ndarray) -> float | None:
+    """Lag-1 autocorrelation of ``values``, or None below 3 values or with no variation."""
+    if values.size < 3:
+        return None
+    left, right = values[:-1], values[1:]
+    if float(left.std()) == 0.0 or float(right.std()) == 0.0:
+        return None
+    return _defined(float(np.corrcoef(left, right)[0, 1]))
+
+
+def _candidate_warnings(
+    record: ToolCallRecord, cost_bps: float, versions: dict[str, set[str]]
+) -> list[str]:
+    """Its last call's own warnings, a cost other than the contract's, and changed data."""
+    output = record.output or {}
+    warnings = [str(warning) for warning in output.get("warnings", [])]
+    charged = record.arguments.get("cost_bps")
+    if isinstance(charged, int | float) and float(charged) != cost_bps:
+        warnings.append(
+            f"Its call charged {float(charged):g} bps; the report re-costs it at the contract's "
+            f"{cost_bps:g} bps (finding A-5)."
+        )
+    changed = sorted(name for name, seen in versions.items() if len(seen) > 1)
+    if changed:
+        warnings.append(
+            f"Its calls read different versions of {', '.join(repr(name) for name in changed)}: "
+            "the data changed between them, and the candidate is counted once (finding B-21)."
+        )
+    return warnings
+
+
+def _related_studies(study: Study, store: RunStore, records: list[ToolCallRecord]) -> list[str]:
+    """Other studies of the tenant on the same signals and returns, each with its tagged calls."""
+    contract = study.contract
+    related = []
+    for other in store.list_studies(tenant=study.tenant):
+        if other.study_id == study.study_id:
+            continue
+        if other.contract.returns != contract.returns:
+            continue
+        if not set(other.contract.signals) & set(contract.signals):
+            continue
+        tagged = sum(1 for record in records if record.study == other.study_id)
+        related.append(f"'{other.study_id}' ({tagged} tagged calls)")
+    return related
 
 
 def _far() -> datetime:

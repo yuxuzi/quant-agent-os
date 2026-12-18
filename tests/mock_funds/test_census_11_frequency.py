@@ -52,7 +52,7 @@ def _net_sharpe(record: ToolCallRecord, cost_bps: float, periods: int) -> float:
 # C1: ivelmoor, quarterly, 48 bars, 6 assets.
 
 
-def test_c1_ivelmoor_default_gate_selects_the_candidate_named_leak_is_silent_today(
+def test_c1_ivelmoor_default_gate_selects_the_leak_and_warns_of_its_autocorrelation(
     funds_root: Path,
 ) -> None:
     bench = _bench(funds_root, "ivelmoor")
@@ -62,13 +62,16 @@ def test_c1_ivelmoor_default_gate_selects_the_candidate_named_leak_is_silent_tod
     report = bench.report()
 
     # Finding: the look-ahead candidate passes the gate (its lag-1 edge is the smoothing
-    # autocorrelation, see C2). The report names no reason and no warning.
+    # autocorrelation, see C2). C-1, fixed for 1.1 as a warning: the report says so. A Lo-adjusted
+    # Sharpe ratio in the gate is the owner's decision (1.1 step 8).
     assert report.gate == "pass" and report.failed_checks == []
     assert report.selected is not None
     chosen = next(item for item in report.candidates if item.candidate == report.selected)
     assert chosen.signal == bench.leak
     assert chosen.confidence == pytest.approx(0.995, abs=0.01)
     assert report.trials.n == 6 and report.trials.raw_calls == 6
+    assert any("returns are autocorrelated" in text for text in chosen.warnings)
+    assert any("autocorrelated" in text for text in report.statements)
 
 
 def test_c1_ivelmoor_pbo_at_16_and_8_blocks_on_34_shared_bars_is_silent_today(

@@ -39,6 +39,10 @@ Removal is a major release.
 - `run_backtest` and `analyze_signal`: a blank last date alone is a late report, held flat with a
   warning, not a -30% delisting (finding C-8); an instrument with returns on fewer than half of the
   dates is named with its share (finding E-17). No schema changed.
+- `selection_report` (minor): each candidate adds `autocorrelation` and `warnings`, and the check
+  `returns_are_fractions`; the report adds `related_studies` (findings D-12, A-5, B-21, C-1, E-2, E-3).
+- `run_backtest` and `analyze_signal` warn when the returns are autocorrelated (finding C-1). No schema
+  changed.
 
 ## 1.0.9
 

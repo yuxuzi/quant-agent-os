@@ -1,13 +1,13 @@
 {
   "servers": {
     "platform": {
-      "client_only_bytes": 40853,
+      "client_only_bytes": 41271,
       "definition_bytes": 17731,
       "instruction_bytes": 817,
       "tools": 10
     },
     "platform-with-factory": {
-      "client_only_bytes": 45253,
+      "client_only_bytes": 45671,
       "definition_bytes": 18762,
       "instruction_bytes": 1145,
       "tools": 12
@@ -23,8 +23,8 @@
       "skill_bytes": 2458
     },
     "quant-legacy": {
-      "description_bytes": 310,
-      "skill_bytes": 4142
+      "description_bytes": 296,
+      "skill_bytes": 5207
     },
     "quant-research": {
       "description_bytes": 274,
@@ -63,7 +63,7 @@
     "backtest_a_signal": {
       "argument_bytes": 75,
       "calls": 1,
-      "result_bytes": 6588,
+      "result_bytes": 6802,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -120,7 +120,7 @@
     "study_a_signal": {
       "argument_bytes": 63,
       "calls": 2,
-      "result_bytes": 6909,
+      "result_bytes": 7123,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -135,9 +135,9 @@
     "calls": 13,
     "definition_bytes": 17731,
     "instruction_bytes": 817,
-    "result_bytes": 52687,
-    "skill_bytes": 18032,
-    "skill_description_bytes": 1461,
+    "result_bytes": 53115,
+    "skill_bytes": 19097,
+    "skill_description_bytes": 1447,
     "success_rate": 1.0,
     "tools": 10
   }
