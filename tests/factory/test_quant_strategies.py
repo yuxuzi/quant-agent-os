@@ -1,8 +1,8 @@
 """The quant-strategies pack: a strategy store, rendered offline and checked in this environment.
 
-The project's own tests, its CLI, and its served app run here, on the rendered project, against
-this checkout of Quant Toolbox. Its locked install and the full lifecycle (uv sync included) run in
-the opt-in smoke test, `test_factory_smoke`.
+The project's own tests, ruff, its strict mypy, its CLI, and its served app run here, on the
+rendered project, against this checkout of Quant Toolbox. Its locked install and the full lifecycle
+(uv sync included) run in the opt-in smoke test, `test_factory_smoke`.
 """
 
 from __future__ import annotations
@@ -139,6 +139,19 @@ def test_the_projects_own_tests_pass_offline(project: Path) -> None:
     result = _python(project, "-m", "pytest", "-q", "-p", "no:cacheprovider")
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_generated_project_passes_ruff_and_its_format_check(project: Path) -> None:
+    for command in (["check", "."], ["format", "--check", "."]):
+        done = _python(project, "-m", "ruff", *command)
+
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_generated_project_passes_strict_mypy(project: Path) -> None:
+    done = _python(project, "-m", "mypy", PACKAGE, "tests")
+
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_the_project_checks_its_strategies_and_serves_them(project: Path) -> None:

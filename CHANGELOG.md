@@ -64,6 +64,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A `strategy-store` project passes its own lint** (pack `quant-strategies` 1.0.1): its tests import
+  `prices_from_returns` from Quant Toolbox, not through the project's `backtest`, which strict mypy refused, and
+  one test fits ruff's format. `tests/factory` now runs the project's ruff and strict mypy, as it does for
+  `quant-data`. Its own tests passed before, too.
+
 - **Studies say why a gate fails when every backtest failed** (census round 1.1b, L-7, L-8, L-15): the selection
   report's failed checks name `a_candidate_has_a_series`, and a statement quotes the first failed call's error;
   `qaos study holdout` on a study whose backtests all failed quotes that error instead of pointing at a report
