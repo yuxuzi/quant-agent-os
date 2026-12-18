@@ -49,14 +49,17 @@ sdists to the GitHub release. If PyPI publishing is enabled, it uploads both dis
 1. **Check main.** CI is green on every OS and Python version, and
    `uv run python tests/evaluation/agent_efficiency.py` shows no unintended delta.
 2. **Set the version** in `pyproject.toml` and `.claude-plugin/plugin.json`, and the toolbox's in
-   `packages/quant-toolbox/pyproject.toml` with the four pins in the platform's extras. Then run `uv lock`,
+   `packages/quant-toolbox/pyproject.toml` with its pins in the platform's base dependencies and extras. Then run `uv lock`,
    `uv run python scripts/tool_lock.py --update` (every served tool takes the release version, decision 0039), and
    `uv run pytest tests/contract/test_release.py tests/server/test_client_bundles.py`.
 3. **Template packs.** Each pack's `quant_agent_os_source` default names `@vX.Y.Z`. A pack whose files
    differ from its last published version, the default included, gets a new version in its
    `pytemplate-pack.toml` (packs keep their own numbers, not the platform's), so one version is one
-   content. After the tag, publish each changed pack's mirror at that version and list it in one
-   pytemplate-hub pull request.
+   content. Before the tag, push the release candidate's branch and run the hub's check on every pack:
+   `uv run python scripts/pack_lifecycle.py --source git+https://github.com/yuxuzi/quant-agent-os@BRANCH`
+   renders each profile with its defaults and once with each optional component, and runs its lifecycle.
+   After the tag, publish each changed pack's mirror at that version, built from the tagged commit (a
+   commit whose default names the tag), and list it in one pytemplate-hub pull request.
 4. **Changelogs.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`
    (0.1.0's is already dated; correct the date if the tag is later), add a new empty
    `## [Unreleased]` above it, do the same in `packages/quant-toolbox/CHANGELOG.md`, and add the release's section to `docs/tools-changelog.md`.

@@ -48,6 +48,7 @@ virtualenv activation, or make.
 | Harness benchmark, Claude Code target (opt-in; needs the `claude` program and model usage) | `QAOS_BENCHMARK_CLAUDE=1 uv run python tests/benchmark/benchmark.py --target claude-code` |
 | Regenerate client bundles (after changing a skill) | `uv run python scripts/client_bundles.py` |
 | Update the tool lock (after a schema change or a version bump) | `uv run python scripts/tool_lock.py --update` |
+| Check every built-in pack's lifecycle, as the hub does (opt-in; needs network; before a tag) | `uv run python scripts/pack_lifecycle.py --source git+https://github.com/yuxuzi/quant-agent-os@BRANCH` |
 | Update Quant Toolbox's API lock (after an intended API change, with a changelog entry) | `QUANT_TOOLBOX_UPDATE_LOCK=1 uv run pytest packages/quant-toolbox/tests/test_api_lock.py` |
 | Research evaluation | `uv run python tests/research/research_eval.py` (add `--update` to rebaseline) |
 | Team-server smoke test and upgrade drill (need Docker; CI runs them) | `deploy/smoke-test.sh [postgres]`, `deploy/upgrade-test.sh [postgres]` |
