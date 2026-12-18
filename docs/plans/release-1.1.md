@@ -5,7 +5,7 @@ harness. 1.1 also carries what [1.0.4](release-1.0.4.md) leaves for it, and it s
 owner's written decision, from 1.0.4's measurements, that the mapping holds. This plan does not authorize a
 release.
 
-## Where 1.1 stands (2026-12-11)
+## Where 1.1 stands (2026-12-18)
 
 1.0.4 is released (tag `v1.0.4`, 2026-12-09) and merged back into main. The owner took decisions 1–5 below as
 recommended on 2026-12-08, and decision 6 on 2026-12-12. On 2026-12-10 the owner made 1.1 a **milestone release**, tested at 50 mock funds:
@@ -24,20 +24,28 @@ released code go first, in [1.0.6](release-1.0.6.md); step 4 (loop 2's L-7, L-8,
 are step 2b, [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need). Steps 2 and 2b shipped in 1.0.7
 (2026-12-12); [1.0.8](release-1.0.8.md), the comparison and the data-quality pack, shipped on 2026-12-14, and [1.0.9](release-1.0.9.md), the strategy protocol and store, ships before 1.1.
 
+**Since 1.0.9 (2026-12-17).** 1.0.9 shipped and was merged back (#223). Before 1.1's remaining steps, every
+known bug was fixed on main (the owner's choice on 2026-12-17: fixed here, shipped in 1.1, no 1.0.10): an
+argument a tool does not take is refused, a blank last date is a late report, not a delisting, a sparse
+asset is named, and `analyze_risk` reports the weight it left out (#228); the same numbers have one data
+version in every store, and a mapping's check reads CSV headers (#229); the selection report carries its
+candidates' warnings, costs, data versions, autocorrelation, and related studies (step 5's census findings,
+#230). A plain `uv tool install quant-agent-os` runs (#226), and `scripts/pack_lifecycle.py` runs the hub's
+check on every pack before a tag (#227). Left as they are: R5-C2 (`rebalance='Y'` widens an output enum, a
+major change), and CJK in a PDF without a Unicode font (documented; pass `font`).
+
 **What is left, in order, one pull request each:**
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
-| 2 | Steps 4 and 5 of the [quality plan](quant-toolbox-quality-frame.md): `qf.Rules` in TOML, `qf.run`, pandera; new checks for an early end, blanks after a delisting, a stale last row, a late start, and a duplicated column (T-2, T-3, T-4, T-12, T-16); the tutorial chapter, the API lock, decision 0040 | worker | A saved rules file round-trips and `qf.run` gives the same findings as the notebook calls; each planted habit of the 50 funds named |
-| 2b | [Quant Toolbox at 1.1](#quant-toolbox-at-11-what-75-funds-need): identifier changes, missing values written as 0, splits on returns, summary rows and percent text, stale runs cell by cell | worker, then review | `test_census_11c_*.py` flipped where fixed; the API lock and changelog. Done in Quant Toolbox (2026-12-12); the platform's loaders, risk, and mapping key read `Successor` in step 3 |
 | 3 | Loop 1: H2 (`check_dataset`, the mapping's `quality` key) and the onboarding skill of H5; the mapping's date-format key and a weights table (R-4, R-5) | worker, then review | H2's acceptance evidence above; juniper and trevose served through a mapping; the agent-efficiency delta reported |
-| 5 | Open findings: the census's ranked gaps (autocorrelation C-1/C-6, warnings and cost reaching the gate D-12/A-5, related studies E-2/E-3, revisions B-21), a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
+| 5 | Open findings left after #230: a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
 | 5c | [Strategies in studies](#strategies-in-studies): one candidate identity, `{"name", "version", "params"}`, for `run_backtest` and a firm's strategies alike; a `FirmApp` tool returning a `StrategyResult` noted for the ledger; the `quant-strategy` skill's study loop over a store | worker | A study counts a store's strategy and a served backtest in one *N*; the same strategy at a new version is a new candidate; the client sees a summary, never the series; the agent-efficiency delta reported |
 | 5b | [Claude Desktop from `qaos connect`](#claude-desktop-from-qaos-connect): a `claude-desktop` client that prints and, with `--write`, merges the entry into Desktop's own config file | worker | Its tests below; getting started teaches `qaos connect claude-desktop --write`; a changelog entry |
 | 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); `strategy-backtest`'s own portfolio rule is a `Strategy` run by `walk_forward` ([decision 0043](../decisions/0043-a-strategy-protocol.md)); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
 | 7 | C6 again, with a mapping and loop 1, from a clean environment | fund-round | Time and corrections recorded |
-| 8 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe; whether a -100% return is accepted as data | owner | Written decisions |
-| 9 | Release candidate: the census at 75 funds rerun (criterion C11); 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs, mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
+| 8 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1; #230 warns about autocorrelation meanwhile); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe; whether a -100% return is accepted as data | owner | Written decisions |
+| 9 | Release candidate: the census at 75 funds rerun (criterion C11); 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs (`scripts/pack_lifecycle.py` before the tag), mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
 
 ## What a harness means here
 
