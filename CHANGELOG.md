@@ -8,15 +8,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **A strategy protocol in Quant Toolbox** ([1.0.9 plan](docs/plans/release-1.0.9.md)):
-  `quant_toolbox.strategies` makes a firm's strategy a rule from the history up to a bar to target weights, with
-  its name, version, params, limits, and convention. `walk_forward` runs it with the look-ahead cut off by
-  construction and refuses a limit breach by bar, asset, and limit; `target_weights` gives today's weights;
-  `testing.assert_strategy_contract` checks a strategy in one line. Three examples (equal weight, inverse
-  volatility, momentum) with known answers, and tutorial chapter 10.
-
-- **The `quant-strategies` template for `qaos app create`** (1.0.9 plan, P1; [plan](docs/plans/release-1.0.9.md#the-strategy-store-a-pack)): a firm's strategy store, one project in which each strategy is a module with a `STRATEGY` on Quant Toolbox's protocol, listed by hand in `store.py`, checked by `test_contract.py` through `assert_strategy_contract`, written up in `STRATEGIES.md`, and served through `FirmApp` as `list_strategies`, `strategy_weights`, and `strategy_backtest`, with the strategy named by a `Literal` of the store's names. It ships equal weight, inverse volatility, and momentum from Quant Toolbox, and minimum variance and risk parity, the two optimisers, whose scipy dependency stays in the generated project. `template = "quant-strategies"`, `profile = "strategy-store"` (experimental); the `serve` component is on by default. The fictional sample returns make every command and test run offline. Results are research, not orders. Its store takes prepared data through `BUILDERS` (the contract test and the served tools pass a strategy's builder to its rule), refuses a limit the served call breaks as a refusal with the reason, names a repeated column that a returns file holds twice, warns when a rebalance code is coarser than the file, and passes every missing return as NaN, never as zero (1.0.9 findings F-109-S01 to S04 and S06).
-
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the
@@ -88,6 +79,19 @@ All notable changes to this project are documented here. The format follows
   candidate now has a `lag_at_least_contract` check, so a call traded sooner than the contract's `min_lag` counts
   and never passes. A failed gate's statements name the best candidate's failed checks, `gate_bars` shows the
   CSCV `blocks`, and a spent holdout's message reads "The holdout of study 's1' was spent".
+
+## [1.0.9] - 2026-12-17
+
+### Added
+
+- **A strategy protocol in Quant Toolbox** ([1.0.9 plan](docs/plans/release-1.0.9.md)):
+  `quant_toolbox.strategies` makes a firm's strategy a rule from the history up to a bar to target weights, with
+  its name, version, params, limits, and convention. `walk_forward` runs it with the look-ahead cut off by
+  construction and refuses a limit breach by bar, asset, and limit; `target_weights` gives today's weights;
+  `testing.assert_strategy_contract` checks a strategy in one line. Three examples (equal weight, inverse
+  volatility, momentum) with known answers, and tutorial chapter 10.
+
+- **The `quant-strategies` template for `qaos app create`** (1.0.9 plan, P1; [plan](docs/plans/release-1.0.9.md#the-strategy-store-a-pack)): a firm's strategy store, one project in which each strategy is a module with a `STRATEGY` on Quant Toolbox's protocol, listed by hand in `store.py`, checked by `test_contract.py` through `assert_strategy_contract`, written up in `STRATEGIES.md`, and served through `FirmApp` as `list_strategies`, `strategy_weights`, and `strategy_backtest`, with the strategy named by a `Literal` of the store's names. It ships equal weight, inverse volatility, and momentum from Quant Toolbox, and minimum variance and risk parity, the two optimisers, whose scipy dependency stays in the generated project. `template = "quant-strategies"`, `profile = "strategy-store"` (experimental); the `serve` component is on by default. The fictional sample returns make every command and test run offline. Results are research, not orders. Its store takes prepared data through `BUILDERS` (the contract test and the served tools pass a strategy's builder to its rule), refuses a limit the served call breaks as a refusal with the reason, names a repeated column that a returns file holds twice, warns when a rebalance code is coarser than the file, and passes every missing return as NaN, never as zero (1.0.9 findings F-109-S01 to S04 and S06).
 
 ## [1.0.8] - 2026-12-14
 

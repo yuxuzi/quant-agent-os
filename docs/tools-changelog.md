@@ -32,6 +32,13 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.0.9
+
+Every served tool takes 1.0.9 in lockstep with the release
+([decision 0039](decisions/0039-tool-versions-follow-the-release.md)). No schema, permission, or message
+changed, and nothing was removed or renamed: 1.0.9's changes are Quant Toolbox's strategy protocol and the
+`quant-strategies` template, which no served tool calls.
+
 ## 1.0.8
 
 Every served tool takes 1.0.8 in lockstep with the release
