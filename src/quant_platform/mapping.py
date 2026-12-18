@@ -373,15 +373,31 @@ class MappedDatasetStore:
         return sorted(self.mapping.datasets)
 
     def check(self) -> None:
-        """Run ``SELECT 1`` on every source and find every CSV file; raise if one fails."""
+        """Run ``SELECT 1`` on every source, and find every CSV file and its mapped columns.
+
+        Raises `ConnectionError`, `FileNotFoundError`, or `MappingError` (a CSV header without a
+        mapped column, finding R6-C6). A SQL part's columns are checked on its first read: a
+        query's columns cannot be read without running it on every database.
+        """
         for name, engine in self.sources.items():
             try:
                 fetch_rows(engine, "SELECT 1")
             except Exception as error:  # the message names the source only, never the host
                 raise ConnectionError(f"source not answering: {name}") from error
+        parts: dict[str, int] = {}
         for part in self.mapping.parts:
-            if part.path is not None and not part.path.is_file():
+            number = parts[part.table] = parts.get(part.table, 0) + 1
+            if part.path is None:
+                continue
+            if not part.path.is_file():
                 raise FileNotFoundError(f"table {part.table} has no CSV file at {part.path.name}")
+            with part.path.open(encoding="utf-8-sig", newline="") as handle:
+                names = next(csv.reader(handle), [])
+            if missing := [source for source in part.columns.values() if source not in names]:
+                raise MappingError(
+                    f"Table {part.table}, part {number}: the source has no column "
+                    f"{', '.join(repr(m) for m in missing)}; its columns are {', '.join(names)}."
+                )
 
     def validate(self) -> list[str]:
         """Read every table and every dataset; return one message per problem, [] when all is well.
@@ -726,7 +742,7 @@ def _long_csv(dataset_id: str, item: MappedDataset, rows: list[dict[str, Any]], 
     writer.writerow([item.index, *names])
     for label in sorted(grid):
         values = [grid[label].get(name, math.nan) for name in names]
-        writer.writerow([label, *("" if math.isnan(v) else repr(v) for v in values)])
+        writer.writerow([label, *(_cell(v) for v in values)])
     return buffer.getvalue()
 
 
@@ -735,5 +751,13 @@ def _wide_csv(index: str, table: Any) -> str:
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow([index, *table.columns])
     for day, values in zip(table.dates, table.values.tolist(), strict=True):
-        writer.writerow([day.isoformat(), *("" if math.isnan(v) else repr(v) for v in values)])
+        writer.writerow([day.isoformat(), *(_cell(v) for v in values)])
     return buffer.getvalue()
+
+
+def _cell(value: float) -> str:
+    """One number as the platform's other writers write it: shortest-exact, a missing one ``NaN``.
+
+    The same numbers then have the same fingerprint whichever store served them (finding R6-F2).
+    """
+    return "NaN" if math.isnan(value) else repr(value)

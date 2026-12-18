@@ -239,7 +239,7 @@ Run 2026-12-08, about 7 minutes. Tests: `tests/mock_funds/test_sablecroft_round6
 | fof_fund | xfail R6-V1 | xfail R6-V1 |
 | mgr_terms, pm_terms | xfail R6-A1 | xfail R6-A1 |
 
-Served values match the custom store to 1e-12 relative (R6-N1). Tools return the custom output except `data_versions` (R6-F2).
+Served values match the custom store to 1e-12 relative (R6-N1). Tools return the custom output, `data_versions` included since R6-F2's fix.
 
 Lines, effective (raw): SQL mapping 118 (144), CSV mapping 53 (68), glue 85 (103). Custom store: 145 (184), for 32 datasets against the mapping's 13 (SQL).
 
@@ -257,7 +257,7 @@ Lines, effective (raw): SQL mapping 118 (144), CSV mapping 53 (68), glue 85 (103
 | R6-T1 | as_of needs a publication date the views drop | ret_usd uses data cut | fund-only | keep published_date |
 | R6-B1 | ret_best rule holds only because estimates precede finals | untested; EST_DAYS 5 vs lag 15/45 | shared | state the rule |
 | R6-C1 | CSV paths resolve beside the mapping file | glue passes export folder | shared | load_mapping(base=) |
-| R6-F2 | Same numbers, two data versions (NaN vs empty cell) | strict xfail | shared | one convention |
+| R6-F2 | Same numbers, two data versions (NaN vs empty cell) | fixed for 1.1: the mapping writes NaN | shared | one convention |
 | R6-N1 | DuckDB window SUM rounds differently across instances | 409 cells, max 5.6e-17 | shared | tolerance |
 
 Results: pytest 33 passed, 45 xfailed; ruff check and format clean; mypy clean.

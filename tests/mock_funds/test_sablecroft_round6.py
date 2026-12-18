@@ -217,14 +217,10 @@ def test_the_funds_tools_run_on_the_csv_mapping_for_the_datasets_it_serves(
         assert _without_versions(mine.output) == _without_versions(theirs.output)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the fingerprint hashes the CSV text: the custom store writes a missing cell as NaN, "
-    "the mapping writes it empty, so the same numbers have two data versions (R6-F2)",
-)
 def test_the_same_numbers_have_the_same_data_version_in_both_stores(
     custom: SablecroftStore, sql_store: MappedDatasetStore
 ) -> None:
+    """R6-F2, fixed for 1.1: the mapping writes a missing cell as NaN, as the custom store does."""
     assert sql_store.get("ret_est").fingerprint == custom.get("ret_est").fingerprint
 
 
