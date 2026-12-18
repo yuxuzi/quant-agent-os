@@ -39,7 +39,7 @@ that does not depend on the platform.
 
 | Source | Named | It changes when |
 | --- | --- | --- |
-| Built in: `quant-apps`, `quant-baseline`, `agent-tool`, and pytemplate-uv's `bundled` profiles | `quant-apps/risk-monitor` | You upgrade `quant-agent-os` |
+| Built in: `quant-apps`, `quant-baseline`, `quant-data`, `quant-strategies`, `agent-tool`, and pytemplate-uv's `bundled` profiles | `quant-apps/risk-monitor` | You upgrade `quant-agent-os` |
 | Your own pack: a fork of a built-in profile, or any pack directory | The name you registered | You edit it |
 | A git pack, yours or someone else's | The name you registered | Never. It is fetched once at a tag and held to that commit and a digest of its files |
 
@@ -81,6 +81,32 @@ A quant-lab project has bias tests (no look-ahead, a real trade lag, costs that 
 `LIMITATIONS.md`. Optional components are `data-parquet`, `data-database` (PostgreSQL, SQLite, or DuckDB,
 read-only, with a `check-connection` command), and `agent-tools`. A spec can name a connection saved in
 `factory.toml` (`connection = "research-pg"`).
+
+## A data-quality project and a strategy store
+
+Two packs make one project each, beside the stage applications. Both are experimental and pin the Quant Toolbox
+release that generated them.
+
+```bash
+uv run qaos app new data-quality desk-data --defaults        # template quant-data, profile data-quality
+uv run qaos app new strategy-store desk-strategies --defaults  # template quant-strategies, profile strategy-store
+```
+
+- **`quant-data/data-quality`** keeps each delivery a firm receives as a read-only original, fixes a copy into
+  numbered versions with a recorded plan of every change, checks the current version against rules saved in
+  TOML ([decision 0040](../decisions/0040-quality-rules-in-toml.md)), and writes an HTML report and a JSON summary
+  a scheduler can act on (`run`, the nightly job). A version is current only after `promote`. The `compare`
+  component, on by default, compares a firm's file with a vendor's and names the causes of each difference.
+  Notebooks are in an optional dependency group.
+- **`quant-strategies/strategy-store`** holds a firm's strategies on Quant Toolbox's strategy protocol
+  ([decision 0043](../decisions/0043-a-strategy-protocol.md)): each a module with a `STRATEGY` (a rule from the
+  history up to a bar to target weights, with its name, version, parameters, limits, and convention), listed by
+  hand in `store.py`, checked by `test_contract.py` through `assert_strategy_contract`, and written up in
+  `STRATEGIES.md` by `strategies card`. It ships equal weight, inverse volatility, and momentum from Quant
+  Toolbox, and minimum variance and risk parity, whose scipy dependency stays in the project. A limit breach is
+  refused by bar and asset, never clipped. The `serve` component, on by default, serves the store through
+  `FirmApp` as `list_strategies`, `strategy_weights`, and `strategy_backtest`; results are research, not orders.
+  [Analytics tutorial 8](../tutorials/analytics/8-a-strategy-store.md) walks through one.
 
 ## Formulas come from Quant Toolbox
 
