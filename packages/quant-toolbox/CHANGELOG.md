@@ -6,6 +6,12 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`performance.bar_returns` (and so `research.run_backtest`) no longer delists a price blank only on
+  the last bar** (finding C-8): no later bar can tell a late report from a delisting, so that bar
+  returns 0 and nothing exits. A price that stops before the last two bars is a delisting, as before.
+
 ## [1.0.9] - 2026-12-17
 
 ### Added

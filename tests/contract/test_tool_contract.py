@@ -11,7 +11,11 @@ from quant_agent_os.tools import PermissionPolicy
 
 REGISTRY = build_registry()
 EXECUTOR = ToolExecutor(REGISTRY, PermissionPolicy())
-ARGUMENTS = {"series_id": "s", "returns": [0.01, -0.02, 0.03], "periods_per_year": 12}
+SERIES = {"series_id": "s", "returns": [0.01, -0.02, 0.03]}
+ARGUMENTS = {
+    "annualized_return": {**SERIES, "periods_per_year": 12},
+    "max_drawdown": SERIES,
+}
 
 
 @pytest.mark.parametrize("spec", REGISTRY.specs(), ids=lambda spec: spec.name)
@@ -33,8 +37,8 @@ def test_mcp_definitions_mirror_the_registry() -> None:
 
 @pytest.mark.parametrize("name", ["annualized_return", "max_drawdown"])
 def test_mcp_calls_return_exactly_the_direct_result(name: str) -> None:
-    direct = EXECUTOR.execute(ToolCall(tool=name, arguments=ARGUMENTS)).output
-    via_mcp = call_tool(EXECUTOR, name, ARGUMENTS)
+    direct = EXECUTOR.execute(ToolCall(tool=name, arguments=ARGUMENTS[name])).output
+    via_mcp = call_tool(EXECUTOR, name, ARGUMENTS[name])
 
     assert via_mcp["isError"] is False
     assert via_mcp["structuredContent"] == direct

@@ -1067,6 +1067,12 @@
             "title": "Evidence",
             "type": "array"
           },
+          "excluded_weight": {
+            "default": 0.0,
+            "description": "Sum of absolute weights of held assets left out for short history; gross_exposure plus this is the book's gross",
+            "title": "Excluded Weight",
+            "type": "number"
+          },
           "factor_model": {
             "anyOf": [
               {
@@ -1089,6 +1095,7 @@
             ]
           },
           "gross_exposure": {
+            "description": "Sum of absolute weights of the assets in the figures",
             "title": "Gross Exposure",
             "type": "number"
           },

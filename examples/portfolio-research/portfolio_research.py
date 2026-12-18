@@ -29,18 +29,25 @@ def run(config: dict[str, Any]) -> Report:
     """Compute the configured metrics as one recorded run, and return its report."""
     request = config["request"]
     series = config["series"]
+    registry = build_registry()
+    given = {
+        "series_id": series["id"],
+        "returns": series["returns"],
+        "periods_per_year": series["periods_per_year"],
+    }
+    # Each tool gets only the arguments it takes: an argument a tool does not take is refused.
     calls = [
         ToolCall(
             tool=name,
             arguments={
-                "series_id": series["id"],
-                "returns": series["returns"],
-                "periods_per_year": series["periods_per_year"],
+                key: value
+                for key, value in given.items()
+                if name not in registry or key in registry.get(name).input_model.model_fields
             },
         )
         for name in request["metrics"]
     ]
-    with Platform(build_registry()) as platform:
+    with Platform(registry) as platform:
         return platform.report(request["goal"], calls)
 
 

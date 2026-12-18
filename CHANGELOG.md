@@ -69,6 +69,16 @@ All notable changes to this project are documented here. The format follows
   alone and at the release's version, is now a base dependency; its extras (`toolbox`, `analytics`, and the rest)
   still add charts, empyrical, and so on. Serving still needs the `server` extra, as `qaos doctor` says.
 
+- **A tool refuses an argument it does not take** (findings R5-C1, R5-M3): `run_backtest` with a
+  `universe` ran on every name and said nothing; any tool now returns `invalid_input` naming the argument
+  and the ones it takes. A firm's tool whose input model allows extra fields is unchanged.
+- **A blank last date is a late report, not a delisting** (finding C-8): a late private sleeve's empty
+  final row was charged -30% in a backtest, holdout runs included. Quant Toolbox's `bar_returns` now
+  delists only prices that stop before the last two bars; the tools warn about the late report.
+- **A backtest names an asset blank on most dates** (finding E-17), with its share of the dates.
+- **`analyze_risk` says how much weight it left out** (finding L2): `excluded_weight`, beside a
+  `gross_exposure` that covers only the assets in the figures.
+
 - **A `strategy-store` project passes its own checks** (pack `quant-strategies` 1.0.2): its tests import
   `prices_from_returns` from Quant Toolbox, not through the project's `backtest`, which strict mypy refused, and
   one test fits ruff's format; a project made without the `serve` component no longer imports `server` in

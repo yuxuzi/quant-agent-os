@@ -200,7 +200,7 @@ def test_c3_northam_holdout_bars_are_13_of_the_15_window_rows_is_silent_today(
     assert result.statement.count("13 bars") == 1 and "15" not in result.statement
 
 
-def test_c3_northam_holdout_record_warns_of_a_delisting_the_statement_omits_is_silent_today(
+def test_c3_northam_holdout_reads_the_blank_final_row_as_a_late_report(
     funds_root: Path,
 ) -> None:
     bench = _bench(funds_root, "northam")
@@ -215,14 +215,15 @@ def test_c3_northam_holdout_record_warns_of_a_delisting_the_statement_omits_is_s
         datetime.min.replace(tzinfo=UTC), datetime.max.replace(tzinfo=UTC)
     )
     holdout_call = next(call for call in calls if call.call_id == result.call_id)
-    # Finding: the blank final row of NOR007 is read as a delisting: a -30% loss on 2026-09-30.
-    # The holdout is spent, so this cannot be rerun; the statement does not mention it.
-    assert any("NOR007" in w and "-30% once" in w for w in _warnings(holdout_call))
+    # C-8, fixed for 1.1: the blank final row of NOR007 is a late report, held flat on
+    # 2026-09-30, not a -30% delisting charged in the holdout run.
+    warnings = _warnings(holdout_call)
+    assert any("NOR007" in w and "a late report" in w for w in warnings)
+    assert not any("NOR007" in w and "-30% once" in w for w in warnings)
     assert holdout_call.series is not None
-    assert holdout_call.series.gross[-1] < -0.05
-    assert "delist" not in result.statement.lower()
+    assert holdout_call.series.gross[-1] > -0.05
     reread = bench.report()
-    assert reread.holdout.spent is True and "delist" not in reread.holdout.statement.lower()
+    assert reread.holdout.spent is True
 
 
 # C4: saltash, weekly.

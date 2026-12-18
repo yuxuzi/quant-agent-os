@@ -161,6 +161,14 @@ def test_records_carry_provenance_ids_and_a_stable_input_hash() -> None:
     assert first.started_at.tzinfo is not None
 
 
+def test_an_argument_the_tool_does_not_take_is_refused_not_dropped() -> None:
+    # Findings R5-C1 and R5-M3: pydantic ignored it, so the call ran without it and said nothing.
+    record = EXECUTOR.execute(ToolCall(tool="double", arguments={"value": 2, "universe": "x"}))
+
+    assert record.status == "invalid_input"
+    assert record.error == "The tool does not take 'universe'. It takes: value."
+
+
 def test_invalid_input_is_hashed_from_the_raw_arguments() -> None:
     record = EXECUTOR.execute(ToolCall(tool="double", arguments={"value": "x"}))
 
