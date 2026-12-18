@@ -364,7 +364,7 @@ Still not expressible (shared unless marked):
   legend for the codes stays in the fund's code.
 - **R6-C1 (shared), still open.** The zero fill of weights is SQL (`COALESCE` in a cross join); the
   mapping has no fill key. Round 6b repeats it for the benchmark part.
-- **R6-C6 (shared), still open.** `check()` finds a missing source column only on the first read.
+- **R6-C6 (shared), fixed for 1.1 for CSV sources:** `check()` reads each CSV header. Was: `check()` finds a missing source column only on the first read.
 - **R6-C13 (shared), worse.** Each dataset is still one hand-written block (22 served, 2 more added).
   The mapping and the CSV file grew by 29 and 14 effective lines.
 

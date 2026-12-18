@@ -223,12 +223,7 @@ def test_a_column_the_sql_source_lacks_is_refused_naming_table_and_column(
     assert "Table prices" in message and "'usd'" in message and "its columns are" in message
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="check() only pings sources and finds CSV files, so a missing source column is found "
-    "by the first read (finding R6-C6)",
-)
-def test_check_refuses_a_missing_source_column_before_anything_is_read(
+def test_check_refuses_a_missing_source_column_before_anything_is_read(  # R6-C6, fixed for 1.1
     tmp_path: Path, csv_mapping: Path
 ) -> None:
     folder = csv_mapping.parent
@@ -236,7 +231,7 @@ def test_check_refuses_a_missing_source_column_before_anything_is_read(
     text = _mutate(csv_mapping.read_text(encoding="utf-8"), 'value = "value" }', 'value = "usd" }')
     path.write_text(text, encoding="utf-8")
     shutil.copytree(folder / "corvane_csv", tmp_path / "corvane_csv")
-    with pytest.raises(MappingError):
+    with pytest.raises(MappingError, match="the source has no column 'usd'"):
         corvane_mapped.csv_store(path).check()
 
 

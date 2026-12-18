@@ -64,6 +64,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The same numbers have one data version in every store** (finding R6-F2): a mapped dataset wrote a
+  missing cell as an empty field, and a frame or SQL rows as `NaN`, so one table had two fingerprints.
+  A mapping now writes `NaN` too, so a mapped dataset's fingerprint changes once.
+- **`MappedDatasetStore.check()` refuses a CSV source without a mapped column** (finding R6-C6), naming
+  the table, the part, and the column, before anything is served; `qaos mapping check` with it. A SQL
+  source's columns are still checked on its first read.
+
 - **A plain `uv tool install quant-agent-os` runs.** Every `qaos` command failed without an extra, even
   `--version`, because the CLI and the default analytics toolset import Quant Toolbox. Quant Toolbox, with numpy
   alone and at the release's version, is now a base dependency; its extras (`toolbox`, `analytics`, and the rest)
