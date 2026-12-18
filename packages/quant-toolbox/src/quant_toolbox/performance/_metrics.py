@@ -68,9 +68,11 @@ def bar_returns(
 
     Asset returns never look through a missing price: ``returns[t]`` is the return over bar t
     (row 0 is 0); inside a gap it is 0, and on the bar prices resume it is the price over the
-    last known price, minus 1. An asset whose prices stop before the panel ends is delisted:
-    ``exits[t]`` is True on its first missing bar, where ``returns[t]`` is ``delisting_return``,
-    and later bars return 0, as do the bars after a price of 0 (a total loss). ``delisting_return``
+    last known price, minus 1. An asset whose prices stop before the panel's last two bars is
+    delisted: ``exits[t]`` is True on its first missing bar, where ``returns[t]`` is
+    ``delisting_return``, and later bars return 0, as do the bars after a price of 0 (a total
+    loss). A price missing only on the last bar is a late report, not a delisting: that bar
+    returns 0 and nothing exits, since no later bar can tell the two apart. ``delisting_return``
     is one return, or one per asset (column), such as 0 for a future that expires at its last
     settlement and a deal's premium for a cash merger.
     """
@@ -89,7 +91,7 @@ def bar_returns(
     priced &= known != 0.0  # after a total loss there is nothing left to gain or lose: 0
     returns[1:][priced] = values[1:][priced] / known[priced] - 1.0
     final = last_seen[-1]
-    delisted = (final >= 0) & (final < values.shape[0] - 1)
+    delisted = (final >= 0) & (final < values.shape[0] - 2)  # a blank last bar is late, not gone
     for asset in np.nonzero(delisted)[0]:
         returns[final[asset] + 1, asset] = exit_returns[asset]
         exits[final[asset] + 1, asset] = True

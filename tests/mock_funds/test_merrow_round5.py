@@ -202,17 +202,13 @@ def test_the_tool_can_run_a_long_short_book_at_gross_two(catalog: Any) -> None:
     assert out.output["book"]["mean_gross_exposure"] == pytest.approx(2.0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="R5-M3: the tool takes no universe, and an unknown argument is dropped (R5-C1)",
-)
 def test_the_tool_refuses_a_pod_universe_it_cannot_apply(catalog: Any) -> None:
     out = _run(
         catalog, "run_backtest", signal={"dataset": "px_ret"}, returns={"dataset": "px_ret"},
         weighting="long_short", quantiles=5, lag=1, cost_bps=10,
         universe={"dataset": f"w_{POD}"},
     )  # fmt: skip
-    assert out.status != "ok"
+    assert out.status == "invalid_input"  # R5-M3, fixed with R5-C1: refused, not dropped
 
 
 def test_the_tool_signal_must_be_a_served_dataset(catalog: Any) -> None:

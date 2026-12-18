@@ -423,16 +423,18 @@ def test_yelverton_risk_keeps_85_of_1044_dates_when_given_a_frequency_today(
         assert sum(1 for _ in csv.reader(handle)) == 1045  # header and 1044 dates
 
 
-def test_a_missing_last_print_is_read_as_a_delisting_at_yelverton_today(
+def test_a_missing_last_print_is_a_late_report_not_a_delisting_at_yelverton(
     estate: Path, observed: dict[str, dict[str, Observation]]
 ) -> None:
+    """Fixed for 1.1 (C-8): before, each blank last print was 'treated as delisted' at -30%."""
     item = observed["yelverton"]["analyze_signal"]
     assert item.status == "ok", item.error
-    (warning,) = [w for w in item.warnings if "treated as delisted" in w]
+    assert not [w for w in item.warnings if "treated as delisted" in w]
+    (warning,) = [w for w in item.warnings if "a late report" in w]
     named = set(re.search(r"\(([^)]*)\)", warning).group(1).split(", "))  # type: ignore[union-attr]
     blank_last = _blank_last_print(estate / "yelverton" / "yelverton_returns.csv")
     assert named == blank_last and len(named) == 6
-    assert "earns -30% once" in warning
+    assert "not a delisting" in warning
 
 
 def test_a_real_crash_is_asked_about_as_a_real_move_in_the_tear_sheet(

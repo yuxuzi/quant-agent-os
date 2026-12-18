@@ -12,7 +12,8 @@ Conventions, stated in every output:
   most optimistic choice, and is warned about.
 - **Missing values.** A missing signal leaves that instrument out on that date. A missing return
   is no move, and the instrument cannot be traded on that date. An instrument whose returns stop
-  before the last date is treated as delisted and earns ``delisting_return`` once.
+  before the last two dates is treated as delisted and earns ``delisting_return`` once; one blank
+  only on the last date is a late report, held flat, with a warning (finding C-8).
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ MIN_BARS = data.MIN_OBSERVATIONS
 LOOK_AHEAD_IC = 0.3  # a mean rank IC this large at the trade is more often a leak than skill
 TOP_DRAWDOWNS = 3
 MIN_INSTRUMENTS = 30  # below this, cross-sectional ICs and quantile spreads are noise-dominated
+MIN_COVERAGE = 0.5  # an instrument with returns on fewer of the dates is named (finding E-17)
 SLOW_SIGNAL_BARS = 5  # a signal changing less often than this, on average, looks carried forward
 HORIZONS = {252: [1, 5, 21], 52: [1, 4, 13], 12: [1, 3, 12], 4: [1, 2, 4]}
 """Default horizons in bars by periods per year: a day, week, and month; a week, month, and
@@ -64,7 +66,8 @@ SIGNAL_CONVENTIONS = {
     "signal_autocorrelation": "mean rank correlation of the signal with itself one date "
     "earlier; near 1 means low turnover",
     "missing": "a missing signal leaves the instrument out on that date; a missing return is "
-    "no move and no trade; returns that stop before the last date are a delisting",
+    "no move and no trade; returns that stop before the last two dates are a delisting, and a "
+    "blank last date alone is a late report",
 }
 BACKTEST_CONVENTIONS = {
     "returns": SIGNAL_CONVENTIONS["returns"],
@@ -116,14 +119,27 @@ def _defined(value: float) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def _stopped(panel: Panel) -> list[str]:
-    """Instruments whose returns stop before the last date."""
+def _sparse(panel: Panel) -> list[str]:
+    """Instruments with returns on fewer than ``MIN_COVERAGE`` of the dates, each with its share."""
+    covered = np.isfinite(panel.returns).mean(axis=0) if len(panel.dates) else np.zeros(0)
+    return [
+        f"{name} ({share:.0%})"
+        for name, share in zip(panel.instruments, covered, strict=True)
+        if share < MIN_COVERAGE
+    ]
+
+
+def _stopped(panel: Panel, *, by: int = 2) -> list[str]:
+    """Instruments whose returns stop at least ``by`` dates before the last one.
+
+    With ``by`` 2 these are the delistings; with ``by`` 1 a blank last date counts too.
+    """
     valid = np.isfinite(panel.returns)
     last = panel.returns.shape[0] - 1 - np.argmax(valid[::-1], axis=0)
     return [
         name
         for at, name in enumerate(panel.instruments)
-        if valid[:, at].any() and last[at] < panel.returns.shape[0] - 1
+        if valid[:, at].any() and last[at] <= panel.returns.shape[0] - 1 - by
     ]
 
 
@@ -167,6 +183,14 @@ def _common_warnings(panel: Panel, lag: int, delisting_return: float) -> list[st
             f"Only {len(panel.instruments)} instruments; cross-sectional ICs and quantile spreads "
             f"are dominated by noise below {MIN_INSTRUMENTS}."
         )
+    sparse = _sparse(panel)
+    if sparse:
+        warnings.append(
+            f"{len(sparse)} instruments have returns on fewer than {MIN_COVERAGE:.0%} of the "
+            f"{len(panel.dates)} dates: {', '.join(sparse[:10])}"
+            + (" and others" if len(sparse) > 10 else "")
+            + ". They are traded only where they have returns; check that the blanks are real."
+        )
     stopped = _stopped(panel)
     if stopped:
         shown = ", ".join(stopped[:10]) + (" and others" if len(stopped) > 10 else "")
@@ -176,6 +200,13 @@ def _common_warnings(panel: Panel, lag: int, delisting_return: float) -> list[st
             "delisting_return 0 if they are not delistings."
         )
         warnings += _identifier_changes(panel, stopped, delisting_return)
+    late = sorted(set(_stopped(panel, by=1)) - set(stopped))
+    if late:
+        shown = ", ".join(late[:10]) + (" and others" if len(late) > 10 else "")
+        warnings.append(
+            f"No return on the last date for {len(late)} instruments ({shown}): a late report, "
+            "held flat on that date, not a delisting (finding C-8)."
+        )
     return warnings
 
 

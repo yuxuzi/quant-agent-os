@@ -280,6 +280,9 @@ class ToolExecutor:
         if self.access is not None and not permits(self.access, "tool.call", spec.name):
             note_refusal("tool.call", spec.name)
             return record("unknown_tool", error=self._unknown(spec.name))
+        unexpected = _unexpected_arguments(spec.input_model, step.arguments)
+        if unexpected:
+            return record("invalid_input", tool_version=spec.version, error=unexpected)
         try:
             params = spec.input_model.model_validate(step.arguments)
         except ValidationError as error:
@@ -409,6 +412,24 @@ def canonical_sha256(value: Any) -> str:
     """Return the SHA-256 of ``value`` as canonical JSON (sorted keys, no whitespace)."""
     canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _unexpected_arguments(model: type[BaseModel], arguments: dict[str, Any]) -> str | None:
+    """Name the arguments ``model`` does not take, unless it allows extra fields.
+
+    pydantic ignores an unknown field by default, so a call would run without it and say nothing;
+    an argument the tool does not take is refused instead (findings R5-C1, R5-M3).
+    """
+    if model.model_config.get("extra") == "allow":
+        return None
+    known = {name for name in model.model_fields} | {
+        field.alias for field in model.model_fields.values() if field.alias
+    }
+    unknown = sorted(set(arguments) - known)
+    if not unknown:
+        return None
+    names = ", ".join(f"'{name}'" for name in unknown)
+    return f"The tool does not take {names}. It takes: {', '.join(sorted(model.model_fields))}."
 
 
 def _brief(error: ValidationError) -> str:

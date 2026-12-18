@@ -28,7 +28,7 @@ HABITS = {"reverse_split", "ticker_chain", "ticker_overlap", "holiday_zeros", "r
 # Measured. Planted Sharpe as built, and with this round's habits removed (polperro also without
 # its fat finger, which refuses the whole study; see test_polperro_fat_finger_...).
 SHARPE_AS_BUILT = {
-    "aldwincle": 21.3033,
+    "aldwincle": 22.7556,  # 21.3033 before C-8: ALD022's blank last row was charged -30%
     "fotheringhay": 26.1925,
     "kersey": 27.9492,
     "polperro": 17.9546,
@@ -37,7 +37,7 @@ SHARPE_AS_BUILT = {
     "buckden": 20.4977,
 }
 SHARPE_NO_HABITS = {
-    "aldwincle": 23.2087,
+    "aldwincle": 24.3220,  # 23.2087 before C-8
     "fotheringhay": 26.2752,
     "kersey": 28.1402,
     "polperro": 19.1088,
@@ -223,13 +223,17 @@ def test_wendens_reverse_split_is_named_as_a_split_in_every_text(
 def test_aldwincle_ticker_chain_reads_as_two_delistings_and_moves_the_sharpe_today(
     built: Path, studies: dict[str, Study]
 ) -> None:
-    """Three ids stop early, each 'treated as delisted and earns -30% once'; it moves Sharpe."""
+    """Two ids stop early, each 'treated as delisted and earns -30% once'; it moves Sharpe.
+
+    A third, ALD022, is blank only on the last row: a late report since C-8, not a delisting.
+    """
     bench, records = studies["aldwincle"].bench, studies["aldwincle"].records
     texts = _warnings_of(records[bench.planted])
     stop = [t for t in texts if "Returns stop before the last date" in t]
 
     assert len(stop) == 1
-    assert "for 3 instruments (ALD022, ALD039, ALD039N)" in stop[0]
+    assert "for 2 instruments (ALD039, ALD039N)" in stop[0]
+    assert any("ALD022" in t and "a late report" in t for t in texts)
     assert "is treated as delisted and earns -30% once" in stop[0]
     # A separate bench, so the study's six counted calls stay six.
     probe = StudyBench(_study_spec("aldwincle"), built, runs=MemoryRunStore())
@@ -239,7 +243,7 @@ def test_aldwincle_ticker_chain_reads_as_two_delistings_and_moves_the_sharpe_tod
     assert no_delisting.series is not None
     shifted = _planted_sharpe_of(probe, no_delisting)
     assert shifted == pytest.approx(24.1346, abs=0.0001)
-    assert shifted / SHARPE_AS_BUILT["aldwincle"] - 1 == pytest.approx(0.1328, abs=0.001)
+    assert shifted / SHARPE_AS_BUILT["aldwincle"] - 1 == pytest.approx(0.0606, abs=0.001)
 
 
 @pytest.mark.parametrize("slug", ["fotheringhay", "buckden"])

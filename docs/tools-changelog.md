@@ -30,7 +30,15 @@ Removal is a major release.
 
 ## Unreleased
 
-Nothing yet.
+- **Every tool refuses an argument it does not take** (findings R5-C1, R5-M3). A call that named one,
+  such as `universe` on `run_backtest`, ran without it and said nothing; it is now `invalid_input`,
+  naming the argument and the ones the tool takes. A firm's own tool is refused the same way unless its
+  input model allows extra fields. No schema changed.
+- `analyze_risk` adds `excluded_weight` to its output (minor): the absolute weight of held assets left
+  out for short history, so `gross_exposure` plus it is the book's gross (finding L2).
+- `run_backtest` and `analyze_signal`: a blank last date alone is a late report, held flat with a
+  warning, not a -30% delisting (finding C-8); an instrument with returns on fewer than half of the
+  dates is named with its share (finding E-17). No schema changed.
 
 ## 1.0.9
 

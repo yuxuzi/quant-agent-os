@@ -230,29 +230,27 @@ def test_the_fund_book_is_smaller_than_the_tool_book_because_the_tool_has_no_uni
     assert fund_positions == pytest.approx(20.0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="R5-C1: an unknown argument (universe) is dropped silently; the book runs unrestricted",
-)
 def test_an_argument_the_tool_does_not_take_is_refused_not_dropped(catalog: Any) -> None:
     out = _run(
         catalog, "run_backtest", signal={"dataset": "scores_quality"}, returns=RET,
         cost_bps=10, weighting="long_only", quantiles=5, lag=1, rebalance="M",
         universe={"dataset": "adv_usd"},
     )  # fmt: skip
-    assert out.status != "ok"
+    assert out.status == "invalid_input"
+    assert "does not take 'universe'" in (out.error or "")
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="R5-C2: the tool refuses rebalance='Y' although rebalance_dates takes Y",
+    reason="R5-C2: the tool refuses rebalance='Y' although rebalance_dates takes Y; adding Y to "
+    "the output's enum is a major change (decision 0035), so it waits for a major release",
 )
 def test_the_tool_offers_an_annual_rebalance(catalog: Any) -> None:
     out = _run(
         catalog, "run_backtest", signal={"dataset": "scores_quality"}, returns=RET,
         cost_bps=10, weighting="long_only", quantiles=5, lag=1, rebalance="Y",
     )  # fmt: skip
-    assert out.status == "ok"
+    assert out.status != "invalid_input", out.error
 
 
 def test_the_seven_percent_cap_never_binds_on_the_equal_weight_tool_book(catalog: Any) -> None:
@@ -329,8 +327,9 @@ def test_a_cash_merger_held_through_its_last_price_earns_minus_thirty_percent(
 
 def test_a_delisting_return_can_be_given_per_name() -> None:
     # R5-C6, fixed in 1.0.2: a cash merger pays its premium while another name takes -30%.
-    prices = np.array([[1.0, 1.0], [1.1, 1.2], [np.nan, 1.3]])
-    weights = np.array([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]])
+    # The first name stops two bars before the end: a blank last bar alone is a late report (C-8).
+    prices = np.array([[1.0, 1.0], [1.1, 1.2], [np.nan, 1.3], [np.nan, 1.3]])
+    weights = np.full((4, 2), 0.5)
     res = run_backtest(prices, weights, cost_bps=0.0, lag=0, delisting_return=np.array([0.1, -0.3]))
     # Only the first name exits; the second is still priced and earns 1.3 / 1.2 - 1.
     assert res.gross[2] == pytest.approx(0.5 * 0.1 + 0.5 * (1.3 / 1.2 - 1.0))

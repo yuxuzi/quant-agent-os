@@ -1064,6 +1064,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         calendar: list[date] | None = None
         weights_from: str | None = None
         serial: str | None = None
+        excluded = 0.0
         if params.weights_ref is not None:
             weights, weights_from, notes = resolver.weights(params.weights_ref)
         elif params.weights is not None:
@@ -1075,7 +1076,9 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
                 raise ValueError(
                     "Pass assets and factors the same way: both values or both references."
                 )
+            held = weights
             weights, short = resolver.with_history(assets.dataset, weights)
+            excluded = sum(abs(weight) for name, weight in held.items() if name not in weights)
             notes = [*notes, *short]
             references = {
                 f"asset:{name}": ColumnRef(dataset=assets.dataset, column=name) for name in weights
@@ -1132,6 +1135,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         contexts, stale = resolver.context(params.as_of)
         return output.model_copy(
             update={
+                "excluded_weight": excluded,
                 "historical_stress": stress,
                 "historical_stress_note": stress_note,
                 "factor_model": model,

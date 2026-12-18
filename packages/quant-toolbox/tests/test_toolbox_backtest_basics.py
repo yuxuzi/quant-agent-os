@@ -360,11 +360,11 @@ def test_prices_from_returns_refuses_a_single_series() -> None:
 
 def test_a_delisting_return_per_asset_closes_each_exit_at_its_own_return() -> None:
     # Both names stop after bar 1: a future at its last settlement (0) and a cash deal (+5%).
-    prices = np.array([[1.0, 1.0], [1.1, 1.2], [NAN, NAN]])
+    prices = np.array([[1.0, 1.0], [1.1, 1.2], [NAN, NAN], [NAN, NAN]])
 
     returns, exits = bar_returns(prices, np.array([0.0, 0.05]))
     result = run_backtest(
-        prices, np.full((3, 2), 0.5), cost_bps=0.0, lag=0, delisting_return=np.array([0.0, 0.05])
+        prices, np.full((4, 2), 0.5), cost_bps=0.0, lag=0, delisting_return=np.array([0.0, 0.05])
     )
 
     np.testing.assert_allclose(returns[2], [0.0, 0.05])
@@ -372,6 +372,16 @@ def test_a_delisting_return_per_asset_closes_each_exit_at_its_own_return() -> No
     # The book trades back to 0.5 each at bar 1's close, so bar 2 earns half of each exit return.
     assert result.gross[2] == pytest.approx(0.5 * 0.0 + 0.5 * 0.05)
     assert result.forced_exits[2] == 2.0
+
+
+def test_a_price_blank_only_on_the_last_bar_is_a_late_report_not_a_delisting() -> None:
+    # Finding C-8: a late private sleeve's blank final row was charged -30% as a delisting.
+    prices = np.array([[1.0, 1.0], [1.1, 1.2], [NAN, 1.3]])
+
+    returns, exits = bar_returns(prices, -0.3)
+
+    np.testing.assert_allclose(returns[2], [0.0, 1.3 / 1.2 - 1.0])
+    assert not exits.any()
 
 
 def test_a_delisting_return_of_the_wrong_shape_or_not_finite_is_refused() -> None:

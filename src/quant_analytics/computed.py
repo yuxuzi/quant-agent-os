@@ -268,8 +268,15 @@ class RiskOutput(BaseModel):
     periods: int
     periods_per_year: int
     volatility: float
-    gross_exposure: float
+    gross_exposure: float = Field(
+        description="Sum of absolute weights of the assets in the figures"
+    )
     net_exposure: float
+    excluded_weight: float = Field(
+        default=0.0,
+        description="Sum of absolute weights of held assets left out for short history; "
+        "gross_exposure plus this is the book's gross",
+    )
     diversification_ratio: float | None
     parametric_var: float | None = None
     parametric_expected_shortfall: float | None = None
