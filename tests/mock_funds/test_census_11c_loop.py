@@ -200,8 +200,11 @@ def test_split_is_named_as_a_split_to_check_against_corporate_actions(
     bench, records = studies[slug].bench, studies[slug].records
     texts = _warnings(records[bench.planted]) + bench.report().statements
 
+    own = [t for t in _warnings(records[bench.planted]) if "robust standard deviations" in t]
     outlier = [t for t in texts if "robust standard deviations from its median" in t]
-    assert len(outlier) == 1
+    assert len(own) == 1
+    # Since D-12's fix, the report's statements repeat a selected candidate's own warnings.
+    assert all(t == own[0] or t.endswith(own[0]) for t in outlier)
     assert re.search(
         r"-(4[89]|5\d)\.\d\d% on 20\d\d-\d\d-\d\d is the size of an unadjusted 2-for-1 split",
         outlier[0],
