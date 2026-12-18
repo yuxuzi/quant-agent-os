@@ -135,20 +135,30 @@ def test_a_project_without_serve_has_no_server(project_without_serve: Path) -> N
     assert '"quant-agent-os",' not in pyproject  # no dependency line, so no import
 
 
-def test_the_projects_own_tests_pass_offline(project: Path) -> None:
+@pytest.mark.parametrize("which", ["project", "project_without_serve"])
+def test_the_projects_own_tests_pass_offline(which: str, request: pytest.FixtureRequest) -> None:
+    project = request.getfixturevalue(which)
     result = _python(project, "-m", "pytest", "-q", "-p", "no:cacheprovider")
 
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_the_generated_project_passes_ruff_and_its_format_check(project: Path) -> None:
+@pytest.mark.parametrize("which", ["project", "project_without_serve"])
+def test_the_generated_project_passes_ruff_and_its_format_check(
+    which: str, request: pytest.FixtureRequest
+) -> None:
+    project = request.getfixturevalue(which)
     for command in (["check", "."], ["format", "--check", "."]):
         done = _python(project, "-m", "ruff", *command)
 
         assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_the_generated_project_passes_strict_mypy(project: Path) -> None:
+@pytest.mark.parametrize("which", ["project", "project_without_serve"])
+def test_the_generated_project_passes_strict_mypy(
+    which: str, request: pytest.FixtureRequest
+) -> None:
+    project = request.getfixturevalue(which)
     done = _python(project, "-m", "mypy", PACKAGE, "tests")
 
     assert done.returncode == 0, done.stdout + done.stderr

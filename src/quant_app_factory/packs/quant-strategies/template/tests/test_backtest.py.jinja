@@ -6,18 +6,20 @@ BUILDERS for each test, so the project's own strategies stay as they ship.
 
 from __future__ import annotations
 
-from dataclasses import replace
-from pathlib import Path
+{% if 'serve' in components %}from dataclasses import replace
+{% endif %}from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 from quant_toolbox.research import prices_from_returns
-from quant_toolbox.strategies import History, LimitError, Limits, Strategy
-from quant_toolbox.testing import assert_strategy_contract
+{% if 'serve' in components %}from quant_toolbox.strategies import History, LimitError, Limits, Strategy
+{% else %}from quant_toolbox.strategies import History, Limits, Strategy
+{% endif %}from quant_toolbox.testing import assert_strategy_contract
 
-from {{ package_name }} import backtest, server
-from {{ package_name }}.strategies.equal_weight import STRATEGY as EQUAL_WEIGHT
+{% if 'serve' in components %}from {{ package_name }} import backtest, server
+{% else %}from {{ package_name }} import backtest
+{% endif %}from {{ package_name }}.strategies.equal_weight import STRATEGY as EQUAL_WEIGHT
 
 SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample_returns.csv"
 
@@ -139,12 +141,12 @@ def test_the_daily_code_on_a_daily_file_says_nothing_about_the_calendar() -> Non
 # ------------------------------------------------------------ bad rebalance codes are refused
 
 
-def test_a_bad_rebalance_code_is_refused_by_the_served_tool() -> None:
+{% if 'serve' in components %}def test_a_bad_rebalance_code_is_refused_by_the_served_tool() -> None:
     with pytest.raises(backtest.RebalanceCodeError, match="rebalance must be one of D, W, M, Q"):
         server.strategy_backtest(EQUAL_WEIGHT.name, _daily_returns(), rebalance="X")
 
 
-# ------------------------------------------------------------ prepared data (F-109-S01)
+{% endif %}# ------------------------------------------------------------ prepared data (F-109-S01)
 
 
 def test_a_strategy_with_a_builder_passes_the_contract_with_it(prepared: None) -> None:
@@ -156,7 +158,7 @@ def test_a_leaking_builder_is_refused_by_the_contract_as_a_look_ahead() -> None:
         assert_strategy_contract(TREND, extra=leaking_builder)
 
 
-def test_a_prepared_strategy_is_served_by_both_tools(prepared: None) -> None:
+{% if 'serve' in components %}def test_a_prepared_strategy_is_served_by_both_tools(prepared: None) -> None:
     returns = _daily_returns(bars=120)
 
     weights = server.strategy_weights(TREND.name, returns)
@@ -168,11 +170,11 @@ def test_a_prepared_strategy_is_served_by_both_tools(prepared: None) -> None:
     assert summary.decisions > 0
 
 
-def test_a_builder_is_used_only_for_the_strategy_it_names(prepared: None) -> None:
+{% endif %}def test_a_builder_is_used_only_for_the_strategy_it_names(prepared: None) -> None:
     assert backtest._prepared(EQUAL_WEIGHT, np.ones((5, 2))) is None
     panels = backtest._prepared(TREND, np.full((30, 2), 0.01))
     assert panels is not None and panels["trend"].shape == (30, 2)
-
+{% if 'serve' in components %}
 
 # ------------------------------------------------------------ served refusals
 
@@ -192,3 +194,4 @@ def test_a_limit_the_served_call_breaks_is_refused_with_its_reason(
 
     with pytest.raises(LimitError, match="has no group"):
         server.strategy_weights(capped.name, _daily_returns())
+{% endif %}
