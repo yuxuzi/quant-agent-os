@@ -240,11 +240,12 @@ def test_ulverston_analyze_performance_warns_on_percent_and_sharpe_is_scale_free
     )
 
 
-def test_varley_percent_copy_passes_the_gate_with_only_a_warning_on_the_record(
+def test_varley_percent_copy_fails_the_gate_on_the_records_percent_warning(
     census: Path,
 ) -> None:
     # Varley's daily losses are small, so no value is at or below -1 after x100 and the
-    # backtest accepts the series; the percent warning sits on the record, and the gate passes.
+    # backtest accepts the series. D-12, fixed for 1.1: the record's percent warning reaches the
+    # report, and the candidate fails `returns_are_fractions`.
     bench = StudyBench(FUNDS["varley"], census, runs=MemoryRunStore())
     bench.register("s1", returns="varley_returns_pct")
 
@@ -254,6 +255,9 @@ def test_varley_percent_copy_passes_the_gate_with_only_a_warning_on_the_record(
     warnings = (record.output or {}).get("warnings", [])
     assert any("look like percentages" in text for text in warnings)
     report = bench.report()
-    assert report.gate == "pass" and report.failed_checks == []
-    assert report.candidates[0].sharpe_ratio is not None
-    assert report.candidates[0].sharpe_ratio > 2.9  # decimal returns give about 2.53 here
+    (candidate,) = report.candidates
+    assert report.gate == "fail" and report.selected is None
+    assert candidate.checks["returns_are_fractions"] is False
+    assert any("look like percentages" in text for text in candidate.warnings)
+    assert candidate.sharpe_ratio is not None
+    assert candidate.sharpe_ratio > 2.9  # decimal returns give about 2.53 here

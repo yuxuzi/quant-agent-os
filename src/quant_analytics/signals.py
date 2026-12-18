@@ -167,12 +167,38 @@ def _identifier_changes(panel: Panel, stopped: list[str], delisting_return: floa
     return warnings
 
 
+SMOOTHED = 0.4  # median lag-1 autocorrelation of the returns above which they read as smoothed
+MIN_SMOOTHING = 24  # returns an instrument needs before its autocorrelation is read
+
+
+def _smoothing_warning(panel: Panel) -> list[str]:
+    """A warning when the instruments' returns are autocorrelated, as smoothed marks are.
+
+    A look-ahead, or plain momentum, then pays at lag 1, and the Sharpe ratio overstates the
+    risk-adjusted return (finding C-1).
+    """
+    values = []
+    for column in panel.returns.T:
+        pairs = np.column_stack([column[:-1], column[1:]])
+        pairs = pairs[np.isfinite(pairs).all(axis=1)]
+        if len(pairs) >= MIN_SMOOTHING and float(np.min(pairs.std(axis=0))) > 0.0:
+            values.append(float(np.corrcoef(pairs.T)[0, 1]))
+    if not values or float(np.median(values)) <= SMOOTHED:
+        return []
+    return [
+        f"The returns are autocorrelated (median {float(np.median(values)):.2f} at lag 1 over "
+        f"{len(values)} instruments), as smoothed or stale marks are: a look-ahead or plain "
+        "momentum pays at lag 1, and the Sharpe ratio overstates the risk-adjusted return."
+    ]
+
+
 def _common_warnings(panel: Panel, lag: int, delisting_return: float) -> list[str]:
     warnings: list[str] = []
     finite = panel.returns[np.isfinite(panel.returns)]
     # The percent threshold follows the dates' frequency (census: daily returns filed in percent).
     periods = infer_periods_per_year(list(panel.dates)) if len(panel.dates) > 1 else None
     warnings += data.percent_like("the returns", finite.tolist(), periods_per_year=periods)
+    warnings += _smoothing_warning(panel)
     if lag == 0:
         warnings.append(
             "lag is 0: trades happen on the signal's own close, which assumes the signal and the "

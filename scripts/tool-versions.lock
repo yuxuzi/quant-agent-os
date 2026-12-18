@@ -4723,6 +4723,19 @@
                 "title": "Arguments",
                 "type": "object"
               },
+              "autocorrelation": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Lag-1 autocorrelation of the net returns",
+                "title": "Autocorrelation"
+              },
               "bars": {
                 "title": "Bars",
                 "type": "integer"
@@ -4796,6 +4809,14 @@
                 ],
                 "title": "Statistic",
                 "type": "string"
+              },
+              "warnings": {
+                "description": "Its calls' own warnings, and what the report noticed about them",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Warnings",
+                "type": "array"
               }
             },
             "required": [
@@ -5128,6 +5149,14 @@
           "pbo_note": {
             "title": "Pbo Note",
             "type": "string"
+          },
+          "related_studies": {
+            "description": "Other studies on the same signals and returns, with their tagged calls",
+            "items": {
+              "type": "string"
+            },
+            "title": "Related Studies",
+            "type": "array"
           },
           "scope": {
             "title": "Scope",

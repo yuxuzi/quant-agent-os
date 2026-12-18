@@ -95,8 +95,8 @@ def test_a_changed_contract_is_refused_as_a_new_study(census_root: Path) -> None
     assert bench.report("s1").contract_sha256 == bench.contract("s1").sha256()
 
 
-def test_related_study_trials_are_not_reported_together_is_silent_today(census_root: Path) -> None:
-    # docs/plans/release-1.1.md: "trials of related studies are reported together".
+def test_related_study_trials_are_reported_together(census_root: Path) -> None:
+    # docs/plans/release-1.1.md: "trials of related studies are reported together" (E-2, fixed).
     bench = _bench(census_root, "farrowgate", MemoryRunStore())
     bench.register("s1")
     bench.backtest(bench.planted)
@@ -107,11 +107,12 @@ def test_related_study_trials_are_not_reported_together_is_silent_today(census_r
 
     s2 = bench.report("s2")
 
-    assert s2.trials.n == 2 and s2.trials.raw_calls == 2  # s1's tagged calls are not counted
-    assert not any("s1" in text for text in [*s2.statements, s2.scope])  # and not mentioned
+    assert s2.trials.n == 2 and s2.trials.raw_calls == 2  # s1's calls are still not counted
+    assert s2.related_studies == ["'s1' (2 tagged calls)"]
+    assert any("Related studies" in text and "'s1'" in text for text in s2.statements)
 
 
-def test_an_untagged_call_counts_in_every_study_on_its_signal_is_silent_today(
+def test_an_untagged_call_counts_in_every_study_on_its_signal_and_says_so(
     census_root: Path,
 ) -> None:
     bench = _bench(census_root, "farrowgate", MemoryRunStore())
@@ -128,6 +129,9 @@ def test_an_untagged_call_counts_in_every_study_on_its_signal_is_silent_today(
     s1, s2 = bench.report("s1"), bench.report("s2")
     assert s1.trials.raw_calls == 3 and s2.trials.raw_calls == 3  # one call, two studies
     assert s2.trials.n == 2  # same spec hash, so no new distinct candidate
+    # E-3, fixed for 1.1: each report names the other study and says untagged calls count in both.
+    assert any("counts in each of them" in text and "'s1'" in text for text in s2.statements)
+    assert any("counts in each of them" in text and "'s2'" in text for text in s1.statements)
 
 
 # E2 glenhollow: the commands end to end with CliRunner.
