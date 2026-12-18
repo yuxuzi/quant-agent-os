@@ -64,6 +64,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A plain `uv tool install quant-agent-os` runs.** Every `qaos` command failed without an extra, even
+  `--version`, because the CLI and the default analytics toolset import Quant Toolbox. Quant Toolbox, with numpy
+  alone and at the release's version, is now a base dependency; its extras (`toolbox`, `analytics`, and the rest)
+  still add charts, empyrical, and so on. Serving still needs the `server` extra, as `qaos doctor` says.
+
 - **A `strategy-store` project passes its own checks** (pack `quant-strategies` 1.0.2): its tests import
   `prices_from_returns` from Quant Toolbox, not through the project's `backtest`, which strict mypy refused, and
   one test fits ruff's format; a project made without the `serve` component no longer imports `server` in

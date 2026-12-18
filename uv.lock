@@ -2803,6 +2803,7 @@ source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "quant-toolbox" },
     { name = "rich" },
     { name = "typer" },
 ]
@@ -2901,6 +2902,7 @@ requires-dist = [
     { name = "quant-agent-os", extras = ["analytics", "excel", "factory", "interactive", "parquet", "pdf", "postgres", "server", "sql"], marker = "extra == 'all'" },
     { name = "quant-agent-os", extras = ["api", "mcp"], marker = "extra == 'server'" },
     { name = "quant-agent-os", extras = ["toolbox", "empyrical"], marker = "extra == 'analytics'" },
+    { name = "quant-toolbox", editable = "packages/quant-toolbox" },
     { name = "quant-toolbox", extras = ["charts"], marker = "extra == 'toolbox'", editable = "packages/quant-toolbox" },
     { name = "quant-toolbox", extras = ["empyrical"], marker = "extra == 'empyrical'", editable = "packages/quant-toolbox" },
     { name = "quant-toolbox", extras = ["excel"], marker = "extra == 'excel'", editable = "packages/quant-toolbox" },

@@ -25,10 +25,12 @@ def test_the_wheel_holds_all_five_import_names() -> None:
     }
 
 
-def test_the_base_install_stays_light_for_generated_projects() -> None:
-    assert sorted(item.split(">")[0] for item in _project()["dependencies"]) == [
+def test_the_base_install_stays_light_and_runs_qaos() -> None:
+    """A plain install runs `qaos` and the default analytics: Quant Toolbox with numpy alone."""
+    assert sorted(re.split(r"[<>=]", item)[0] for item in _project()["dependencies"]) == [
         "pydantic",
         "pydantic-settings",
+        "quant-toolbox",
         "rich",
         "typer",
     ]
@@ -62,14 +64,15 @@ def _toolbox() -> dict[str, Any]:
 
 def test_the_platform_pins_the_toolbox_version_it_is_released_with() -> None:
     version = _toolbox()["version"]
+    groups = {"base": _project()["dependencies"], **_project()["optional-dependencies"]}
     pins = {
-        extra: requirement
-        for extra, requirements in _project()["optional-dependencies"].items()
+        group: requirement
+        for group, requirements in groups.items()
         for requirement in requirements
         if requirement.startswith("quant-toolbox")
     }
 
-    assert set(pins) == {"toolbox", "interactive", "excel", "empyrical", "pdf", "sql"}
+    assert set(pins) == {"base", "toolbox", "interactive", "excel", "empyrical", "pdf", "sql"}
     assert all(requirement.endswith(f"=={version}") for requirement in pins.values()), pins
 
 
