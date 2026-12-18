@@ -24,6 +24,9 @@ classifiers = [
 dependencies = [
     "pydantic>=2.7",
     "pydantic-settings>=2.4",
+    # Quant Toolbox with numpy alone, at this release's version: `qaos` and the default analytics
+    # toolset import it, so a plain install runs. Its extras below add charts, empyrical, and so on.
+    "quant-toolbox==1.0.9",
     "rich>=13.7",
     "typer>=0.12",
 ]
