@@ -1,13 +1,13 @@
 {
   "servers": {
     "platform": {
-      "client_only_bytes": 44625,
+      "client_only_bytes": 44761,
       "definition_bytes": 19115,
       "instruction_bytes": 817,
       "tools": 11
     },
     "platform-with-factory": {
-      "client_only_bytes": 49025,
+      "client_only_bytes": 49161,
       "definition_bytes": 20146,
       "instruction_bytes": 1145,
       "tools": 13
@@ -43,7 +43,7 @@
     "analyze_a_series": {
       "argument_bytes": 102,
       "calls": 2,
-      "result_bytes": 9660,
+      "result_bytes": 9674,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -55,7 +55,7 @@
     "analyze_portfolio_risk": {
       "argument_bytes": 123,
       "calls": 2,
-      "result_bytes": 4784,
+      "result_bytes": 4798,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -124,7 +124,7 @@
     "study_a_signal": {
       "argument_bytes": 63,
       "calls": 2,
-      "result_bytes": 7174,
+      "result_bytes": 7188,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -139,7 +139,7 @@
     "calls": 13,
     "definition_bytes": 19115,
     "instruction_bytes": 817,
-    "result_bytes": 53190,
+    "result_bytes": 53232,
     "skill_bytes": 21644,
     "skill_description_bytes": 1731,
     "success_rate": 1.0,
