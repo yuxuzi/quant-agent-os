@@ -300,9 +300,15 @@ def test_a_missing_extra_is_named_in_full(monkeypatch: pytest.MonkeyPatch) -> No
 DESKTOP_ENV = {"COLUMNS": "1000"}
 
 
+def _home_is(monkeypatch: pytest.MonkeyPatch, home: Path) -> None:
+    """Make ``home`` the user's home on every OS: Path.home() reads USERPROFILE on Windows."""
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+
 def _desktop_on(monkeypatch: pytest.MonkeyPatch, home: Path, platform: str) -> Path:
     """Run as ``platform`` with ``home`` as the user's home; return Desktop's config file."""
-    monkeypatch.setenv("HOME", str(home))
+    _home_is(monkeypatch, home)
     monkeypatch.setattr(
         onboarding, "sys", SimpleNamespace(platform=platform, stdout=sys.stdout, stderr=sys.stderr)
     )
@@ -312,7 +318,7 @@ def _desktop_on(monkeypatch: pytest.MonkeyPatch, home: Path, platform: str) -> P
 
 
 def test_desktop_path_per_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
+    _home_is(monkeypatch, tmp_path)
     mac = onboarding.desktop_config_path("darwin", {})
     windows = onboarding.desktop_config_path("win32", {"APPDATA": r"C:\Users\me\AppData\Roaming"})
 
