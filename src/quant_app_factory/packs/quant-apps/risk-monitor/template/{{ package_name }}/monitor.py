@@ -10,6 +10,7 @@ from typing import Any
 
 from quant_toolbox import audit
 from quant_toolbox.data import Table, TableError, demo_book, load_cross_section, load_table
+from quant_toolbox.quality import Kind, Subject, run_checks
 from quant_toolbox.report import Document, TextBlock, render_html, render_markdown, to_dict
 
 from . import __version__
@@ -40,7 +41,20 @@ def open_view(
     prices_table = load_table(base / settings.prices, LOADERS) if settings.prices else None
     table = read_positions(positions or base / settings.positions, prices_table, as_of)
     groups_map = load_groups(base / settings.groups) if settings.groups else None
-    return build_view(table, settings, prices=prices_table, groups=groups_map, as_of=as_of)
+    view = build_view(table, settings, prices=prices_table, groups=groups_map, as_of=as_of)
+    if prices_table is not None:
+        view.notes.extend(quality_notes("prices", prices_table, "prices"))
+    return view
+
+
+def quality_notes(name: str, table: Table, kind: Kind) -> list[str]:
+    """Quant Toolbox's quality findings on ``table``: each message once, ten shown and a count."""
+    found = run_checks(Subject.from_table(name, table, kind))
+    messages = list(dict.fromkeys(finding.message for finding in found.findings))
+    notes = messages[:10]
+    if len(messages) > 10:
+        notes.append(f"{len(messages) - 10} more quality findings on {name} are not shown.")
+    return notes
 
 
 _DATE_CELL = re.compile(r"\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\s*")

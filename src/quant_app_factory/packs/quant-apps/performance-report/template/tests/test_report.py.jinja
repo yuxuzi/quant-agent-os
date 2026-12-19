@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 from quant_toolbox.data import Table, TableError, demo_returns, infer_frequency
+from quant_toolbox.quality import Subject, run_checks
 from quant_toolbox.report import Column, TableBlock
 from typer.testing import CliRunner
 
@@ -18,7 +19,13 @@ from {{ package_name }}.cli import app
 from {{ package_name }}.context import Context
 from {{ package_name }}.firm.sections import SECTIONS as FIRM_SECTIONS
 from {{ package_name }}.reconcile import reconcile
-from {{ package_name }}.reporting import build_context, build_document, check_data, load_returns
+from {{ package_name }}.reporting import (
+    build_context,
+    build_document,
+    check_data,
+    load_returns,
+    quality_notes,
+)
 from {{ package_name }}.settings import (
     ExcelSource,
     ReferenceSource,
@@ -140,6 +147,18 @@ def test_data_notes_report_gaps_late_starts_and_large_moves() -> None:
     assert "A has 1 missing" in joined
     assert "B starts 2024-02-29" in joined
     assert "C has 1 moves" in joined
+
+
+def test_a_quality_finding_is_a_data_note_and_a_clean_file_adds_none() -> None:
+    clean = demo_returns()
+    values = clean.values.copy()
+    values[:, 0] *= 100  # the first book in percent points, read as fractions
+    planted = Table(clean.dates, clean.columns, values)
+
+    found = run_checks(Subject.from_table("returns", planted, "returns"))
+    assert found.findings
+    assert found.findings[0].message in check_data(planted)
+    assert quality_notes("returns", clean, "returns") == []
 
 
 def test_percent_returns_are_converted_and_impossible_returns_refused(tmp_path: Path) -> None:
@@ -362,8 +381,9 @@ def test_a_last_date_more_than_two_periods_before_the_as_of_date_is_noted() -> N
     context = build_context(_returns(_period_ends(12, 1)), Settings(), dt.date(2025, 5, 31))
 
     assert context.data_notes == [
+        "A is 0.01 on all 12 rows with a value, so it may be a placeholder, not live data.",
         "The last date is 2024-12-31, 151 days (5.0 periods) before the as-of date 2025-05-31. "
-        "The figures stop at 2024-12-31."
+        "The figures stop at 2024-12-31.",
     ]
 
 

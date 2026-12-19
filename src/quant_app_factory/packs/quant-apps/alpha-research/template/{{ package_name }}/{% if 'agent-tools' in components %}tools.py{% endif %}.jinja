@@ -59,11 +59,12 @@ def evaluate_signal(params: SignalInput) -> ResultsOutput:
     if parameters.data is None:
         raise ValueError("config.toml sets no data; set data to a price file or demo.")
     chosen = parameters.updated(**params.model_dump())
-    results = run_study(open_panel(parameters.data, base), chosen)
+    notes: list[str] = []
+    results = run_study(open_panel(parameters.data, base, notes), chosen)
     warnings = ["The data is a synthetic random walk."] if parameters.data == "demo" else []
     return ResultsOutput(
         results={key: value for key, value in results.items() if key != "series"},
-        warnings=warnings,
+        warnings=warnings + notes,
     )
 
 

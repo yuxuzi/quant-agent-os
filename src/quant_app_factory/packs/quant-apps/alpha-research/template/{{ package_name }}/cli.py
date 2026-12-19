@@ -71,9 +71,10 @@ def study(
     config: ConfigOption = None,
 ) -> None:
     """Evaluate a signal: information coefficients, decay, and quantile spreads."""
+    notes: list[str] = []
     try:
         parameters, base = _chosen(config, prices, signal, signal_file)
-        panel = open_source(parameters, base)
+        panel = open_source(parameters, base, notes)
         results = run_study(panel, parameters)
         folder = save_run(
             RESULTS, results, parameters=parameters, fingerprint=panel.fingerprint(), label=label
@@ -81,6 +82,8 @@ def study(
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error
     typer.echo(f"Wrote {folder}")
+    for note in notes:
+        typer.echo(note)
     if parameters.returns is None and (parameters.data or "demo") == "demo":
         typer.echo("These are synthetic demo prices: a random walk, where no signal has an edge.")
     metrics = results["metrics"]
@@ -97,9 +100,10 @@ def export(
     config: ConfigOption = None,
 ) -> None:
     """Write a signal's scores as a file the strategy-backtest application reads."""
+    notes: list[str] = []
     try:
         parameters, base = _chosen(config, prices, signal, None)
-        panel = open_source(parameters, base)
+        panel = open_source(parameters, base, notes)
         scores, chosen, name = signal_for(panel, parameters)
         table = Table(panel.dates, panel.assets, np.asarray(scores, dtype=np.float64))
         save_table(
@@ -111,6 +115,8 @@ def export(
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error
     typer.echo(f"Wrote {out}")
+    for note in notes:
+        typer.echo(note)
 
 
 @app.command("check-signal")
@@ -120,12 +126,15 @@ def check_signal(
     config: ConfigOption = None,
 ) -> None:
     """Test a signal for look-ahead: its scores must not change when later prices go away."""
+    notes: list[str] = []
     try:
         parameters, base = _settings(config, prices)
-        panel = open_source(parameters, base)
+        panel = open_source(parameters, base, notes)
         bad = look_ahead_bars(name, panel.prices)
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error
+    for note in notes:
+        typer.echo(note)
     if bad:
         raise _fail(f"{name} looks ahead: its values change at bar {bad[0]}.")
     typer.echo(f"{name}: no look-ahead found in prices.")

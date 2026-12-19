@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from quant_toolbox.data import Table
+from quant_toolbox.quality import Subject, run_checks
 
 from {{ package_name }}.data import DataError, load_prices, parse_date
 
@@ -34,6 +36,30 @@ def test_a_wide_csv_loads_with_missing_prices_as_nan(tmp_path: Path) -> None:
     assert panel.assets == ["AAA", "BBB"]
     assert panel.dates[0] == dt.date(2024, 1, 2)
     assert np.isnan(panel.prices[1, 1])
+
+
+def test_a_quality_finding_is_noted_and_a_clean_file_adds_none(tmp_path: Path) -> None:
+    days = [f"2024-01-{day:02d}" for day in range(2, 30)]
+    moves = [(round(100 + 0.3 * day, 2), round(50 + 0.2 * day, 2)) for day in range(2, 30)]
+    clean = tmp_path / "clean.csv"
+    stuck = tmp_path / "stuck.csv"
+    clean.write_text(
+        "date,AAA,BBB\n" + "\n".join(f"{d},{a},{b}" for d, (a, b) in zip(days, moves)) + "\n"
+    )
+    stuck.write_text(  # AAA never moves: a stale feed
+        "date,AAA,BBB\n" + "\n".join(f"{d},100,{b}" for d, (_, b) in zip(days, moves)) + "\n"
+    )
+
+    notes: list[str] = []
+    panel = load_prices(stuck, notes)
+    prices = Table(panel.dates, panel.assets, panel.prices)
+    found = run_checks(Subject.from_table("stuck.csv", prices, "prices"))
+    assert found.findings
+    assert found.findings[0].message in notes
+
+    clean_notes: list[str] = []
+    load_prices(clean, clean_notes)
+    assert clean_notes == []
 
 
 def test_dates_sort_as_dates_not_as_text(tmp_path: Path) -> None:

@@ -253,10 +253,11 @@ def _research(
     results: Path,
     **flags: Any,
 ) -> None:
+    notes: list[str] = []
     try:
         parameters, base = _parameters(config, flags)
         parameters = _with_source(source, parameters)
-        panel, parameters = _panel(parameters, base)
+        panel, parameters = _panel(parameters, base, notes)
         research = {"study": run_study, "backtest": run, "walk-forward": run_walk_forward}
         outcome = research[kind](panel, parameters)
         folder = save_run(
@@ -272,6 +273,8 @@ def _research(
     except SQLAlchemyError as error:
         raise _database_failure(error, "Cannot read prices from the database") from error
 {%- endif %}
+    for note in notes:
+        typer.echo(note)
     typer.echo(f"Wrote {folder}")
     typer.echo(_headline(outcome))
 
@@ -353,16 +356,21 @@ def _headline(results: dict[str, Any]) -> str:
     )
 
 
-def _panel(parameters: Parameters, base: Path) -> tuple[Panel, Parameters]:
-    """The panel, and the parameters with a file's path made absolute for the run's record."""
+def _panel(
+    parameters: Parameters, base: Path, notes: list[str]
+) -> tuple[Panel, Parameters]:
+    """The panel, and the parameters with a file's path made absolute for the run's record.
+
+    The file's quality findings are added to ``notes``.
+    """
     if parameters.returns is not None:
         returns = str((base / parameters.returns).resolve())
-        return open_returns(Path(returns)), parameters.updated(returns=returns)
+        return open_returns(Path(returns), notes), parameters.updated(returns=returns)
     assert parameters.data is not None
     source = parameters.data
     if source not in {"demo", "database"}:
         source = str((base / source).resolve())
-    return open_panel(source), parameters.updated(data=source)
+    return open_panel(source, Path(), notes), parameters.updated(data=source)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ from quant_toolbox.data import (
     return_notes,
 )
 from quant_toolbox.data.excel import read_workbook
+from quant_toolbox.quality import Kind, Subject, run_checks
 from quant_toolbox.report import Document, TextBlock, render_html, render_markdown, to_dict
 from quant_toolbox.report.excel import write_workbook
 
@@ -217,8 +218,18 @@ def _periods_statement(periods: Frequency, how: str) -> str:
 
 
 def check_data(table: Table) -> list[str]:
-    """Report gaps inside each book's history and unusually large moves."""
-    return return_notes(table)
+    """Report gaps inside each book's history, unusually large moves, and quality findings."""
+    return return_notes(table) + quality_notes("returns", table, "returns")
+
+
+def quality_notes(name: str, table: Table, kind: Kind) -> list[str]:
+    """Quant Toolbox's quality findings on ``table``: each message once, ten shown and a count."""
+    found = run_checks(Subject.from_table(name, table, kind))
+    messages = list(dict.fromkeys(finding.message for finding in found.findings))
+    notes = messages[:10]
+    if len(messages) > 10:
+        notes.append(f"{len(messages) - 10} more quality findings on {name} are not shown.")
+    return notes
 
 
 def build_document(context: Context, tearsheet: str | None = None) -> Document:

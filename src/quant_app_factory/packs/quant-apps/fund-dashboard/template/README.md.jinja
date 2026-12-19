@@ -32,6 +32,9 @@ its line.
 Set `benchmark = "Index"` to compare against a column instead of showing it as a book. `positions`
 has the same shape as weights of NAV and turns on the exposure panel.
 
+Your returns are checked with Quant Toolbox's quality checks, and their findings are reported in
+the page's data notes.
+
 `serve` checks the files every few seconds and rebuilds the page only when one changes; an open
 page reloads every `refresh_seconds`. A failed rebuild, such as a half-written file, keeps the last
 good page and says why. It listens on 127.0.0.1 only: to share the page, copy `index.html`, which

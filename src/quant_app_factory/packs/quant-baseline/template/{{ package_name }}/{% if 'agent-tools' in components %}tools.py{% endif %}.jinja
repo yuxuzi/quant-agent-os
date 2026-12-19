@@ -71,12 +71,13 @@ def _research(params: SignalInput, research: Any) -> ResultsOutput:
     if parameters.data is None and parameters.returns is None:
         raise ValueError("config.toml sets no data; set data to a price file or demo, or returns.")
     chosen = parameters.updated(**params.model_dump())
-    results = research(open_source(parameters, base), chosen)
+    notes: list[str] = []
+    results = research(open_source(parameters, base, notes), chosen)
     demo = parameters.returns is None and parameters.data == "demo"
     warnings = ["The data is a synthetic random walk."] if demo else []
     return ResultsOutput(
         results={key: value for key, value in results.items() if key != "series"},
-        warnings=warnings,
+        warnings=warnings + notes,
     )
 
 

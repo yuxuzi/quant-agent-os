@@ -480,7 +480,10 @@ def test_wendens_reverse_split_is_named_as_a_split(
     assert "WEN002 has 1 return(s) more than 40 robust standard deviations" in notes
     assert "906.89% on 2022-12-15 is the size of an unadjusted 10-for-1 split" in notes
     assert "check the corporate actions" in notes
-    assert "a percent among fractions" not in notes
+    # 1.1's quality check words a far-off value as a real move or a mistyped one; for WEN002 it must
+    # still name the split in the same line, never leave the percent reading alone.
+    percent = [line for line in notes.splitlines() if "WEN002" in line and "percent" in line]
+    assert all("split" in line for line in percent), percent
 
 
 @pytest.mark.parametrize("slug", SIX)
