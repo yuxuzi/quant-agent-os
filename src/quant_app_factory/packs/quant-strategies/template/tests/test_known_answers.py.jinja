@@ -19,7 +19,7 @@ def _history(returns: np.ndarray) -> History:
     assets = tuple(f"A{i}" for i in range(returns.shape[1]))
     return History(
         returns=returns,
-        prices=np.cumprod(1.0 + returns, axis=0),
+        prices=np.cumprod(1.0 + returns, axis=0, dtype=np.float64),
         assets=assets,
         held=np.zeros(returns.shape[1]),
     )
