@@ -40,12 +40,15 @@ trevose are served through a mapping. Two limits found: the dataset store refuse
 before any tool reads them (the refusal names the fix), and a passing gate says the fixes did what they claim,
 not that they are right (Corvane's flat cash returns pass a stale-to-missing gate that would be wrong).
 
+**Step 5c is done** (2026-12-18, [strategies in studies](#strategies-in-studies)): a store's strategy and a
+served backtest count in one *N* under one identity, and decision 7 is accepted. Left from it: `qaos study
+holdout` runs only `run_backtest` candidates, so a store's holdout run is the user's, through the firm's server.
+
 **What is left, in order, one pull request each:**
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
 | 5 | Open findings left after #230: a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
-| 5c | [Strategies in studies](#strategies-in-studies): one candidate identity, `{"name", "version", "params"}`, for `run_backtest` and a firm's strategies alike; a `FirmApp` tool returning a `StrategyResult` noted for the ledger; the `quant-strategy` skill's study loop over a store | worker | A study counts a store's strategy and a served backtest in one *N*; the same strategy at a new version is a new candidate; the client sees a summary, never the series; the agent-efficiency delta reported |
 | 5b | [Claude Desktop from `qaos connect`](#claude-desktop-from-qaos-connect): a `claude-desktop` client that prints and, with `--write`, merges the entry into Desktop's own config file | worker | Its tests below; getting started teaches `qaos connect claude-desktop --write`; a changelog entry |
 | 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); `strategy-backtest`'s own portfolio rule is a `Strategy` run by `walk_forward` ([decision 0043](../decisions/0043-a-strategy-protocol.md)); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
 | 7 | C6 again, with a mapping and loop 1, from a clean environment | fund-round | Time and corrections recorded |
@@ -315,7 +318,7 @@ authorization.
    changes only its own entry, and it keeps a backup. The alternative is printing only, as now. The owner
    accepted the recommendation on 2026-12-12.
 7. **One meaning of "strategy" ([decision 0043](../decisions/0043-a-strategy-protocol.md)).** Recommend
-   accepting it, with step 5c: one candidate identity, a firm's `StrategyResult` noted for the ledger, and
+   accepting it, with step 5c (accepted 2026-12-18, when the owner started step 5c): one candidate identity, a firm's `StrategyResult` noted for the ledger, and
    `strategy-backtest`'s rule as a `Strategy`. The alternative keeps two hashes and waits for a `FirmApp`
    flag after 1.1, as the 1.0.9 plan first said.
 

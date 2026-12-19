@@ -232,7 +232,7 @@ def test_the_study_refuses_counts_gates_and_opens_its_holdout_once_as_shown(
     assert_shown("7-is-the-best-one-real.md", output)
     assert "  Backtests in study revision-score, 2021-01-04 to 2024-06-28, at 10 bp:" in output
 
-    best = "72be869d84b62668736e13a2562a2302929443cd2bf522a347d920ec3730de07"
+    best = "c1b4e9ff2ac41e92f1ec6ee95c30e8549e0afac90251f4b420da1ce028085636"
     opened = qaos("study", "holdout", "revision-score", "--candidate", best, "--by", "cio")
     assert opened.split(" {")[0] in doc
     again = CliRunner().invoke(app, ["study", "holdout", "revision-score", "--candidate", best])

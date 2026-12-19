@@ -25,7 +25,7 @@ from quant_agent_os.runs import (
 from quant_agent_os.runtime import ToolCall, ToolExecutor
 from quant_agent_os.tenancy import DEFAULT_TENANT
 from quant_agent_os.tools import PermissionPolicy
-from quant_analytics.selection import NOT_ADVICE, NOT_THE_CANDIDATE, candidate_hash, spec_hash
+from quant_analytics.selection import NOT_ADVICE, NOT_THE_CANDIDATE, candidate_hash
 from quant_analytics.tools import analytics_tools
 
 
@@ -72,9 +72,24 @@ def register_study(
     return study
 
 
-def _candidate_arguments(store: RunStore, study: Study, candidate: str) -> dict[str, Any]:
-    """Return the arguments of the study's backtest with spec hash ``candidate``."""
+def _candidate(store: RunStore, study: Study, candidate: str) -> tuple[str, dict[str, Any]]:
+    """Return the full spec hash and the arguments of the study's backtest ``candidate``."""
     calls = store.list_calls(datetime.min.replace(tzinfo=UTC), datetime.max.replace(tzinfo=UTC))
+    firm = {
+        candidate_hash(record)
+        for record in calls
+        if record.study == study.study_id
+        and record.series is not None
+        and record.series.candidate is not None
+        and record.series.candidate.startswith(candidate)
+    }
+    if firm:
+        raise StudyError(
+            f"Candidate {candidate} is a firm's strategy, served by the firm's own server; "
+            "`qaos study holdout` runs only run_backtest candidates in this version. Run the "
+            "strategy once over the holdout window through the firm's tool instead, and record "
+            "that you did."
+        )
     matches = [
         record
         for record in calls
@@ -106,7 +121,9 @@ def _candidate_arguments(store: RunStore, study: Study, candidate: str) -> dict[
         raise StudyError(
             f"Candidate {candidate} matches {len(hashes)} candidates; give more of it."
         )
-    return {k: v for k, v in matches[-1].arguments.items() if k not in NOT_THE_CANDIDATE}
+    chosen = matches[-1]
+    arguments = {k: v for k, v in chosen.arguments.items() if k not in NOT_THE_CANDIDATE}
+    return candidate_hash(chosen), arguments
 
 
 def open_holdout(
@@ -127,8 +144,7 @@ def open_holdout(
     study = store.get_study(study_id, tenant=tenant)
     if study is None:
         raise StudyError(f"No study '{study_id}' is registered in this run store.")
-    arguments = _candidate_arguments(store, study, candidate)
-    full = spec_hash("run_backtest", arguments)
+    full, arguments = _candidate(store, study, candidate)
     receipt = HoldoutReceipt(
         study=study_id,
         tenant=tenant,

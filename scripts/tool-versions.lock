@@ -5132,6 +5132,7 @@
                 "title": "Sharpe Ratio"
               },
               "signal": {
+                "description": "The signal it trades, or a firm's strategy and its version",
                 "title": "Signal",
                 "type": "string"
               },

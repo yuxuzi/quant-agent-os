@@ -11,14 +11,14 @@ from __future__ import annotations
 
 import csv
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 from quant_toolbox.research import prices_from_returns
-from quant_toolbox.strategies import Strategy, target_weights, walk_forward
+from quant_toolbox.strategies import Strategy, StrategyResult, target_weights, walk_forward
 
 from .store import BUILDERS, STORE, names
 
@@ -170,41 +170,54 @@ def weights_of(name: str, returns: pd.DataFrame) -> WeightsSummary:
     )
 
 
-def backtest_of(
+def run_of(
     name: str, returns: pd.DataFrame, *, cost_bps: float = 5.0, rebalance: str = "M"
-) -> BacktestSummary:
-    """Walk ``name`` forward over ``returns``, rebalancing on each ``rebalance`` period's close."""
+) -> StrategyResult:
+    """Walk ``name`` forward over ``returns``, rebalancing on each ``rebalance`` period's close.
+
+    The result keeps the series and the bar dates, so a server can note it for a study; its
+    warnings include the store's own, on the calendar and on missing returns.
+    """
     strategy = find(name)
     flags = rebalance_flags(returns.index, rebalance)
     values = returns.to_numpy(dtype=np.float64)
     result = walk_forward(
         strategy,
         values,
+        dates=[day.date() for day in pd.DatetimeIndex(returns.index)],
         assets=[str(column) for column in returns.columns],
         rebalance=flags,
         cost_bps=cost_bps,
         extra=_prepared(strategy, values),
     )
+    warnings = [
+        *_calendar_warning(returns.index, rebalance, len(result.decisions)),
+        *_missing_warnings(returns),
+        *result.warnings,
+    ]
+    return replace(result, warnings=warnings)
+
+
+def backtest_of(
+    name: str, returns: pd.DataFrame, *, cost_bps: float = 5.0, rebalance: str = "M"
+) -> BacktestSummary:
+    """`run_of`'s totals: what the command line prints."""
+    result = run_of(name, returns, cost_bps=cost_bps, rebalance=rebalance)
     net = np.nan_to_num(result.backtest.net, nan=0.0)
     turnover = result.backtest.turnover
-    decisions = len(result.decisions)
     return BacktestSummary(
-        strategy=strategy.name,
-        version=strategy.version,
+        strategy=result.name,
+        version=result.version,
         spec_hash=result.spec_hash,
         bars=int(returns.shape[0]),
-        decisions=decisions,
+        decisions=len(result.decisions),
         rebalance=rebalance,
         cost_bps=float(cost_bps),
         total_return=float(np.prod(1.0 + net) - 1.0),
         mean_turnover=float(np.nanmean(turnover)) if turnover.size else 0.0,
         total_costs=float(np.nansum(result.backtest.costs)),
         conventions=result.conventions,
-        warnings=[
-            *_calendar_warning(returns.index, rebalance, decisions),
-            *_missing_warnings(returns),
-            *result.warnings,
-        ],
+        warnings=result.warnings,
     )
 
 

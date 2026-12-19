@@ -20,6 +20,9 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   and `weight` required, `portfolio` and `date` optional, keyed by `(portfolio, instrument, date)`. `validate`
   checks a table's key over the key columns it has, so an undated weights table is keyed by instrument; for
   the other six tables, whose key columns are all required, nothing changes.
+- **`strategies.StrategyResult` names its strategy and lag** (1.1 plan, step 5c): `name`, `version`, and
+  `lag`, set by `walk_forward`, so a ledger can name a candidate and check its trade lag from the result
+  alone. They have defaults, so code that builds a `StrategyResult` keeps working.
 
 ### Fixed
 
