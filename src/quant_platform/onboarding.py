@@ -6,7 +6,9 @@ import importlib.util
 import json
 import os
 import shutil
-from collections.abc import Callable
+import sys
+import tempfile
+from collections.abc import Callable, Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
@@ -30,6 +32,7 @@ from quant_research.infrastructure.store_common import StoreError
 
 SAMPLE = Path(__file__).parent / "sample"
 SERVER_NAME = "quant-agent-os"
+DESKTOP_FILE = "claude_desktop_config.json"
 # Each extra, the module that shows it is installed, and what is lost without it.
 EXTRAS = {
     "server": ("mcp", "`qaos serve` cannot run"),
@@ -45,17 +48,37 @@ class Client(StrEnum):
     """Clients `qaos connect` knows how to configure."""
 
     CLAUDE = "claude"
+    CLAUDE_DESKTOP = "claude-desktop"
     CURSOR = "cursor"
     VSCODE = "vscode"
 
 
 def client_config_path(client: Client) -> Path:
-    """Return where ``client`` reads a project's MCP configuration, relative to the project."""
+    """Return where ``client`` reads a project's MCP configuration, relative to the project.
+
+    Claude Desktop has no project file: its file is in the user's application data, see
+    ``desktop_config_path``. The name here is that file's name.
+    """
     return {
         Client.CLAUDE: Path(".mcp.json"),
+        Client.CLAUDE_DESKTOP: Path(DESKTOP_FILE),
         Client.CURSOR: Path(".cursor") / "mcp.json",
         Client.VSCODE: Path(".vscode") / "mcp.json",
     }[client]
+
+
+def desktop_config_path(
+    platform: str = sys.platform, environ: Mapping[str, str] = os.environ
+) -> Path | None:
+    """Return Claude Desktop's config file on ``platform``, or None where it cannot be found.
+
+    macOS keeps it in the user's Application Support folder; Windows in ``%APPDATA%``.
+    """
+    if platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Claude" / DESKTOP_FILE
+    if platform == "win32" and environ.get("APPDATA"):
+        return Path(environ["APPDATA"]) / "Claude" / DESKTOP_FILE
+    return None
 
 
 def server_entry(client: Client, command: str = "qaos", home: str | None = None) -> dict[str, Any]:
@@ -72,20 +95,103 @@ def _servers_key(client: Client) -> str:
     return "servers" if client is Client.VSCODE else "mcpServers"
 
 
+def _load_config(path: Path, key: str) -> dict[str, Any]:
+    """Return the JSON object in ``path`` (empty if missing), or raise if it cannot be updated."""
+    config = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    if not isinstance(config, dict) or not isinstance(config.get(key, {}), dict):
+        raise ValueError("expected a JSON object")
+    return config
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """Replace ``path`` with ``text`` through a temporary file in the same folder."""
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if path.exists():
+            shutil.copymode(path, name)
+        os.replace(name, path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+
+
+def _connect_desktop(write: bool) -> None:
+    """Print Claude Desktop's entry, or merge it into Desktop's own config file with --write."""
+    command = shutil.which("qaos") or "qaos"
+    # Desktop starts servers without the user's shell, so the home is always written, absolute.
+    entry = server_entry(Client.CLAUDE_DESKTOP, command, os.path.abspath(home_dir()))
+    if not write:
+        typer.echo(json.dumps({"mcpServers": {SERVER_NAME: entry}}, indent=2))
+        errors.print(
+            "Merge this into claude_desktop_config.json (macOS and Windows), "
+            "or run again with --write on macOS or Windows."
+        )
+        return
+    path = desktop_config_path(sys.platform, os.environ)
+    if path is None:
+        errors.print(
+            "[red]error:[/red] --write needs macOS or Windows: Claude Desktop runs only there, "
+            "and its config folder is not known elsewhere. Nothing was changed."
+        )
+        raise typer.Exit(1)
+    try:
+        config = _load_config(path, "mcpServers")
+    except (OSError, ValueError) as error:
+        errors.print(
+            f"[red]error:[/red] cannot update {escape(str(path))}: {escape(str(error))}. "
+            "Nothing was changed."
+        )
+        raise typer.Exit(1) from error
+    existed = path.exists()
+    backup = path.with_name(path.name + ".bak")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if existed:
+        shutil.copy2(path, backup)
+    config.setdefault("mcpServers", {})[SERVER_NAME] = entry
+    _write_atomic(path, json.dumps(config, indent=2) + "\n")
+    kept = (
+        f"the previous file is in {escape(str(backup))}" if existed else "no earlier file existed"
+    )
+    console.print(
+        f"Wrote {SERVER_NAME} to {escape(str(path))}; {kept}. "
+        "Quit Claude Desktop fully (Cmd+Q on macOS) and reopen it, since it reads this file "
+        "only when it starts."
+    )
+
+
 def connect(
     client: Annotated[Client, typer.Argument(help="The client to configure.")],
     write: Annotated[
         bool, typer.Option("--write", help="Write the project's config file, not just print it.")
     ] = False,
     project: Annotated[
-        Path, typer.Option("--project", help="The project directory that holds the config file.")
-    ] = Path("."),
+        Path | None,
+        typer.Option(
+            "--project",
+            help="The project directory that holds the config file (not for claude-desktop).",
+        ),
+    ] = None,
 ) -> None:
     """Print a client's MCP configuration for this server, or write it with --write.
 
     Writing keeps the file's other servers and replaces only this one. Clients that start
     servers with a short PATH need the full command path, so that is what it uses.
+    claude-desktop writes Desktop's own config file in the user's application data instead of a
+    project file, so --project is refused for it.
     """
+    if client is Client.CLAUDE_DESKTOP:
+        if project is not None:
+            raise typer.BadParameter(
+                "Claude Desktop reads one file in the user's application data, so --project "
+                "does not apply to it.",
+                param_hint="--project",
+            )
+        _connect_desktop(write)
+        return
     command = shutil.which("qaos") or "qaos"
     key = _servers_key(client)
     entry = server_entry(client, command, os.environ.get("QUANT_AGENT_OS_HOME"))
@@ -93,11 +199,9 @@ def connect(
         typer.echo(json.dumps({key: {SERVER_NAME: entry}}, indent=2))
         errors.print(f"Put this in {client_config_path(client)}, or run again with --write.")
         return
-    path = project / client_config_path(client)
+    path = (Path(".") if project is None else project) / client_config_path(client)
     try:
-        config = json.loads(path.read_text("utf-8")) if path.exists() else {}
-        if not isinstance(config, dict) or not isinstance(config.get(key, {}), dict):
-            raise ValueError("expected a JSON object")
+        config = _load_config(path, key)
     except (OSError, ValueError) as error:
         errors.print(
             f"[red]error:[/red] cannot update {path}: {escape(str(error))}. Nothing was changed."

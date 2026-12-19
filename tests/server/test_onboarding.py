@@ -6,12 +6,14 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
 from quant_agent_os.api import add_key
 from quant_agent_os.config import get_settings
+from quant_platform import onboarding
 from quant_platform.cli import app
 from quant_platform.onboarding import Client, client_config_path
 
@@ -287,3 +289,148 @@ def test_a_missing_extra_is_named_in_full(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert "quant-agent-os[server]" in RUNNER.invoke(app, ["serve", "--no-record"]).output
     assert "quant-agent-os[factory]" in RUNNER.invoke(app, ["app", "template", "list"]).output
+
+
+DESKTOP_ENV = {"COLUMNS": "1000"}
+
+
+def _desktop_on(monkeypatch: pytest.MonkeyPatch, home: Path, platform: str) -> Path:
+    """Run as ``platform`` with ``home`` as the user's home; return Desktop's config file."""
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(
+        onboarding, "sys", SimpleNamespace(platform=platform, stdout=sys.stdout, stderr=sys.stderr)
+    )
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
+    return home / "desktop.json"
+
+
+def test_desktop_path_per_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    mac = onboarding.desktop_config_path("darwin", {})
+    windows = onboarding.desktop_config_path("win32", {"APPDATA": r"C:\Users\me\AppData\Roaming"})
+
+    assert mac == tmp_path / "Library" / "Application Support" / "Claude" / (
+        "claude_desktop_config.json"
+    )
+    assert windows == Path(r"C:\Users\me\AppData\Roaming") / "Claude" / (
+        "claude_desktop_config.json"
+    )
+    assert onboarding.desktop_config_path("win32", {}) is None
+    assert onboarding.desktop_config_path("linux", {"APPDATA": "x"}) is None
+
+
+def test_desktop_write_is_refused_where_desktop_does_not_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _desktop_on(monkeypatch, tmp_path, "linux")
+
+    printed = RUNNER.invoke(app, ["connect", "claude-desktop"], env=DESKTOP_ENV)
+    written = RUNNER.invoke(app, ["connect", "claude-desktop", "--write"], env=DESKTOP_ENV)
+
+    assert printed.exit_code == 0, printed.output
+    assert '"quant-agent-os"' in printed.stdout
+    assert written.exit_code == 1
+    assert "Claude Desktop runs only there" in written.output
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_desktop_write_keeps_other_keys_and_servers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _desktop_on(monkeypatch, tmp_path, "darwin")
+    path.parent.mkdir(parents=True)
+    original = {
+        "preferences": {"theme": "dark", "sidebar": True},
+        "mcpServers": {"other": {"command": "x", "args": ["--flag"]}},
+    }
+    path.write_text(json.dumps(original))
+
+    written = RUNNER.invoke(app, ["connect", "claude-desktop", "--write"], env=DESKTOP_ENV)
+
+    config = json.loads(path.read_text())
+    assert written.exit_code == 0, written.output
+    assert config["preferences"] == original["preferences"]
+    assert config["mcpServers"]["other"] == original["mcpServers"]["other"]
+    assert config["mcpServers"]["quant-agent-os"]["args"] == ["serve"]
+    assert sorted(p.name for p in path.parent.iterdir()) == [
+        "claude_desktop_config.json",
+        "claude_desktop_config.json.bak",
+    ]
+
+
+def test_desktop_write_backs_up_the_previous_file_and_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _desktop_on(monkeypatch, tmp_path, "darwin")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"preferences": {"theme": "light"}}\n')
+
+    written = RUNNER.invoke(app, ["connect", "claude-desktop", "--write"], env=DESKTOP_ENV)
+
+    backup = path.with_name("claude_desktop_config.json.bak")
+    assert written.exit_code == 0, written.output
+    assert backup.read_text() == '{"preferences": {"theme": "light"}}\n'
+    assert str(path) in written.output
+    assert str(backup) in written.output
+    assert "Quit Claude Desktop fully (Cmd+Q on macOS) and reopen it" in written.output
+
+
+def test_desktop_write_creates_the_folder_and_no_backup_when_there_was_no_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _desktop_on(monkeypatch, tmp_path, "darwin")
+
+    written = RUNNER.invoke(app, ["connect", "claude-desktop", "--write"], env=DESKTOP_ENV)
+
+    assert written.exit_code == 0, written.output
+    assert json.loads(path.read_text())["mcpServers"]["quant-agent-os"]["args"] == ["serve"]
+    assert not path.with_name("claude_desktop_config.json.bak").exists()
+    assert "no earlier file existed" in written.output
+
+
+@pytest.mark.parametrize("text", ["{ not json", "[1, 2]", '{"mcpServers": ["x"]}'])
+def test_desktop_write_refuses_an_invalid_file_and_leaves_it(
+    text: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _desktop_on(monkeypatch, tmp_path, "darwin")
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+
+    written = RUNNER.invoke(app, ["connect", "claude-desktop", "--write"], env=DESKTOP_ENV)
+
+    assert written.exit_code == 1
+    assert "Nothing was changed" in written.output
+    assert path.read_text() == text
+    assert not path.with_name("claude_desktop_config.json.bak").exists()
+
+
+def test_desktop_refuses_project(tmp_path: Path) -> None:
+    result = RUNNER.invoke(
+        app, ["connect", "claude-desktop", "--project", str(tmp_path)], env=DESKTOP_ENV
+    )
+
+    assert result.exit_code == 2
+    assert "--project does not apply" in result.output
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_desktop_entry_always_names_an_absolute_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _desktop_on(monkeypatch, tmp_path, "darwin")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("QUANT_AGENT_OS_HOME", "relative-home")
+
+    assert (
+        RUNNER.invoke(app, ["connect", "claude-desktop", "--write"], env=DESKTOP_ENV).exit_code == 0
+    )
+    entry = json.loads(path.read_text())["mcpServers"]["quant-agent-os"]
+    assert entry["env"] == {"QUANT_AGENT_OS_HOME": str(tmp_path / "relative-home")}
+
+    monkeypatch.delenv("QUANT_AGENT_OS_HOME")
+    assert (
+        RUNNER.invoke(app, ["connect", "claude-desktop", "--write"], env=DESKTOP_ENV).exit_code == 0
+    )
+    entry = json.loads(path.read_text())["mcpServers"]["quant-agent-os"]
+    assert entry["env"] == {"QUANT_AGENT_OS_HOME": str(tmp_path / ".quant-agent-os")}
