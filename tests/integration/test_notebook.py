@@ -130,3 +130,26 @@ def test_open_platform_never_grants_more_than_the_settings() -> None:
     with pytest.warns(UserWarning, match="qaos ingest"), open_platform() as platform:
         assert platform.policy.granted == get_settings().policy().granted
         assert not platform.policy.preapproved
+
+
+def test_a_mapping_can_be_checked_before_it_is_served(home: Path, tmp_path: Path) -> None:
+    """C6 at 1.1: open_platform(datasets=...) serves a mapping, so check_dataset reads it."""
+    from quant_platform import MappedDatasetStore, load_mapping
+
+    (tmp_path / "nav.csv").write_text(
+        "day,instrument,value\n"
+        + "".join(f"2024-01-{d:02d},FUND,{0.001 * d}\n" for d in range(2, 30))
+    )
+    (tmp_path / "mapping.toml").write_text(
+        '[[tables.prices]]\nadapter = "csv"\npath = "nav.csv"\n'
+        'columns = { date = "day", instrument = "instrument", value = "value" }\n'
+        'constants = { field = "close", source = "fund" }\n\n'
+        '[datasets.fund_px]\ntable = "prices"\nwide_by = "instrument"\n'
+    )
+    store = MappedDatasetStore(load_mapping(tmp_path / "mapping.toml"))
+
+    with open_platform(datasets=store) as platform:
+        checked = platform.call("check_dataset", dataset="fund_px", kind="prices").result()
+
+    assert checked["dataset"] == "fund_px" and checked["rows"] == 28
+    assert 'kind = "prices"' in checked["draft"]

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from quant_agent_os.config import Settings, get_settings
-from quant_agent_os.data import DirectoryDatasetStore, MemoryDatasetStore
+from quant_agent_os.data import DatasetStore, DirectoryDatasetStore, MemoryDatasetStore
 from quant_agent_os.runs import SqliteRunStore
 from quant_agent_os.sdk import Platform
 from quant_agent_os.tools import PermissionPolicy, ToolSpec
@@ -39,7 +39,7 @@ class NotebookPlatform(Platform):
             self._research.close()
 
 
-def open_platform() -> NotebookPlatform:
+def open_platform(datasets: DatasetStore | None = None) -> NotebookPlatform:
     """Open the home the `qaos` commands use, and return a ready `Platform`.
 
     The tools are the ones `qaos serve` serves by default, under the same permissions from the
@@ -52,11 +52,20 @@ def open_platform() -> NotebookPlatform:
             series = {"dataset": "fund", "column": "fund"}
             metrics = platform.call("analyze_performance", returns=series).result()["metrics"]
 
+    ``datasets`` serves another store instead of the home's, such as a mapping, so its datasets can
+    be checked before a server serves them (C6 at 1.1):
+
+        store = MappedDatasetStore(load_mapping(Path("mapping.toml")))
+        with open_platform(datasets=store) as platform:
+            platform.call("check_dataset", dataset="px_ret_usd", kind="returns").result()
+
     What the home or this installation lacks is a warning, and its tools are not there: a store
     that does not exist yet is no reason to refuse analytics.
     """
     settings = get_settings()
-    data = MemoryDatasetStore(DirectoryDatasetStore(settings.datasets_dir))
+    data = MemoryDatasetStore(
+        datasets if datasets is not None else DirectoryDatasetStore(settings.datasets_dir)
+    )
     research = _open_research(settings)
     try:
         analytics = "analytics" in available_toolsets()

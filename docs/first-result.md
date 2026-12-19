@@ -48,10 +48,30 @@ analytics does not.
 ## 3. Read what came back
 
 - **Metrics with their conventions**: annualised with the periods per year the dates show.
-- **`data_context`**: each dataset read, with its frequency and last value. With `as_of`, a dataset
-  whose last value is more than two of its periods earlier is marked stale, with a warning.
+- **`data_context`**: each dataset read, with its frequency and last value. `as_of` is the date the
+  results should be current on: a dataset whose last value is more than two of its periods earlier is
+  marked stale, with a warning. It does not cut the series; every row is used, including rows after it.
 - **The report**: findings as `computed` evidence, warnings, and provenance: the run id, the tool's
   version, the dataset's fingerprint, and its context. `qaos runs` lists the run.
+
+## 4. Check a dataset before you rely on it
+
+`check_dataset` scans a dataset for data problems and drafts quality rules for it, read-only:
+
+```python
+from quant_platform import open_platform
+
+with open_platform() as platform:
+    checked = platform.call("check_dataset", dataset="returns", kind="returns").result()
+    print(checked["statement"])
+    print(checked["draft"])  # structural fixes only; semantic and lossy fixes are proposals
+```
+
+`kind` is `returns`, `prices`, or `weights`. Pass `rules=` with the draft, edited, to try it on a copy:
+the result's `dry_run.gate` says whether the fixes did what they claim. To check a dataset a mapping
+serves, open the platform on the mapping: `open_platform(datasets=MappedDatasetStore(load_mapping(path)))`,
+both from `quant_platform`. Saved rules change what is served only through the mapping's `quality` key
+([configuration](configuration.md)).
 
 ## Next
 

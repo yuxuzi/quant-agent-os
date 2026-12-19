@@ -44,6 +44,15 @@ not that they are right (Corvane's flat cash returns pass a stale-to-missing gat
 served backtest count in one *N* under one identity, and decision 7 is accepted. Left from it: `qaos study
 holdout` runs only `run_backtest` candidates, so a store's holdout run is the user's, through the firm's server.
 
+**Step 7, C6 again, is done** (2026-12-19): from an empty home with a cold uv cache, following the docs only, on
+main at `020cf67`. Install 9 s; `qaos init` and `doctor` under 2 s; the first result 21 s (most of it building
+the environment); a two-part mapping with a day-first NAV (`date_format`) checked and previewed in under 1 s
+each; `check_dataset`, its dry run, and saved rules named in the mapping's `quality` key, each about 1 s.
+Corrections an operator needed, fixed in the docs and in `open_platform(datasets=...)`: no documented way to
+check a mapped dataset; `check_dataset` in no user doc; the `returns` table's required `as_of` and the long form
+of a mapping's files not stated; what `as_of` does in the first result. Left as findings: `qaos data add`
+reads day-first dates without saying so, and `qaos mapping preview` cannot choose its columns.
+
 **What is left, in order, one pull request each:**
 
 | # | Step | Who | Done when |
@@ -51,7 +60,6 @@ holdout` runs only `run_backtest` candidates, so a store's holdout run is the us
 | 5 | Open findings left after #230: a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
 | 5b | [Claude Desktop from `qaos connect`](#claude-desktop-from-qaos-connect): a `claude-desktop` client that prints and, with `--write`, merges the entry into Desktop's own config file | worker | Its tests below; getting started teaches `qaos connect claude-desktop --write`; a changelog entry |
 | 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); `strategy-backtest`'s own portfolio rule is a `Strategy` run by `walk_forward` ([decision 0043](../decisions/0043-a-strategy-protocol.md)); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
-| 7 | C6 again, with a mapping and loop 1, from a clean environment | fund-round | Time and corrections recorded |
 | 8 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1; #230 warns about autocorrelation meanwhile); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe; whether a -100% return is accepted as data | owner | Written decisions |
 | 9 | Release candidate: the census at 75 funds rerun (criterion C11); 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs (`scripts/pack_lifecycle.py` before the tag), mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
 
