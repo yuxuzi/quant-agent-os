@@ -44,6 +44,11 @@ All notable changes to this project are documented here. The format follows
   `strategy_backtest` this way, and the `quant-strategy` skill teaches it. Quant Toolbox's `StrategyResult`
   adds `name`, `version`, and `lag`.
 
+- **`analyze_risk` can keep the dates a sparse asset leaves blank** (1.1 plan, step 5; finding R-21): with
+  `missing="zero"`, a missing asset return counts as a flat day, so yelverton's risk uses all 1044 dates, not
+  85; a warning says how many were counted and that risk is understated where they were not flat. Dropping
+  the dates stays the default, and its warning now names the option.
+
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the

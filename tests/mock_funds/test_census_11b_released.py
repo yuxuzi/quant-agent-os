@@ -411,14 +411,20 @@ def test_yelverton_risk_reads_its_frequency_from_every_date_and_says_how_few_are
     )
 
 
-def test_yelverton_risk_keeps_85_of_1044_dates_when_given_a_frequency_today(
+def test_yelverton_risk_keeps_every_date_when_missing_returns_count_as_flat_days(
     estate: Path, observed: dict[str, dict[str, Observation]]
 ) -> None:
-    item = _risk(estate / "yelverton", "yelverton", periods_per_year=252)
-    assert item.status == "ok", item.error
-    assert item.figures["periods"] == 85
-    (warning,) = [w for w in item.warnings if w.startswith("Left out rows")]
-    assert "any of 120 series is missing" in warning and "nothing was filled in" in warning
+    """Fixed in 1.1 (R-21): before, risk used 85 of 1044 dates, dropping every row where any of 120
+    series was missing, and there was no other choice. That stays the default, now named."""
+    dropped = _risk(estate / "yelverton", "yelverton", periods_per_year=252)
+    assert dropped.status == "ok", dropped.error
+    assert dropped.figures["periods"] == 85
+    assert any("missing='zero'" in w for w in dropped.warnings)
+    kept = _risk(estate / "yelverton", "yelverton", periods_per_year=252, missing="zero")
+    assert kept.status == "ok", kept.error
+    assert kept.figures["periods"] == 1044
+    (note,) = [w for w in kept.warnings if w.startswith("Counted")]
+    assert "as 0, flat days" in note and "risk is understated" in note
     with (estate / "yelverton" / "yelverton_returns.csv").open(encoding="utf-8") as handle:
         assert sum(1 for _ in csv.reader(handle)) == 1045  # header and 1044 dates
 

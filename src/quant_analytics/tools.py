@@ -24,7 +24,7 @@ from __future__ import annotations
 import math
 from datetime import date
 from functools import partial
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -201,6 +201,11 @@ class RiskRequest(BaseModel):
     factor_returns: dict[str, list[float]] | ColumnsRef | None = None
     factor_model: FactorModelRef | None = None
     periods_per_year: int | None = PERIODS_FIELD
+    missing: Literal["drop_rows", "zero"] = Field(
+        default="drop_rows",
+        description="A missing asset return on a date: drop that date for every series, or count "
+        "it as a flat day (0), which understates risk where it was not flat",
+    )
 
     @model_validator(mode="after")
     def _periods_for_values(self) -> RiskRequest:
@@ -422,8 +427,14 @@ class _Resolver:
             warnings += stale_warnings(context)
         return contexts, warnings
 
-    def aligned(self, references: dict[str, ColumnRef]) -> Aligned:
-        """Return the series ``references`` name, joined on their index, without missing rows."""
+    def aligned(
+        self, references: dict[str, ColumnRef], zero: frozenset[str] = frozenset()
+    ) -> Aligned:
+        """Return the series ``references`` name, joined on their index, without missing rows.
+
+        A missing value of a series named in ``zero`` counts as 0 instead, so its date is kept;
+        a note says how many were counted.
+        """
         tables = {ref.dataset: self.dataset(ref.dataset) for ref in references.values()}
         for ref in references.values():
             self.read_columns.setdefault(ref.dataset, set()).add(ref.column)
@@ -431,6 +442,20 @@ class _Resolver:
         rows, dates, notes = _common_rows(list(tables.values()))
         positions = {name: rows[references[name].dataset] for name in references}
         kept = range(len(next(iter(positions.values()))))
+        zeroed = 0
+        for name in zero & set(references):
+            values = list(columns[name])
+            for at in positions[name]:
+                if math.isnan(values[at]):
+                    values[at] = 0.0
+                    zeroed += 1
+            columns[name] = values
+        if zeroed:
+            notes.append(
+                f"Counted {zeroed} missing returns of {len(zero & set(references))} assets as 0, "
+                "flat days, as missing='zero' asks; risk is understated where those days were not "
+                "flat."
+            )
         gaps = {
             f"{ref.dataset}.{ref.column}": count
             for name, ref in references.items()
@@ -459,8 +484,8 @@ class _Resolver:
         if len(complete) < len(kept) / 2:
             notes.append(
                 f"Only {len(complete)} of {len(kept)} dates have a value in every series used, so "
-                "the figures rest on those dates alone; pass fewer series, or fill the blanks "
-                "first."
+                "the figures rest on those dates alone; pass fewer series or fill the blanks "
+                "first (analyze_risk counts them as flat days with missing='zero')."
             )
         return Aligned(
             {
@@ -1063,7 +1088,10 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
                     f"factor:{name}": ColumnRef(dataset=factors.dataset, column=name)
                     for name in factors.columns
                 }
-            aligned = resolver.aligned(references)
+            zero = frozenset(f"asset:{name}" for name in weights)
+            aligned = resolver.aligned(
+                references, zero if params.missing == "zero" else frozenset()
+            )
             dates, notes = aligned.dates, [*notes, *aligned.notes]
             dropped, calendar = aligned.dropped, aligned.calendar
             serial = resolver.serial_example(assets.dataset)

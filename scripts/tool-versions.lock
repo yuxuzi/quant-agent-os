@@ -582,6 +582,16 @@
             "default": null,
             "title": "Factor Returns"
           },
+          "missing": {
+            "default": "drop_rows",
+            "description": "A missing asset return on a date: drop that date for every series, or count it as a flat day (0), which understates risk where it was not flat",
+            "enum": [
+              "drop_rows",
+              "zero"
+            ],
+            "title": "Missing",
+            "type": "string"
+          },
           "periods_per_year": {
             "anyOf": [
               {
