@@ -509,7 +509,9 @@ def test_a_daily_fund_served_on_the_monthly_code_is_named_as_decided_on_month_en
     own = item.served.output("strategy_backtest")
     monthly = item.probe_monthly.output("strategy_backtest")
     assert own is not None and monthly is not None
-    assert own["rebalance"] == "D" and monthly["rebalance"] == "M"
+    # The platform's summary states the rebalance in its conventions (1.1 step 5c).
+    assert own["conventions"]["rebalance"] == "every bar"
+    assert monthly["conventions"]["rebalance"].startswith("the flagged bars")
     assert monthly["decisions"] < own["decisions"]
     calendar = [w for w in monthly["warnings"] if w.startswith("rebalance 'M'")]
     assert calendar == [
