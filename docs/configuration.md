@@ -167,6 +167,13 @@ where = { field = "total_return_usd" }   # rows to keep
 wide_by = "instrument"                   # one column per instrument
 # known_on = "2024-02-10"                # with an as_of column: the vintage known on that date
 # quality = "quality/px_ret_usd.toml"    # saved quality rules, applied on every read
+
+[datasets."weights_{book}"]              # one dataset per value: weights_gq, weights_lcc
+each = { book = ["GQ", "LCC"] }          # {book} is the value: lower case in the id, as written elsewhere
+table = "holdings"
+where = { book = "{book}" }
+wide_by = "instrument"
+value = "weight"
 ```
 
 A dataset's `quality` key names rules saved as Quant Toolbox `qf.Rules` TOML, such as a draft from the

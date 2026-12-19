@@ -705,3 +705,35 @@ def test_the_weights_table_serves_assets_as_rows_with_or_without_dates(tmp_path:
     (tmp_path / "w.csv").write_text("asset,w\nAAA,0.6\nAAA,0.4\n")
     with pytest.raises(MappingError, match=r"repeats the key \(instrument\) = \(AAA\)"):
         MappedDatasetStore(parse_mapping(data, tmp_path)).get("book")
+
+
+def test_an_each_entry_serves_one_dataset_per_value(tmp_path: Path) -> None:
+    (tmp_path / "w.csv").write_text(
+        "book,asset,w,day\nGQ,AAA,0.6,2024-01-02\nLCC,AAA,1.0,2024-01-02\n"
+    )
+    part = {
+        "adapter": "csv",
+        "path": "w.csv",
+        "columns": {"book": "book", "instrument": "asset", "weight": "w", "date": "day"},
+    }
+    entry = {
+        "each": {"book": ["GQ", "LCC"]},
+        "table": "holdings",
+        "where": {"book": "{book}"},
+        "wide_by": "instrument",
+        "value": "weight",
+    }
+    data = {"tables": {"holdings": [part]}, "datasets": {"weights_{book}": entry}}
+
+    mapping = parse_mapping(data, tmp_path)
+
+    assert sorted(mapping.datasets) == ["weights_gq", "weights_lcc"]
+    assert mapping.datasets["weights_lcc"].where == {"book": "LCC"}
+    store = MappedDatasetStore(mapping)
+    assert store.get("weights_gq").columns["AAA"] == [0.6]
+    clash = {**data, "datasets": {"weights_{book}": entry, "weights_gq": dict(entry, each=None)}}
+    clash["datasets"]["weights_gq"].pop("each")
+    with pytest.raises(MappingError, match="weights_gq is made twice"):
+        parse_mapping(clash, tmp_path)
+    with pytest.raises(MappingError, match=r"must contain \{book\}"):
+        parse_mapping({**data, "datasets": {"weights": entry}}, tmp_path)

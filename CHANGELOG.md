@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A mapping entry can serve one dataset per value, and a cold listing answers in time** (1.1 plan, step 5;
+  1.0.4's leftovers): `[datasets."weights_{book}"]` with `each = { book = ["GQ", "LCC"] }` serves
+  `weights_gq` and `weights_lcc`, the value lower case in the id and as written elsewhere; Corvane's two
+  mapping files are 42 lines shorter each. `list_datasets` reads datasets for at most 5 s and lists the rest
+  by id in `unread`, with a warning naming how to read them.
+
 - **Loop 1, onboarding a dataset** (1.1 plan, step 3, H2 and H5): the read-only tool `check_dataset` scans a
   served dataset, drafts quality rules (structural fixes on; each semantic or lossy fix proposed with its
   evidence and left off), and with `rules` dry-runs them on a copy behind a gate: the targeted findings gone,

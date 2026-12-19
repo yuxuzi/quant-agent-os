@@ -30,6 +30,8 @@ Removal is a major release.
 
 ## Unreleased
 
+- `list_datasets` (minor): adds `unread`, the ids a listing did not read within its time (5 s, half the tool
+  limit); they are listed by id with a warning, so a cold mapped store with many tables still answers.
 - **`check_dataset`** (new, 1.1 plan, H2): checks a served dataset of dates by series, drafts quality rules
   (structural fixes on, semantic and lossy fixes proposed with their evidence and left off), and with `rules`
   dry-runs them on a copy behind a gate: the targeted findings gone, no new finding, every changed cell

@@ -86,29 +86,10 @@ wide_by = "instrument"
 table = "returns"
 wide_by = "entity"
 
-[datasets.perf_lcc]
+[datasets."perf_{entity}"]  # one dataset per book
+each = { entity = ["LCC", "GQ", "SMA_FND_B", "SMA_PEN_A", "SMA_SWF_C"] }
 table = "measures"
-where = { entity = "LCC" }
-wide_by = "measure"
-
-[datasets.perf_gq]
-table = "measures"
-where = { entity = "GQ" }
-wide_by = "measure"
-
-[datasets.perf_sma_fnd_b]
-table = "measures"
-where = { entity = "SMA_FND_B" }
-wide_by = "measure"
-
-[datasets.perf_sma_pen_a]
-table = "measures"
-where = { entity = "SMA_PEN_A" }
-wide_by = "measure"
-
-[datasets.perf_sma_swf_c]
-table = "measures"
-where = { entity = "SMA_SWF_C" }
+where = { entity = "{entity}" }
 wide_by = "measure"
 
 [datasets.scores_quality]
@@ -131,33 +112,10 @@ table = "measures"
 where = { measure = "lowvol" }
 wide_by = "entity"
 
-[datasets.weights_lcc]
+[datasets."weights_{book}"]  # one dataset per book
+each = { book = ["LCC", "GQ", "SMA_FND_B", "SMA_PEN_A", "SMA_SWF_C"] }
 table = "holdings"
-where = { book = "LCC" }
-wide_by = "instrument"
-value = "weight"
-
-[datasets.weights_gq]
-table = "holdings"
-where = { book = "GQ" }
-wide_by = "instrument"
-value = "weight"
-
-[datasets.weights_sma_fnd_b]
-table = "holdings"
-where = { book = "SMA_FND_B" }
-wide_by = "instrument"
-value = "weight"
-
-[datasets.weights_sma_pen_a]
-table = "holdings"
-where = { book = "SMA_PEN_A" }
-wide_by = "instrument"
-value = "weight"
-
-[datasets.weights_sma_swf_c]
-table = "holdings"
-where = { book = "SMA_SWF_C" }
+where = { book = "{book}" }
 wide_by = "instrument"
 value = "weight"
 
