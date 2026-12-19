@@ -55,6 +55,7 @@ from quant_analytics.computed import (
     performance,
     portfolio_risk,
 )
+from quant_analytics.onboarding import CheckRequest, DatasetCheck, check_dataset
 from quant_analytics.references import ColumnRef
 from quant_analytics.selection import SelectionReport, selection_report
 from quant_analytics.signals import (
@@ -102,6 +103,13 @@ BACKTEST_DESCRIPTION = (
     "per instrument and rebalanced weekly, monthly, or quarterly: annualised return and "
     "volatility, Sharpe, maximum drawdown, hit rate, turnover, cost drag, and benchmark alpha "
     "and beta. A simulation, not advice."
+)
+CHECK_DESCRIPTION = (
+    "Check a served dataset of dates by series for data problems, and draft quality rules for it: "
+    "structural fixes on, each semantic or lossy fix proposed with its evidence and left off. "
+    "With rules (TOML text, such as the draft), try them on a copy and return the findings after, "
+    "the changed cells, and a pass or fail gate. Read-only: rules change what is served only when "
+    "the user saves them and names the file in the mapping's quality key."
 )
 SELECTION_DESCRIPTION = (
     "A registered study's gate, counted from this server's run records: its trials (tagged "
@@ -1261,4 +1269,18 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
             )
         return selection_report(study, ledger.store)
 
-    return ToolRegistry([*tools, analyze_signal_tool, run_backtest, selection_report_tool])
+    @tool(
+        name="check_dataset",
+        description=CHECK_DESCRIPTION,
+        permissions=permissions,
+        timeout_seconds=30.0,
+        version=__version__,
+        references=references,
+    )
+    def check_dataset_tool(params: CheckRequest) -> DatasetCheck:
+        table = _Resolver(store).dataset(params.dataset)
+        return check_dataset(table, params)
+
+    return ToolRegistry(
+        [*tools, analyze_signal_tool, run_backtest, selection_report_tool, check_dataset_tool]
+    )

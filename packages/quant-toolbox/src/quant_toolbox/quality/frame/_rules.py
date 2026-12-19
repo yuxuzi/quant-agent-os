@@ -263,6 +263,10 @@ class Rules:
 
     def to_toml(self, path: str | Path) -> None:
         """Write the rules to ``path`` as TOML; `from_toml` reads them back equal."""
+        Path(path).write_text(self.to_text(), encoding="utf-8")
+
+    def to_text(self) -> str:
+        """The rules as TOML text, as `to_toml` writes them."""
         lines = [f"kind = {_toml(self.kind)}"]
         if self.allowed:
             lines.append(f"allow = {_toml(self.allowed)}")
@@ -276,7 +280,7 @@ class Rules:
         for step in self.fix_steps:
             lines += ["", "[[fixes]]", f"id = {_toml(step.id)}"]
             lines += [f"{name} = {_toml(value)}" for name, value in step.options]
-        Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return "\n".join(lines) + "\n"
 
     @classmethod
     def from_toml(cls, path: str | Path) -> Rules:
@@ -285,8 +289,18 @@ class Rules:
         if not location.is_file():
             raise QualityError(f"no rules file at {location}; save one with Rules.to_toml(...).")
         try:
-            data = tomllib.loads(location.read_text(encoding="utf-8"))
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as problem:
+            text = location.read_text(encoding="utf-8")
+        except UnicodeDecodeError as problem:
+            raise QualityError(f"{location} is not valid TOML: {problem}") from problem
+        return cls.from_text(text, where=str(location))
+
+    @classmethod
+    def from_text(cls, text: str, *, where: str = "the rules") -> Rules:
+        """Read rules from TOML ``text``, as `from_toml` reads a file; ``where`` names it."""
+        location = where
+        try:
+            data = tomllib.loads(text)
+        except tomllib.TOMLDecodeError as problem:
             raise QualityError(f"{location} is not valid TOML: {problem}") from problem
         unknown = sorted(set(data) - set(_TOP_KEYS))
         if unknown:
