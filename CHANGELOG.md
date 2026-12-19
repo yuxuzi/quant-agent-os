@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
   mapping files are 42 lines shorter each. `list_datasets` reads datasets for at most 5 s and lists the rest
   by id in `unread`, with a warning naming how to read them.
 
+- **strategy-backtest runs a firm's `Strategy`** (1.1 plan, step 6; [decision 0043](docs/decisions/0043-a-strategy-protocol.md)):
+  a Quant Toolbox `Strategy` in `firm/rules.py`'s `STRATEGIES`, named by `exposure`, runs through `walk_forward`
+  at the application's rebalance schedule, lag, and costs, so it sees only the history up to each rebalance bar;
+  the results carry its `spec_hash`, the identity a study counts. Array-function rules in `RULES` work as before.
+
 - **Loop 1, onboarding a dataset** (1.1 plan, step 3, H2 and H5): the read-only tool `check_dataset` scans a
   served dataset, drafts quality rules (structural fixes on; each semantic or lossy fix proposed with its
   evidence and left off), and with `rules` dry-runs them on a copy behind a gate: the targeted findings gone,

@@ -25,6 +25,16 @@ For example::
     RULES = {"top_ten_equal": top_ten_equal}
 
 Then set ``exposure = "top_ten_equal"`` in ``config.toml``.
+
+A rule can also be a Quant Toolbox ``Strategy`` (decision 0043): a rule from the history up to
+a bar to that bar's weights, with its name, version, parameters, and limits. Put it in
+``STRATEGIES`` and set ``exposure`` to its name; the backtest runs it with ``walk_forward`` at this
+application's rebalance schedule, lag, and costs, and the results carry its ``spec_hash``, the
+identity a study counts::
+
+    from quant_toolbox.strategies.examples import INVERSE_VOLATILITY
+
+    STRATEGIES = {INVERSE_VOLATILITY.name: INVERSE_VOLATILITY}
 """
 
 from __future__ import annotations
@@ -33,5 +43,7 @@ from collections.abc import Callable
 from typing import Any
 
 from quant_toolbox.data import FloatArray
+from quant_toolbox.strategies import Strategy
 
 RULES: dict[str, Callable[[FloatArray, FloatArray, Any], FloatArray]] = {}
+STRATEGIES: dict[str, Strategy] = {}

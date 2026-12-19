@@ -14,7 +14,7 @@ from typing import Any
 from quant_toolbox.data import dump_config, load_config
 
 from . import config
-from .firm.rules import RULES
+from .firm.rules import RULES, STRATEGIES
 
 EXPOSURES = ("dollar-neutral", "beta-neutral", "long-only")
 
@@ -40,7 +40,7 @@ class Parameters:
     cost_bps: float = config.COST_BPS
     rebalance_every: int = config.REBALANCE_EVERY
     delisting_return: float = config.DELISTING_RETURN
-    exposure: str = "dollar-neutral"  # dollar-neutral, beta-neutral, long-only, or a firm rule
+    exposure: str = "dollar-neutral"  # dollar-neutral, beta-neutral, long-only, or a firm's own
     beta_window: int = config.PERIODS_PER_YEAR  # bars of history for each rolling beta
     # Walk-forward: rolling training and test windows, and the lookbacks to choose from.
     objective: str = "sharpe"  # sharpe (net, training window) or ic (mean rank IC)
@@ -50,6 +50,7 @@ class Parameters:
     lookbacks: tuple[int, ...] | None = None  # None: 0.5, 0.75, and 1 times the standard
 
     def __post_init__(self) -> None:
+        choices = {*EXPOSURES, *RULES, *STRATEGIES}  # read now: a firm adds to them
         problems = [
             message
             for failed, message in (
@@ -66,8 +67,8 @@ class Parameters:
                 (self.rebalance_every < 1, "rebalance_every must be at least 1 bar"),
                 (self.delisting_return < -1, "delisting_return cannot lose more than -1 (100%)"),
                 (
-                    self.exposure not in {*EXPOSURES, *RULES},
-                    f"exposure must be one of {', '.join(sorted({*EXPOSURES, *RULES}))}",
+                    self.exposure not in choices,
+                    f"exposure must be one of {', '.join(sorted(choices))}",
                 ),
                 (self.beta_window < 3, "beta_window must be at least 3 bars"),
                 (self.objective not in {"sharpe", "ic"}, "objective must be sharpe or ic"),
