@@ -5,7 +5,7 @@ harness. 1.1 also carries what [1.0.4](release-1.0.4.md) leaves for it, and it s
 owner's written decision, from 1.0.4's measurements, that the mapping holds. This plan does not authorize a
 release.
 
-## Where 1.1 stands (2026-12-18)
+## Where 1.1 stands (2026-12-19)
 
 1.0.4 is released (tag `v1.0.4`, 2026-12-09) and merged back into main. The owner took decisions 1–5 below as
 recommended on 2026-12-08, and decision 6 on 2026-12-12. On 2026-12-10 the owner made 1.1 a **milestone release**, tested at 50 mock funds:
@@ -52,6 +52,16 @@ Corrections an operator needed, fixed in the docs and in `open_platform(datasets
 check a mapped dataset; `check_dataset` in no user doc; the `returns` table's required `as_of` and the long form
 of a mapping's files not stated; what `as_of` does in the first result. Left as findings: `qaos data add`
 reads day-first dates without saying so, and `qaos mapping preview` cannot choose its columns.
+
+**Steps 5, 5b, and 6 are done** (2026-12-19): risk's `missing` option, a cold listing's `unread`, and a
+mapping's `each` templates (#237, #239); `qaos connect claude-desktop` (#234, with its Windows home fixed in
+#242); the applications take a returns file, weights as a column, and `date_format` (#238), `strategy-backtest`'s
+rule is a `Strategy` run by `walk_forward` (#240), and the generated applications name what the numpy quality
+checks find (#243, the owner's choice: no pandas or `qf` added to an application that does not use them).
+
+**Step 9, the release candidate, is up for review** (2026-12-19): 1.1.0 in lockstep, the `4 - Beta`
+classifier, the tools changelog's 1.1.0 section, the packs agent-tool 1.1.9, quant-apps 2.6.0, quant-baseline
+4.3.0, quant-data 1.0.1, and quant-strategies 1.1.0. The tag, and step 8, wait for the owner.
 
 **What is left, in order, one pull request each:**
 
@@ -306,6 +316,27 @@ decision of 2026-12-03).
 One pull request per phase, CI on Python 3.12 only, and the last one labelled `full-ci`.
 
 ## Decisions for the owner
+
+**The owner's rulings for the release candidate (2026-12-19):**
+
+- **Applications check their data with the NumPy engine** (step 6): `quality.run_checks`, the engine `qf.check`
+  runs, adds no dependency; pandas and `qf` are not added to generated applications.
+- **The census keeps its planted strength at 0.4** (finding A-2, deferred). At 0.4 the planted edge is
+  implausibly large (annual net Sharpe 8 to 25). At 0.15, 40 study tests fail because the planted candidate
+  often fails the gate, so the census would stop checking that the planted candidate passes and noise and the
+  leak fail. A later round evaluates strengths per data frequency against that property first.
+- **Step 8:** the sealed seeds stay outside the repository, and the release needs the owner's sealed report.
+  The mapping is not called a promise until the owner's written decision from 1.0.4's measurements. A
+  Lo-adjusted Sharpe ratio is deferred; the autocorrelation warning stays. A -100% return keeps its documented
+  convention. `Notifier` scrubbing (L1) needs no decision: a review on 2026-12-19 found `notify()` already
+  removes the configured secrets from every text field. `write_workbook`'s leading apostrophe (L2) is
+  cosmetic, not a safety issue (the guard holds; the apostrophe shows in Excel), so it is left for after 1.1.
+- **Criterion C11 at the release candidate:** of census round 1.1b's bugs and gaps, one is open and deferred,
+  R-9 (gap, low): redhill's -348% typo is named in risk only as a series with missing rows, since its row is
+  dropped first; no figure changes. Naming it needs the outlier check to run before rows are dropped. L-5 and
+  T-4 are fixed; their tests are renamed for what holds now.
+- **The tag waits** for main's full CI to be green after the last merge, the release checks done, and a tag
+  from main.
 
 These are recommendations for the owner to accept or change before implementation; they are not release
 authorization.

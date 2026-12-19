@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
 ### Added
 
 - **A mapping can be checked before it is served** (1.1 plan, step 7, the C6 rehearsal): `open_platform(datasets=...)`

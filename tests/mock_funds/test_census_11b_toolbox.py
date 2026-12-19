@@ -149,8 +149,9 @@ def test_late_asset_is_named_as_a_late_start(census: Path, slug: str) -> None:
         assert "starts" in hits[0]["message"]
 
 
-def test_late_periods_option_does_not_name_the_late_asset_today(census: Path) -> None:
-    """Workaround tried: check's late check with a late_periods mapping still names nothing."""
+def test_the_late_check_still_needs_an_as_of_date_with_late_periods(census: Path) -> None:
+    """Fixed in 1.1 step 2 (T-4) by `late_start`, which names the late asset (tested above). The
+    as-of `late` check, given only a late_periods mapping, still names nothing, as designed."""
     frame = raw(census, "brackenridge")
     late_column = frame.columns[-1]
     report = qf.check(frame, "late", late_periods={late_column: 0})
