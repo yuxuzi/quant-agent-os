@@ -352,11 +352,11 @@ def test_glenmorris_calendar_day_prices_are_refused_at_the_strategy_backtest(
 # Habits the study and the backtest cannot name
 
 
-def test_ickworth_split_and_ticker_change_are_silent_in_the_alpha_study_today(
+def test_ickworth_split_and_ticker_change_are_named_by_the_alpha_study(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: the study runs over the -50.35% bar (ICK001, 2023-06-12) and the id change
-    (ICK149 to ICK149N) with no line about either."""
+    """Fixed in 1.1 (step 6): before, the study ran over the -50.35% bar (ICK001, 2023-06-12) and
+    the id change (ICK149 to ICK149N) with no line about either."""
     _prices(census, "ickworth", tmp_path)
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
 
@@ -364,7 +364,11 @@ def test_ickworth_split_and_ticker_change_are_silent_in_the_alpha_study_today(
 
     assert done.returncode == 0, done.stderr
     assert "Mean rank IC 0.0020, t-stat 1.01" in done.stdout
-    assert not re.search(r"split|outlier|ICK001|ICK149|unadjusted|check", done.stdout + done.stderr)
+    said = done.stdout + done.stderr
+    assert "ICK001 moves by a factor near a split ratio on 1 date(s), the first on 2023-06-12" in (
+        said
+    )
+    assert "ICK149 ends 2024-02-09 and ICK149N starts 2024-02-12" in said
 
 
 def test_quant_lab_agrees_with_alpha_research_on_ickworth_prices_today(
@@ -454,10 +458,11 @@ def test_cotterstock_ticker_change_reads_as_one_asset_ending_and_another_startin
     assert "ticker" not in notes.lower() and "same" not in notes.lower()
 
 
-def test_cotterstock_stale_run_of_zeros_is_silent_in_the_report_today(
+def test_cotterstock_stale_run_of_zeros_is_named_in_the_report(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: COT000 is 0.0 on 104 of 2087 days; the notes name COT001 and COT034 only."""
+    """Fixed in 1.1 (step 6): before, COT000 was 0.0 on 104 of 2087 days, and the notes named COT001
+    and COT034 only."""
     _copy(census, "cotterstock", "returns", tmp_path)
     returns = pd.read_csv(census / "cotterstock" / "cotterstock_returns.csv", index_col=0)
     assert int((returns["COT000"] == 0).sum()) == 104
@@ -466,13 +471,14 @@ def test_cotterstock_stale_run_of_zeros_is_silent_in_the_report_today(
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 0, done.stderr
-    assert "COT000" not in _notes(tmp_path)
+    assert "COT000 has 104 zero returns in a row, from 2021-07-30" in _notes(tmp_path)
 
 
-def test_carrowmore_stale_run_of_zeros_is_silent_in_the_report_today(
+def test_carrowmore_zeros_are_named_in_the_report(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: CAR000 is 0.0 for 4 periods; the notes name CAR014 and nothing else."""
+    """Fixed in 1.1 (step 6): before, CAR000 was 0.0 for 4 periods, and the notes named CAR014 and
+    nothing else."""
     _copy(census, "carrowmore", "returns", tmp_path)
     returns = pd.read_csv(census / "carrowmore" / "carrowmore_returns.csv", index_col=0)
     assert int((returns["CAR000"] == 0).sum()) == 4
@@ -483,14 +489,14 @@ def test_carrowmore_stale_run_of_zeros_is_silent_in_the_report_today(
     assert done.returncode == 0, done.stderr
     notes = _notes(tmp_path)
     assert "CAR014 has 1 moves beyond 50% in one bar" in notes
-    assert "CAR000" not in notes
+    assert "CAR000 has 4 exact zeros on dates when the other assets are not zero" in notes
 
 
-def test_glenmorris_zeros_for_missing_are_silent_in_the_report_today(
+def test_glenmorris_zeros_for_missing_are_named_in_the_report(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Gap, medium: 322 of 15358 cells are 0.0 where the fund had no price; no blank is left and
-    no note says so."""
+    """Fixed in 1.1 (step 6, the quality checks): before, 322 of 15358 cells were 0.0 where the
+    fund had no price, and no note said so."""
     _copy(census, "glenmorris", "returns", tmp_path)
     returns = pd.read_csv(census / "glenmorris" / "glenmorris_returns.csv", index_col=0)
     assert int((returns == 0).sum().sum()) == 322
@@ -500,8 +506,9 @@ def test_glenmorris_zeros_for_missing_are_silent_in_the_report_today(
     done = _run(apps["performance-report"], tmp_path, "report")
 
     assert done.returncode == 0, done.stderr
-    notes = _notes(tmp_path).lower()
-    assert "zero" not in notes and "blank" not in notes and "missing" not in notes
+    notes = _notes(tmp_path)
+    assert "GLE000 has 28 exact zeros on dates when the other assets are not zero" in notes
+    assert "a missing value written as 0? Blank them." in notes
 
 
 # Risk monitor: exposures against the known answers, and the new id after a ticker change
