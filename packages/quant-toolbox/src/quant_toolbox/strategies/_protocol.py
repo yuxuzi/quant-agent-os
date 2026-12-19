@@ -299,7 +299,9 @@ class StrategyResult:
     given to `walk_forward` (None if none were), one per returns bar: ``backtest`` has one row more,
     the start, so ``dates[j]`` is the date of its row ``j + 1``. ``cost_bps`` is the rate the run
     charged per unit of turnover, so the net return at any other rate can be rebuilt from
-    ``backtest.gross`` and ``backtest.turnover``.
+    ``backtest.gross`` and ``backtest.turnover``. ``name``, ``version``, and ``lag`` are the
+    strategy's name and version and the bars between a decision and its trade, so a ledger can
+    name the candidate and check the lag without the strategy itself.
     """
 
     backtest: BacktestResult
@@ -309,6 +311,9 @@ class StrategyResult:
     warnings: list[str]
     dates: tuple[Any, ...] | None
     cost_bps: float
+    name: str = ""
+    version: str = ""
+    lag: int = TRADE_LAG
 
 
 def _decide(strategy: Strategy, history: History, t: int, *, first: bool) -> FloatArray:
@@ -457,6 +462,9 @@ def walk_forward(
         warnings=warnings,
         dates=None if dates is None else tuple(dates),
         cost_bps=rate,
+        name=strategy.name,
+        version=strategy.version,
+        lag=lag,
     )
 
 

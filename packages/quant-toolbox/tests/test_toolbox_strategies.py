@@ -12,7 +12,7 @@ import pytest
 from quant_toolbox import testing
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data import random_walk_panel
-from quant_toolbox.research import prices_from_returns, run_backtest
+from quant_toolbox.research import TRADE_LAG, prices_from_returns, run_backtest
 from quant_toolbox.strategies import (
     History,
     LimitError,
@@ -472,6 +472,14 @@ def test_the_strategy_result_carries_its_dates_and_cost_so_net_rebuilds_at_any_r
     rebuilt = result.backtest.gross - result.backtest.turnover * 20.0 / 10_000
     np.testing.assert_allclose(rebuilt, doubled.backtest.net, atol=1e-12)
     assert walk_forward(strategy, returns).dates is None
+
+
+def test_the_strategy_result_names_its_strategy_and_lag_for_a_ledger() -> None:
+    strategy = fixed([0.6, 0.4])
+    result = walk_forward(strategy, np.zeros((6, 2)), lag=2)
+
+    assert (result.name, result.version, result.lag) == (strategy.name, strategy.version, 2)
+    assert walk_forward(strategy, np.zeros((6, 2))).lag == TRADE_LAG
 
 
 def test_a_rule_that_never_holds_anything_is_warned_about() -> None:
