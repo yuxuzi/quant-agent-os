@@ -97,7 +97,7 @@ uv run --project "$REPO" python "$REPO/examples/analytics-tutorials/strategy_sto
 strategies: equal_weight, inverse_volatility, momentum, minimum_variance, risk_parity, signal_trend
 weights today (signal_trend, spec 27597a4acf8a): 30 of 50 assets held
   HV05 3.3%, HV06 3.3%, HV08 3.3%, HV09 3.3%, HV11 3.3%, ...
-backtest (signal_trend, 1280 bars, 1260 decisions, rebalance D): total return -0.92%
+backtest (signal_trend, 1280 bars, 1260 decisions, rebalance D): total return -0.92% net of costs
 ```
 
 The weights are the rule's answer on the last bar; the backtest walks the rule forward, rebalancing on

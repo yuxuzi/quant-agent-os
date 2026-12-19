@@ -162,12 +162,13 @@ def test_a_leaking_builder_is_refused_by_the_contract_as_a_look_ahead() -> None:
     returns = _daily_returns(bars=120)
 
     weights = server.strategy_weights(TREND.name, returns)
-    summary = server.strategy_backtest(TREND.name, returns, rebalance="M")
+    result = server.strategy_backtest(TREND.name, returns, rebalance="M")
 
     assert weights.spec_hash == TREND.spec_hash
     assert all(np.isfinite(value) for value in weights.weights.values())
-    assert summary.spec_hash == TREND.spec_hash
-    assert summary.decisions > 0
+    assert result.spec_hash == TREND.spec_hash
+    assert result.decisions
+    assert result.dates is not None and len(result.dates) == len(returns)  # so a study can count it
 
 
 {% endif %}def test_a_builder_is_used_only_for_the_strategy_it_names(prepared: None) -> None:

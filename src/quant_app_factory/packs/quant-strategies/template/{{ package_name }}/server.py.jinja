@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 from quant_agent_os.registration import FirmApp, Frame
+from quant_toolbox.strategies import StrategyResult
 
 from . import backtest
 from .store import STORE, names
@@ -63,14 +64,16 @@ def strategy_backtest(
     returns: pd.DataFrame,
     cost_bps: float = 5.0,
     rebalance: str = "M",
-) -> backtest.BacktestSummary:
-    """Walk ``strategy`` forward over ``returns``: totals, costs, and turnover, not the series.
+) -> StrategyResult:
+    """Walk ``strategy`` forward over ``returns``: totals, turnover, and spec hash, not the series.
 
     ``strategy`` is one of the names `list_strategies` returns. ``rebalance`` is D, W, M, or Q,
     the period whose last bar's close is the rebalance. Refused for any other name or code, and for
-    a rule that breaks its limits or the protocol on these returns, with the reason.
+    a rule that breaks its limits or the protocol on these returns, with the reason. The platform
+    returns a summary, keeps the series in its run records, and adds ``study``, ``start``, and
+    ``end``, so a call can count as a trial of a study the user registered.
     """
-    return backtest.backtest_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
+    return backtest.run_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
 
 
 store: FirmApp = FirmApp(

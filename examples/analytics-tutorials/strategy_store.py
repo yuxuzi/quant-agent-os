@@ -133,7 +133,7 @@ def serve(project: Path, returns: Path, name: str) -> int:
     backtest = outputs["strategy_backtest"]["output"]
     print(
         f"backtest ({name}, {backtest['bars']} bars, {backtest['decisions']} decisions, "
-        f"rebalance {backtest['rebalance']}): total return {backtest['total_return']:+.2%}"
+        f"rebalance D): total return {backtest['total_return_net']:+.2%} net of costs"
     )
     for warning in backtest["warnings"]:
         print(f"warning: {warning}")

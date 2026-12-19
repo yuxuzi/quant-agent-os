@@ -30,6 +30,20 @@ All notable changes to this project are documented here. The format follows
   always names `QUANT_AGENT_OS_HOME` as an absolute path. `--project` is refused for it, and `--write` is
   refused where Desktop does not run. `qaos connect claude` is unchanged.
 
+- **A firm's strategies in studies** (1.1 plan, step 5c; [decision 0043](docs/decisions/0043-a-strategy-protocol.md),
+  now accepted): a function registered with `FirmApp.expose` that returns Quant Toolbox's `StrategyResult` is
+  a trial a study counts, with no flag. The platform adds `study`, `start`, and `end` to the tool, reads only
+  that window, refuses a tagged call outside its contract (the in-sample window, the study's returns and
+  signals, a lag at least the contract's), notes the per-bar series with the strategy's `spec_hash`, and
+  returns a summary (totals, turnover, the hash, the conventions), never the series. `selection_report`
+  counts a store's strategy and a served `run_backtest` in one *N* under one candidate identity, the hash of
+  `{"name", "version", "params"}`: `run_backtest` is the strategy named by the tool at its major version, so
+  the same strategy at a new version is a new candidate. Every `FirmApp` tool now notes the datasets it read,
+  with their dates, so a firm tool's read of a holdout window is seen. `qaos study holdout` refuses a firm's
+  candidate, which only the firm's server can run. The `quant-strategies` pack (1.1.0) serves
+  `strategy_backtest` this way, and the `quant-strategy` skill teaches it. Quant Toolbox's `StrategyResult`
+  adds `name`, `version`, and `lag`.
+
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the

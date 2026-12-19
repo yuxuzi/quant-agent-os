@@ -206,6 +206,10 @@ class FirmApp:
         detect a function that writes files or calls out. Raises `ToolContractError` naming
         what to change when the function cannot be exposed as it is. To refuse a caller, raise
         `Refused` with a message: the call is recorded as ``denied``, not as an error.
+
+        A function that returns Quant Toolbox's `StrategyResult` is a strategy backtest a study
+        counts (decision 0043): the platform adds ``study``, ``start``, and ``end``, reads only that
+        window, notes the series for the ledger, and returns a summary, never the series.
         """
         self._add(
             function,

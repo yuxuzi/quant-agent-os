@@ -1,6 +1,6 @@
 # 0043: A strategy protocol, and one meaning of "strategy"
 
-- Status: proposed on 2026-12-15, from the owner's request of 2026-12-14 for a protocol a firm's strategies
+- Status: accepted on 2026-12-18 with 1.1 step 5c; proposed on 2026-12-15, from the owner's request of 2026-12-14 for a protocol a firm's strategies
   follow; builds on [0020](0020-a-firms-own-server.md), [0024](0024-registering-a-firms-functions.md),
   [0026](0026-quant-toolbox.md), and [0041](0041-a-harness-without-a-server-loop.md)
 - Date: 2026-12-15
