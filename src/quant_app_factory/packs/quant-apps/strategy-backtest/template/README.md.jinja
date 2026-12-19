@@ -24,6 +24,9 @@ Each file has a date column, then one column per asset. Set `data` to your price
 or `returns` to a file of returns in that shape instead (exactly one of the two): the prices are
 compounded from them, with one more row than the returns. A weights file with one row per asset
 (`asset,weight`) is held at every date.
+
+Your price or returns file is checked with Quant Toolbox's quality checks, and their findings are
+reported with the run.
 Scores go through a portfolio rule (`exposure` in `config.toml`), which can be your own in
 `{{ package_name }}/firm/rules.py`.
 

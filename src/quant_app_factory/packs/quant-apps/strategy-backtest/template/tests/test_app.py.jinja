@@ -6,12 +6,14 @@ from typing import Any
 import numpy as np
 import pytest
 from quant_toolbox.data import FloatArray, Table, demo_panel, load_csv, read_meta, save_table
+from quant_toolbox.quality import Subject, run_checks
 from quant_toolbox.strategies.examples import EQUAL_WEIGHT
 from typer.testing import CliRunner
 
 from {{ package_name }} import config
 from {{ package_name }}.backtest import run_with_tables
 from {{ package_name }}.cli import app
+from {{ package_name }}.data import open_panel
 from {{ package_name }}.firm.rules import RULES, STRATEGIES
 from {{ package_name }}.firm.signals import SIGNALS
 from {{ package_name }}.parameters import ParameterError, Parameters
@@ -139,3 +141,22 @@ def test_report_renders_with_a_chart() -> None:
     assert done.exit_code == 0, done.output
     folder = next(Path("results").iterdir())
     assert (folder / "report.svg").is_file()
+
+
+def test_a_quality_finding_is_reported_and_a_clean_file_adds_none(tmp_path: Path) -> None:
+    panel = demo_panel()
+    stuck = panel.prices.copy()
+    stuck[:, 0] = stuck[0, 0]  # one asset's price never moves: a stale feed
+    flagged = Table(panel.dates, panel.assets, stuck)
+    save_table(tmp_path / "stuck.csv", flagged, made_by="test")
+    save_table(tmp_path / "clean.csv", Table(panel.dates, panel.assets, panel.prices), made_by="test")
+
+    found = run_checks(Subject.from_table("stuck.csv", flagged, "prices"))
+    notes: list[str] = []
+    open_panel("stuck.csv", tmp_path, notes)
+    assert found.findings
+    assert found.findings[0].message in notes
+
+    clean: list[str] = []
+    open_panel("clean.csv", tmp_path, clean)
+    assert clean == []

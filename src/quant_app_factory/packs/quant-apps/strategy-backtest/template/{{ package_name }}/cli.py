@@ -97,9 +97,10 @@ def backtest(
     config: ConfigOption = None,
 ) -> None:
     """Backtest with costs. Writes returns.csv for the performance-report application."""
+    notes: list[str] = []
     try:
         parameters, base = _chosen(config, prices, signal, signal_file, weights_file)
-        panel = open_source(parameters, base)
+        panel = open_source(parameters, base, notes)
         results, tables = run_with_tables(panel, parameters)
         folder = save_run(
             RESULTS, results, parameters=parameters, fingerprint=panel.fingerprint(), label=label
@@ -108,6 +109,8 @@ def backtest(
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error
     typer.echo(f"Wrote {folder}")
+    for note in notes:
+        typer.echo(note)
     if parameters.returns is None and (parameters.data or "demo") == "demo":
         typer.echo("These are synthetic demo prices: a random walk, where no signal has an edge.")
     metrics = results["metrics"]
@@ -129,9 +132,10 @@ def walk_forward(
     config: ConfigOption = None,
 ) -> None:
     """Choose the lookback on training data, and report only out of sample."""
+    notes: list[str] = []
     try:
         parameters, base = _chosen(config, prices, signal, None, None)
-        panel = open_source(parameters, base)
+        panel = open_source(parameters, base, notes)
         results = run_walk_forward(panel, parameters)
         folder = save_run(
             RESULTS, results, parameters=parameters, fingerprint=panel.fingerprint(), label=label
@@ -139,6 +143,8 @@ def walk_forward(
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error
     typer.echo(f"Wrote {folder}")
+    for note in notes:
+        typer.echo(note)
     typer.echo(f"Out-of-sample net Sharpe {results['metrics']['sharpe_ratio']:.2f}")
 
 
