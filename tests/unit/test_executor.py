@@ -268,6 +268,8 @@ def test_a_timed_out_call_keeps_its_slot_until_its_thread_returns() -> None:
     status = "busy"
     while status == "busy" and time.monotonic() < deadline:
         status = executor.execute(call).status
+        if status == "busy":
+            time.sleep(0.01)  # yield, so a busy runner lets the released thread return
     assert status == "ok"  # the slot came back when the thread returned
 
 

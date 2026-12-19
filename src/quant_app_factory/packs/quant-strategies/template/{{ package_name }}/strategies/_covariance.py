@@ -26,7 +26,7 @@ def usable_window(
             f"{name} bar {bar}: needs {lookback} bars of returns, has {history.returns.shape[0]}."
         )
     window = history.returns[-lookback:]
-    usable: NDArray[np.bool_] = np.isfinite(window).all(axis=0)
+    usable: NDArray[np.bool_] = np.asarray(np.isfinite(window).all(axis=0), dtype=np.bool_)
     if not usable.any():
         raise StrategyError(f"{name} bar {bar}: no asset has a full window of {lookback} returns.")
     covariance: FloatArray = np.atleast_2d(np.cov(window[:, usable], rowvar=False, ddof=1))
