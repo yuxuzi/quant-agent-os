@@ -4,11 +4,12 @@ Every number comes from `quant_toolbox.performance.analyze`, so the tear sheet, 
 and a notebook show the same figures under the same conventions. It renders like any document:
 `render_html` (static SVG charts by default), `render_markdown`, or `report.excel.write_workbook`.
 
-Blocks, in order: data warnings (only when the data has gaps, or moves over 100% in one period),
+Blocks, in order: data warnings (only when the data has gaps, or gains over 100% in one period),
 headline metrics, returns by horizon, the benchmark comparison (with one), the return grid for the
 series' frequency (monthly, quarterly, or annual), the deepest drawdowns, the return distribution,
 growth of 1, drawdown from peak, rolling one-year Sharpe, and the data notes and conventions. A
-series with no valid returns gives one error callout and nothing else.
+series with no valid returns gives one error callout and nothing else. A simple return below -100%
+is refused as impossible; gains above 100% are reported as data warnings.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import numpy as np
 
 from quant_toolbox import quality
 from quant_toolbox._types import FloatArray
+from quant_toolbox.data import percent_like
 from quant_toolbox.performance import (
     Analysis,
     MetricsFunction,
@@ -233,7 +235,8 @@ def tear_sheet(
 
     ``metrics`` is `analyze`'s: the headline table shows the standard headline metrics it has,
     then any others it adds. A series with no valid returns gives a document with one error
-    callout; a series with gaps, or moves beyond 100% in one period, opens with a warning.
+    callout; a series with gaps, or gains beyond 100% in one period, opens with a warning. A simple
+    return below -100% is refused.
     """
     wanted = chosen_sections(
         sections, default=TEAR_SHEET_SECTIONS, valid=TEAR_SHEET_VALID, report="tear sheet"
@@ -242,6 +245,7 @@ def tear_sheet(
     days = list(dates)
     if fund.size != len(days):
         raise ValueError(f"{len(days)} dates for {fund.size} returns; give one date per return.")
+    _refuse_returns_below_total_loss(name, days, fund, periods_per_year)
     if not np.isfinite(fund).any():
         return Document(
             title or f"{name}: tear sheet",
@@ -257,6 +261,10 @@ def tear_sheet(
             ],
         )
     bench = None if benchmark is None else np.asarray(benchmark, dtype=np.float64).ravel()
+    if bench is not None:
+        if bench.size != len(days):
+            raise ValueError(f"{len(days)} dates for {bench.size} benchmark returns.")
+        _refuse_returns_below_total_loss(benchmark_name, days, bench, periods_per_year)
     data_warnings = _data_warnings(days, name, fund, benchmark_name, bench, periods_per_year)
     analysis = analyze(
         days,
@@ -329,6 +337,21 @@ def tear_sheet(
         footer=f"Metrics computed by the {analysis.backend} backend.",
         as_of=analysis.as_of,
     )
+
+
+def _refuse_returns_below_total_loss(
+    name: str, dates: list[dt.date], values: FloatArray, periods_per_year: int
+) -> None:
+    """Refuse an impossible simple loss and preserve the quality check's likely unit diagnosis."""
+    impossible = np.flatnonzero(np.isfinite(values) & (values < -1.0))
+    if impossible.size:
+        index = int(impossible[0])
+        diagnosis = percent_like(name, values.tolist(), periods_per_year=periods_per_year)
+        hint = f" {diagnosis[0]}" if diagnosis else " Check for a units or splice error."
+        raise ValueError(
+            f"{name} return on {dates[index]} is {values[index]:g}: a simple return cannot be "
+            f"below -100%;{hint}"
+        )
 
 
 def _tiles_from(table: TableBlock, title: str, *, count: int) -> TableBlock:

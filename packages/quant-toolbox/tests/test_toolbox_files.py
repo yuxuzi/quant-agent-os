@@ -84,6 +84,14 @@ def test_a_column_of_dates_is_read_in_the_one_order_that_reads_them_all(
     assert load_csv(path).dates[0] == first
 
 
+def test_parse_dates_names_excel_serial_numbers_and_their_conversion() -> None:
+    with pytest.raises(TableError) as found:
+        data.parse_dates([42704, 42735])
+
+    assert "Excel serial numbers (42704 is 2016-11-30)" in str(found.value)
+    assert "write them as ISO dates (YYYY-MM-DD)" in str(found.value)
+
+
 def test_a_panel_refuses_non_positive_prices_and_aligns_other_files() -> None:
     with pytest.raises(TableError, match=r"positive: A is 0 on .*a total loss"):
         data.Panel(DATES, ["A"], np.array([[1.0], [0.0], [2.0]]))

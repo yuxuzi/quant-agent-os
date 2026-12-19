@@ -322,10 +322,11 @@ def test_serial_date_nav_analysis_names_the_serial_numbers(
 def test_serial_date_tear_sheet_names_the_value_today(
     results: dict[str, dict[str, Observation]],
 ) -> None:
-    """Holds: the tear sheet names the value and the fix (write ISO dates)."""
+    """Holds: the tear sheet names the Excel serial and the fix (write ISO dates)."""
     item = results["eyam"]["tear_sheet"]
     assert item.status == "error"
-    assert "'42704' is not an ISO date; write dates as YYYY-MM-DD" in (item.error or "")
+    assert "Excel serial numbers (42704 is 2016-11-30)" in (item.error or "")
+    assert "write them as ISO dates (YYYY-MM-DD)" in (item.error or "")
 
 
 def test_serial_dates_converted_by_hand_and_percent_units_give_the_known_answers(

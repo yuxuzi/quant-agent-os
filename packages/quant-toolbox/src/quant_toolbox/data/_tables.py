@@ -330,6 +330,11 @@ def parse_dates(values: Sequence[Any]) -> list[dt.date]:
     except TableError as error:
         refusal = error
     texts = [str(value).strip() for value in values]
+    if serial := _serial_date(texts):
+        raise TableError(
+            f"The dates look like Excel serial numbers ({serial[0]} is {serial[1]}); write them "
+            "as ISO dates (YYYY-MM-DD)."
+        )
     readings: dict[str, list[dt.date]] = {}
     for order, patterns in (("day first", _DAY_FIRST), ("month first", _MONTH_FIRST)):
         for pattern in patterns:

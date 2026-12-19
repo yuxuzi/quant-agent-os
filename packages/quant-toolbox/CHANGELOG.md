@@ -8,6 +8,12 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **Excel serial dates passed to `data.parse_dates` now get the same conversion guidance as
+  `data.load_csv`**, including the ISO date that the first serial represents.
+- **`report.tear_sheet` refuses simple returns below -100%** with the offending date and value,
+  while keeping its likely percentage-unit diagnosis. Gains above 100% remain report warnings;
+  exactly -100% remains governed by the existing convention. The lower-level `performance.analyze`
+  keeps its quality-warning behavior for percentage-like inputs.
 - **`performance.bar_returns` (and so `research.run_backtest`) no longer delists a price blank only on
   the last bar** (finding C-8): no later bar can tell a late report from a delisting, so that bar
   returns 0 and nothing exits. A price that stops before the last two bars is a delisting, as before.

@@ -95,3 +95,12 @@ def test_the_tear_sheet_warns_about_percentage_daily_returns() -> None:
     ]
     assert len(warnings) == 1
     assert any("percentages" in line for line in warnings[0].lines)
+
+
+def test_the_tear_sheet_refuses_a_simple_return_below_minus_100_percent() -> None:
+    days = [dt.date(2024, 1, 1), dt.date(2024, 1, 2)]
+
+    with pytest.raises(
+        ValueError, match=r"Penhallow return on 2024-01-02 is -1\.34563.*below -100%"
+    ):
+        tear_sheet(days, [0.01, -1.34563], 252, name="Penhallow")
