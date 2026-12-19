@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -18,6 +19,11 @@ from quant_platform.cli import app
 from quant_platform.onboarding import Client, client_config_path
 
 RUNNER = CliRunner()
+
+
+def _squeezed(text: str) -> str:
+    """``text`` without colour codes, box lines, or whitespace: Rich wraps at the terminal width."""
+    return "".join(re.sub(r"\x1b\[[0-9;]*m|[│╭╮╰╯─]", "", text).split())
 
 
 def test_init_sample_gives_a_store_and_a_dataset_that_search_can_use() -> None:
@@ -371,7 +377,7 @@ def test_desktop_write_backs_up_the_previous_file_and_says_so(
     backup = path.with_name("claude_desktop_config.json.bak")
     assert written.exit_code == 0, written.output
     assert backup.read_text() == '{"preferences": {"theme": "light"}}\n'
-    assert str(path) in written.output
+    assert _squeezed(str(path)) in _squeezed(written.output)
     assert str(backup) in written.output
     assert "Quit Claude Desktop fully (Cmd+Q on macOS) and reopen it" in written.output
 
@@ -411,7 +417,7 @@ def test_desktop_refuses_project(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 2
-    assert "--project does not apply" in result.output
+    assert _squeezed("--project does not apply") in _squeezed(result.output)
     assert list(tmp_path.iterdir()) == []
 
 
