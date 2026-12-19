@@ -52,6 +52,9 @@ and it reports the test windows only.
 Price files are wide: a `date` column, then one column of prices per asset. Dates are ISO
 (`2024-01-09`), unique, and ascending{% if 'data-parquet' in components %}; `.parquet` files work
 too, with text or date columns{% endif %}.
+
+Your prices and returns are checked with Quant Toolbox's quality checks, and their findings are
+reported with the run.
 {%- if 'data-database' in components %}
 
 ### Database
