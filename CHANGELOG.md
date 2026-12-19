@@ -21,6 +21,8 @@ All notable changes to this project are documented here. The format follows
   mapping files are 42 lines shorter each. `list_datasets` reads datasets for at most 5 s and lists the rest
   by id in `unread`, with a warning naming how to read them.
 
+- **The generated applications check their data with Quant Toolbox's quality checks** (1.1 plan, step 6): performance-report, fund-dashboard, risk-monitor, strategy-backtest, alpha-research, and quant-lab run `quant_toolbox.quality.run_checks` once on the data they read, and report the findings with their other data notes or warnings, ten shown and a count. A finding is a warning and never stops a run. No new dependency; pandas and `quality.frame` are not used.
+
 - **strategy-backtest runs a firm's `Strategy`** (1.1 plan, step 6; [decision 0043](docs/decisions/0043-a-strategy-protocol.md)):
   a Quant Toolbox `Strategy` in `firm/rules.py`'s `STRATEGIES`, named by `exposure`, runs through `walk_forward`
   at the application's rebalance schedule, lag, and costs, so it sees only the history up to each rebalance bar;
