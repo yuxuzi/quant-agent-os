@@ -3641,6 +3641,14 @@
             "title": "Evidence",
             "type": "array"
           },
+          "unread": {
+            "description": "Ids not read within the listing's time; pass dataset_id to read one",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unread",
+            "type": "array"
+          },
           "warnings": {
             "items": {
               "type": "string"

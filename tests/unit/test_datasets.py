@@ -652,3 +652,34 @@ def test_a_folder_it_cannot_write_is_named_not_waited_on(tmp_path: Path) -> None
             store.put("returns", tmp_path / "returns.csv")
     finally:
         (tmp_path / "datasets").chmod(0o755)
+
+
+def test_a_listing_that_runs_out_of_time_lists_the_rest_by_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cold store whose every read is slow still answers inside the tool's limit (1.1 step 5)."""
+    import time as clock
+
+    from quant_agent_os.data import tools as data_tools
+
+    store = _store(tmp_path)
+    for name in ("b_book", "c_book"):
+        prices = tmp_path / f"{name}.csv"
+        prices.write_bytes(PRICES)
+        store.put(name, prices)
+    real_get = store.get
+
+    def slow_get(dataset_id: str) -> Any:
+        clock.sleep(0.05)
+        return real_get(dataset_id)
+
+    monkeypatch.setattr(store, "get", slow_get)
+    monkeypatch.setattr(data_tools, "LISTING_BUDGET_SECONDS", 0.01)
+    (spec,) = dataset_tools(store)
+
+    listed = check_tool(spec, {}).output
+    assert listed is not None
+    assert len(listed["datasets"]) == 1 and listed["unread"] == ["c_book", "returns"]
+    assert any("not read within" in warning for warning in listed["warnings"])
+    one = check_tool(spec, {"dataset_id": "returns"}).output
+    assert one is not None and one["unread"] == []

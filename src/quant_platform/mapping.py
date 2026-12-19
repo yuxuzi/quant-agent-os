@@ -173,8 +173,8 @@ def parse_mapping(data: Mapping[str, Any], base: Path, sources: Iterable[str] = 
     mapped: dict[str, set[str]] = {}
     for part in parts:
         mapped.setdefault(part.table, set()).update({*part.columns, *part.constants})
-    for dataset_id, entry in raw.items():
-        dataset = _dataset(str(dataset_id), entry, mapped, problems, base)
+    for dataset_id, entry in _expanded(raw, problems):
+        dataset = _dataset(dataset_id, entry, mapped, problems, base)
         if dataset is not None:
             datasets[dataset.id] = dataset
     if not datasets and not problems:
@@ -264,6 +264,57 @@ def _date_format_ok(text: object) -> bool:
         return dt.datetime.strptime(sample.strftime(text), text).date() == sample
     except ValueError:
         return False
+
+
+def _expanded(raw: Mapping[str, Any], problems: list[str]) -> list[tuple[str, object]]:
+    """Each dataset entry, with an ``each`` entry made into one entry per value.
+
+    ``[datasets."weights_{book}"]`` with ``each = { book = ["GQ", "LCC"] }`` serves
+    ``weights_gq`` and ``weights_lcc``: ``{book}`` becomes each value, lower case in the id (ids
+    are lower case) and as written in every other setting. An id that two entries make is refused.
+    """
+    entries: list[tuple[str, object]] = []
+    for dataset_id, entry in raw.items():
+        name = str(dataset_id)
+        if not isinstance(entry, dict) or "each" not in entry:
+            entries.append((name, entry))
+            continue
+        each = entry["each"]
+        where = f"Dataset {name}"
+        if not (isinstance(each, dict) and len(each) == 1):
+            problems.append(
+                f"{where}: each names one placeholder and its values, such as "
+                'each = { book = ["GQ", "LCC"] }.'
+            )
+            continue
+        ((key, values),) = each.items()
+        token = "{" + str(key) + "}"
+        if not (isinstance(values, list) and values and all(isinstance(v, str) for v in values)):
+            problems.append(f"{where}: each.{key} must be a list of text values.")
+            continue
+        if token not in name:
+            problems.append(f"{where}: the id must contain {token}, so each value has its own id.")
+            continue
+        rest = {setting: value for setting, value in entry.items() if setting != "each"}
+        for value in values:
+            entries.append((name.replace(token, value.lower()), _filled(rest, token, value)))
+    seen: set[str] = set()
+    for name, _ in entries:
+        if name in seen:
+            problems.append(f"Dataset {name} is made twice; give each dataset one entry.")
+        seen.add(name)
+    return entries
+
+
+def _filled(value: object, token: str, text: str) -> object:
+    """``value`` with ``token`` replaced by ``text`` in every string, keys included."""
+    if isinstance(value, str):
+        return value.replace(token, text)
+    if isinstance(value, list):
+        return [_filled(item, token, text) for item in value]
+    if isinstance(value, dict):
+        return {str(_filled(k, token, text)): _filled(v, token, text) for k, v in value.items()}
+    return value
 
 
 def _dataset(
