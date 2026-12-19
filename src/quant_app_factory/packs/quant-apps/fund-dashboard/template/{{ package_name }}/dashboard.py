@@ -24,6 +24,7 @@ from quant_toolbox.data import (
     load_csv,
     load_table,
 )
+from quant_toolbox.quality import Kind, Subject, run_checks
 from quant_toolbox.report import Document, TextBlock, render_html, to_dict
 
 from . import __version__
@@ -96,6 +97,7 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
     if settings.periods_per_year == 0:
         notes.append(f"{periods} periods a year, read from the dates.")
     notes += unit_note(books)
+    notes += quality_notes("returns", books, "returns")
     return View(books, settings, as_of, periods, benchmark, positions, notes)
 
 
@@ -148,6 +150,16 @@ def unit_note(table: Table) -> list[str]:
         f"The typical size is {typical:.2f} a period, so the unit is ambiguous: read as fractions "
         "(1 = 100%). If they are percent points (1.5 = 1.5%), divide them by 100 first."
     ]
+
+
+def quality_notes(name: str, table: Table, kind: Kind) -> list[str]:
+    """Quant Toolbox's quality findings on ``table``: each message once, ten shown and a count."""
+    found = run_checks(Subject.from_table(name, table, kind))
+    messages = list(dict.fromkeys(finding.message for finding in found.findings))
+    notes = messages[:10]
+    if len(messages) > 10:
+        notes.append(f"{len(messages) - 10} more quality findings on {name} are not shown.")
+    return notes
 
 
 def build_document(view: View, panels: dict[str, Callable[[View], list[Any]]]) -> Document:

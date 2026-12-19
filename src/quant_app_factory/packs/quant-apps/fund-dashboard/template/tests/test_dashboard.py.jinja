@@ -7,11 +7,18 @@ from pathlib import Path
 import numpy as np
 import pytest
 from quant_toolbox.data import Table, TableError, business_days, save_table
+from quant_toolbox.quality import Subject, run_checks
 from quant_toolbox.report import TableBlock
 from typer.testing import CliRunner
 
 from {{ package_name }}.cli import app
-from {{ package_name }}.dashboard import View, build_document, open_view, rebuild_if_changed
+from {{ package_name }}.dashboard import (
+    View,
+    build_document,
+    open_view,
+    quality_notes,
+    rebuild_if_changed,
+)
 from {{ package_name }}.firm.panels import PANELS
 from {{ package_name }}.panels import BUILT_IN, available, flags
 from {{ package_name }}.settings import Settings, SettingsError, load_settings
@@ -80,6 +87,24 @@ def test_levels_are_refused_before_the_page_is_built(tmp_path: Path) -> None:
 
     with pytest.raises(TableError, match=r"nav\.csv: column 'Fund': these look like levels"):
         open_view(Settings(returns="nav.csv"), tmp_path)
+
+
+def test_a_quality_finding_is_a_view_note_and_a_clean_file_adds_none(tmp_path: Path) -> None:
+    rng = np.random.default_rng(7)
+    clean = rng.normal(0.0, 0.01, size=(30, 2))
+    planted = clean.copy()
+    planted[:, 0] = 0.01  # a column that never moves: a placeholder, not live data
+    save_table(tmp_path / "clean.csv", Table(DAYS, ["A", "B"], clean), made_by="test")
+    save_table(tmp_path / "planted.csv", Table(DAYS, ["A", "B"], planted), made_by="test")
+
+    found = run_checks(Subject.from_table("returns", Table(DAYS, ["A", "B"], planted), "returns"))
+    flagged = open_view(Settings(returns="planted.csv"), tmp_path)
+    assert found.findings
+    assert found.findings[0].message in flagged.notes
+    assert open_view(Settings(returns="clean.csv"), tmp_path).notes == [
+        "252 periods a year, read from the dates."
+    ]
+    assert quality_notes("returns", Table(DAYS, ["A", "B"], clean), "returns") == []
 
 
 def test_a_file_of_percent_sized_values_says_the_unit_is_ambiguous(tmp_path: Path) -> None:
