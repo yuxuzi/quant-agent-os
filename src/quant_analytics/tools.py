@@ -1271,7 +1271,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
 
     @tool(
         name="check_dataset",
-        description=CHECK_DESCRIPTION,
+        description=CHECK_DESCRIPTION + by_reference,
         permissions=permissions,
         timeout_seconds=30.0,
         version=__version__,
