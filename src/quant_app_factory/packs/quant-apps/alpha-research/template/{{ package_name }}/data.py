@@ -7,6 +7,7 @@ from pathlib import Path
 
 from quant_toolbox.data import (
     Panel,
+    Table,
     TableError,
     aligned,
     check_frequency,
@@ -14,6 +15,7 @@ from quant_toolbox.data import (
     infer_frequency,
     load_table,
 )
+from quant_toolbox.quality import Kind, Subject, run_checks
 from quant_toolbox.research import prices_from_returns
 
 from . import config
@@ -24,14 +26,29 @@ DataError = TableError
 __all__ = ["DataError", "Panel", "aligned", "open_panel", "open_returns", "open_source"]
 
 
-def open_source(parameters: Parameters, base: Path = Path()) -> Panel:
-    """The prices a configuration names: ``returns`` (compounded into prices), else ``data``."""
+def open_source(
+    parameters: Parameters, base: Path = Path(), notes: list[str] | None = None
+) -> Panel:
+    """The prices a configuration names: ``returns`` (compounded into prices), else ``data``.
+
+    ``notes``, when given, receives the file's quality findings; they never stop the run.
+    """
     if parameters.returns is not None:
-        return open_returns(parameters.returns, base)
-    return open_panel(parameters.data or "demo", base)
+        return open_returns(parameters.returns, base, notes)
+    return open_panel(parameters.data or "demo", base, notes)
 
 
-def open_panel(source: str, base: Path = Path()) -> Panel:
+def quality_notes(name: str, table: Table, kind: Kind) -> list[str]:
+    """Quant Toolbox's quality findings on ``table``: each message once, ten shown and a count."""
+    found = run_checks(Subject.from_table(name, table, kind))
+    messages = list(dict.fromkeys(finding.message for finding in found.findings))
+    notes = messages[:10]
+    if len(messages) > 10:
+        notes.append(f"{len(messages) - 10} more quality findings on {name} are not shown.")
+    return notes
+
+
+def open_panel(source: str, base: Path = Path(), notes: list[str] | None = None) -> Panel:
     """Load what a ``data`` setting names: "demo" or a price file, relative to ``base``."""
     if source == "demo":
         return demo_panel()
@@ -39,6 +56,8 @@ def open_panel(source: str, base: Path = Path()) -> Panel:
     if not path.is_file():
         raise DataError(f"No price file at {path}; set data in config.toml or pass --prices.")
     table = load_table(path, LOADERS)
+    if notes is not None:
+        notes += quality_notes(path.name, table, "prices")
     try:
         panel = Panel.from_table(table)
     except TableError as error:
@@ -51,16 +70,19 @@ def open_panel(source: str, base: Path = Path()) -> Panel:
     return _checked(panel, path)
 
 
-def open_returns(source: str, base: Path = Path()) -> Panel:
+def open_returns(source: str, base: Path = Path(), notes: list[str] | None = None) -> Panel:
     """Prices compounded from a returns file: one more row, dated one typical gap before the first.
 
     `prices_from_returns` gives the close before the first return as its first row; its date is
-    not in the file, so it is one median gap of the file's dates before the first date.
+    not in the file, so it is one median gap of the file's dates before the first date. The
+    quality findings are those of the returns as read, before they are compounded.
     """
     path = base / source
     if not path.is_file():
         raise DataError(f"No returns file at {path}; set returns in config.toml.")
     table = load_table(path, LOADERS)
+    if notes is not None:
+        notes += quality_notes(path.name, table, "returns")
     pairs = zip(table.dates, table.dates[1:], strict=False)
     gaps = sorted((later - earlier).days for earlier, later in pairs)
     step = gaps[len(gaps) // 2] if gaps else 1

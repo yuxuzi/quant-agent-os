@@ -21,6 +21,9 @@ your signal to `{{ package_name }}/firm/signals.py`, and set `signal` to its nam
 signal first tests it for look-ahead; `{{ project_name }} check-signal NAME` runs that test alone.
 A signal computed elsewhere can be studied with `--signal-file scores.csv`.
 
+Your price or returns file is checked with Quant Toolbox's quality checks, and their findings are
+reported with the run.
+
 ## The next stage
 
 `export` writes a file that a strategy-backtest application reads with `--signal-file`. Its timing
