@@ -1,4 +1,4 @@
-"""The six standard tables (decision 0037): columns, a validator, the as-of rule, wide tables.
+"""The seven standard tables (decision 0037): columns, a validator, the as-of rule, wide tables.
 
 Every table is long: one row per key. `TABLES` describes each one, `validate` names every problem
 in a column-oriented ``dict[str, list]``, `as_of` picks the vintage a row list stands for, and
@@ -139,6 +139,17 @@ TABLES: Mapping[str, TableSpec] = {
             "entity relations, told apart by kind."
         ),
     ),
+    "weights": TableSpec(
+        name="weights",
+        key=("portfolio", "instrument", "date"),
+        columns=(
+            _req("instrument", "text"),
+            _req("weight", "number"),
+            _opt("portfolio", "text"),
+            _opt("date", "date"),
+        ),
+        doc="A portfolio's weight in one instrument, on a date when the weights change over time.",
+    ),
 }
 
 
@@ -167,15 +178,18 @@ def validate(table_name: str, columns: Mapping[str, Sequence[Any]]) -> list[str]
     if table_name == "holdings" and not {"quantity", "market_value", "weight"} & set(columns):
         problems.append("holdings needs at least one of quantity, market_value, weight.")
     # Keys are compared row by row only when every column has every row; otherwise the
-    # unequal lengths above are the problem to name.
-    if len(lengths) <= 1 and all(key in columns for key in spec.key):
+    # unequal lengths above are the problem to name. An optional key column left out (a weights
+    # table with no date) is not part of the key.
+    required = {column.name for column in spec.columns if column.required}
+    keyed = [name for name in spec.key if name in columns]
+    if len(lengths) <= 1 and required.intersection(spec.key) <= set(keyed):
         first_seen: dict[tuple[Any, ...], int] = {}
         for number in range(1, rows + 1):
-            key = tuple(columns[name][number - 1] for name in spec.key)
+            key = tuple(columns[name][number - 1] for name in keyed)
             if key in first_seen:
                 shown = ", ".join(str(part) for part in key)
                 problems.append(
-                    f"Row {number} repeats the key ({', '.join(spec.key)}) = ({shown}) of row "
+                    f"Row {number} repeats the key ({', '.join(keyed)}) = ({shown}) of row "
                     f"{first_seen[key]}."
                 )
             else:

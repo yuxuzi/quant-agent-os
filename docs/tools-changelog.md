@@ -30,6 +30,10 @@ Removal is a major release.
 
 ## Unreleased
 
+- **`check_dataset`** (new, 1.1 plan, H2): checks a served dataset of dates by series, drafts quality rules
+  (structural fixes on, semantic and lossy fixes proposed with their evidence and left off), and with `rules`
+  dry-runs them on a copy behind a gate: the targeted findings gone, no new finding, every changed cell
+  listed, and the rows reconciled. Read-only, at most 20 findings and changed cells shown.
 - **Every tool refuses an argument it does not take** (findings R5-C1, R5-M3). A call that named one,
   such as `universe` on `run_backtest`, ran without it and said nothing; it is now `invalid_input`,
   naming the argument and the ones the tool takes. A firm's own tool is refused the same way unless its

@@ -486,18 +486,28 @@ wide_by = "instrument"
 
 
 @_NO_MAPPING_COMMAND
-def test_the_mapping_cannot_fix_juniper_day_first_dates_today(estate: Path, tmp_path: Path) -> None:
+def test_the_mapping_serves_juniper_day_first_dates_by_its_date_format(
+    estate: Path, tmp_path: Path
+) -> None:
+    """Fixed in 1.1 (R-4): before, no mapping key said the dates were day-first, so the table was
+    refused ("expected a date as YYYY-MM-DD, got '30/11/2018'")."""
     from typer.testing import CliRunner
 
     from quant_platform.cli import app
 
     _long_csv(estate / "juniper" / "juniper_nav.csv", tmp_path / "nav.csv", "fund", "fund")
-    path = _mapping(tmp_path, _PRICES.format(file="nav.csv", name="juniper_px"))
+    mapping = _PRICES.format(file="nav.csv", name="juniper_px")
+    day_first = mapping.replace('path = "nav.csv"', 'path = "nav.csv"\ndate_format = "%d/%m/%Y"')
+    path = _mapping(tmp_path, day_first)
     checked = CliRunner().invoke(app, ["mapping", "check", str(path)])
-    assert checked.exit_code == 1
-    assert "expected a date as YYYY-MM-DD, got '30/11/2018'" in checked.output
+    assert checked.exit_code == 0, checked.output
     previewed = CliRunner().invoke(app, ["mapping", "preview", str(path), "juniper_px"])
-    assert previewed.exit_code == 1 and "expected a date as YYYY-MM-DD" in previewed.output
+    assert previewed.exit_code == 0 and "2018-11-30" in previewed.output, previewed.output
+
+    month_first = mapping.replace('path = "nav.csv"', 'path = "nav.csv"\ndate_format = "%m/%d/%Y"')
+    refused = CliRunner().invoke(app, ["mapping", "check", str(_mapping(tmp_path, month_first))])
+    assert refused.exit_code == 1
+    assert "'30/11/2018' does not match date_format '%m/%d/%Y'" in refused.output
 
 
 @_NO_MAPPING_COMMAND
@@ -521,27 +531,34 @@ def test_the_mapping_serves_kelsall_quarterly_nav_with_iso_dates(
 
 
 @_NO_MAPPING_COMMAND
-def test_the_mapping_has_no_weights_table_so_trevose_weights_cannot_be_served_today(
+def test_the_mapping_serves_trevose_weights_from_the_weights_table(
     estate: Path, tmp_path: Path
 ) -> None:
+    """Fixed in 1.1 (R-5): before, the mapping had no weights table ("No standard table
+    'weights'"), so a fund's weights column could not reach weights_ref."""
     from typer.testing import CliRunner
 
+    from quant_platform import MappedDatasetStore, load_mapping
     from quant_platform.cli import app
 
     shutil.copy(estate / "trevose" / "trevose_weights.csv", tmp_path / "weights.csv")
+    header = (tmp_path / "weights.csv").read_text().splitlines()[0].split(",")
     path = _mapping(
         tmp_path,
-        """
+        f"""
 [[tables.weights]]
 adapter = "csv"
 path = "weights.csv"
-columns = { instrument = "asset", value = "weight" }
+columns = {{ instrument = "{header[0]}", weight = "{header[1]}" }}
 
 [datasets.trevose_weights]
 table = "weights"
-wide_by = "instrument"
+index = "instrument"
+values = ["weight"]
 """,
     )
     checked = CliRunner().invoke(app, ["mapping", "check", str(path)])
-    assert checked.exit_code == 1
-    assert "No standard table 'weights'" in checked.output
+    assert checked.exit_code == 0, checked.output
+    served = MappedDatasetStore(load_mapping(path)).get("trevose_weights")
+    assert served.dates is None and served.index[:2] == ["TRE000", "TRE001"]
+    assert list(served.columns) == ["weight"]

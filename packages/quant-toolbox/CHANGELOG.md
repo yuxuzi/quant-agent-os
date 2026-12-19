@@ -6,6 +6,21 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`quality.frame.draft`: first rules from a report** (1.1 plan, H2): `qf.draft(report, kind)` returns a
+  `Draft` whose `rules` turn on only structural fixes (`sort_dates`, `drop_repeated_rows`), whose `proposals`
+  are the semantic and lossy fixes that answer the other findings, each a `Proposal` with the finding as its
+  evidence and left off, and whose `unanswered` names the checks no fix answers. `qf.ANSWERS` maps each check
+  to its fix. `Rules.to_text` and `Rules.from_text` write and read rules as TOML text, as `to_toml` and
+  `from_toml` do a file. `quality.scenarios.Scenario.subject` builds a wide scenario's data, so the same data
+  can be served and checked another way (None for the five that compare sources, check a long table, or set
+  their own thresholds).
+- **`data.model.TABLES` has a seventh standard table, `weights`** (1.1 plan, step 3; finding R-5): `instrument`
+  and `weight` required, `portfolio` and `date` optional, keyed by `(portfolio, instrument, date)`. `validate`
+  checks a table's key over the key columns it has, so an undated weights table is keyed by instrument; for
+  the other six tables, whose key columns are all required, nothing changes.
+
 ### Fixed
 
 - **Excel serial dates passed to `data.parse_dates` now get the same conversion guidance as

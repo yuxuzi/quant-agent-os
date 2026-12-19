@@ -1932,6 +1932,339 @@
       ],
       "version": "1.0.9"
     },
+    "check_dataset": {
+      "input_schema": {
+        "description": "A dataset to scan, and draft rules to try on it.",
+        "properties": {
+          "dataset": {
+            "description": "A dataset id from list_datasets",
+            "minLength": 1,
+            "title": "Dataset",
+            "type": "string"
+          },
+          "kind": {
+            "default": "returns",
+            "description": "What the dataset holds, which decides the checks",
+            "enum": [
+              "returns",
+              "prices",
+              "weights"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Rules as TOML text, such as a draft this tool returned: tried on a copy, never saved",
+            "title": "Rules"
+          }
+        },
+        "required": [
+          "dataset"
+        ],
+        "title": "CheckRequest",
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "ChangeRow": {
+            "description": "One changed or dropped cell.",
+            "properties": {
+              "after": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "After"
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Before"
+              },
+              "column": {
+                "title": "Column",
+                "type": "string"
+              },
+              "date": {
+                "title": "Date",
+                "type": "string"
+              },
+              "dropped": {
+                "title": "Dropped",
+                "type": "boolean"
+              },
+              "fix": {
+                "title": "Fix",
+                "type": "string"
+              }
+            },
+            "required": [
+              "fix",
+              "date",
+              "column",
+              "before",
+              "after",
+              "dropped"
+            ],
+            "title": "ChangeRow",
+            "type": "object"
+          },
+          "DryRun": {
+            "description": "What the rules did to a copy, and whether the gate passes.",
+            "properties": {
+              "cells_changed": {
+                "title": "Cells Changed",
+                "type": "integer"
+              },
+              "changes": {
+                "description": "At most 20; cells_changed counts them all",
+                "items": {
+                  "$ref": "#/$defs/ChangeRow"
+                },
+                "title": "Changes",
+                "type": "array"
+              },
+              "findings_after": {
+                "items": {
+                  "$ref": "#/$defs/FindingRow"
+                },
+                "title": "Findings After",
+                "type": "array"
+              },
+              "findings_after_total": {
+                "title": "Findings After Total",
+                "type": "integer"
+              },
+              "gate": {
+                "enum": [
+                  "pass",
+                  "fail"
+                ],
+                "title": "Gate",
+                "type": "string"
+              },
+              "gate_checks": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "title": "Gate Checks",
+                "type": "object"
+              },
+              "reasons": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Reasons",
+                "type": "array"
+              },
+              "rows_dropped": {
+                "title": "Rows Dropped",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "gate",
+              "gate_checks",
+              "reasons",
+              "findings_after",
+              "findings_after_total",
+              "cells_changed",
+              "rows_dropped",
+              "changes"
+            ],
+            "title": "DryRun",
+            "type": "object"
+          },
+          "FindingRow": {
+            "description": "One finding: its check, severity, column, the first few dates, and what it means.",
+            "properties": {
+              "check": {
+                "title": "Check",
+                "type": "string"
+              },
+              "column": {
+                "title": "Column",
+                "type": "string"
+              },
+              "count": {
+                "title": "Count",
+                "type": "integer"
+              },
+              "dates": {
+                "description": "At most 5; count has them all",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Dates",
+                "type": "array"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "severity": {
+                "title": "Severity",
+                "type": "string"
+              }
+            },
+            "required": [
+              "check",
+              "severity",
+              "column",
+              "dates",
+              "count",
+              "message"
+            ],
+            "title": "FindingRow",
+            "type": "object"
+          },
+          "ProposalRow": {
+            "description": "A semantic or lossy fix the draft leaves off, with the finding that is its evidence.",
+            "properties": {
+              "check": {
+                "title": "Check",
+                "type": "string"
+              },
+              "column": {
+                "title": "Column",
+                "type": "string"
+              },
+              "evidence": {
+                "title": "Evidence",
+                "type": "string"
+              },
+              "fix": {
+                "title": "Fix",
+                "type": "string"
+              },
+              "fix_class": {
+                "enum": [
+                  "semantic",
+                  "lossy"
+                ],
+                "title": "Fix Class",
+                "type": "string"
+              }
+            },
+            "required": [
+              "fix",
+              "fix_class",
+              "check",
+              "column",
+              "evidence"
+            ],
+            "title": "ProposalRow",
+            "type": "object"
+          }
+        },
+        "description": "A served dataset's findings, a draft of its rules, and a dry run of the rules given.",
+        "properties": {
+          "columns": {
+            "title": "Columns",
+            "type": "integer"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "draft": {
+            "description": "Rules as TOML, structural fixes on; the user saves them",
+            "title": "Draft",
+            "type": "string"
+          },
+          "dry_run": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DryRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present when rules were given"
+          },
+          "findings": {
+            "description": "At most 20; findings_total counts all",
+            "items": {
+              "$ref": "#/$defs/FindingRow"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "findings_total": {
+            "title": "Findings Total",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "proposals": {
+            "description": "Fixes left off, each with its evidence",
+            "items": {
+              "$ref": "#/$defs/ProposalRow"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "unanswered": {
+            "description": "Checks whose findings no fix answers",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unanswered",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataset",
+          "kind",
+          "rows",
+          "columns",
+          "findings",
+          "findings_total",
+          "draft",
+          "proposals",
+          "unanswered",
+          "dry_run",
+          "statement"
+        ],
+        "title": "DatasetCheck",
+        "type": "object"
+      },
+      "permissions": [
+        "read_local_data"
+      ],
+      "version": "1.0.9"
+    },
     "check_spec": {
       "input_schema": {
         "description": "A draft spec, as a mapping; problems with it are reported, not raised.",
