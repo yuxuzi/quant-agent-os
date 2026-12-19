@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
 _TOP_KEYS = {"tables", "datasets"}
-_PART_KEYS = {"adapter", "source", "query", "path", "columns", "constants"}
+_PART_KEYS = {"adapter", "source", "query", "path", "columns", "constants", "date_format"}
 _DATASET_KEYS = {"table", "where", "wide_by", "values", "value", "index", "date", "known_on"}
 # How many of a table's problems a refusal lists before it says how many more there are.
 _SHOWN_PROBLEMS = 10
@@ -83,6 +83,7 @@ class Part:
     source: str | None = None
     query: str | None = None
     path: Path | None = None
+    date_format: str | None = None  # how the source writes its dates, as for strptime
 
 
 @dataclass(frozen=True)
@@ -222,6 +223,12 @@ def _part(
     for column in spec.columns:
         if column.required and column.name not in columns and column.name not in constants:
             problems.append(f"{where}: required column '{column.name}' is not mapped.")
+    date_format = entry.get("date_format")
+    if date_format is not None and not _date_format_ok(date_format):
+        problems.append(
+            f"{where}: date_format must be a strptime format with a day, month, and year, such "
+            f"as '%d/%m/%Y'; got {date_format!r}."
+        )
     if len(problems) > count:
         return None
     return Part(
@@ -232,7 +239,19 @@ def _part(
         source=entry.get("source") or (next(iter(sources)) if adapter == "sql" else None),
         query=entry.get("query"),
         path=base / entry["path"] if adapter == "csv" else None,
+        date_format=date_format,
     )
+
+
+def _date_format_ok(text: object) -> bool:
+    """Whether ``text`` reads a whole date back: a format missing the day, month, or year fails."""
+    if not isinstance(text, str):
+        return False
+    sample = dt.date(2019, 11, 30)
+    try:
+        return dt.datetime.strptime(sample.strftime(text), text).date() == sample
+    except ValueError:
+        return False
 
 
 def _dataset(
@@ -594,6 +613,8 @@ class MappedDatasetStore:
             column = spec.column(standard)
             kind = column.type if column is not None else "text"  # a fund column is kept as read
             out[standard] = [_value(row[lookup[source]], kind) for row in rows]
+            if kind == "date" and part.date_format is not None:
+                out[standard] = _dates(where, standard, out[standard], part.date_format)
         for standard, constant in part.constants.items():
             out[standard] = [constant] * len(rows)
         return out
@@ -631,6 +652,22 @@ def _value(cell: object, kind: str) -> object:
     if kind == "date" and isinstance(cell, dt.date):
         return cell.isoformat()
     return cell
+
+
+def _dates(where: str, column: str, cells: list[Any], date_format: str) -> list[Any]:
+    """Read text dates by the part's ``date_format``; refuse the first that does not match."""
+    read: list[Any] = []
+    for number, cell in enumerate(cells, 1):
+        if isinstance(cell, str):
+            try:
+                cell = dt.datetime.strptime(cell.strip(), date_format).date().isoformat()
+            except ValueError:
+                raise MappingError(
+                    f"{where}: row {number}, column '{column}': {cell!r} does not match "
+                    f"date_format {date_format!r}."
+                ) from None
+        read.append(cell)
+    return read
 
 
 def _length(columns: Columns) -> int:

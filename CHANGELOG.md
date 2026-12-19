@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A mapping reads day-first and other date forms, and serves weights** (1.1 plan, step 3; census findings R-4,
+  R-5): a table part's `date_format` (a `strptime` format such as `"%d/%m/%Y"`) reads its dates, and a date
+  that does not match is refused with its row; a format that does not read a whole date back is refused when
+  the file is loaded. Quant Toolbox's standard tables gain `weights` (`instrument`, `weight`, and optional
+  `portfolio` and `date`), so a fund's weights column is served and read through `weights_ref`. A table's key
+  is checked over the key columns it has.
+
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the

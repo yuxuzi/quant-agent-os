@@ -159,6 +159,7 @@ source = "warehouse"                     # a SQL source your code, or --source, 
 query = "SELECT DT, SECURITY_ID, RET_USD FROM SERVING.V_RET_USD"
 columns = { date = "DT", instrument = "SECURITY_ID", value = "RET_USD" }   # standard = source column
 constants = { field = "total_return_usd", source = "vendor" }             # one value for a column
+# date_format = "%d/%m/%Y"               # how the source writes dates, when not YYYY-MM-DD (strptime)
 
 [datasets.px_ret_usd]                    # the id tools use
 table = "prices"
@@ -169,7 +170,11 @@ wide_by = "instrument"                   # one column per instrument
 
 A mistake is refused before anything is served, and the message names the table, the column, and the row or
 key: an unknown table or setting, a required column left unmapped, a column the source lacks, or a row that fails
-the table's checks. Extra source columns are ignored. Before serving, check a mapping and look at what it serves:
+the table's checks. Extra source columns are ignored. A part whose dates are not YYYY-MM-DD names their form with
+`date_format`, a `strptime` format such as `"%d/%m/%Y"`; a date that does not match it is refused with its row,
+never guessed. Weights go in the `weights` table (`instrument` and `weight`, with `portfolio` and `date` when
+there are several): serve them with `index = "instrument"` and `values = ["weight"]`, and pass the dataset to a
+tool as `weights_ref` with `column = "weight"`. Before serving, check a mapping and look at what it serves:
 
 ```bash
 export WAREHOUSE_URL="postgresql+psycopg://reader@db/warehouse"   # read from the environment, never printed

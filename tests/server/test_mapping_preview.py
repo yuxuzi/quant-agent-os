@@ -658,3 +658,50 @@ def test_a_dataset_id_the_file_store_would_refuse_is_refused(mapping: Path) -> N
         load_mapping(mapping, ["warehouse"])
 
     assert "Dataset id 'Px Ret!' must be lowercase" in str(caught.value)
+
+
+def test_a_part_reads_its_dates_by_its_date_format(tmp_path: Path) -> None:
+    (tmp_path / "nav.csv").write_text("day,fund\n30/11/2018,0.01\n03/12/2018,-0.02\n")
+    part = {
+        "adapter": "csv",
+        "path": "nav.csv",
+        "columns": {"date": "day", "value": "fund"},
+        "constants": {"instrument": "fund", "field": "close", "source": "fund"},
+    }
+    served = {"nav": {"table": "prices", "wide_by": "instrument"}}
+
+    def store(date_format: str) -> MappedDatasetStore:
+        data = {"tables": {"prices": [{**part, "date_format": date_format}]}, "datasets": served}
+        return MappedDatasetStore(parse_mapping(data, tmp_path))
+
+    assert [str(day) for day in store("%d/%m/%Y").get("nav").dates or []] == [
+        "2018-11-30",
+        "2018-12-03",
+    ]
+    with pytest.raises(MappingError, match="row 1, column 'date': '30/11/2018' does not match"):
+        store("%m/%d/%Y").get("nav")
+    with pytest.raises(MappingError, match="date_format must be a strptime format"):
+        store("%d/%m")  # no year: it would read every date as 1900
+
+
+def test_the_weights_table_serves_assets_as_rows_with_or_without_dates(tmp_path: Path) -> None:
+    (tmp_path / "w.csv").write_text("asset,w\nAAA,0.6\nBBB,0.4\n")
+    data = {
+        "tables": {
+            "weights": [
+                {
+                    "adapter": "csv",
+                    "path": "w.csv",
+                    "columns": {"instrument": "asset", "weight": "w"},
+                }
+            ]
+        },
+        "datasets": {"book": {"table": "weights", "index": "instrument", "values": ["weight"]}},
+    }
+
+    served = MappedDatasetStore(parse_mapping(data, tmp_path)).get("book")
+
+    assert (served.index, served.columns["weight"]) == (["AAA", "BBB"], [0.6, 0.4])
+    (tmp_path / "w.csv").write_text("asset,w\nAAA,0.6\nAAA,0.4\n")
+    with pytest.raises(MappingError, match=r"repeats the key \(instrument\) = \(AAA\)"):
+        MappedDatasetStore(parse_mapping(data, tmp_path)).get("book")

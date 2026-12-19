@@ -57,6 +57,10 @@ def _good(name: str) -> dict[str, list]:
             "date": [D1, D1],
             "value": [None, 1.1],
         },
+        "weights": {
+            "instrument": ["AAA", "BBB"],
+            "weight": [0.6, 0.4],
+        },
     }
     return examples[name]
 
@@ -192,3 +196,11 @@ def test_a_short_key_column_is_named_as_unequal_lengths_not_a_crash() -> None:
     problems = validate("prices", columns)
 
     assert any("different lengths" in problem for problem in problems)
+
+
+def test_a_weights_table_keys_by_the_key_columns_it_has() -> None:
+    undated = {"instrument": ["AAA", "AAA"], "weight": [0.6, 0.4]}
+    dated = {**undated, "date": [D1, D2]}
+
+    assert validate("weights", undated) == ["Row 2 repeats the key (instrument) = (AAA) of row 1."]
+    assert validate("weights", dated) == []

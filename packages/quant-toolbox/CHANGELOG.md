@@ -6,6 +6,13 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`data.model.TABLES` has a seventh standard table, `weights`** (1.1 plan, step 3; finding R-5): `instrument`
+  and `weight` required, `portfolio` and `date` optional, keyed by `(portfolio, instrument, date)`. `validate`
+  checks a table's key over the key columns it has, so an undated weights table is keyed by instrument; for
+  the other six tables, whose key columns are all required, nothing changes.
+
 ### Fixed
 
 - **`performance.bar_returns` (and so `research.run_backtest`) no longer delists a price blank only on

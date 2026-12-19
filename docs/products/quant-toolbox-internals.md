@@ -163,7 +163,7 @@ The other modules:
 | `_carried.py` | Signs of carried-forward prices: runs of exact zero returns, closed weekdays. |
 | `_successors.py` | `Successor`, `join_successors`: an asset whose id changed becomes one column. |
 | `_config.py` | `load_config(path, Dataclass)`: flat TOML into a frozen dataclass. An unknown key or wrong type is refused by name. `QualityConfig` and generated applications' settings use it. |
-| `model.py` | The six standard long tables of [decision 0037](../decisions/0037-a-standard-data-model-by-mapping.md) (`securities`, `prices`, `returns`, `holdings`, `measures`, `reference`): `TABLES`, `validate`, `as_of` (pick a vintage), and `to_wide` (pivot to a `Table`). |
+| `model.py` | The seven standard long tables of [decision 0037](../decisions/0037-a-standard-data-model-by-mapping.md) (`securities`, `prices`, `returns`, `holdings`, `measures`, `reference`, and `weights` from 1.1): `TABLES`, `validate`, `as_of` (pick a vintage), and `to_wide` (pivot to a `Table`). |
 | `sql.py` | `connect`, `fetch_rows` with bind parameters, `pivot_long`, `SqlDataset`. SQLAlchemy is the `sql` extra; the database driver is the firm's own install. |
 | `excel.py`, `frames.py` | Excel workbooks (openpyxl) and pandas conversion, for notebooks. |
 | `_synthetic.py` | Seeded demo prices, returns, and books for examples and tests. They describe no real fund. |
