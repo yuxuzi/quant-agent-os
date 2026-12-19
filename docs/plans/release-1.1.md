@@ -307,6 +307,27 @@ One pull request per phase, CI on Python 3.12 only, and the last one labelled `f
 
 ## Decisions for the owner
 
+**The owner's rulings for the release candidate (2026-12-19):**
+
+- **Applications check their data with the NumPy engine** (step 6): `quality.run_checks`, the engine `qf.check`
+  runs, adds no dependency; pandas and `qf` are not added to generated applications.
+- **The census keeps its planted strength at 0.4** (finding A-2, deferred). At 0.4 the planted edge is
+  implausibly large (annual net Sharpe 8 to 25). At 0.15, 40 study tests fail because the planted candidate
+  often fails the gate, so the census would stop checking that the planted candidate passes and noise and the
+  leak fail. A later round evaluates strengths per data frequency against that property first.
+- **Step 8:** the sealed seeds stay outside the repository, and the release needs the owner's sealed report.
+  The mapping is not called a promise until the owner's written decision from 1.0.4's measurements. A
+  Lo-adjusted Sharpe ratio is deferred; the autocorrelation warning stays. A -100% return keeps its documented
+  convention. `Notifier` scrubbing (L1) needs no decision: a review on 2026-12-19 found `notify()` already
+  removes the configured secrets from every text field. `write_workbook`'s leading apostrophe (L2) is
+  cosmetic, not a safety issue (the guard holds; the apostrophe shows in Excel), so it is left for after 1.1.
+- **Criterion C11 at the release candidate:** of census round 1.1b's bugs and gaps, one is open and deferred,
+  R-9 (gap, low): redhill's -348% typo is named in risk only as a series with missing rows, since its row is
+  dropped first; no figure changes. Naming it needs the outlier check to run before rows are dropped. L-5 and
+  T-4 are fixed; their tests are renamed for what holds now.
+- **The tag waits** for main's full CI to be green after the last merge, the release checks done, and a tag
+  from main.
+
 These are recommendations for the owner to accept or change before implementation; they are not release
 authorization.
 
