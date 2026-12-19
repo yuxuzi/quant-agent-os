@@ -80,7 +80,7 @@
     "build_server_app": "function(apps: 'Sequence[FirmApp]', *, datasets: 'DatasetStore | None' = None, research: 'ResearchService | None' = None, policy: 'PermissionPolicy | None' = None, access: 'AccessPolicy | None' = None, keys: 'Path | None' = None, runs: 'Path | RunStore | None' = None, sign_in: 'Path | None' = None, allowed_hosts: 'Sequence[str]' = ()) -> 'Iterator[FastAPI]'",
     "compose": "function(*, policy: 'PermissionPolicy', research: 'ResearchService | None' = None, datasets: 'DatasetStore | None' = None, factory: 'AppFactory | None' = None, extra_tools: 'Sequence[ToolSpec[Any, Any]]' = (), extra_instructions: 'str | None' = None, access: 'AccessPolicy | None' = None, apps: 'Sequence[FirmApp]' = ()) -> 'Catalog'",
     "load_mapping": "function(path: 'Path', sources: 'Iterable[str]' = ()) -> 'MappingFile'",
-    "open_platform": "function() -> 'NotebookPlatform'",
+    "open_platform": "function(datasets: 'DatasetStore | None' = None) -> 'NotebookPlatform'",
     "research_report_tool": "function(tools: 'list[ToolSpec[Any, Any]]', policy: 'PermissionPolicy') -> 'ToolSpec[Any, Any]'",
     "serve_apps": "function(apps: 'Sequence[FirmApp]', *, datasets: 'DatasetStore | None' = None, research: 'ResearchService | None' = None, policy: 'PermissionPolicy | None' = None, access: 'AccessPolicy | None' = None, host: 'str' = '127.0.0.1', port: 'int' = 8000, allowed_hosts: 'Sequence[str]' = ()) -> 'None'",
     "serve_http": "function(catalog: 'Catalog', *, keys: 'Path | None' = None, runs: 'Path | None' = None, host: 'str' = '127.0.0.1', port: 'int' = 8000, allowed_hosts: 'Sequence[str]' = (), sign_in: 'Path | None' = None) -> 'None'",

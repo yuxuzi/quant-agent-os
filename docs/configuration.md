@@ -182,6 +182,25 @@ every read; the source never changes, and the served dataset's context says how 
 file that cannot be read refuses the mapping, and a rule that fails on a read refuses that dataset, never serves it
 unchecked. Semantic and lossy fixes run only when the file's `allow` names their class.
 
+The standard tables are long: one row per key, such as one row per date and instrument. A wide file, one
+column per instrument, is turned long first, for example with pandas:
+
+```python
+wide = pd.read_csv("nav.csv", index_col="date")
+wide.reset_index().melt(id_vars="date", var_name="instrument", value_name="value").to_csv(
+    "nav_long.csv", index=False
+)
+```
+
+Each table's required columns must be mapped or given as constants: `securities` needs `instrument` and
+`valid_from`; `prices` needs `instrument`, `date`,
+`field`, `source`, and `value`; `returns` needs `entity`, `date`, `as_of`, and `value`; `holdings` needs
+`book`, `instrument`, and `date`; `measures` needs `entity`, `date`, `measure`, `model`, `as_of`, and `value`;
+`reference` needs `kind`, `name`, and `date`; `weights` needs `instrument` and `weight`. `as_of` is the date a
+figure was known, so a restated figure can be told from the original; for a file that is never revised, give
+one date for every row as a constant, such as the file's date. `quant_toolbox.data.model.TABLES` lists every
+column.
+
 A mistake is refused before anything is served, and the message names the table, the column, and the row or
 key: an unknown table or setting, a required column left unmapped, a column the source lacks, or a row that fails
 the table's checks. Extra source columns are ignored. A part whose dates are not YYYY-MM-DD names their form with

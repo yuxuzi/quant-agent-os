@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A mapping can be checked before it is served** (1.1 plan, step 7, the C6 rehearsal): `open_platform(datasets=...)`
+  serves another store, such as `MappedDatasetStore(load_mapping(path))`, so `check_dataset` reads a mapped
+  dataset from Python. From your data to a first result now shows `check_dataset` and says what `as_of` does
+  (it marks stale data; it does not cut the series). The configuration reference says the standard tables are
+  long, with a pandas `melt` example, lists each table's required columns, and says what `as_of` is for a file
+  that is never revised.
+
 - **A mapping entry can serve one dataset per value, and a cold listing answers in time** (1.1 plan, step 5;
   1.0.4's leftovers): `[datasets."weights_{book}"]` with `each = { book = ["GQ", "LCC"] }` serves
   `weights_gq` and `weights_lcc`, the value lower case in the id and as written elsewhere; Corvane's two
