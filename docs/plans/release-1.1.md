@@ -34,11 +34,16 @@ candidates' warnings, costs, data versions, autocorrelation, and related studies
 check on every pack before a tag (#227). Left as they are: R5-C2 (`rebalance='Y'` widens an output enum, a
 major change), and CJK in a PDF without a Unicode font (documented; pass `font`).
 
+**Step 3 is done** (2026-12-18, [loop 1](#loop-1-onboarding-a-dataset)): `check_dataset`, the mapping's
+`quality` and `date_format` keys, the `weights` table (R-4, R-5), and the `quant-onboarding` skill; juniper and
+trevose are served through a mapping. Two limits found: the dataset store refuses repeated and unordered dates
+before any tool reads them (the refusal names the fix), and a passing gate says the fixes did what they claim,
+not that they are right (Corvane's flat cash returns pass a stale-to-missing gate that would be wrong).
+
 **What is left, in order, one pull request each:**
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
-| 3 | Loop 1: H2 (`check_dataset`, the mapping's `quality` key) and the onboarding skill of H5; the mapping's date-format key and a weights table (R-4, R-5) | worker, then review | H2's acceptance evidence above; juniper and trevose served through a mapping; the agent-efficiency delta reported |
 | 5 | Open findings left after #230: a fill or pairwise option for risk (R-21), and a cold `list_datasets` that reads every table and per-account repetition in a mapping (1.0.4's leftovers not in 1.0.5) | worker | A test per fix; the census planted strength lowered from 0.4 to 0.15 at its rebaseline |
 | 5c | [Strategies in studies](#strategies-in-studies): one candidate identity, `{"name", "version", "params"}`, for `run_backtest` and a firm's strategies alike; a `FirmApp` tool returning a `StrategyResult` noted for the ledger; the `quant-strategy` skill's study loop over a store | worker | A study counts a store's strategy and a served backtest in one *N*; the same strategy at a new version is a new candidate; the client sees a summary, never the series; the agent-efficiency delta reported |
 | 5b | [Claude Desktop from `qaos connect`](#claude-desktop-from-qaos-connect): a `claude-desktop` client that prints and, with `--write`, merges the entry into Desktop's own config file | worker | Its tests below; getting started teaches `qaos connect claude-desktop --write`; a changelog entry |

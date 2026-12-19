@@ -110,6 +110,7 @@ def test_there_is_one_skill_per_workflow() -> None:
         "quant-analytics",
         "quant-app-factory",
         "quant-legacy",
+        "quant-onboarding",
         "quant-research",
         "quant-strategy",
     ]

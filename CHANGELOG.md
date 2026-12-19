@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Loop 1, onboarding a dataset** (1.1 plan, step 3, H2 and H5): the read-only tool `check_dataset` scans a
+  served dataset, drafts quality rules (structural fixes on; each semantic or lossy fix proposed with its
+  evidence and left off), and with `rules` dry-runs them on a copy behind a gate: the targeted findings gone,
+  no new finding, every changed cell listed, and the rows reconciled. It shows at most 20 findings and changed
+  cells. A mapping dataset's `quality` key names saved rules that the mapped store applies on every read; the
+  source never changes, a bad rules file refuses the mapping, and a failing rule refuses the dataset. The
+  `quant-onboarding` skill teaches the loop. Every wide quality scenario is checked through the tool; those
+  planted outside the table (a calendar, an as-of date, a second source, lifetimes) are listed with the reason.
+
 - **A mapping reads day-first and other date forms, and serves weights** (1.1 plan, step 3; census findings R-4,
   R-5): a table part's `date_format` (a `strptime` format such as `"%d/%m/%Y"`) reads its dates, and a date
   that does not match is refused with its row; a format that does not read a whole date back is refused when
