@@ -148,6 +148,59 @@ def test_returns_filed_in_percent_are_named(results: dict[str, dict[str, Observa
     assert any("look like percentages" in warning for warning in item.warnings)
 
 
+@pytest.mark.parametrize("slug", ["eyam", "uffington"])
+def test_tear_sheet_names_excel_serial_dates_like_performance_does(
+    results: dict[str, dict[str, Observation]], slug: str
+) -> None:
+    performance = results[slug]["analyze_performance"]
+    tear_sheet = results[slug]["tear_sheet"]
+
+    assert performance.status == "error" and "Excel serial numbers" in (performance.error or "")
+    assert tear_sheet.status == "error" and "Excel serial numbers" in (tear_sheet.error or "")
+
+
+def test_tear_sheet_refuses_nav_return_below_minus_100_percent_like_performance_does(
+    results: dict[str, dict[str, Observation]],
+) -> None:
+    performance = results["penhallow"]["analyze_performance"]
+    tear_sheet = results["penhallow"]["tear_sheet"]
+
+    assert performance.status == "error" and "above -1" in (performance.error or "")
+    assert tear_sheet.status == "error" and "-100%" in (tear_sheet.error or "")
+
+
+@pytest.mark.parametrize("slug", sorted(FUNDS))
+def test_all_125_funds_have_consistent_nav_acceptance_in_analysis_and_report(
+    results: dict[str, dict[str, Observation]], slug: str
+) -> None:
+    performance = results[slug]["analyze_performance"]
+    tear_sheet = results[slug]["tear_sheet"]
+
+    assert performance.status == tear_sheet.status, (
+        f"{slug}: analyze_performance={performance.status} ({performance.error}); "
+        f"tear_sheet={tear_sheet.status} ({tear_sheet.error})"
+    )
+
+
+@pytest.mark.parametrize("slug", sorted(FUNDS))
+def test_data_quality_outlier_check_runs_on_each_of_the_125_funds(estate: Path, slug: str) -> None:
+    pd = pytest.importorskip("pandas")
+    from quant_toolbox.data import parse_dates
+    from quant_toolbox.quality import frame as qf
+
+    frame = pd.read_csv(estate / slug / f"{slug}_returns.csv", index_col=0)
+    frame.index = parse_dates(list(frame.index))
+    checked = qf.check(
+        frame,
+        "outliers",
+        kind="returns",
+        periods_per_year=FUNDS[slug].periods_per_year,
+    )
+
+    assert checked.report.checked == ("outliers",)
+    assert checked.mask.shape == frame.shape
+
+
 @pytest.mark.parametrize(
     "slug",
     _plain("gaps", "late_asset", "stale_asset", "early_end"),

@@ -346,14 +346,14 @@ def test_penhallow_monthly_percent_returns_are_refused_naming_the_return_and_the
     assert "give them as fractions, 0.01 for 1%" in (item.error or "")
 
 
-def test_penhallow_tear_sheet_is_written_and_says_the_returns_look_like_percentages(
-    estate: Path,
+def test_penhallow_tear_sheet_refuses_impossible_percent_scaled_returns(
     observed: dict[str, dict[str, Observation]],
 ) -> None:
-    """Fixed in 1.0.5 (R-17): before, "Unknown format code '%' for object of type 'complex'"."""
-    assert observed["penhallow"]["tear_sheet"].status == "ok"
-    page = (estate / "penhallow" / "tear-sheet.html").read_text(encoding="utf-8")
-    assert "look like percentages" in page
+    """An impossible NAV return is refused, with the percent-units diagnosis preserved."""
+    item = observed["penhallow"]["tear_sheet"]
+    assert item.status == "error"
+    assert "below -100%" in (item.error or "")
+    assert "look like percentages" in (item.error or "")
 
 
 # Figures at the fifteen funds with no round 1.1b habit.

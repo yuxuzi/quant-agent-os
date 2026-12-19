@@ -16,6 +16,7 @@ Every name and number is fictional and generated.
 | [`census_research.py`](census_research.py) | The funds' research files for 1.1's studies: a planted edge, noise, and a look-ahead leak per fund, with what each is. It imports nothing of the platform |
 | [`census_study.py`](census_study.py) | `StudyBench`: one fund's study as a client and its user run it (register, search, `selection_report`, the holdout), recorded in a run store. The tests `tests/mock_funds/test_census_11_*.py` drive it, one scenario per fund |
 | [`FINDINGS.md`](FINDINGS.md) | What the census measured, what changed because of it, and what is left |
+| [`findings-current-1.0.9.md`](findings-current-1.0.9.md) | Current-version sweep across all 125 funds (2026-12-18): outcomes, inconsistencies, UX gaps, and Quant Toolbox candidates |
 | [`findings-11b/`](findings-11b/) | Round 1.1b at 50 funds: the released tools, Quant Toolbox's `qf`, the generated applications, and loop 2, each finding tagged for 1.0.5 or 1.1 |
 | [`findings-11c/`](findings-11c/) | Round 1.1c at 75 funds: seven more habits (stale prices, unadjusted splits, ticker changes, zeros for blanks, month-start dates, percent text, summary rows), each finding tagged for 1.0.6 or 1.1 |
 | [`findings-11d/`](findings-11d/) | Round 1.1d at 100 funds: nine more habits (identifier chains and overlaps, reverse splits, true holiday zeros, NAV levels, accounting parentheses, Excel serial dates, title lines, restated rows), each finding tagged for 1.0.7 or 1.1 |
