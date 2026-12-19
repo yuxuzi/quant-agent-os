@@ -401,7 +401,10 @@ def _build(entry: _Exposed, store: DatasetStore | None) -> ToolSpec[Any, Any]:
 
 
 def _call(entry: _Exposed, store: DatasetStore | None, params: BaseModel) -> BaseModel:
-    study, start, end = (getattr(params, name, None) for name in STUDY_INPUTS)
+    # Only a strategy tool has the platform's study inputs; a firm's own start or end is its own.
+    study, start, end = (
+        (getattr(params, name, None) for name in STUDY_INPUTS) if entry.strategy else (None,) * 3
+    )
     arguments: dict[str, Any] = {}
     read: dict[str, Dataset] = {}
     sources: list[SourceRef] = []

@@ -126,13 +126,13 @@ Quarterly looks best. In tutorial 5 the meeting would have stopped here.
   Variance of the trials' Sharpe ratios: 1.66
   PBO: 0.92 (CSCV over 4 candidates on 908 shared bars, 12870 splits of 16 blocks.)
   Candidate     Rebalance  Sharpe  DSR    Passes  Fails
-  72be869d84b6          Q    0.83  0.160      no  dsr_at_bar, pbo_below_bar
-  d44c889023ed          M    0.79  0.143      no  dsr_at_bar, pbo_below_bar
-  fcd7c99f6d1d          W    0.72  0.114      no  dsr_at_bar, pbo_below_bar
-  d39d7c16d617      daily   -1.79  0.000      no  dsr_at_bar, positive_net_at_costs, positive_net_at_multiple, pbo_below_bar
+  c1b4e9ff2ac4          Q    0.83  0.160      no  dsr_at_bar, pbo_below_bar
+  d989c264b199          M    0.79  0.143      no  dsr_at_bar, pbo_below_bar
+  31a3c7284f50          W    0.72  0.114      no  dsr_at_bar, pbo_below_bar
+  b4ae3dd1ff43      daily   -1.79  0.000      no  dsr_at_bar, positive_net_at_costs, positive_net_at_multiple, pbo_below_bar
   Study 'revision-score' counted 4 distinct trials from 5 calls, 1 of them failed.
   The probability of backtest overfitting is 0.92.
-  No candidate passes the gate. The best by Sharpe ratio, 72be869d84b6 on 'signal_scores', fails: dsr_at_bar, pbo_below_bar.
+  No candidate passes the gate. The best by Sharpe ratio, c1b4e9ff2ac4 on 'signal_scores', fails: dsr_at_bar, pbo_below_bar.
   Its results are not distinguishable from luck at the contract's bars.
   The best candidate's Sharpe ratio would need about 3.9 years of data to pass the contract's bar.
   A study's report is research on simulated returns, not a recommendation to trade.
@@ -177,7 +177,7 @@ Suppose the committee decides to spend the holdout anyway, on the quarterly cand
 honest number. Only a person can do it, with the candidate's full hash from the report:
 
 ```bash
-qaos study holdout revision-score --candidate 72be869d84b62668736e13a2562a2302929443cd2bf522a347d920ec3730de07 --by cio
+qaos study holdout revision-score --candidate c1b4e9ff2ac41e92f1ec6ee95c30e8549e0afac90251f4b420da1ce028085636 --by cio
 ```
 
 ```text
@@ -188,7 +188,7 @@ The receipt (who, when, which candidate) is written before any holdout data is r
 still spends it. Run the same command again:
 
 ```text
-error: The holdout of study 'revision-score' was spent on … by cio, on candidate 72be869d84b6. It opens once.
+error: The holdout of study 'revision-score' was spent on … by cio, on candidate c1b4e9ff2ac4. It opens once.
 ```
 
 A Sharpe ratio of 0.68 on 17 months that played no part in the choice is encouraging, and it is
