@@ -166,7 +166,14 @@ table = "prices"
 where = { field = "total_return_usd" }   # rows to keep
 wide_by = "instrument"                   # one column per instrument
 # known_on = "2024-02-10"                # with an as_of column: the vintage known on that date
+# quality = "quality/px_ret_usd.toml"    # saved quality rules, applied on every read
 ```
+
+A dataset's `quality` key names rules saved as Quant Toolbox `qf.Rules` TOML, such as a draft from the
+`check_dataset` tool that you have read and edited. The mapped store applies them to the dataset it builds, on
+every read; the source never changes, and the served dataset's context says how many cells they changed. A rules
+file that cannot be read refuses the mapping, and a rule that fails on a read refuses that dataset, never serves it
+unchecked. Semantic and lossy fixes run only when the file's `allow` names their class.
 
 A mistake is refused before anything is served, and the message names the table, the column, and the row or
 key: an unknown table or setting, a required column left unmapped, a column the source lacks, or a row that fails

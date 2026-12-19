@@ -142,7 +142,7 @@ def check_dataset(table: Dataset, params: CheckRequest) -> DatasetCheck:
         proposals=[
             ProposalRow(
                 fix=item.fix,
-                fix_class=item.fix_class,  # type: ignore[arg-type]  # draft proposes only these
+                fix_class=item.fix_class,  # draft proposes only semantic and lossy fixes
                 check=item.check,
                 column=item.column,
                 evidence=item.evidence,

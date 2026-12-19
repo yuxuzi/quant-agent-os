@@ -57,7 +57,17 @@ if TYPE_CHECKING:
 
 _TOP_KEYS = {"tables", "datasets"}
 _PART_KEYS = {"adapter", "source", "query", "path", "columns", "constants", "date_format"}
-_DATASET_KEYS = {"table", "where", "wide_by", "values", "value", "index", "date", "known_on"}
+_DATASET_KEYS = {
+    "table",
+    "where",
+    "wide_by",
+    "values",
+    "value",
+    "index",
+    "date",
+    "known_on",
+    "quality",
+}
 # How many of a table's problems a refusal lists before it says how many more there are.
 _SHOWN_PROBLEMS = 10
 # How many distinct values a `where` that matches nothing lists.
@@ -103,6 +113,8 @@ class MappedDataset:
     value: str = "value"
     index: str = "date"
     known_on: dt.date | None = None
+    quality: Path | None = None  # saved quality rules, applied on every read
+    rules: Any = None  # the rules read from ``quality``, checked when the mapping is loaded
 
 
 @dataclass(frozen=True)
@@ -162,7 +174,7 @@ def parse_mapping(data: Mapping[str, Any], base: Path, sources: Iterable[str] = 
     for part in parts:
         mapped.setdefault(part.table, set()).update({*part.columns, *part.constants})
     for dataset_id, entry in raw.items():
-        dataset = _dataset(str(dataset_id), entry, mapped, problems)
+        dataset = _dataset(str(dataset_id), entry, mapped, problems, base)
         if dataset is not None:
             datasets[dataset.id] = dataset
     if not datasets and not problems:
@@ -255,7 +267,11 @@ def _date_format_ok(text: object) -> bool:
 
 
 def _dataset(
-    dataset_id: str, entry: object, mapped: Mapping[str, set[str]], problems: list[str]
+    dataset_id: str,
+    entry: object,
+    mapped: Mapping[str, set[str]],
+    problems: list[str],
+    base: Path,
 ) -> MappedDataset | None:
     where = f"Dataset {dataset_id}"
     if not isinstance(entry, dict):
@@ -311,6 +327,9 @@ def _dataset(
                 known_on = parse_date(known_on)
             except TableError:
                 problems.append(f"{where}: known_on must be a date as YYYY-MM-DD.")
+    quality, rules = _quality(
+        where, entry.get("quality"), base, dated=_is_date(table, str(index)), problems=problems
+    )
     if len(problems) > count:
         return None
     return MappedDataset(
@@ -322,7 +341,43 @@ def _dataset(
         value=entry.get("value", "value"),
         index=str(index),
         known_on=known_on,
+        quality=quality,
+        rules=rules,
     )
+
+
+def _quality(
+    where: str, value: object, base: Path, *, dated: bool, problems: list[str]
+) -> tuple[Path | None, Any]:
+    """The saved quality rules a dataset names, read now so a bad file refuses the mapping."""
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        problems.append(f"{where}: quality must name a rules file, such as 'quality/{where}.toml'.")
+        return None, None
+    if not dated:
+        problems.append(
+            f"{where}: quality rules check dates by series, so the index must be dates."
+        )
+        return None, None
+    try:
+        from quant_toolbox.quality import QualityError
+        from quant_toolbox.quality import frame as qf
+    except ImportError:  # pragma: no cover - the analytics extra brings pandas
+        problems.append(f"{where}: quality rules need pandas (the analytics extra).")
+        return None, None
+    path = base / value
+    try:
+        rules = qf.Rules.from_toml(path)
+    except QualityError as error:
+        problems.append(f"{where}: quality: {error}")
+        return None, None
+    if any(step.id == "compare" for step in rules.check_steps):
+        problems.append(
+            f"{where}: quality rules cannot [compare]; a served dataset has one source."
+        )
+        return None, None
+    return path, rules
 
 
 def _name(
@@ -493,7 +548,10 @@ class MappedDatasetStore:
         else:
             text = _long_csv(dataset_id, item, rows, dated)
         dataset = parse_dataset(dataset_id, text.encode("utf-8"), index_column=item.index)
-        dataset._context = _context(rows, item.known_on)
+        context = _context(rows, item.known_on)
+        if item.rules is not None:
+            dataset, context["quality"] = _apply_rules(dataset, item)
+        dataset._context = context
         return dataset
 
     def table(self, name: str) -> Columns:
@@ -781,6 +839,45 @@ def _long_csv(dataset_id: str, item: MappedDataset, rows: list[dict[str, Any]], 
         values = [grid[label].get(name, math.nan) for name in names]
         writer.writerow([label, *(_cell(v) for v in values)])
     return buffer.getvalue()
+
+
+def _apply_rules(dataset: Dataset, item: MappedDataset) -> tuple[Dataset, str]:
+    """``dataset`` with the saved rules applied, and a note of what they changed.
+
+    The source never changes: the rules run on the dataset as built, on every read. A rule that
+    fails refuses the dataset, never serves it unchecked.
+    """
+    import pandas as pd
+
+    from quant_toolbox.quality import QualityError
+    from quant_toolbox.quality import frame as qf
+
+    assert item.quality is not None and dataset.dates is not None  # checked at load
+    frame = pd.DataFrame(
+        {name: [float(value) for value in values] for name, values in dataset.columns.items()},
+        index=pd.DatetimeIndex([pd.Timestamp(day) for day in dataset.dates]),
+    )
+    try:
+        run = qf.run(frame, item.rules)
+    except QualityError as error:
+        raise MappingError(
+            f"Dataset '{item.id}': quality rules {item.quality.name}: {error}"
+        ) from error
+    changes = run.fixed.changes if run.fixed is not None else None
+    changed = 0 if changes is None else int((~changes["dropped"]).sum())
+    dropped = len(frame) - len(run.frame)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow([item.index, *run.frame.columns])
+    for day, values in zip(run.frame.index, run.frame.to_numpy().tolist(), strict=True):
+        writer.writerow([day.date().isoformat(), *(_cell(v) for v in values)])
+    fixed = parse_dataset(item.id, buffer.getvalue().encode("utf-8"), index_column=item.index)
+    left = len(run.report.findings)
+    note = (
+        f"rules {item.quality.name} applied on read: {changed} cells changed, {dropped} rows "
+        f"dropped; {left} findings before the fixes"
+    )
+    return fixed, note
 
 
 def _wide_csv(index: str, table: Any) -> str:

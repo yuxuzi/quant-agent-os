@@ -61,6 +61,8 @@ def draft(report: FrameReport, kind: str = "returns") -> Draft:
     for row in _rows(report):
         check, column, message = str(row["check"]), str(row["column"] or ""), str(row["message"])
         answer = ANSWERS.get(check)
+        if check == "percent_units" and "levels" in message:
+            answer = None  # levels, not percentages: check the frame as prices, no fix changes it
         if answer is None:
             if check not in unanswered:
                 unanswered.append(check)

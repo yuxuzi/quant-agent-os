@@ -167,3 +167,20 @@ def test_a_dataset_without_dates_is_refused_by_name() -> None:
     record = executor.execute(ToolCall(tool="check_dataset", arguments={"dataset": "book"}))
 
     assert record.status == "error" and "has no dates" in (record.error or "")
+
+
+def test_levels_checked_as_returns_are_named_and_never_proposed_as_percentages() -> None:
+    lines = ["date,IDX"] + [f"2024-01-{day:02d},{100.0 + day * 0.37:.4f}" for day in range(1, 29)]
+    dataset = parse_dataset("idx", ("\n".join(lines) + "\n").encode(), index_column="date")
+    executor = ToolExecutor(analytics_tools(_Store(dataset)), PermissionPolicy())
+
+    def check(kind: str) -> dict[str, Any]:
+        arguments = {"dataset": "idx", "kind": kind}
+        record = executor.execute(ToolCall(tool="check_dataset", arguments=arguments))
+        assert record.output is not None, record.error
+        return record.output
+
+    as_returns = check("returns")
+    assert "levels" in as_returns["findings"][0]["message"]
+    assert as_returns["proposals"] == [] and as_returns["unanswered"] == ["percent_units"]
+    assert "percent_units" not in {row["check"] for row in check("prices")["findings"]}
