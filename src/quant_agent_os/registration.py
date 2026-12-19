@@ -44,8 +44,17 @@ from quant_agent_os.caller_assertion import WeakSecretError
 from quant_agent_os.caller_assertion import sign_caller as sign_caller
 from quant_agent_os.caller_assertion import verify_caller as verify_caller
 from quant_agent_os.config import SecretConfigError, read_secret
-from quant_agent_os.data.datasets import Dataset, DatasetStore
+from quant_agent_os.data.datasets import Dataset, DatasetStore, within
 from quant_agent_os.evidence import Evidence, SourceRef
+from quant_agent_os.runtime import note_read
+from quant_agent_os.strategy_results import (
+    STUDY_INPUTS,
+    StrategySummary,
+    check_study,
+    is_strategy_result,
+    study_fields,
+    summarize,
+)
 from quant_agent_os.tools.access import current_caller
 from quant_agent_os.tools.contracts import ToolContractError, ToolSpec
 from quant_agent_os.tools.permissions import Permission
@@ -143,6 +152,7 @@ class _Exposed:
     deterministic: bool
     idempotent: bool
     service: _Service | None = None  # the function stands for a service called over HTTP
+    strategy: bool = False  # it returns a StrategyResult: windowed, noted, summarised
 
 
 class FirmApp:
@@ -300,12 +310,13 @@ class FirmApp:
             raise DuplicateToolError(f"App '{self.name}' already has a tool named '{tool_name}'.")
         doc = _Docstring.parse(inspect.getdoc(function) or "")
         inputs = _inputs(function, tool_name, data)
+        strategy = _returns_strategy(function, tool_name, inputs, endpoint)
         service = (
             _Service.build(tool_name, endpoint, inputs, timeout_seconds, max_output_bytes)
             if endpoint
             else None
         )
-        input_model = _input_model(tool_name, function, inputs, doc)
+        input_model = _input_model(tool_name, function, inputs, doc, strategy=strategy)
         output_model, flatten = _output_model(tool_name, function)
         summary = description or doc.summary
         if not summary:
@@ -336,6 +347,7 @@ class FirmApp:
             deterministic=deterministic,
             idempotent=idempotent,
             service=service,
+            strategy=strategy,
         )
         _build(entry, None)  # checks the name, version, and limits now, not when served
         self._exposed.append(entry)
@@ -385,6 +397,7 @@ def _build(entry: _Exposed, store: DatasetStore | None) -> ToolSpec[Any, Any]:
 
 
 def _call(entry: _Exposed, store: DatasetStore | None, params: BaseModel) -> BaseModel:
+    study, start, end = (getattr(params, name, None) for name in STUDY_INPUTS)
     arguments: dict[str, Any] = {}
     read: dict[str, Dataset] = {}
     sources: list[SourceRef] = []
@@ -395,7 +408,7 @@ def _call(entry: _Exposed, store: DatasetStore | None, params: BaseModel) -> Bas
             arguments[item.name] = value
             continue
         assert store is not None  # FirmApp.tools refuses a reader without a store
-        dataset = read.get(value.dataset) or store.get(value.dataset)
+        dataset = read.get(value.dataset) or within(store.get(value.dataset), start, end)
         read[dataset.id] = dataset
         if isinstance(value, SeriesRef):
             columns = {value.column: dataset.column(value.column)}
@@ -429,7 +442,20 @@ def _call(entry: _Exposed, store: DatasetStore | None, params: BaseModel) -> Bas
                 )
             )
         arguments[item.name] = _as_target(item, dataset, columns)
-    result = _plain(entry.function(**arguments))
+    for dataset in read.values():
+        note_read(dataset.id, dataset.fingerprint, dataset.dates, dataset.rows)
+    if entry.strategy:
+        contract = check_study(study, start, end, list(read))
+        result: Any = summarize(
+            entry.function(**arguments),
+            entry.name,
+            study=study,
+            contract=contract,
+            start=start,
+            end=end,
+        )
+    else:
+        result = _plain(entry.function(**arguments))
     if entry.flatten and not isinstance(result, dict):
         raise TypeError(f"{entry.name} gave {type(result).__name__}, not an object with fields.")
     fields: dict[str, Any] = dict(result) if entry.flatten else {"result": result}
@@ -819,7 +845,12 @@ def _inputs(
 
 
 def _input_model(
-    tool_name: str, function: Callable[..., Any], inputs: Sequence[_Input], doc: _Docstring
+    tool_name: str,
+    function: Callable[..., Any],
+    inputs: Sequence[_Input],
+    doc: _Docstring,
+    *,
+    strategy: bool = False,
 ) -> type[BaseModel]:
     hints = _hints(function, tool_name)
     parameters = inspect.signature(function).parameters
@@ -840,11 +871,42 @@ def _input_model(
             annotation = hints[item.name]
         field = Field(**info) if required else Field(default, **info)
         fields[item.name] = (annotation, field)
+    if strategy:
+        fields.update(study_fields())
     model = create_model(
         _model_name(tool_name, "Input"), __config__=ConfigDict(extra="forbid"), **fields
     )
     _check_schema(tool_name, model, "input")
     return model
+
+
+def _returns_strategy(
+    function: Callable[..., Any],
+    tool_name: str,
+    inputs: Sequence[_Input],
+    endpoint: _Endpoint | None,
+) -> bool:
+    """Whether ``function`` returns a `StrategyResult`; refuse what the platform would add to."""
+    returned = _hints(function, tool_name).get("return")
+    if not is_strategy_result(_unwrap(returned)[0]):
+        return False
+    if endpoint is not None:
+        raise ToolContractError(
+            f"Tool '{tool_name}': a service answers JSON, not a StrategyResult; expose the "
+            "function that runs the strategy instead."
+        )
+    taken = sorted({item.name for item in inputs} & set(STUDY_INPUTS))
+    if taken:
+        raise ToolContractError(
+            f"Tool '{tool_name}' returns a StrategyResult, so the platform adds "
+            f"{', '.join(STUDY_INPUTS)}; rename its parameter {', '.join(taken)}."
+        )
+    if not any(item.marker for item in inputs):
+        raise ToolContractError(
+            f"Tool '{tool_name}' returns a StrategyResult, so it must read its returns as a "
+            "dataset (returns=Frame): a study checks which data a trial read."
+        )
+    return True
 
 
 def _data_member(target: Any) -> Any:
@@ -933,6 +995,8 @@ def _output_model(tool_name: str, function: Callable[..., Any]) -> tuple[type[Ba
         )
     returned, _ = _unwrap(hints["return"])
     fields: dict[str, Any]
+    if is_strategy_result(returned):
+        returned = StrategySummary  # the client gets the summary; the ledger keeps the series
     if isinstance(returned, type) and issubclass(returned, BaseModel):
         fields = {
             name: (_output_type(info.annotation), _copy_field(info))

@@ -47,6 +47,12 @@ Removal is a major release.
   `returns_are_fractions`; the report adds `related_studies` (findings D-12, A-5, B-21, C-1, E-2, E-3).
 - `run_backtest` and `analyze_signal` warn when the returns are autocorrelated (finding C-1). No schema
   changed.
+- `selection_report` counts a firm's strategy backtest beside the served ones, under one candidate
+  identity (1.1 plan, step 5c; [decision 0043](decisions/0043-a-strategy-protocol.md)): a candidate's
+  hash is now that of `{"name", "version", "params"}`, so `run_backtest` is the strategy named by the tool
+  at its major version, and a firm's strategy keeps its own `spec_hash`. A candidate's `signal` is a
+  firm's strategy name and version for a firm's candidate (patch: its description only). Studies have not
+  been released, so no stored study changes meaning.
 
 ## 1.0.9
 

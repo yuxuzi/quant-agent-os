@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from quant_agent_os import __version__
 from quant_agent_os.data import Dataset, DatasetStore, infer_periods_per_year, parse_date
-from quant_agent_os.data.datasets import excel_serial_example
+from quant_agent_os.data.datasets import excel_serial_example, within
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_agent_os.registration import FrameRef
 from quant_agent_os.runs import STUDY_ID, current_ledger
@@ -397,7 +397,7 @@ class _Resolver:
         if self.store is None:
             raise ValueError("This server has no datasets; pass the values instead.")
         if dataset_id not in self.loaded:
-            table = _within(self.store.get(dataset_id), self.start, self.end)
+            table = within(self.store.get(dataset_id), self.start, self.end)
             note_read(table.id, table.fingerprint, table.dates, table.rows)
             self.loaded[dataset_id] = table
         return self.loaded[dataset_id]
@@ -740,39 +740,6 @@ class _Resolver:
             raise ValueError(f"Dataset '{table.id}' has no dates to line up with the backtest.")
         by_date = dict(zip(table.dates, values, strict=True))
         return [by_date.get(day, math.nan) for day in dates]
-
-
-def _within(table: Dataset, start: date | None, end: date | None) -> Dataset:
-    """Return ``table``'s rows from ``start`` to ``end``; with neither, the table as it is.
-
-    The rows outside are never used, so a call reads only its window. The fingerprint stays the
-    whole dataset's, and the record notes the dates of the rows kept.
-    """
-    if start is None and end is None:
-        return table
-    dates = table.dates
-    if dates is None:
-        raise ValueError(
-            f"Dataset '{table.id}' has no dates, so start and end cannot be applied to it."
-        )
-    kept = [
-        row
-        for row, day in enumerate(dates)
-        if (start is None or day >= start) and (end is None or day <= end)
-    ]
-    if not kept:
-        raise ValueError(
-            f"Dataset '{table.id}' has no rows from {start or 'its start'} to {end or 'its end'}."
-        )
-    index = table.index or []
-    # A new dataset, not a copy: a copy would keep the cached dates of every row.
-    return Dataset(
-        id=table.id,
-        columns={name: [values[row] for row in kept] for name, values in table.columns.items()},
-        index_name=table.index_name,
-        index=[index[row] for row in kept],
-        fingerprint=table.fingerprint,
-    )
 
 
 def _in_study(params: Windowed, signal: str, returns: str, lag: int) -> None:

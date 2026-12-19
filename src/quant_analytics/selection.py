@@ -72,7 +72,7 @@ class Candidate(BaseModel):
     """One candidate's statistics at the contract's costs, and its gate checks."""
 
     candidate: str = Field(description="Canonical spec hash")
-    signal: str
+    signal: str = Field(description="The signal it trades, or a firm's strategy and its version")
     arguments: dict[str, Any] = Field(description="Its last call's arguments")
     bars: int
     first_date: date
@@ -159,17 +159,33 @@ def _dataset(arguments: dict[str, Any], name: str) -> str | None:
     return value.get("dataset") if isinstance(value, dict) else None
 
 
+def _firm(record: ToolCallRecord) -> bool:
+    """Whether ``record`` is a firm's strategy backtest: its series names its own candidate."""
+    return record.series is not None and record.series.candidate is not None
+
+
 def _counted(study: Study, record: ToolCallRecord, run: RunRecord | None) -> bool:
-    """Whether ``record`` is a trial of ``study``: tagged, or untagged on its data."""
-    if record.tool not in TRIAL_TOOLS:
+    """Whether ``record`` is a trial of ``study``: tagged, or untagged on its data.
+
+    A served backtest or signal study is a trial by its tool. A firm's tool is one by its noted
+    series, or, when it failed, by its tag and window: only a trial states a study with a window.
+    """
+    window = "start" in record.arguments and "end" in record.arguments
+    if record.tool not in TRIAL_TOOLS and not _firm(record) and not window:
         return False
     tenant = run.tenant if run else None
     if record.study is not None:
         return record.study == study.study_id and tenant in (None, study.tenant)
     contract = study.contract
-    if _dataset(record.arguments, "signal") not in contract.signals:
-        return False
-    if _dataset(record.arguments, "returns") != contract.returns:
+    if _firm(record):
+        if not any(read.dataset == contract.returns for read in record.reads):
+            return False
+    elif record.tool not in TRIAL_TOOLS:
+        return False  # an untagged firm call that noted nothing is not known to be a trial
+    elif (
+        _dataset(record.arguments, "signal") not in contract.signals
+        or _dataset(record.arguments, "returns") != contract.returns
+    ):
         return False
     if run is None:
         return True  # its caller cannot be checked, so it counts: more trials, never fewer
@@ -276,7 +292,11 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
     latest: dict[str, ToolCallRecord] = {}
     fingerprints: dict[str, dict[str, set[str]]] = {}
     for record in succeeded:
-        named = {_dataset(record.arguments, "signal"), _dataset(record.arguments, "returns")}
+        named = (
+            {contract.returns, *contract.signals}
+            if _firm(record)
+            else {_dataset(record.arguments, "signal"), _dataset(record.arguments, "returns")}
+        )
         dated = [read for read in record.reads if read.dataset in named]
         if not dated or any(read.first is None or read.last is None for read in dated):
             unattributed.append(record.call_id)
@@ -381,7 +401,7 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
                 net, series.periods_per_year, n, max(variance or 0.0, 0.0)
             )
         # An untagged call is not refused at lag 0, but it still counts, so it cannot pass either.
-        lag = record.arguments.get("lag", TRADE_LAG)
+        lag = series.lag if _firm(record) else record.arguments.get("lag", TRADE_LAG)
         warnings = _candidate_warnings(record, contract.cost_bps, fingerprints.get(key, {}))
         autocorrelation = _autocorrelation(net)
         if autocorrelation is not None and autocorrelation > SMOOTHED:
@@ -404,7 +424,9 @@ def selection_report(study: Study, store: RunStore) -> SelectionReport:
         candidates.append(
             Candidate(
                 candidate=key,
-                signal=_dataset(record.arguments, "signal") or "",
+                signal=(series.strategy if _firm(record) else None)
+                or _dataset(record.arguments, "signal")
+                or "",
                 arguments=record.arguments,
                 bars=len(series.dates),
                 first_date=series.dates[0],
@@ -547,7 +569,11 @@ def _candidate_warnings(
     """Its last call's own warnings, a cost other than the contract's, and changed data."""
     output = record.output or {}
     warnings = [str(warning) for warning in output.get("warnings", [])]
-    charged = record.arguments.get("cost_bps")
+    charged = (
+        record.series.cost_bps
+        if record.series is not None and record.series.candidate is not None
+        else record.arguments.get("cost_bps")
+    )
     if isinstance(charged, int | float) and float(charged) != cost_bps:
         warnings.append(
             f"Its call charged {float(charged):g} bps; the report re-costs it at the contract's "

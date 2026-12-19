@@ -235,6 +235,39 @@ def _column_dates(texts: list[str]) -> list[date] | None:
     return readings[0] if len(readings) == 1 else None
 
 
+def within(table: Dataset, start: date | None, end: date | None) -> Dataset:
+    """Return ``table``'s rows from ``start`` to ``end``; with neither, the table as it is.
+
+    The rows outside are never used, so a call reads only its window. The fingerprint stays the
+    whole dataset's, and the record notes the dates of the rows kept.
+    """
+    if start is None and end is None:
+        return table
+    dates = table.dates
+    if dates is None:
+        raise ValueError(
+            f"Dataset '{table.id}' has no dates, so start and end cannot be applied to it."
+        )
+    kept = [
+        row
+        for row, day in enumerate(dates)
+        if (start is None or day >= start) and (end is None or day <= end)
+    ]
+    if not kept:
+        raise ValueError(
+            f"Dataset '{table.id}' has no rows from {start or 'its start'} to {end or 'its end'}."
+        )
+    index = table.index or []
+    # A new dataset, not a copy: a copy would keep the cached dates of every row.
+    return Dataset(
+        id=table.id,
+        columns={name: [values[row] for row in kept] for name, values in table.columns.items()},
+        index_name=table.index_name,
+        index=[index[row] for row in kept],
+        fingerprint=table.fingerprint,
+    )
+
+
 def infer_periods_per_year(dates: list[date]) -> int | None:
     """Return the periods per year sorted ``dates`` show, or None when they show no clear one.
 
