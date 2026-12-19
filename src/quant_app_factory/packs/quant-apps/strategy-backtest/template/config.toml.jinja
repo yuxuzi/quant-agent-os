@@ -2,11 +2,13 @@
 # Command-line options override them for one run, and every run records the values it used.
 
 data = "demo"       # a price file relative to this file, or "demo" for a random walk
+# returns = "returns.csv"  # instead of data: a file of returns, compounded into prices (one row more)
 
 # What to trade: a named signal, a file of scores, or a file of target weights.
 signal = "momentum"  # momentum, reversal, or a signal in {{ package_name }}/firm/signals.py
 # signal_file = "scores.csv"    # such as alpha-research's export
-# weights_file = "weights.csv"  # such as your optimizer's output; skips the portfolio rule
+# weights_file = "weights.csv"  # such as your optimizer's output; skips the portfolio rule.
+                                # One row per asset (asset, weight) is held at every date.
 # lookback = 252     # bars; leave unset for the signal's standard definition
 # skip = 21          # momentum only: latest bars to skip
 

@@ -6,6 +6,7 @@ Parameters come from config.toml in the current directory; flags override them f
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
@@ -18,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 {%- endif %}
 
 from .backtest import run
-from .data import Panel, open_panel
+from .data import Panel, open_panel, open_returns
 {%- if 'data-database' in components %}
 from .database import check_connection
 {%- endif %}
@@ -254,7 +255,7 @@ def _research(
 ) -> None:
     try:
         parameters, base = _parameters(config, flags)
-        parameters = parameters.updated(data=_data(source, parameters))
+        parameters = _with_source(source, parameters)
         panel, parameters = _panel(parameters, base)
         research = {"study": run_study, "backtest": run, "walk-forward": run_walk_forward}
         outcome = research[kind](panel, parameters)
@@ -286,16 +287,17 @@ def _parameters(config: Path | None, flags: dict[str, Any]) -> tuple[Parameters,
     return base.updated(**flags), (path.parent if path is not None else Path())
 
 
-def _data(source: str | None, parameters: Parameters) -> str:
+def _with_source(source: str | None, parameters: Parameters) -> Parameters:
+    """The parameters with the prices a flag names, else the configured data or returns."""
     if source is not None:
-        return source
-    if parameters.data is None:
+        return replace(parameters, data=source, returns=None)
+    if parameters.data is None and parameters.returns is None:
         raise ValueError(
             "No data: set data in config.toml (demo, {% if 'data-database' in components %}"
-            "database, {% endif %}or a price file), "
+            "database, {% endif %}or a price file), or returns (a file of returns), "
             "or pass --prices FILE or --demo."
         )
-    return parameters.data
+    return parameters
 
 
 def _report(sources: list[Path], out: Path | None) -> None:
@@ -353,6 +355,9 @@ def _headline(results: dict[str, Any]) -> str:
 
 def _panel(parameters: Parameters, base: Path) -> tuple[Panel, Parameters]:
     """The panel, and the parameters with a file's path made absolute for the run's record."""
+    if parameters.returns is not None:
+        returns = str((base / parameters.returns).resolve())
+        return open_returns(Path(returns)), parameters.updated(returns=returns)
     assert parameters.data is not None
     source = parameters.data
     if source not in {"demo", "database"}:

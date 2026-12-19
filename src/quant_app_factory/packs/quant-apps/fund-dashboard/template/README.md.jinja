@@ -24,6 +24,11 @@ date,Pod A,Pod B,Index
 2024-03-28,-0.0004,,0.0015
 ```
 
+Dates are read as ISO, or day first or month first when only one order reads every date. For a
+file whose dates are all day first, such as `27/03/2024`, set `date_format = "%d/%m/%Y"` in
+`config.toml`: every date is then read that way, and a date that does not match is refused with
+its line.
+
 Set `benchmark = "Index"` to compare against a column instead of showing it as a book. `positions`
 has the same shape as weights of NAV and turns on the exposure panel.
 

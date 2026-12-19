@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import re
 from pathlib import Path
 from typing import Any
 
 from quant_toolbox import audit
-from quant_toolbox.data import Table, TableError, demo_book, load_table
+from quant_toolbox.data import Table, TableError, demo_book, load_cross_section, load_table
 from quant_toolbox.report import Document, TextBlock, render_html, render_markdown, to_dict
 
 from . import __version__
@@ -36,10 +37,40 @@ def open_view(
     if positions is None and settings.positions == "demo":
         book, prices, groups = demo_book()
         return build_view(book, settings, prices=prices, groups=groups, as_of=as_of)
-    table = load_table(positions or base / settings.positions, LOADERS)
     prices_table = load_table(base / settings.prices, LOADERS) if settings.prices else None
+    table = read_positions(positions or base / settings.positions, prices_table, as_of)
     groups_map = load_groups(base / settings.groups) if settings.groups else None
     return build_view(table, settings, prices=prices_table, groups=groups_map, as_of=as_of)
+
+
+_DATE_CELL = re.compile(r"\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\s*")
+
+
+def read_positions(path: Path, prices: Table | None, as_of: dt.date | None) -> Table:
+    """The positions file: a dated table, or one row per asset (asset, weight) held at one date.
+
+    A file with no dates is the weights as of ``as_of``, else the prices' last date, since such a
+    file does not say when its weights were set; with neither, it is refused, never dated today.
+    """
+    if not path.is_file() or _is_dated(path):
+        return load_table(path, LOADERS)
+    if as_of is None and prices is None:
+        raise TableError(
+            f"{path.name} has one row per asset and no dates, and there are no prices to date it "
+            "by; pass --as-of with the date its weights were set."
+        )
+    day = as_of or prices.dates[-1]  # type: ignore[union-attr]  # checked above
+    try:
+        return load_cross_section(path, on=day)
+    except TableError:
+        return load_table(path, LOADERS)  # the usual refusal, which names the first column
+
+
+def _is_dated(path: Path) -> bool:
+    """Whether the first data row of ``path`` starts with a date, rather than an asset name."""
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
+    return len(rows) < 2 or _DATE_CELL.fullmatch(rows[1][0]) is not None
 
 
 def load_groups(path: Path) -> dict[str, str]:

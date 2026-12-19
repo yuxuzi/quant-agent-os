@@ -257,15 +257,24 @@ def test_juniper_returns_file_is_read_as_252_daily_books(
     assert "252 periods a year (daily, inferred from the dates)" in text
 
 
-def test_day_first_dates_have_no_config_setting_and_loaders_are_per_suffix_today(
-    apps: dict[str, Path],
+def test_day_first_dates_are_read_with_a_date_format_setting(
+    apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """Measured: no date format in config.toml; a loader replaces every reader for its suffix."""
+    """Fixed in 1.1 (P-6): config.toml documents date_format, and a day-first file reads with it."""
     config = (apps["performance-report"] / "config.toml").read_text(encoding="utf-8")
     loaders = (apps["performance-report"] / PACKAGE / "firm" / "loaders.py").read_text("utf-8")
 
-    assert "date" not in [line.split("=")[0].strip() for line in config.splitlines()]
+    assert "date_format" in [line.split("=")[0].strip() for line in config.splitlines()]
     assert "takes priority over the built-in readers for that suffix" in " ".join(loaders.split())
+
+    _copy(census, "juniper", "nav", tmp_path)
+    _perf_config(tmp_path, "juniper_nav.csv", 'benchmark = "benchmark"\ndate_format = "%d/%m/%Y"\n')
+
+    done = _run(apps["performance-report"], tmp_path, "report")
+
+    assert done.returncode == 0, done.stderr
+    text = next(tmp_path.glob("reports/*/report.md")).read_text()
+    assert "252 periods a year (daily, inferred from the dates)" in text
 
 
 # Outlier: a fat finger at 49.5%, under the 50% note, named since 1.0.5 (P-8)
@@ -310,22 +319,27 @@ def test_kelsall_delisting_is_named_in_data_notes_today(
 # Weights as a column: no profile takes it (P-10, 1.1); since 1.0.5 the refusal says why (P-11)
 
 
-def test_trevose_weights_column_is_refused_by_risk_monitor_as_one_row_per_asset(
+def test_trevose_weights_column_is_read_by_risk_monitor_as_one_row_per_asset(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
+    """Fixed in 1.1 (P-10): a file of asset and weight is one set of weights, held at one date."""
     _copy(census, "trevose", "weights", tmp_path)
     (tmp_path / "config.toml").write_text('positions = "trevose_weights.csv"\n', encoding="utf-8")
 
-    done = _run(apps["risk-monitor"], tmp_path, "report")
+    undated = _run(apps["risk-monitor"], tmp_path, "report")
+    assert undated.returncode == 1  # no prices and no --as-of: never dated today
+    assert "pass --as-of with the date its weights were set" in _last_line(undated.stderr)
 
-    assert done.returncode == 1
-    assert "the first column holds 'TRE000', not a date" in _last_line(done.stderr)
-    assert "one row per asset" in _last_line(done.stderr)
+    done = _run(apps["risk-monitor"], tmp_path, "report", "--as-of", "2024-12-31")
+
+    assert done.returncode == 0, done.stderr
+    assert "TRE000" in next(tmp_path.glob("reports/*/report.md")).read_text()
 
 
-def test_trevose_weights_column_is_refused_by_strategy_backtest_as_one_row_per_asset(
+def test_trevose_weights_column_is_read_by_strategy_backtest_as_one_row_per_asset(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
+    """Fixed in 1.1 (P-10): the weights are held at every date of the prices."""
     _copy(census, "trevose", "weights", tmp_path)
     _prices(census, "trevose", tmp_path)
     (tmp_path / "config.toml").write_text('data = "prices.csv"\n', encoding="utf-8")
@@ -334,8 +348,7 @@ def test_trevose_weights_column_is_refused_by_strategy_backtest_as_one_row_per_a
         apps["strategy-backtest"], tmp_path, "backtest", "--weights-file", "trevose_weights.csv"
     )
 
-    assert done.returncode == 1
-    assert "one row per asset" in _last_line(done.stderr)
+    assert done.returncode == 0, done.stderr
 
 
 # Monthly and quarterly data on a daily application: refused since 1.0.5 (P-12), naming the fix
@@ -380,7 +393,7 @@ def test_kelsall_prices_that_end_in_zero_are_refused_naming_the_asset_and_date(
 def test_returns_file_given_as_prices_is_refused_as_a_file_of_returns(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
-    """No profile reads returns (P-14, 1.1); since 1.0.5 the refusal says it looks like returns."""
+    """Fixed in 1.1 (P-14): a file of returns given as data is refused, naming returns."""
     _copy(census, "kittering", "returns", tmp_path)
     (tmp_path / "config.toml").write_text('data = "kittering_returns.csv"\n', encoding="utf-8")
 
@@ -394,6 +407,51 @@ def test_returns_file_given_as_prices_is_refused_as_a_file_of_returns(
         line = _last_line(done.stderr)
         assert line.startswith("Prices must be positive: KIT"), (profile, line)
         assert "usually mean a file of returns" in line, profile
+        assert 'set returns = "kittering_returns.csv" instead' in line, profile
+
+
+@pytest.mark.parametrize(
+    ("profile", "args"),
+    [
+        ("strategy-backtest", ("backtest",)),
+        ("alpha-research", ("study",)),
+        ("quant-lab", ("study",)),
+    ],
+)
+def test_returns_file_given_as_returns_is_read_by_each_profile(
+    apps: dict[str, Path], census: Path, tmp_path: Path, profile: str, args: tuple[str, ...]
+) -> None:
+    """Fixed in 1.1 (P-14): returns = "<returns csv>" builds the prices, one row more.
+
+    juniper's returns are business-daily, which every profile runs on; kittering's are calendar
+    days, which the daily profiles refuse on their frequency check, as they refuse its prices.
+    """
+    _copy(census, "juniper", "returns", tmp_path)
+    (tmp_path / "config.toml").write_text('returns = "juniper_returns.csv"\n', encoding="utf-8")
+
+    done = _run(apps[profile], tmp_path, *args)
+
+    assert done.returncode == 0, (profile, done.stderr)
+
+
+def test_returns_and_data_both_set_are_refused_naming_both_keys(
+    apps: dict[str, Path], census: Path, tmp_path: Path
+) -> None:
+    """Both keys set is refused, naming data and returns, in every profile that reads returns."""
+    _copy(census, "kittering", "returns", tmp_path)
+    (tmp_path / "config.toml").write_text(
+        'data = "demo"\nreturns = "kittering_returns.csv"\n', encoding="utf-8"
+    )
+
+    for profile, args in (
+        ("strategy-backtest", ("backtest",)),
+        ("alpha-research", ("study",)),
+        ("quant-lab", ("study",)),
+    ):
+        done = _run(apps[profile], tmp_path, *args)
+        assert done.returncode == 1, profile
+        line = _last_line(done.stderr)
+        assert "data" in line and "returns" in line and "not both" in line, (profile, line)
 
 
 # Signal and quant-lab on the signal fund
@@ -471,17 +529,15 @@ def test_every_refusal_above_is_a_message_not_a_traceback(
     apps: dict[str, Path], census: Path, tmp_path: Path
 ) -> None:
     """Measured across the refused cases: the stderr has no traceback, only a message."""
-    cases = {"trevose-weights": ("risk-monitor", "trevose", "weights", "report")}
+    cases = {
+        "kittering-returns-as-prices": ("strategy-backtest", "kittering", "returns", "backtest"),
+        "kittering-returns-as-prices-lab": ("quant-lab", "kittering", "returns", "study"),
+    }
     for name, (profile, slug, suffix, command) in cases.items():
         work = tmp_path / name
         work.mkdir()
         _copy(census, slug, suffix, work)
-        if profile == "performance-report":
-            _perf_config(work, f"{slug}_{suffix}.csv", 'benchmark = "benchmark"\n')
-        else:
-            (work / "config.toml").write_text(
-                f'positions = "{slug}_{suffix}.csv"\n', encoding="utf-8"
-            )
+        (work / "config.toml").write_text(f'data = "{slug}_{suffix}.csv"\n', encoding="utf-8")
         done = _run(apps[profile], work, command)
         assert done.returncode == 1, name
         assert "Traceback" not in done.stderr, name

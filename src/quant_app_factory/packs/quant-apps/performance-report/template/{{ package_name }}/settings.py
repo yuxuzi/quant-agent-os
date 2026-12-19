@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,6 +62,7 @@ class Settings:
     """Everything a report needs besides the returns."""
 
     returns: str = "demo"  # a file relative to config.toml, or "demo"
+    date_format: str = ""  # a strptime pattern for every date of a CSV returns file; "" reads them
     # A column of the returns file to compare every book against, or a table of book = "column"
     benchmark: str | dict[str, str] = ""
     basis: str = "not stated"  # what the returns are, on every report: net, gross, or your words
@@ -102,6 +104,10 @@ class Settings:
                     and not (isinstance(self.periods_per_year, int) and self.periods_per_year >= 1),
                     'periods_per_year must be "auto" or a whole number of periods a year',
                 ),
+                (
+                    bool(self.date_format) and not _is_date_format(self.date_format),
+                    "date_format must be a strptime pattern such as %d/%m/%Y",
+                ),
                 (not 0.0 < self.var_cutoff < 0.5, "var_cutoff must be between 0 and 0.5"),
                 (self.top_drawdowns < 1, "top_drawdowns must be at least 1"),
                 (not self.horizons, "horizons must name at least one horizon"),
@@ -127,6 +133,7 @@ class Settings:
 
 _FLAT = {
     "returns": str,
+    "date_format": str,
     "basis": str,
     "returns_unit": str,
     "risk_free": float,
@@ -181,6 +188,15 @@ def load_settings(path: Path) -> Settings:
     if "reference" in data:
         chosen["reference"] = _reference(path, data["reference"])
     return dataclasses.replace(Settings(), **chosen)
+
+
+def _is_date_format(pattern: str) -> bool:
+    """Whether ``pattern`` is a strptime pattern: it reads back the date it writes."""
+    sample = dt.date(2000, 1, 2)
+    try:
+        return dt.datetime.strptime(sample.strftime(pattern), pattern).date() == sample
+    except ValueError:
+        return False
 
 
 def _benchmark(path: Path, value: Any) -> str | dict[str, str]:

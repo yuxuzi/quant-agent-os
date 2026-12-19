@@ -22,7 +22,8 @@ uv run {{ project_name }} report                                    # the latest
 
 Set `data` in `config.toml` once ({% if 'data-database' in components %}it is `"database"` already; {% endif %}a price file, or `"demo"`), and
 `study`, `backtest`, and `walk-forward` need no data flag; `--prices`, `--demo`{% if 'data-database' in components %},
-`--database`{% endif %} override it for one run.
+`--database`{% endif %} override it for one run. Or set `returns` to a CSV of returns in the same
+shape instead, not with `data`: the prices are compounded from them, with one more row.
 
 Parameters live in `config.toml`: the signal (12-1 momentum or one-month reversal by
 default), the trade lag, quantiles, costs, the rebalance schedule, and the delisting return.

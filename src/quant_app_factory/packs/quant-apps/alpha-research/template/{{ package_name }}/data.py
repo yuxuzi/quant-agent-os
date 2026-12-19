@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 from quant_toolbox.data import (
@@ -13,12 +14,21 @@ from quant_toolbox.data import (
     infer_frequency,
     load_table,
 )
+from quant_toolbox.research import prices_from_returns
 
 from . import config
 from .firm.loaders import LOADERS
+from .parameters import Parameters
 
 DataError = TableError
-__all__ = ["DataError", "Panel", "aligned", "open_panel"]
+__all__ = ["DataError", "Panel", "aligned", "open_panel", "open_returns", "open_source"]
+
+
+def open_source(parameters: Parameters, base: Path = Path()) -> Panel:
+    """The prices a configuration names: ``returns`` (compounded into prices), else ``data``."""
+    if parameters.returns is not None:
+        return open_returns(parameters.returns, base)
+    return open_panel(parameters.data or "demo", base)
 
 
 def open_panel(source: str, base: Path = Path()) -> Panel:
@@ -28,7 +38,34 @@ def open_panel(source: str, base: Path = Path()) -> Panel:
     path = base / source
     if not path.is_file():
         raise DataError(f"No price file at {path}; set data in config.toml or pass --prices.")
-    return _checked(Panel.from_table(load_table(path, LOADERS)), path)
+    table = load_table(path, LOADERS)
+    try:
+        panel = Panel.from_table(table)
+    except TableError as error:
+        if "a file of returns" not in str(error):
+            raise
+        raise DataError(
+            f'{error} If {path.name} holds returns, set returns = "{path.name}" instead of data '
+            "in config.toml."
+        ) from None
+    return _checked(panel, path)
+
+
+def open_returns(source: str, base: Path = Path()) -> Panel:
+    """Prices compounded from a returns file: one more row, dated one typical gap before the first.
+
+    `prices_from_returns` gives the close before the first return as its first row; its date is
+    not in the file, so it is one median gap of the file's dates before the first date.
+    """
+    path = base / source
+    if not path.is_file():
+        raise DataError(f"No returns file at {path}; set returns in config.toml.")
+    table = load_table(path, LOADERS)
+    pairs = zip(table.dates, table.dates[1:], strict=False)
+    gaps = sorted((later - earlier).days for earlier, later in pairs)
+    step = gaps[len(gaps) // 2] if gaps else 1
+    dates = [table.dates[0] - dt.timedelta(days=step), *table.dates]
+    return _checked(Panel(dates, table.columns, prices_from_returns(table.values)), path)
 
 
 def _checked(panel: Panel, path: Path) -> Panel:

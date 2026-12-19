@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,7 @@ class Settings:
     """Everything a dashboard needs besides the files themselves."""
 
     returns: str = "demo"  # a table of returns by date and book, or "demo"
+    date_format: str = ""  # a strptime pattern for every date of a CSV returns file; "" reads them
     benchmark: str = ""  # a column of the returns file to compare against
     positions: str = ""  # a table of weights of NAV by date and asset
     periods_per_year: int = 0  # 0 reads it from the dates
@@ -43,6 +45,10 @@ class Settings:
                 (self.periods_per_year < 0, "periods_per_year must be 0 (from the dates) or more"),
                 (self.refresh_seconds < 0, "refresh_seconds must be 0 (never) or more"),
                 (
+                    bool(self.date_format) and not _is_date_format(self.date_format),
+                    "date_format must be a strptime pattern such as %d/%m/%Y",
+                ),
+                (
                     self.charts not in CHART_MODES,
                     f"charts must be one of {', '.join(CHART_MODES)}",
                 ),
@@ -58,6 +64,7 @@ class Settings:
 
 _FLAT = {
     "returns": str,
+    "date_format": str,
     "benchmark": str,
     "positions": str,
     "periods_per_year": int,
@@ -97,6 +104,15 @@ def load_settings(path: Path) -> Settings:
             raise SettingsError(f"{path}: alerts must be a table of numbers.")
         chosen["alerts"] = {key: _number(path, key, value) for key, value in alerts.items()}
     return dataclasses.replace(Settings(), **chosen)
+
+
+def _is_date_format(pattern: str) -> bool:
+    """Whether ``pattern`` is a strptime pattern: it reads back the date it writes."""
+    sample = dt.date(2000, 1, 2)
+    try:
+        return dt.datetime.strptime(sample.strftime(pattern), pattern).date() == sample
+    except ValueError:
+        return False
 
 
 def _number(path: Path, key: str, value: Any) -> float:

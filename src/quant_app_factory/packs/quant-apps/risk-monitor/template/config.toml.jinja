@@ -1,6 +1,8 @@
 # Settings for {{ project_name }}. This file is yours to change.
 
 positions = "demo"  # a CSV of weights of NAV: a date column, then one column per asset; or "demo"
+# One row per asset instead (asset, weight), with no dates: those weights are held as of the
+# prices' last date, or today when there are no prices.
 prices = ""         # a CSV of prices in the same shape, for return-based risk
 groups = ""         # a CSV with the columns asset,group, such as sectors
 market = ""         # a column of the prices file to measure beta against

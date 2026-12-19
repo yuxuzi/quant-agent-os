@@ -12,7 +12,7 @@ from quant_toolbox.report import comparison_markdown, equity_chart, run_markdown
 from quant_toolbox.report.svg import chart_svg
 
 from .backtest import run_with_tables
-from .data import Panel, open_panel
+from .data import Panel, open_source
 from .parameters import ParameterError, Parameters, load_parameters
 from .results import latest_run, load_results, save_run
 from .walk_forward import run_walk_forward
@@ -34,7 +34,13 @@ def _settings(config: Path | None, panel_source: Path | None) -> tuple[Parameter
     parameters = load_parameters(path) if path.is_file() else Parameters()
     base = path.resolve().parent
     if panel_source is not None:
-        parameters = parameters.updated(data=str(panel_source.resolve()))
+        # The flag names the prices, so a returns file in the settings is set aside.
+        parameters = replace(parameters, data=str(panel_source.resolve()), returns=None)
+    elif path.is_file() and parameters.data is None and parameters.returns is None:
+        raise ParameterError(
+            f'{path}: set data (a price file, or "demo") or returns (a file of returns), '
+            "or pass --prices."
+        )
     return parameters, base
 
 
@@ -93,7 +99,7 @@ def backtest(
     """Backtest with costs. Writes returns.csv for the performance-report application."""
     try:
         parameters, base = _chosen(config, prices, signal, signal_file, weights_file)
-        panel = open_panel(parameters.data or "demo", base)
+        panel = open_source(parameters, base)
         results, tables = run_with_tables(panel, parameters)
         folder = save_run(
             RESULTS, results, parameters=parameters, fingerprint=panel.fingerprint(), label=label
@@ -102,7 +108,7 @@ def backtest(
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error
     typer.echo(f"Wrote {folder}")
-    if (parameters.data or "demo") == "demo":
+    if parameters.returns is None and (parameters.data or "demo") == "demo":
         typer.echo("These are synthetic demo prices: a random walk, where no signal has an edge.")
     metrics = results["metrics"]
     typer.echo(
@@ -125,7 +131,7 @@ def walk_forward(
     """Choose the lookback on training data, and report only out of sample."""
     try:
         parameters, base = _chosen(config, prices, signal, None, None)
-        panel = open_panel(parameters.data or "demo", base)
+        panel = open_source(parameters, base)
         results = run_walk_forward(panel, parameters)
         folder = save_run(
             RESULTS, results, parameters=parameters, fingerprint=panel.fingerprint(), label=label
