@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
 ### Added
 
 - **`quality.frame.draft`: first rules from a report** (1.1 plan, H2): `qf.draft(report, kind)` returns a

@@ -368,7 +368,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "analyze_risk": {
       "input_schema": {
@@ -1220,7 +1220,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "analyze_signal": {
       "input_schema": {
@@ -1940,7 +1940,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "check_dataset": {
       "input_schema": {
@@ -2273,7 +2273,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "check_spec": {
       "input_schema": {
@@ -2430,7 +2430,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "describe_template": {
       "input_schema": {
@@ -2728,7 +2728,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "find_related_signals": {
       "input_schema": {
@@ -3146,7 +3146,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "get_source_passage": {
       "input_schema": {
@@ -3373,7 +3373,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "list_datasets": {
       "input_schema": {
@@ -3676,7 +3676,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "research_report": {
       "input_schema": {
@@ -4164,7 +4164,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "run_backtest": {
       "input_schema": {
@@ -5044,7 +5044,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "selection_report": {
       "input_schema": {
@@ -5590,7 +5590,7 @@
       "permissions": [
         "read_local_data"
       ],
-      "version": "1.0.9"
+      "version": "1.1.0"
     },
     "server_info": {
       "input_schema": {
@@ -5679,7 +5679,7 @@
         "type": "object"
       },
       "permissions": [],
-      "version": "1.0.9"
+      "version": "1.1.0"
     }
   }
 }

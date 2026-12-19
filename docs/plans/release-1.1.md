@@ -5,7 +5,7 @@ harness. 1.1 also carries what [1.0.4](release-1.0.4.md) leaves for it, and it s
 owner's written decision, from 1.0.4's measurements, that the mapping holds. This plan does not authorize a
 release.
 
-## Where 1.1 stands (2026-12-18)
+## Where 1.1 stands (2026-12-19)
 
 1.0.4 is released (tag `v1.0.4`, 2026-12-09) and merged back into main. The owner took decisions 1–5 below as
 recommended on 2026-12-08, and decision 6 on 2026-12-12. On 2026-12-10 the owner made 1.1 a **milestone release**, tested at 50 mock funds:
@@ -52,6 +52,16 @@ Corrections an operator needed, fixed in the docs and in `open_platform(datasets
 check a mapped dataset; `check_dataset` in no user doc; the `returns` table's required `as_of` and the long form
 of a mapping's files not stated; what `as_of` does in the first result. Left as findings: `qaos data add`
 reads day-first dates without saying so, and `qaos mapping preview` cannot choose its columns.
+
+**Steps 5, 5b, and 6 are done** (2026-12-19): risk's `missing` option, a cold listing's `unread`, and a
+mapping's `each` templates (#237, #239); `qaos connect claude-desktop` (#234, with its Windows home fixed in
+#242); the applications take a returns file, weights as a column, and `date_format` (#238), `strategy-backtest`'s
+rule is a `Strategy` run by `walk_forward` (#240), and the generated applications name what the numpy quality
+checks find (#243, the owner's choice: no pandas or `qf` added to an application that does not use them).
+
+**Step 9, the release candidate, is up for review** (2026-12-19): 1.1.0 in lockstep, the `4 - Beta`
+classifier, the tools changelog's 1.1.0 section, the packs agent-tool 1.1.9, quant-apps 2.6.0, quant-baseline
+4.3.0, quant-data 1.0.1, and quant-strategies 1.1.0. The tag, and step 8, wait for the owner.
 
 **What is left, in order, one pull request each:**
 

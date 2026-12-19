@@ -30,6 +30,27 @@ Removal is a major release.
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.1.0
+
+Every served tool takes 1.1.0 in lockstep with the release
+([decision 0039](decisions/0039-tool-versions-follow-the-release.md)). Two tools are new and the changes below
+are additions; nothing was removed or renamed.
+
+- **`selection_report`** (new, 1.1 plan, H3 and H5): counts a study's trials from the run records (tagged calls, and
+  untagged ones on the study's data) and applies the gate: PSR at one trial or DSR at more, PBO by CSCV, and
+  positive net returns at the contract's costs and at a multiple of them. Read-only.
+- `run_backtest` and `analyze_signal` (minor): optional `study`, `start`, and `end`. A call tagged with a study
+  must stay inside its in-sample window with a lag of at least the contract's, and any call with `start` or `end`
+  reads only those rows (1.1 plan, H3 and H5).
+- **The client's trace id** (1.1 plan, H1): a call may carry one as `_meta["qaos/trace"]` over MCP or
+  `trace_id` in a REST call's body; it is kept on the call's record with its study and the datasets it read. An
+  id that is not 1 to 128 letters, digits, or `._:-` is refused as invalid input. No schema changed.
+- **Valid data references** (1.1 plan, C10): the analytics tools' served input schemas list the caller's dataset
+  ids as an `enum` on every `dataset` property, and their columns on `column` and `columns`, left out above 100
+  datasets or 300 columns. The enums are added when the definitions are served, so the tool lock does not
+  record them; the executor still checks every call.
 - `list_datasets` (minor): adds `unread`, the ids a listing did not read within its time (5 s, half the tool
   limit); they are listed by id with a warning, so a cold mapped store with many tables still answers.
 - **`check_dataset`** (new, 1.1 plan, H2): checks a served dataset of dates by series, drafts quality rules
