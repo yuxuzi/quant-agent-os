@@ -43,12 +43,10 @@ def test_a_quality_finding_is_noted_and_a_clean_file_adds_none(tmp_path: Path) -
     moves = [(round(100 + 0.3 * day, 2), round(50 + 0.2 * day, 2)) for day in range(2, 30)]
     clean = tmp_path / "clean.csv"
     stuck = tmp_path / "stuck.csv"
-    clean.write_text(
-        "date,AAA,BBB\n" + "\n".join(f"{d},{a},{b}" for d, (a, b) in zip(days, moves)) + "\n"
-    )
-    stuck.write_text(  # AAA never moves: a stale feed
-        "date,AAA,BBB\n" + "\n".join(f"{d},100,{b}" for d, (_, b) in zip(days, moves)) + "\n"
-    )
+    clean_rows = [f"{d},{a},{b}" for d, (a, b) in zip(days, moves, strict=True)]
+    stuck_rows = [f"{d},100,{b}" for d, (_, b) in zip(days, moves, strict=True)]  # AAA never moves
+    clean.write_text("date,AAA,BBB\n" + "\n".join(clean_rows) + "\n")
+    stuck.write_text("date,AAA,BBB\n" + "\n".join(stuck_rows) + "\n")
 
     notes: list[str] = []
     panel = load_prices(stuck, notes)

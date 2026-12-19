@@ -58,6 +58,7 @@ sdists to the GitHub release. If PyPI publishing is enabled, it uploads both dis
    content. Before the tag, push the release candidate's branch and run the hub's check on every pack:
    `uv run python scripts/pack_lifecycle.py --source git+https://github.com/yuxuzi/quant-agent-os@BRANCH`
    renders each profile with its defaults and once with each optional component, and runs its lifecycle.
+   `BRANCH` must have no `/` (uv reads the rest as part of the repository's address); a commit hash works.
    After the tag, publish each changed pack's mirror at that version, built from the tagged commit (a
    commit whose default names the tag), and list it in one pytemplate-hub pull request.
 4. **Changelogs.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`

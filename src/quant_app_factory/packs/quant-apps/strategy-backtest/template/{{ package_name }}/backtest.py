@@ -176,7 +176,8 @@ def run_with_tables(
     about: dict[str, Any] = {}
     if chosen.exposure in STRATEGIES:
         result, about = _run_strategy(panel, chosen)
-        signal_parameters, name = {}, chosen.exposure
+        signal_parameters: dict[str, int] = {}
+        name = chosen.exposure
         described = f"the firm's strategy {chosen.exposure}, run walk-forward"
     else:
         weights, signal_parameters, name, described = inputs_for(panel, chosen)
