@@ -101,8 +101,10 @@ Calls include retrieved passages, so treat `runs.db` like the corpus itself
 - **Cursor and VS Code (Copilot).** `qaos connect cursor --write` or `qaos connect vscode
   --write` adds the server to the project. For the skills, copy the rules file from
   [clients/](../clients/README.md).
-- **Claude Desktop.** `qaos connect claude` prints the entry for `claude_desktop_config.json`, with
-  the command's full path, because Desktop does not read your shell's `PATH`.
+- **Claude Desktop (macOS and Windows).** `qaos connect claude-desktop --write` merges the server into
+  Desktop's own `claude_desktop_config.json`, keeping its other settings and servers, and writes a `.bak`
+  copy of the old file. Then quit Desktop fully (Cmd+Q on macOS) and reopen it. Without `--write` it
+  prints the entry, with the command's full path, so you can merge it by hand.
 - **A team server over REST,** in Docker, with API keys: see [deployment.md](deployment.md).
 
 ## Use it from a notebook

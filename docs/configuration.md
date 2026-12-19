@@ -381,3 +381,7 @@ read-only query from PostgreSQL, SQLite, or DuckDB.
 
 A server started by Claude Desktop does not see your shell's environment, so run
 `qaos app create` from a terminal when a connection check needs those variables.
+
+For Claude Desktop, `qaos connect claude-desktop --write` merges the server into Desktop's own config
+file (macOS and Windows). It always writes `QUANT_AGENT_OS_HOME` as an absolute path, so the server
+finds the same home without your shell, and it keeps a `.bak` copy of the previous file.

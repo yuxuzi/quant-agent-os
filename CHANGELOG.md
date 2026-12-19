@@ -24,6 +24,12 @@ All notable changes to this project are documented here. The format follows
   `portfolio` and `date`), so a fund's weights column is served and read through `weights_ref`. A table's key
   is checked over the key columns it has.
 
+- **`qaos connect claude-desktop`** configures Claude Desktop. It prints the entry, and with `--write` merges
+  the `quant-agent-os` server into Desktop's own `claude_desktop_config.json` (macOS and Windows), keeping
+  Desktop's other settings and servers, copying the previous file to `.bak`, and writing atomically. The entry
+  always names `QUANT_AGENT_OS_HOME` as an absolute path. `--project` is refused for it, and `--write` is
+  refused where Desktop does not run. `qaos connect claude` is unchanged.
+
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the
