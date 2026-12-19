@@ -34,7 +34,9 @@ class CallSeries(BaseModel):
 
     ``gross`` is the return before costs and ``turnover`` the one-way turnover traded, per bar:
     the backtest charges cost linearly, so the net return at a cost of ``c`` basis points is
-    ``gross - turnover * c / 10000``. ``periods_per_year`` annualises them.
+    ``gross - turnover * c / 10000``. ``periods_per_year`` annualises them. A firm's strategy
+    notes its own ``candidate`` (its spec hash), ``strategy`` (name and version), and ``lag``; a
+    served backtest leaves them None, and its candidate is computed from the call's arguments.
     """
 
     dates: list[date]
@@ -42,6 +44,9 @@ class CallSeries(BaseModel):
     turnover: list[float]
     cost_bps: float
     periods_per_year: int
+    candidate: str | None = None
+    strategy: str | None = None
+    lag: int | None = None
 
     def net(self, cost_bps: float) -> list[float]:
         """Return the net return of each bar at ``cost_bps`` per unit of turnover."""

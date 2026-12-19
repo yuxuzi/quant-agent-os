@@ -28,8 +28,8 @@ from pydantic import BaseModel, Field
 
 from quant_agent_os.evidence import Evidence
 from quant_agent_os.runs import HoldoutReceipt, RunRecord, RunStore, Study
+from quant_agent_os.runs import spec_hash as core_spec_hash
 from quant_agent_os.runtime import CallSeries, ToolCallRecord
-from quant_agent_os.runtime.executor import canonical_sha256
 from quant_toolbox.performance import (
     deflated_sharpe_ratio,
     minimum_track_record,
@@ -135,15 +135,23 @@ class SelectionReport(BaseModel):
     evidence: list[Evidence] = Field(default_factory=list)
 
 
-def spec_hash(tool: str, arguments: dict[str, Any]) -> str:
-    """Return the canonical spec hash of the strategy a ``tool`` call with ``arguments`` tries."""
-    spec = {k: v for k, v in arguments.items() if k not in NOT_THE_CANDIDATE}
-    return canonical_sha256({"tool": tool, "arguments": spec})
+def spec_hash(tool: str, tool_version: str | None, arguments: dict[str, Any]) -> str:
+    """Return the spec hash of the built-in strategy a ``tool`` call with ``arguments`` tries.
+
+    The served tool is a strategy named by the tool, versioned by the tool's major version (a
+    minor upgrade mid-study keeps a candidate), with its arguments less `NOT_THE_CANDIDATE` as its
+    params: the identity a firm's `Strategy.spec_hash` has (decision 0043).
+    """
+    major = (tool_version or "").split(".", 1)[0]
+    params = {k: v for k, v in arguments.items() if k not in NOT_THE_CANDIDATE}
+    return core_spec_hash(tool, major, params)
 
 
 def candidate_hash(record: ToolCallRecord) -> str:
-    """Return the canonical spec hash of the strategy ``record`` tried."""
-    return spec_hash(record.tool, record.arguments)
+    """Return the spec hash of the strategy ``record`` tried: a firm's own, or the served tool's."""
+    if record.series is not None and record.series.candidate is not None:
+        return record.series.candidate
+    return spec_hash(record.tool, record.tool_version, record.arguments)
 
 
 def _dataset(arguments: dict[str, Any], name: str) -> str | None:

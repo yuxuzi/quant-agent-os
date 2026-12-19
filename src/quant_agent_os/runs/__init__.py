@@ -42,6 +42,7 @@ from quant_agent_os.runs.studies import (
     current_ledger,
     load_contract,
     recording_to,
+    spec_hash,
 )
 from quant_agent_os.runs.usage import UsageGrouping, UsageTotal, summarize
 
@@ -85,5 +86,6 @@ __all__ = [
     "render_csv",
     "render_json",
     "render_markdown",
+    "spec_hash",
     "summarize",
 ]
