@@ -55,6 +55,15 @@ All notable changes to this project are documented here. The format follows
   85; a warning says how many were counted and that risk is understated where they were not flat. Dropping
   the dates stays the default, and its warning now names the option.
 
+- **The generated applications read day-first dates, weights by asset, and returns** (census 1.1b, rows P-6, P-10, P-14).
+  `date_format` in config.toml (performance-report and fund-dashboard, quant-apps 2.6.0) reads every date of a CSV
+  returns file with a strptime pattern such as `%d/%m/%Y`, and refuses a date that does not match, naming its line.
+  risk-monitor (`positions`) and strategy-backtest (`--weights-file`, `weights_file`) accept a file of one row per
+  asset (asset, weight), held at every date. strategy-backtest, alpha-research (quant-apps 2.6.0), and quant-lab
+  (quant-baseline 4.3.0) take `returns = "<returns csv>"` instead of `data`, exactly one of the two, and build the
+  prices with `prices_from_returns`; a file of returns given as `data` is refused, naming `returns`. Quant Toolbox
+  gains `load_csv(path, date_format=...)` and `parse_dates(values, date_format=...)`.
+
 - **A loop for `qaos legacy`** ([decision 0042](docs/decisions/0042-a-loop-for-legacy-conversion.md)): `check` runs the
   drafted contract test once and prints what changed and one next step, with the full output in a log;
   `status` reports without running; checkpoints are kept automatically and `restore` brings one back; the

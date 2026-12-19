@@ -14,7 +14,9 @@ uv run {{ project_name }} export signals/momentum.csv # scores for the next stag
 
 ## Use your data and your signal
 
-Set `data` in `config.toml` to a CSV with a date column, then one column of prices per asset. Add
+Set `data` in `config.toml` to a CSV with a date column, then one column of prices per asset (or
+`returns` to a CSV of returns in that shape instead: exactly one of the two, and the prices are
+compounded from the returns, one more row). Add
 your signal to `{{ package_name }}/firm/signals.py`, and set `signal` to its name. Every run of a firm
 signal first tests it for look-ahead; `{{ project_name }} check-signal NAME` runs that test alone.
 A signal computed elsewhere can be studied with `--signal-file scores.csv`.

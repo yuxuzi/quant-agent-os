@@ -1,6 +1,8 @@
 # Settings for {{ project_name }}. This file is yours to change.
 
 returns = "demo"      # a CSV of returns: a date column, then one column per book; or "demo"
+date_format = ""      # "" reads the dates as ISO, or day or month first when only one reads them all;
+                      # a strptime pattern such as "%d/%m/%Y" reads every date that way
 benchmark = ""        # a column of the returns file to compare against; it is not shown as a book
 positions = ""        # a CSV of weights of NAV by date and asset, for the exposure panel
 periods_per_year = 0  # 0 reads it from the dates (252 daily, 52 weekly, 12 monthly, 4 quarterly)

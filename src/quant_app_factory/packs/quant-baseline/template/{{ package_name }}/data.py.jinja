@@ -6,21 +6,33 @@ where the prices come from.
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 from quant_toolbox.data import (
     Panel,
+    Table,
     TableError,
     check_frequency,
     demo_panel,
     load_csv,
     parse_date,
 )
+from quant_toolbox.research import prices_from_returns
 
 from . import config
+from .parameters import Parameters
 
 DataError = TableError
-__all__ = ["DataError", "Panel", "load_prices", "open_panel", "parse_date"]
+__all__ = [
+    "DataError",
+    "Panel",
+    "load_prices",
+    "open_panel",
+    "open_returns",
+    "open_source",
+    "parse_date",
+]
 {%- if 'data-parquet' in components %}
 
 
@@ -45,6 +57,15 @@ def load_parquet(path: Path) -> Panel:
 {%- endif %}
 
 
+def open_source(parameters: Parameters, base: Path = Path()) -> Panel:
+    """The prices a configuration names: ``returns`` (compounded into prices), else ``data``."""
+    if parameters.returns is not None:
+        return open_returns(base / parameters.returns)
+    if parameters.data is None:
+        raise DataError("No data: set data or returns in config.toml.")
+    return open_panel(parameters.data, base)
+
+
 def open_panel(source: str, base: Path = Path()) -> Panel:
     """Load what a ``data`` setting names: "demo", "database" (with the database component),
     or a price file, relative to ``base``."""
@@ -64,12 +85,43 @@ def load_prices(path: Path) -> Panel:
     if not path.is_file():
         raise DataError(f"No price file at {path}; set data in config.toml or pass --prices.")
     if path.suffix.lower() == ".csv":
-        return _checked(Panel.from_table(load_csv(path)), path)
+        return _checked(_panel_of(load_csv(path), path), path)
 {%- if 'data-parquet' in components %}
     if path.suffix.lower() == ".parquet":
         return _checked(load_parquet(path), path)
 {%- endif %}
     raise DataError(f"Unsupported price file {path.name}; use a .csv file.")
+
+
+def open_returns(path: Path) -> Panel:
+    """Prices compounded from a returns file: one more row, dated one typical gap before the first.
+
+    `prices_from_returns` gives the close before the first return as its first row; its date is
+    not in the file, so it is one median gap of the file's dates before the first date.
+    """
+    if not path.is_file():
+        raise DataError(f"No returns file at {path}; set returns in config.toml.")
+    if path.suffix.lower() != ".csv":
+        raise DataError(f"Unsupported returns file {path.name}; use a .csv file.")
+    table: Table = load_csv(path)
+    pairs = zip(table.dates, table.dates[1:], strict=False)
+    gaps = sorted((later - earlier).days for earlier, later in pairs)
+    step = gaps[len(gaps) // 2] if gaps else 1
+    dates = [table.dates[0] - dt.timedelta(days=step), *table.dates]
+    return _checked(Panel(dates, table.columns, prices_from_returns(table.values)), path)
+
+
+def _panel_of(table: Table, path: Path) -> Panel:
+    """The panel of a table of prices; a file of returns is refused, naming the setting to use."""
+    try:
+        return Panel.from_table(table)
+    except TableError as error:
+        if "a file of returns" not in str(error):
+            raise
+        raise DataError(
+            f'{error} If {path.name} holds returns, set returns = "{path.name}" instead of data '
+            "in config.toml."
+        ) from None
 
 
 def _checked(panel: Panel, path: Path) -> Panel:

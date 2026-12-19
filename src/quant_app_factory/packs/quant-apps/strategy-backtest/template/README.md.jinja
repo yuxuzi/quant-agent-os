@@ -20,7 +20,10 @@ uv run {{ project_name }} report              # the latest run as Markdown, with
 | A file of scores, such as alpha-research's | `--signal-file scores.csv` |
 | Target weights, such as your optimizer's | `--weights-file weights.csv`, which skips the portfolio rule |
 
-Each file has a date column, then one column per asset. Set `data` to your prices in the same shape.
+Each file has a date column, then one column per asset. Set `data` to your prices in the same shape,
+or `returns` to a file of returns in that shape instead (exactly one of the two): the prices are
+compounded from them, with one more row than the returns. A weights file with one row per asset
+(`asset,weight`) is held at every date.
 Scores go through a portfolio rule (`exposure` in `config.toml`), which can be your own in
 `{{ package_name }}/firm/rules.py`.
 

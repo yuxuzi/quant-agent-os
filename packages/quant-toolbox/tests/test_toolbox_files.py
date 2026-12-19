@@ -92,6 +92,20 @@ def test_parse_dates_names_excel_serial_numbers_and_their_conversion() -> None:
     assert "write them as ISO dates (YYYY-MM-DD)" in str(found.value)
 
 
+def test_a_date_format_reads_every_date_and_refuses_one_that_does_not_match(tmp_path: Path) -> None:
+    path = tmp_path / "nav.csv"
+    path.write_text("date,A\n31/01/2026,0.1\n01/02/2026,0.2\n", "utf-8")
+
+    table = load_csv(path, date_format="%d/%m/%Y")
+    assert table.dates == [dt.date(2026, 1, 31), dt.date(2026, 2, 1)]
+
+    path.write_text("date,A\n31/01/2026,0.1\n2026-02-01,0.2\n", "utf-8")
+    with pytest.raises(TableError, match=r"line 3: '2026-02-01' does not match.*%d/%m/%Y"):
+        load_csv(path, date_format="%d/%m/%Y")
+    with pytest.raises(TableError, match="value 2: 'x' does not match"):
+        data.parse_dates(["31/01/2026", "x"], date_format="%d/%m/%Y")
+
+
 def test_a_panel_refuses_non_positive_prices_and_aligns_other_files() -> None:
     with pytest.raises(TableError, match=r"positive: A is 0 on .*a total loss"):
         data.Panel(DATES, ["A"], np.array([[1.0], [0.0], [2.0]]))

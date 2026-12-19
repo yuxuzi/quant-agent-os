@@ -9,11 +9,21 @@ packages the results and the files for the next stage.
 
 from __future__ import annotations
 
+import csv
+import re
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from quant_toolbox.data import FloatArray, Panel, Table, aligned, load_table
+from quant_toolbox.data import (
+    FloatArray,
+    Panel,
+    Table,
+    TableError,
+    aligned,
+    load_cross_section,
+    load_table,
+)
 from quant_toolbox.performance import active_metrics, beta, summarize
 from quant_toolbox.research import (
     BacktestResult,
@@ -59,10 +69,34 @@ def weights_for(prices: FloatArray, signal: FloatArray, parameters: Parameters) 
     return dollar_neutral_weights(signal)
 
 
+_DATE_CELL = re.compile(r"\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\s*")
+
+
+def read_weights(path: Path, panel: Panel) -> Table:
+    """A weights file on the prices' dates: a dated table, or one row per asset (asset, weight).
+
+    A file with one row per asset gives its weights, held at every date of the prices.
+    """
+    if not path.is_file() or _is_dated(path):
+        return load_table(path, LOADERS)
+    try:
+        held = load_cross_section(path, on=panel.dates[0])
+    except TableError:
+        return load_table(path, LOADERS)  # the usual refusal, which names the first column
+    return Table(panel.dates, held.columns, np.repeat(held.values, len(panel.dates), axis=0))
+
+
+def _is_dated(path: Path) -> bool:
+    """Whether the first data row of ``path`` starts with a date, rather than an asset name."""
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
+    return len(rows) < 2 or _DATE_CELL.fullmatch(rows[1][0]) is not None
+
+
 def inputs_for(panel: Panel, chosen: Parameters) -> tuple[FloatArray, dict[str, int], str, str]:
     """Return target weights, signal parameters, a name, and how the weights were built."""
     if chosen.weights_file:
-        table = load_table(Path(chosen.weights_file), LOADERS)
+        table = read_weights(Path(chosen.weights_file), panel)
         weights = np.nan_to_num(aligned(table, panel, "weights"))
         name = Path(chosen.weights_file).stem
         return weights, {}, name, f"target weights from the file {Path(chosen.weights_file).name}"

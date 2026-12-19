@@ -16,7 +16,14 @@ from typing import Any
 
 import numpy as np
 from quant_toolbox import audit
-from quant_toolbox.data import Table, TableError, demo_returns, infer_frequency, load_table
+from quant_toolbox.data import (
+    Table,
+    TableError,
+    demo_returns,
+    infer_frequency,
+    load_csv,
+    load_table,
+)
 from quant_toolbox.report import Document, TextBlock, render_html, to_dict
 
 from . import __version__
@@ -61,7 +68,7 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
         benchmark_name = settings.benchmark or "Index"
         as_of = as_of or table.dates[-1]
     else:
-        table = load_table(base / settings.returns, LOADERS)
+        table = read_returns(base / settings.returns, settings)
         finite = table.values[np.isfinite(table.values)]
         if finite.size and float(finite.min()) < -1.0:
             raise TableError(
@@ -90,6 +97,20 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
         notes.append(f"{periods} periods a year, read from the dates.")
     notes += unit_note(books)
     return View(books, settings, as_of, periods, benchmark, positions, notes)
+
+
+def read_returns(path: Path, settings: Settings) -> Table:
+    """The returns file: a firm's loader for its suffix, or a CSV read with ``date_format``."""
+    if settings.date_format and path.suffix.lower() not in LOADERS:
+        if path.suffix.lower() != ".csv":
+            raise TableError(
+                f"{path.name}: date_format reads the dates of a CSV file; use a CSV returns file, "
+                "or remove date_format from config.toml."
+            )
+        if not path.is_file():
+            raise TableError(f"No file at {path}.")
+        return load_csv(path, date_format=settings.date_format)
+    return load_table(path, LOADERS)
 
 
 def levels_column(table: Table) -> str | None:

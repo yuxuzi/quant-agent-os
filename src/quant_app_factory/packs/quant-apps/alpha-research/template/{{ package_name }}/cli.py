@@ -11,7 +11,7 @@ import typer
 from quant_toolbox.data import Table, save_table
 from quant_toolbox.report import run_markdown
 
-from .data import open_panel
+from .data import open_source
 from .firm.signals import SIGNALS as FIRM_SIGNALS
 from .parameters import ParameterError, Parameters, load_parameters
 from .results import latest_run, load_results, save_run
@@ -32,7 +32,13 @@ def _settings(config: Path | None, panel_source: Path | None) -> tuple[Parameter
     parameters = load_parameters(path) if path.is_file() else Parameters()
     base = path.resolve().parent
     if panel_source is not None:
-        parameters = parameters.updated(data=str(panel_source.resolve()))
+        # The flag names the prices, so a returns file in the settings is set aside.
+        parameters = replace(parameters, data=str(panel_source.resolve()), returns=None)
+    elif path.is_file() and parameters.data is None and parameters.returns is None:
+        raise ParameterError(
+            f'{path}: set data (a price file, or "demo") or returns (a file of returns), '
+            "or pass --prices."
+        )
     return parameters, base
 
 
@@ -67,7 +73,7 @@ def study(
     """Evaluate a signal: information coefficients, decay, and quantile spreads."""
     try:
         parameters, base = _chosen(config, prices, signal, signal_file)
-        panel = open_panel(parameters.data or "demo", base)
+        panel = open_source(parameters, base)
         results = run_study(panel, parameters)
         folder = save_run(
             RESULTS, results, parameters=parameters, fingerprint=panel.fingerprint(), label=label
@@ -75,7 +81,7 @@ def study(
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error
     typer.echo(f"Wrote {folder}")
-    if (parameters.data or "demo") == "demo":
+    if parameters.returns is None and (parameters.data or "demo") == "demo":
         typer.echo("These are synthetic demo prices: a random walk, where no signal has an edge.")
     metrics = results["metrics"]
     typer.echo(
@@ -93,7 +99,7 @@ def export(
     """Write a signal's scores as a file the strategy-backtest application reads."""
     try:
         parameters, base = _chosen(config, prices, signal, None)
-        panel = open_panel(parameters.data or "demo", base)
+        panel = open_source(parameters, base)
         scores, chosen, name = signal_for(panel, parameters)
         table = Table(panel.dates, panel.assets, np.asarray(scores, dtype=np.float64))
         save_table(
@@ -116,7 +122,7 @@ def check_signal(
     """Test a signal for look-ahead: its scores must not change when later prices go away."""
     try:
         parameters, base = _settings(config, prices)
-        panel = open_panel(parameters.data or "demo", base)
+        panel = open_source(parameters, base)
         bad = look_ahead_bars(name, panel.prices)
     except (ValueError, ParameterError) as error:
         raise _fail(error) from error

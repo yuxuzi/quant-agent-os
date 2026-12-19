@@ -113,11 +113,15 @@ def load_table(path: Path, loaders: Mapping[str, Loader] | None = None) -> Table
     )
 
 
-def load_csv(path: Path, *, percent_text: bool = False) -> Table:
+def load_csv(path: Path, *, percent_text: bool = False, date_format: str | None = None) -> Table:
     """Read a header ``date,NAME1,NAME2,...`` and one row per date.
 
     With ``percent_text``, a cell such as ``0.53%`` reads as 0.0053 and an accounting negative such
     as ``(0.53%)`` as -0.0053; without it, such a cell is refused and the refusal says so.
+
+    With ``date_format`` (a `datetime.strptime` pattern such as ``%d/%m/%Y``), every date is read by
+    that pattern, and a date that does not match it is refused, naming its line and value. Without
+    it, dates are read as `parse_dates` reads them.
     """
     with path.open(newline="", encoding="utf-8-sig") as handle:
         rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
@@ -137,6 +141,12 @@ def load_csv(path: Path, *, percent_text: bool = False) -> Table:
             f"{path}: the dates look like Excel serial numbers ({serial[0]} is {serial[1]}); write "
             "them as ISO dates (YYYY-MM-DD)."
         )
+    if date_format is not None:
+        dates = [
+            _parse_with_format(label, date_format, f"{path}, line {number}")
+            for number, label in enumerate(labels, 2)
+        ]
+        return _table_from_rows(path, columns, dates, values)
     try:
         dates = parse_dates(labels)
     except TableError as error:
@@ -148,12 +158,31 @@ def load_csv(path: Path, *, percent_text: bool = False) -> Table:
                 "load_cross_section(path, on=<its date>), or turn it so each asset is a column."
             ) from error
         raise
+    return _table_from_rows(path, columns, dates, values)
+
+
+def _table_from_rows(
+    path: Path, columns: list[str], dates: list[dt.date], values: list[list[float]]
+) -> Table:
+    """A table of ``dates`` and ``values``, refusing a date that repeats and naming both lines."""
     first_line: dict[dt.date, int] = {}
     for line, day in enumerate(dates, 2):
         if day in first_line:
             raise TableError(f"{path}: {_repeated(day, (first_line[day], line))}")
         first_line[day] = line
     return Table(dates, columns, np.array(values, dtype=np.float64))
+
+
+def _parse_with_format(text: str, date_format: str, where: str) -> dt.date:
+    """Read ``text`` with the strptime pattern ``date_format``; refuse it, naming ``where``."""
+    try:
+        return dt.datetime.strptime(text.strip(), date_format).date()
+    except ValueError:
+        raise TableError(
+            f"{where}: {text.strip()!r} does not match the date format {date_format!r} "
+            "(date_format in config.toml, or the date_format argument); fix the value or the "
+            "format."
+        ) from None
 
 
 # Column names a date column has, for finding a header below a title line.
@@ -318,13 +347,21 @@ def parse_date(value: Any) -> dt.date:
     )
 
 
-def parse_dates(values: Sequence[Any]) -> list[dt.date]:
+def parse_dates(values: Sequence[Any], date_format: str | None = None) -> list[dt.date]:
     """Read a column of dates: each as `parse_date` reads it, or all in one text order.
 
     Text such as ``31/01/2026`` (with ``/``, ``-``, or ``.``) is read day first or month first,
     whichever reads every value in the column. Raises TableError when both do, since then every day
     is 12 or less and the order cannot be told, or when neither does.
+
+    With ``date_format`` (a `datetime.strptime` pattern), every value is read by that pattern, and a
+    value that does not match it is refused, naming its position in ``values`` (1-based).
     """
+    if date_format is not None:
+        return [
+            _parse_with_format(str(value), date_format, f"value {position}")
+            for position, value in enumerate(values, 1)
+        ]
     try:
         return [parse_date(value) for value in values]
     except TableError as error:

@@ -23,6 +23,11 @@ date,Equity L/S,Macro,Index
 2024-02-29,0.008,0.011,0.042
 ```
 
+Dates are read as ISO, or day first or month first when only one order reads every date. For a
+file whose dates are all day first, such as `31/01/2024`, set `date_format = "%d/%m/%Y"` under
+`returns` in `config.toml`: every date is then read that way, and a date that does not match is
+refused with its line.
+
 Set `returns_unit` if your figures are percentages, `benchmark` to the column to compare against,
 and `basis` to say whether they are net or gross. A book with its own benchmark goes in a
 `[benchmark]` table instead, such as `GQ = "BM_GQ"`; each figure against a benchmark names it. The

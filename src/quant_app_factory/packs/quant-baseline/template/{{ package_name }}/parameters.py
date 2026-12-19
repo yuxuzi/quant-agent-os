@@ -27,6 +27,8 @@ class Parameters:
     """Everything a study or backtest needs besides the prices."""
 
     data: str | None = None  # "demo", "database", or a price file; flags override it
+    # A file of returns, instead of data: the prices are compounded from them
+    returns: str | None = None
     signal: str = "momentum"
     lookback: int | None = None  # None: the signal's standard lookback
     skip: int | None = None  # momentum only; None: the standard skip
@@ -50,6 +52,11 @@ class Parameters:
             for failed, message in (
                 (self.lookback is not None and self.lookback < 1, "lookback must be at least 1"),
                 (self.skip is not None and self.skip < 0, "skip must be zero or more"),
+                (
+                    self.data is not None and self.returns is not None,
+                    "set data or returns, not both: data is a file of prices, returns a file of "
+                    "returns",
+                ),
                 (self.lag < 0, "lag must be zero or more bars"),
                 (self.quantiles < 2, "quantiles must be at least 2"),
                 (self.max_horizon < 1, "max_horizon must be at least 1 bar"),

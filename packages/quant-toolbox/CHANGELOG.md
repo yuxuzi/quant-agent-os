@@ -23,6 +23,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 - **`strategies.StrategyResult` names its strategy and lag** (1.1 plan, step 5c): `name`, `version`, and
   `lag`, set by `walk_forward`, so a ledger can name a candidate and check its trade lag from the result
   alone. They have defaults, so code that builds a `StrategyResult` keeps working.
+- **`load_csv` and `parse_dates` take `date_format`** (census 1.1b, P-6): a strptime pattern such as `"%d/%m/%Y"`
+  reads every date of the file by that pattern, and a date that does not match is refused, naming its line (or its
+  position in `parse_dates`) and the value. Without it, dates are read as before: ISO, or day or month first when
+  only one order reads every date.
 
 ### Fixed
 

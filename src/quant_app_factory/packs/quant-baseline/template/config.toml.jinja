@@ -6,6 +6,7 @@ data = "database"  # the configured query; or "demo", or a price file relative t
 {%- else -%}
 # data = "prices.csv"  # a price file relative to this file, or "demo" for a random walk
 {%- endif %}
+# returns = "returns.csv"  # instead of data: a file of returns, compounded into prices (one row more)
 
 signal = "momentum"  # momentum (12-1 by default) or reversal (one month by default)
 # lookback = 252     # bars; leave unset for the signal's standard definition
