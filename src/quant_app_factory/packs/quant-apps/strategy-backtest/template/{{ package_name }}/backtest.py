@@ -4,7 +4,9 @@ The engine is Quant Toolbox's `run_backtest`: lagged trades, a rebalance schedul
 and delistings, with one timing convention shared by studies (a signal known at the close of bar
 t trades ``lag`` bars later). Its conventions are documented in `quant_toolbox.research`. This
 module chooses the weights, from a built-in rule, a firm rule, a signal, or a weights file, and
-packages the results and the files for the next stage.
+packages the results and the files for the next stage. A firm's `Strategy` (in ``firm/rules.py``'s
+``STRATEGIES``) runs through Quant Toolbox's `walk_forward` instead, so it sees only the history up
+to each rebalance bar, and its results carry its spec hash.
 """
 
 from __future__ import annotations
@@ -35,10 +37,11 @@ from quant_toolbox.research import (
     rolling_betas,
     run_backtest,
 )
+from quant_toolbox.strategies import walk_forward
 
 from . import config, signals
 from .firm.loaders import LOADERS
-from .firm.rules import RULES
+from .firm.rules import RULES, STRATEGIES
 from .parameters import Parameters
 
 WEIGHTS = {
@@ -137,20 +140,54 @@ def run(panel: Panel, parameters: Parameters | None = None) -> dict[str, Any]:
     return results
 
 
+def _run_strategy(panel: Panel, chosen: Parameters) -> tuple[BacktestResult, dict[str, Any]]:
+    """Run the firm's `Strategy` named by ``chosen.exposure`` with `walk_forward`."""
+    strategy = STRATEGIES[chosen.exposure]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        returns = panel.prices[1:] / panel.prices[:-1] - 1.0
+    returns[~np.isfinite(returns)] = np.nan  # a missing or zero price is a missing return
+    bars = returns.shape[0]
+    flags = np.zeros(bars, dtype=bool)
+    flags[:: chosen.rebalance_every] = True
+    found = walk_forward(
+        strategy,
+        returns,
+        dates=panel.dates[1:],
+        assets=panel.assets,
+        rebalance=flags,
+        cost_bps=chosen.cost_bps,
+        lag=chosen.lag,
+    )
+    about = {
+        "strategy": strategy.name,
+        "version": strategy.version,
+        "spec_hash": found.spec_hash,
+        "strategy_conventions": found.conventions,
+        "strategy_warnings": found.warnings,
+    }
+    return found.backtest, about
+
+
 def run_with_tables(
     panel: Panel, parameters: Parameters | None = None
 ) -> tuple[dict[str, Any], dict[str, Table]]:
     """Return the results document, and the tables for the next stage."""
     chosen = parameters or Parameters()
-    weights, signal_parameters, name, described = inputs_for(panel, chosen)
-    result = run_backtest(
-        panel.prices,
-        weights,
-        cost_bps=chosen.cost_bps,
-        lag=chosen.lag,
-        rebalance_every=chosen.rebalance_every,
-        delisting_return=chosen.delisting_return,
-    )
+    about: dict[str, Any] = {}
+    if chosen.exposure in STRATEGIES:
+        result, about = _run_strategy(panel, chosen)
+        signal_parameters, name = {}, chosen.exposure
+        described = f"the firm's strategy {chosen.exposure}, run walk-forward"
+    else:
+        weights, signal_parameters, name, described = inputs_for(panel, chosen)
+        result = run_backtest(
+            panel.prices,
+            weights,
+            cost_bps=chosen.cost_bps,
+            lag=chosen.lag,
+            rebalance_every=chosen.rebalance_every,
+            delisting_return=chosen.delisting_return,
+        )
     periods = config.PERIODS_PER_YEAR
     market = market_returns(panel.prices, chosen.delisting_return)
     exposure_metrics = {"beta": beta(result.net[1:], market[1:])}
@@ -198,10 +235,15 @@ def run_with_tables(
                 "gross minus net mean return per bar, times periods per year (arithmetic); "
                 "break_even_cost_bps is the one rate that takes the mean net return to zero"
             ),
-            "delistings": f"a delisted holding earns {chosen.delisting_return:+.0%} once",
+            "delistings": (
+                "as quant_toolbox.strategies.walk_forward runs them; delisting_return is not used"
+                if about
+                else f"a delisted holding earns {chosen.delisting_return:+.0%} once"
+            ),
             "weights": described,
             "market": "equal-weight mean of assets priced at the previous close",
         },
         "limitations": LIMITATIONS,
+        **about,
     }
     return results, tables_from(panel, result)

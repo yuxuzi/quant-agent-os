@@ -6,12 +6,13 @@ from typing import Any
 import numpy as np
 import pytest
 from quant_toolbox.data import FloatArray, Table, demo_panel, load_csv, read_meta, save_table
+from quant_toolbox.strategies.examples import EQUAL_WEIGHT
 from typer.testing import CliRunner
 
 from {{ package_name }} import config
 from {{ package_name }}.backtest import run_with_tables
 from {{ package_name }}.cli import app
-from {{ package_name }}.firm.rules import RULES
+from {{ package_name }}.firm.rules import RULES, STRATEGIES
 from {{ package_name }}.firm.signals import SIGNALS
 from {{ package_name }}.parameters import ParameterError, Parameters
 
@@ -43,6 +44,23 @@ def test_a_firm_rule_is_accepted_and_used(monkeypatch: pytest.MonkeyPatch) -> No
     held = tables["weights.csv"].values
     assert np.allclose(held[50:, 0], 1.0)
     assert results["conventions"]["weights"] == "the firm rule first"
+
+
+def test_a_firm_strategy_runs_walk_forward_and_carries_its_spec_hash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(STRATEGIES, EQUAL_WEIGHT.name, EQUAL_WEIGHT)
+    panel = demo_panel()
+
+    results, tables = run_with_tables(
+        panel, Parameters(exposure=EQUAL_WEIGHT.name, rebalance_every=21)
+    )
+
+    assert results["spec_hash"] == EQUAL_WEIGHT.spec_hash
+    assert results["strategy"] == EQUAL_WEIGHT.name
+    assert "walk-forward" in results["conventions"]["weights"]
+    held = tables["weights.csv"].values
+    assert np.allclose(held[30].sum(), 1.0)  # equal weights, fully invested once it trades
 
 
 def test_an_unknown_rule_names_the_choices() -> None:
