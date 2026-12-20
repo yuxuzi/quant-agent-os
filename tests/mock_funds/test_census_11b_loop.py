@@ -139,7 +139,9 @@ def test_hartsdown_outlier_is_named_and_still_moves_the_sharpe(built: Path, clea
 
 
 @pytest.mark.parametrize("slug", ["dovercourt", "redhill"])
-def test_the_outlier_is_refused_with_a_loss_message_today(built: Path, slug: str) -> None:
+def test_the_outlier_is_refused_naming_it_as_a_typo(built: Path, slug: str) -> None:
+    """Fixed in 1.0.5 and 1.0.7 (L-5, R-10): a backtest on a 100x cell is refused, and the refusal
+    names the one value as a typo, not the series as percentages."""
     bench = StudyBench(FUNDS[slug], built)
     bench.register()
     record = bench.backtest(bench.planted)
