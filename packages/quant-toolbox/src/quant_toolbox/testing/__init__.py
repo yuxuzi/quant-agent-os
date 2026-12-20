@@ -179,9 +179,7 @@ class _Run:
     assets: tuple[str, ...] | None
 
 
-def _names_of(
-    strategy: StrategyDefinition, assets: Sequence[str] | None, prices: FloatArray | None
-) -> tuple[str, ...] | None:
+def _names_of(strategy: StrategyDefinition, assets: Sequence[str] | None) -> tuple[str, ...] | None:
     """The asset names a contract run uses: ``assets``, else the keys of the rule's groups.
 
     With neither, the contract names assets asset0..N (None), as walk_forward does.
@@ -231,7 +229,7 @@ def assert_strategy_contract(
     With neither, the columns are asset0..N. Given ``prices``, their column count must match.
     """
     try:
-        names = _names_of(strategy, assets, prices)
+        names = _names_of(strategy, assets)
         _run_strategy_contract(strategy, prices, _Run(extra, names))
     except (StrategyError, LimitError) as error:
         raise AssertionError(f"Strategy {strategy.name!r} breaks the protocol: {error}") from error
