@@ -63,6 +63,10 @@ checks find (#243, the owner's choice: no pandas or `qf` added to an application
 classifier, the tools changelog's 1.1.0 section, the packs agent-tool 1.1.9, quant-apps 2.6.0, quant-baseline
 4.3.0, quant-data 1.0.1, and quant-strategies 1.1.0. The tag, and step 8, wait for the owner.
 
+**Decision 0044 joins 1.1** (2026-12-21): what a firm owns survives an upgrade. The owner moved it from 1.1.1
+into 1.1.0, since 1.1.0 was not yet tagged. Its steps 1 to 7 ([plan](release-1.1-firm-owns.md)) come before
+the tag, and step 9 is redone after them; `quant-strategies` and `agent-tool` go to 2.0.0 there.
+
 **What is left, in order, one pull request each:**
 
 | # | Step | Who | Done when |
@@ -71,6 +75,7 @@ classifier, the tools changelog's 1.1.0 section, the packs agent-tool 1.1.9, qua
 | 5b | [Claude Desktop from `qaos connect`](#claude-desktop-from-qaos-connect): a `claude-desktop` client that prints and, with `--write`, merges the entry into Desktop's own config file | worker | Its tests below; getting started teaches `qaos connect claude-desktop --write`; a changelog entry |
 | 6 | The applications at 1.1: quant-apps and quant-baseline take a returns file (P-14), weights as a column (P-10), and a `date_format` setting (P-6); `strategy-backtest`'s own portfolio rule is a `Strategy` run by `walk_forward` ([decision 0043](../decisions/0043-a-strategy-protocol.md)); each application uses `qf` where it checks data; the packs bump their versions | worker | `test_census_11b_apps.py` flipped where fixed; every generated application's own tests pass |
 | 8 | The owner's part: the sealed seeds and the first sealed report; the written decision that the mapping holds; a Lo-adjusted Sharpe ratio in the gate (C-1; #230 warns about autocorrelation meanwhile); `Notifier` scrubbing a plain `notify()`; `write_workbook`'s leading apostrophe; whether a -100% return is accepted as data | owner | Written decisions |
+| 9a | [Decision 0044](../decisions/0044-what-a-firm-owns.md): `quant_toolbox.strategies.Store`, `quant_platform.strategy_store`, `quant-strategies` 2.0.0, one registration style in the packs, the `firm-server` profile, and an upgrade drill from 1.0.9 at 25 funds, as [its plan](release-1.1-firm-owns.md) sets | worker, fund-round agents | That plan's exit criteria |
 | 9 | Release candidate: the census at 75 funds rerun (criterion C11); 1.1.0 in lockstep for qaos, Quant Toolbox, and every served tool; a 1.1.0 entry in the [tools changelog](../tools-changelog.md) (`selection_report`, `study`/`start`/`end`, the schema enums, and the trace id are not yet listed); the `4 - Beta` classifier; changed packs (`scripts/pack_lifecycle.py` before the tag), mirrors, and the hub | me, `full-ci` | The exit criteria; the tag waits for the owner |
 
 ## What a harness means here

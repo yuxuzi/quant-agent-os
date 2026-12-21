@@ -1,7 +1,8 @@
-# 1.1.1: what a firm owns survives an upgrade
+# 1.1: what a firm owns survives an upgrade
 
-Status: accepted on 2026-12-21. The owner took [decision 0044](../decisions/0044-what-a-firm-owns.md) for the
-next tag after 1.1.0, with decision 0035 amended so a patch may add names. Work starts on the owner's decisions
+Status: accepted on 2026-12-21. The owner took [decision 0044](../decisions/0044-what-a-firm-owns.md) for
+1.1.1, then moved it into 1.1.0 the same day, since 1.1.0 was not yet tagged. These steps join
+[1.1's plan](release-1.1.md), and its release candidate is redone after them. Work starts on the owner's decisions
 below as recommended; the owner may change them before the steps they touch. This plan does not authorize a
 release; the tag waits for the owner's word.
 
@@ -20,12 +21,14 @@ cross that line:
 
 ## When
 
-On main, after the owner tags 1.1.0. 1.1.0's unreleased work is the tag itself, so no release branch is needed:
-1.1.1 is main at its release candidate.
+Before the 1.1.0 tag, on main. 1.1's release candidate (#244) stands for everything else; it is redone at step
+8 with these changes. Packs whose 1.1.0 version has not shipped take the major version here instead: the
+`quant-strategies` 1.1.0 and `agent-tool` 1.1.9 of the candidate become 2.0.0, without an extra release
+between.
 
 ## What changes
 
-| Piece | Today | 1.1.1 |
+| Piece | Today | 1.1.0 |
 | --- | --- | --- |
 | Store behaviour | `backtest.py` in each generated store | `quant_toolbox.strategies`: a `Store` of strategies and builders, with `weights` and `backtest` that refuse an unknown name with the known ones, check rebalance codes, warn on missing values, and summarise |
 | Store serving | `server.py`, 95 generated lines | `quant_platform.strategy_store(store) -> FirmApp`, serving `list_strategies`, `strategy_weights`, and `strategy_backtest` with the same results; the strategy named by a string |
@@ -47,13 +50,13 @@ Work lands on main, one pull request per step, CI on Python 3.12 only; the relea
 | 4 | One registration style: `agent-tool` 2.0.0 and the `agent-tools` components of `quant-apps` and `quant-baseline` generate `FirmApp`, each project exporting `app` from `<package>/server.py`; data by reference where a function takes a series or a frame | worker (in parallel with 1) | Each generated profile passes its lifecycle offline; `check_app` passes on each `app`; `tests/factory` covers every profile with the component |
 | 5 | The `firm-server` profile: `server.py` listing the firm's apps, a `DatasetStore` to fill in, settings, the Dockerfile from `deploy/Dockerfile.firm`, a smoke test that serves the listed apps and calls each once | worker (after 4) | The generated server, listing a generated store and a generated risk monitor, starts offline and answers `tools/list` with both apps' tools; its lifecycle passes |
 | 6 | Docs: `docs/agent-products.md`, the App Factory product page, `docs/deployment.md`, and the strategies diagram in `docs/architecture.md` teach one way to register and the line between content and behaviour; the changelog gains **For firms** | me | `tests/contract/test_docs.py` passes |
-| 7 | Upgrade drill at 25 of the census funds that adopted the store in 1.0.9: each generates its projects at 1.1.0, changes them in its own habit (a strategy of its own, a limit, an extra tool on the app), then bumps the pin to the candidate | fund-round agents | Every fund's tests pass on the candidate with no file changed; a fund that moves its store to 2.0.0 does it in the two replacements the changelog names; each correction a fund needs recorded as a finding, each `bug` fixed or deferred |
-| 8 | Release candidate: version 1.1.1 in lockstep (Quant Toolbox and served tool versions, [decision 0039](../decisions/0039-tool-versions-follow-the-release.md)), packs bumped by their own rule | me, `full-ci` | The full matrix passes; every generated profile passes its lifecycle |
-| 9 | The owner's tag; then the release workflow, a clean-home install, `pack check --lifecycle`, mirrors (`quant-strategies`, `agent-tool`, `quant-apps`, `quant-baseline`), one hub pull request | owner, then me | As for 1.0.9 |
+| 7 | Upgrade drill at 25 of the census funds that adopted the store in 1.0.9: each generates its projects at 1.0.9, the last tag, changes them in its own habit (a strategy of its own, a limit, an extra tool on the app), then bumps the pin to the candidate | fund-round agents | Every fund's tests pass on the candidate with no file changed; a fund that moves its store to 2.0.0 does it in the two replacements the changelog names; each correction a fund needs recorded as a finding, each `bug` fixed or deferred |
+| 8 | 1.1's release candidate (its step 9) redone: still 1.1.0 in lockstep ([decision 0039](../decisions/0039-tool-versions-follow-the-release.md)), the changelogs with these changes, packs bumped by their own rule | me, `full-ci` | The full matrix passes; every generated profile passes its lifecycle |
+| 9 | The owner's 1.1.0 tag; then the release workflow, a clean-home install, `pack check --lifecycle`, mirrors (`quant-strategies`, `agent-tool`, `quant-apps`, `quant-baseline`), one hub pull request | owner, then me | As for 1.0.9 |
 
 ## Exit criteria
 
-- A project generated at 1.1.0 and changed by its firm passes its own tests on 1.1.1 with no file changed.
+- A project generated at 1.0.9 and changed by its firm passes its own tests on 1.1.0 with no file changed.
 - The platform's tool lock is unchanged; the public API lock and Quant Toolbox's API lock change only by added
   names, each with a changelog entry.
 - No pack generates behaviour: the generated store has no `backtest.py`, and its `server.py` is wiring only.
@@ -74,7 +77,7 @@ Work lands on main, one pull request per step, CI on Python 3.12 only; the relea
 4. **The upgrade drill at 25 funds** (recommended): the funds that adopted the store in 1.0.9, which have
    changed projects to upgrade. The alternative is all 125, at about five times the cost.
 5. **Ship without the `firm-server` profile if step 5 or 7 leaves a `bug` in it** (recommended), as for the
-   pack in 1.0.9: the rest of 1.1.1 does not depend on it.
+   pack in 1.0.9: the rest of these steps do not depend on it.
 
 ## Out of scope
 

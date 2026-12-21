@@ -1,9 +1,8 @@
 # 0044: What a firm owns, and how its code survives an upgrade
 
-- Status: accepted by the owner on 2026-12-21, for 1.1.1 ([plan](../plans/release-1.1.1.md)), from the
+- Status: accepted by the owner on 2026-12-21, for 1.1.0 ([plan](../plans/release-1.1-firm-owns.md)), from the
   owner's question of the same day: the platform is deployed in a firm's own facilities, the firm changes what
-  it was given, and the next release of qaos must not cost it a merge; amends
-  [0035](0035-what-1.0-promises.md) (a patch may add names); builds on [0020](0020-a-firms-own-server.md), [0022](0022-one-application-per-stage.md),
+  it was given, and the next release of qaos must not cost it a merge; builds on [0020](0020-a-firms-own-server.md), [0022](0022-one-application-per-stage.md),
   [0024](0024-registering-a-firms-functions.md), [0025](0025-templates-are-starting-points.md),
   [0026](0026-quant-toolbox.md), [0035](0035-what-1.0-promises.md), and [0043](0043-a-strategy-protocol.md)
 - Date: 2026-12-21
@@ -115,9 +114,8 @@ the installed package, behind the surfaces decision 0035 promises, and reaches t
 
 ## Consequences
 
-- `strategy_store` joins `quant_platform`'s `__all__` and the public API lock in 1.1.1, a patch. So this decision
-  amends 0035: a patch release may add names and tools, as Quant Toolbox's patches may since 1.0.2; removing or
-  changing one still waits for a major release, after the deprecation notice 0035 sets.
+- `strategy_store` joins `quant_platform`'s `__all__` and the public API lock in 1.1.0, a minor release, which
+  decision 0035 lets add names.
 - The behaviour the store's command line also needs (finding a strategy by name, its weights at the last bar,
   the walk-forward run, rebalance codes, missing-value warnings, summaries) moves to `quant_toolbox.strategies`,
   so a store without a server still needs Quant Toolbox alone. `strategy_store` only serves it, and lives in
@@ -132,7 +130,7 @@ the installed package, behind the surfaces decision 0035 promises, and reaches t
   and the line between content and behaviour.
 - Nothing here loads code from a setting, widens a permission, or adds a server-side agent. Each served tool
   still runs through the executor with its permissions, per-caller access, limits, and audit.
-- This is 1.1.1 work, on main after 1.1.0 is tagged. 1.1's step 5c (a `StrategyResult` noted for the ledger) is the
+- This is 1.1.0 work: the tag waits for it. 1.1's step 5c (a `StrategyResult` noted for the ledger) is the
   behaviour `strategy_store` builds on, and does not change.
 
 ## Not chosen
