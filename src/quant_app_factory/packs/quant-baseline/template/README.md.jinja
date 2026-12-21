@@ -93,8 +93,8 @@ MIT) at the version `pyproject.toml` pins, and their conventions are documented 
 
 ## Agent tools
 
-`{{ package_name }}.tools` registers `evaluate_signal`, `backtest_signal`, `walk_forward_signal`,
-and `render_report` for a Quant-Agent-OS `Platform` or MCP server. The research tools read the
+`{{ package_name }}.server` exposes `evaluate_signal`, `backtest_signal`, `walk_forward_signal`,
+and `render_report` on its `app` (a `FirmApp`), for a Quant-Agent-OS `Platform` or MCP server. The research tools read the
 data and parameters in `config.toml` (or the file `{{ package_name | upper }}_CONFIG` names): a
 caller picks a signal and a few parameters, never prices or file paths. They return metrics
 without series and write nothing.{% if 'data-database' in components and db_kind == 'postgres' %} They declare `network`, because the database is across the network, so each

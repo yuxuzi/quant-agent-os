@@ -1,13 +1,18 @@
 """The tools honour the Quant-Agent-OS contract and read only the configured data."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
-from quant_agent_os.testing import check_tool
-from quant_agent_os.tools import READ_ONLY
+from quant_agent_os.testing import check_app, check_tool
+from quant_agent_os.tools import READ_ONLY, ToolSpec
 
 from {{ package_name }}.firm.checks import CHECKS
-from {{ package_name }}.tools import CONFIG_VARIABLE, TOOLS, check_risk_limits, registry, risk_report
+from {{ package_name }}.server import CONFIG_VARIABLE, app
+
+
+def _spec(name: str) -> ToolSpec[Any, Any]:
+    return next(spec for spec in app.tools() if spec.name == name)
 
 
 @pytest.fixture(autouse=True)
@@ -24,20 +29,26 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
+def test_the_app_honours_the_platform_contract(config: Path) -> None:
+    report, limits = check_app(app, {"risk_report": {}, "check_risk_limits": {}})
+
+    assert report.output is not None and limits.output is not None
+    assert "The data is a synthetic demo book." in report.output["warnings"]
+    assert limits.output["breaches"] == 1
+
+
 def test_the_report_returns_figures_without_chart_series(config: Path) -> None:
-    record = check_tool(risk_report, {})
+    record = check_tool(_spec("risk_report"), {})
 
     assert record.output is not None
     blocks = record.output["report"]["blocks"]
     assert {block["type"] for block in blocks} <= {"table", "text"}
-    assert "The data is a synthetic demo book." in record.output["warnings"]
 
 
 def test_limits_report_breaches(config: Path) -> None:
-    record = check_tool(check_risk_limits, {})
+    record = check_tool(_spec("check_risk_limits"), {})
 
     assert record.output is not None
-    assert record.output["breaches"] == 1
     assert [check["breached"] for check in record.output["checks"]] == [True, False]
 
 
@@ -50,7 +61,7 @@ def test_a_limit_with_no_data_is_reported_as_a_breach_without_a_value(
     config.write_text('positions = "book.csv"\n[limits]\nvar_max = 1.0\n')
     monkeypatch.setenv(CONFIG_VARIABLE, str(config))
 
-    record = check_tool(check_risk_limits, {})
+    record = check_tool(_spec("check_risk_limits"), {})
 
     assert record.output is not None
     assert record.output["checks"][0]["value"] is None
@@ -58,6 +69,6 @@ def test_a_limit_with_no_data_is_reported_as_a_breach_without_a_value(
 
 
 def test_the_tools_take_no_input_and_declare_only_what_they_need() -> None:
-    assert not risk_report.input_model.model_fields
-    assert all(spec.permissions <= READ_ONLY for spec in TOOLS)
-    assert {spec.name for spec in registry().specs()} == {spec.name for spec in TOOLS}
+    assert all(not spec.input_model.model_fields for spec in app.tools())
+    assert all(spec.permissions <= READ_ONLY for spec in app.tools())
+    assert app.names == [spec.name for spec in app.tools()]

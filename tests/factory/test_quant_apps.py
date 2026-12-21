@@ -93,7 +93,7 @@ def test_every_application_can_be_customized_and_explains_how(tmp_path: Path, pr
 
     assert {"config.toml", "AGENTS.md", "README.md", "LIMITATIONS.md"} <= files
     assert {"fund_app/cli.py", "fund_app/firm/loaders.py"} <= files
-    assert "fund_app/tools.py" not in files
+    assert "fund_app/server.py" not in files
 
 
 @pytest.mark.parametrize("profile", QUANT_APP_PROFILES)
@@ -102,7 +102,7 @@ def test_agent_tools_are_opt_in(tmp_path: Path, profile: str) -> None:
 
     plan, preview = AppFactory(PytemplateUvScaffolder()).preview(spec)
 
-    assert {"fund_app/tools.py", "tests/test_tools.py"} <= set(preview.files)
+    assert {"fund_app/server.py", "tests/test_server.py"} <= set(preview.files)
     assert plan.portable is False
 
 

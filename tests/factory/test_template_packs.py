@@ -69,7 +69,7 @@ def test_a_renamed_profile_still_renders_its_own_files(tmp_path: Path) -> None:
         "my_app/walk_forward.py",
         "my_app/database.py",
     } <= set(preview.files)
-    assert "my_app/tools.py" not in preview.files
+    assert "my_app/server.py" not in preview.files
 
 
 def test_the_agent_tool_profile_forks_and_renames(tmp_path: Path) -> None:

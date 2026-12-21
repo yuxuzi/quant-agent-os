@@ -8,16 +8,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from quant_agent_os.testing import check_tool
+from quant_agent_os.testing import check_app, check_tool
 from quant_agent_os.tools import READ_ONLY, Permission, ToolSpec
 
-from {{ package_name }}.tools import CONFIG_VARIABLE, TOOLS, registry
+from {{ package_name }}.server import CONFIG_VARIABLE, app
 
 RESEARCH = ["evaluate_signal", "backtest_signal", "walk_forward_signal"]
 
 
 def _spec(name: str) -> ToolSpec[Any, Any]:
-    return next(spec for spec in TOOLS if spec.name == name)
+    return next(spec for spec in app.tools() if spec.name == name)
 
 
 @pytest.fixture
@@ -28,15 +28,26 @@ def demo_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return config
 
 
-@pytest.mark.parametrize("name", RESEARCH)
-def test_the_research_tools_read_the_configured_data(name: str, demo_config: Path) -> None:
-    record = check_tool(_spec(name), {"signal": "reversal", "lookback": 5})
+def test_the_research_tools_honour_the_contract_and_read_the_configured_data(
+    demo_config: Path,
+) -> None:
+    records = check_app(
+        app,
+        {
+            **{name: {"signal": "reversal", "lookback": 5} for name in RESEARCH},
+            "render_report": {"results": {"kind": "study", "metrics": {}}},
+        },
+    )
 
-    assert record.output is not None
-    results = record.output["results"]
-    assert results["metrics"] and "series" not in results  # metrics only: outputs stay small
-    assert results["parameters"]["signal"] == "reversal"
-    assert record.output["warnings"] == ["The data is a synthetic random walk."]
+    *research_records, report = records
+    for record in research_records:
+        assert record.output is not None
+        results = record.output["results"]
+        assert results["metrics"] and "series" not in results  # metrics only: outputs stay small
+        assert results["parameters"]["signal"] == "reversal"
+        assert record.output["warnings"] == ["The data is a synthetic random walk."]
+    assert report.output is not None
+    assert "## Computed results" in report.output["markdown"]
 
 
 def test_the_tools_take_no_prices_or_paths() -> None:
@@ -86,19 +97,12 @@ def test_the_tools_read_a_database(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 {%- endif %}
 
 
-def test_the_report_tool_honours_the_platform_contract() -> None:
-    record = check_tool(_spec("render_report"), {"results": {"kind": "study", "metrics": {}}})
-
-    assert record.output is not None
-    assert "## Computed results" in record.output["markdown"]
-
-
-def test_tools_declare_only_what_they_need_and_are_registered() -> None:
+def test_tools_declare_only_what_they_need_and_are_served_by_the_app() -> None:
 {%- if 'data-database' in components and db_kind == 'postgres' %}
     allowed = READ_ONLY | {Permission.NETWORK}  # the database is across the network
 {%- else %}
     allowed = READ_ONLY
 {%- endif %}
-    assert all(spec.permissions <= allowed for spec in TOOLS)
+    assert all(spec.permissions <= allowed for spec in app.tools())
     assert all(Permission.READ_LOCAL_DATA in _spec(name).permissions for name in RESEARCH)
-    assert {spec.name for spec in registry().specs()} == {spec.name for spec in TOOLS}
+    assert app.names == [spec.name for spec in app.tools()]

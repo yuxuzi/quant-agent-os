@@ -1,9 +1,9 @@
 contract = 1
 id = "agent-tools"
 name = "Quant-Agent-OS tools"
-description = "Typed @tool wrappers so the project's functions can be registered as Quant-Agent-OS tools, with contract tests."
+description = "Typed functions on a FirmApp, so the project's functions can be served as Quant-Agent-OS tools, with contract tests."
 version = "1"
 status = "experimental"
 compatible_profiles = ["quant-lab"]
 dependencies = ["pydantic>=2.7"]
-paths = ["{package}/tools.py", "tests/test_tools.py"]
+paths = ["{package}/server.py", "tests/test_server.py"]

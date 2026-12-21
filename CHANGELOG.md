@@ -134,6 +134,20 @@ All notable changes to this project are documented here. The format follows
   loaders, metrics, checks, channels, and report sections, and what each error means. The product page now counts
   35 quality scenarios, not 32.
 
+
+### Changed
+
+- **Generated projects register their functions one way, with `FirmApp`** (1.1 plan, step 4;
+  [decision 0044](docs/decisions/0044-what-a-firm-owns.md)). The `agent-tool` pack is 2.0.0, and the
+  `agent-tools` components of `quant-apps` (3.0.0) and `quant-baseline` (5.0.0) no longer write `tools.py` with
+  `@tool` wrappers. Each project exposes its functions on `app`, a `FirmApp`, in `<package>/server.py`, and its
+  tests check that `app` with `check_app`. The tool names, permissions, timeouts, and figures are the same. Two
+  things a firm may notice: each result also carries the platform's `data_versions`, `code_version`,
+  `convention`, and `evidence` fields, and a call with an argument the function does not take is refused, where
+  the old wrapper ignored it. A firm that changed a generated `tools.py` moves each `@tool` function to
+  `server.py` as `app.expose(function, description=..., permissions=..., timeout_seconds=...)`, keeping its
+  permissions. The `agent-tool` package name is at most 32 characters, the name of its app.
+
 ### Fixed
 
 - **The same numbers have one data version in every store** (finding R6-F2): a mapped dataset wrote a
