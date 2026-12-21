@@ -33,6 +33,7 @@ _COMPONENTS: dict[tuple[str, str], frozenset[str]] = {
     **{("quant-apps", profile): frozenset({"agent-tools"}) for profile in QUANT_APP_PROFILES},
     **{("quant-apps", profile): frozenset() for profile in QUANT_APP_EXTRAS},
     ("agent-tool", "agent-tool"): frozenset(),
+    ("agent-tool", "firm-server"): frozenset(),
     ("bundled", "python"): frozenset({"container", "devcontainer", "mcp", "release"}),
     ("bundled", "library"): frozenset({"devcontainer", "mcp", "release"}),
     ("bundled", "fastapi"): frozenset(
@@ -96,7 +97,8 @@ class ArchitecturePlanner:
         reasons = [f"Template '{template}' builds profile '{profile}'."]
         portable: bool | None = True
         if template == "agent-tool":
-            data["tool_name"] = spec.tool_name or spec.package_name
+            if profile == "agent-tool":
+                data["tool_name"] = spec.tool_name or spec.package_name
             data["quant_agent_os_source"] = _source(spec.quant_agent_os_source)
             portable = False
             reasons += [
@@ -104,6 +106,11 @@ class ArchitecturePlanner:
                 "encodes the platform's tool contract and its contract tests.",
                 "The package depends on quant-agent-os on purpose: its tools run on the platform.",
             ]
+            if profile == "firm-server":
+                reasons.append(
+                    "A firm-server project lists the apps the firm serves in one server.py, with "
+                    "its datasets, a Dockerfile, and a smoke test that serves them offline."
+                )
         elif template in {"quant-baseline", "quant-apps"}:
             if template == "quant-baseline":
                 reasons.append(

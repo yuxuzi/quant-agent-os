@@ -8,6 +8,7 @@ profile:
   help: Project profile
   choices:
     - agent-tool
+    - firm-server
 
 project_name:
   type: str

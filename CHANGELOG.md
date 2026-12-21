@@ -10,6 +10,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A firm's server is one generated project** (1.1 plan, step 5; [decision 0044](docs/decisions/0044-what-a-firm-owns.md)):
+  `qaos app new firm-server` (template `agent-tool`, profile `firm-server`) generates the server that serves a firm's
+  apps. `<package>/server.py` lists them in `APPS` and shows how to add another project's `app`; `example.py` is one
+  app to replace; `DATASETS` reads the firm's `<id>.csv` files from a folder; `main()` serves them with
+  `quant_platform.serve_apps`. The project has a Dockerfile on the platform's image, a README, and a smoke test that
+  serves every listed app offline, lists its tools, and answers each example call over HTTP. It replaces copying
+  `examples/firm-tools`.
+
 - **A mapping can be checked before it is served** (1.1 plan, step 7, the C6 rehearsal): `open_platform(datasets=...)`
   serves another store, such as `MappedDatasetStore(load_mapping(path))`, so `check_dataset` reads a mapped
   dataset from Python. From your data to a first result now shows `check_dataset` and says what `as_of` does
