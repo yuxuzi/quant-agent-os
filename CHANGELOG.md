@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **A firm's server is one generated project** (1.1 plan, step 5; [decision 0044](docs/decisions/0044-what-a-firm-owns.md)):
+- **A firm's server is one generated project** (1.1 plan, step 9a; [decision 0044](docs/decisions/0044-what-a-firm-owns.md)):
   `qaos app new firm-server` (template `agent-tool`, profile `firm-server`) generates the server that serves a firm's
   apps. `<package>/server.py` lists them in `APPS` and shows how to add another project's `app`; `example.py` is one
   app to replace; `DATASETS` reads the firm's `<id>.csv` files from a folder; `main()` serves them with
@@ -145,7 +145,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **Generated projects register their functions one way, with `FirmApp`** (1.1 plan, step 4;
+- **Generated projects register their functions one way, with `FirmApp`** (1.1 plan, step 9a;
   [decision 0044](docs/decisions/0044-what-a-firm-owns.md)). The `agent-tool` pack is 2.0.0, and the
   `agent-tools` components of `quant-apps` (3.0.0) and `quant-baseline` (5.0.0) no longer write `tools.py` with
   `@tool` wrappers. Each project exposes its functions on `app`, a `FirmApp`, in `<package>/server.py`, and its
