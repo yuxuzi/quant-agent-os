@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **`quant-apps` 3.0.1: a strategy-backtest project passes its own `ruff check` as generated.** 3.0.0 imported
+  `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order
+  (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.
+  `tests/factory/test_quant_apps.py` now lints every application as generated.
+
 ## [1.1.0] - 2026-12-22
 
 ### For firms
