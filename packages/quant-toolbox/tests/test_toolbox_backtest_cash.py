@@ -1,6 +1,6 @@
 """Known answers for `run_backtest`'s cash, financing, and holding costs (1.1 plan, B2 and B3).
 
-Off by default, the keywords leave every result bit for bit as it was: the first test pins that.
+Off by default, the keywords leave every result as it was: the first test pins that to 1e-14.
 """
 
 import numpy as np
@@ -14,7 +14,12 @@ def _panel(returns: list[list[float]]) -> np.ndarray:
     return np.vstack([np.ones((1, len(returns[0]))), np.cumprod(1.0 + np.array(returns), axis=0)])
 
 
-def test_the_defaults_reproduce_the_results_bit_for_bit() -> None:
+def _near(value: float, recorded: str) -> bool:
+    """Whether ``value`` is the ``float.hex`` value ``recorded``, to 1e-14 relative."""
+    return bool(value == pytest.approx(float.fromhex(recorded), rel=1e-14, abs=0.0))
+
+
+def test_the_defaults_reproduce_the_results_before_cash_existed() -> None:
     rng = np.random.default_rng(20261221)
     returns = rng.normal(0.0004, 0.01, size=(60, 3))
     returns[10:14, 1] = np.nan
@@ -31,14 +36,16 @@ def test_the_defaults_reproduce_the_results_bit_for_bit() -> None:
     )
 
     # Sums of each array's values, as float.hex, recorded before cash and holding costs existed.
-    assert scalar.gross.sum().hex() == "0x1.ca5e3d31b371fp-6"
-    assert scalar.net.sum().hex() == "0x1.9c88dece7e425p-6"
-    assert scalar.held.sum().hex() == "0x1.cdcbedb22a5eep+2"
-    assert scalar.costs.sum().hex() == "0x1.6eaaf319a97cep-9"
-    assert per_asset.gross.sum().hex() == "-0x1.b8005bc258071p-7"
-    assert per_asset.net.sum().hex() == "-0x1.c61d97dc7673fp-7"
-    assert per_asset.held.sum().hex() == "0x1.459d98aae6414p+3"
-    assert per_asset.costs.sum().hex() == "0x1.c3a78343cd957p-12"
+    # Held to 1e-14 relative, not bit for bit: the order numpy sums in differs by platform, which
+    # moves the last bit (macOS and Linux disagree on scalar.gross).
+    assert _near(scalar.gross.sum(), "0x1.ca5e3d31b371fp-6")
+    assert _near(scalar.net.sum(), "0x1.9c88dece7e425p-6")
+    assert _near(scalar.held.sum(), "0x1.cdcbedb22a5eep+2")
+    assert _near(scalar.costs.sum(), "0x1.6eaaf319a97cep-9")
+    assert _near(per_asset.gross.sum(), "-0x1.b8005bc258071p-7")
+    assert _near(per_asset.net.sum(), "-0x1.c61d97dc7673fp-7")
+    assert _near(per_asset.held.sum(), "0x1.459d98aae6414p+3")
+    assert _near(per_asset.costs.sum(), "0x1.c3a78343cd957p-12")
     for result in (scalar, per_asset):
         assert np.array_equal(result.cash, np.zeros(prices.shape[0]))
         assert np.array_equal(result.holding_costs, np.zeros(prices.shape[0]))
