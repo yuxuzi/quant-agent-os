@@ -4,6 +4,7 @@ Each test measures one finding in the fund's FINDINGS.md against the legacy mode
 """
 
 import dataclasses
+import datetime as dt
 import json
 import re
 import sys
@@ -97,17 +98,31 @@ def test_the_vendor_files_fit_the_standard_tables_but_fx_only_as_prices(ours: rb
     )
 
 
-def test_one_markets_holiday_stays_missing_after_a_previous_fill(ours: rb.Estate) -> None:
+def test_one_markets_holiday_is_filled_from_its_own_column_with_each(ours: rb.Estate) -> None:
     raw = ours.local.copy()
-    holes = [(74, ours.ids.index("SX5E"))]  # 2025-04-18, a EUR holiday; other markets trade
-    for row, col in holes:
-        raw[row, col] = np.nan
-    aligned = align_to_calendar(Table(ours.dates, ours.ids, raw), fill="previous")
-    assert np.isnan(aligned.values[74, ours.ids.index("SX5E")])
-    assert not np.isnan(rb.fill_columns(raw)[74, ours.ids.index("SX5E")])
+    col = ours.ids.index("SX5E")
+    raw[74, col] = np.nan  # 2025-04-18, a EUR holiday; other markets trade
+    table = Table(ours.dates, ours.ids, raw)
+    assert np.isnan(align_to_calendar(table, fill="previous").values[74, col])
+    assert align_to_calendar(table, fill="each").values[74, col] == ours.local[73, col]
 
 
-def test_returns_weekly_sampling_and_the_blended_covariance_match_exactly(
+def test_the_forty_missing_closes_fill_by_column_to_the_legacy_prices(
+    ours: rb.Estate, legacy: dict[str, Any], known: dict[str, Any]
+) -> None:
+    by_date: dict[dt.date, dict[str, float]] = {}
+    for row in ours.price_rows:
+        day = dt.date.fromisoformat(row["date"])
+        by_date.setdefault(day, {})[row["instrument"]] = float(row["value"])
+    days = sorted(by_date)
+    raw = np.array([[by_date[day].get(i, np.nan) for i in ours.ids] for day in days])
+    previous = align_to_calendar(Table(days, ours.ids, raw), fill="previous").values
+    each = align_to_calendar(Table(days, ours.ids, raw), fill="each").values
+    assert int(np.isnan(previous).sum()) == known["missing_closes"] == 40
+    assert np.array_equal(each, legacy["data"]["px"])
+
+
+def test_returns_weekly_sampling_and_the_blended_shrunk_covariance_match_exactly(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any
 ) -> None:
     assert np.array_equal(ours.local, legacy["data"]["px"])
@@ -158,30 +173,47 @@ def test_walk_forward_cannot_take_a_rate_per_asset_that_run_backtest_takes(
         walk_forward(rb.strategies(ours.config)["eq_rp"], usd[1:, cols], cost_bps=rates)  # type: ignore[arg-type]
 
 
-def test_cash_on_an_unfunded_sleeve_is_left_out(
+def test_cash_on_an_unfunded_sleeve_is_earned_by_run_backtest(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any
 ) -> None:
     ref = legacy["sleeves"]["fx_carry"]
-    bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, cost_bps=0.0).backtest)[-1]
+    book = rb.sleeve_book(ours, "fx_carry", rb.run_sleeve(ours, "fx_carry", usd))
     assert ref["pnl"]["cash"].sum() == pytest.approx(0.0984, abs=1e-4)
+    assert book.cash.sum() == pytest.approx(ref["pnl"]["cash"].sum(), abs=1e-9)
+    # the default run still leaves cash out: the keywords are off unless asked for
+    bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, cost_bps=0.0).backtest)[-1]
     assert ref["nav"][-1] - bare > 0.10
 
 
-def test_cash_as_an_asset_column_drifts_away_from_the_collateral(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any
-) -> None:
-    ref = legacy["sleeves"]["fx_carry"]["nav"][-1]
-    with_cash = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, with_cash=True, cost_bps=0.0).backtest)
-    assert abs(with_cash[-1] / ref - 1.0) > 0.01
-
-
 @pytest.mark.parametrize("sleeve", PERIODIC)
-def test_the_firms_overlay_closes_the_gap_for_a_periodic_sleeve(
+def test_cash_financing_and_fees_meet_the_legacy_nav_for_a_periodic_sleeve(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
 ) -> None:
-    result = rb.run_sleeve(ours, sleeve, usd, cost_bps=0.0)
-    composite = rb.composite_nav(ours, sleeve, result)
-    assert abs(composite[-1] / legacy["sleeves"][sleeve]["nav"][-1] - 1.0) < 1e-4
+    book = rb.sleeve_book(ours, sleeve, rb.run_sleeve(ours, sleeve, usd))
+    assert abs(rb.nav(book)[-1] / legacy["sleeves"][sleeve]["nav"][-1] - 1.0) < 1e-4
+
+
+def test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+) -> None:
+    ref = legacy["sleeves"]["cmdty_trend"]
+    spec = ours.config["sleeve"]["cmdty_trend"]
+    cols = [ours.ids.index(i) for i in spec["universe"]]
+    book = np.asarray(ref["held"])  # the legacy book over each bar, after its tracking-error band
+    targets = np.vstack([book[1:], book[-1:]])  # decided at one close, held over the next
+    holding = [ours.config["fees"]["positioning_bps_per_year"][ours.asset_class[j]] for j in cols]
+    result = run_backtest(
+        np.cumprod(1.0 + usd[:, cols], axis=0),
+        targets,
+        cost_bps=0.0,
+        lag=0,
+        rebalance_on=np.ones(book.shape[0], dtype=bool),
+        holding_bps=np.array(holding, dtype=np.float64),
+        periods_per_year=252,
+    )
+    fee = -ref["pnl"]["positioning_fee"].sum()
+    assert result.holding_costs.sum() == pytest.approx(fee, abs=1e-9)
+    assert result.holding_costs.sum() == pytest.approx(0.0028, abs=5e-5)
 
 
 def test_a_tracking_error_band_cannot_be_expressed(
@@ -191,7 +223,7 @@ def test_a_tracking_error_band_cannot_be_expressed(
     result = rb.run_sleeve(ours, "cmdty_trend", usd, cost_bps=0.0)
     assert ref["rebalances"] == 285
     assert int((result.backtest.turnover > 0).sum()) > 380
-    composite = rb.composite_nav(ours, "cmdty_trend", result)
+    composite = rb.nav(rb.sleeve_book(ours, "cmdty_trend", result))
     assert composite[-1] / ref["nav"][-1] - 1.0 > 0.005
 
 
@@ -226,13 +258,16 @@ def test_the_nested_total_is_a_backtest_over_the_sleeves_navs(
     assert np.abs(total - legacy["total"]["nav"]).max() < 1e-12
 
 
-def test_the_toolbox_does_not_link_attribution_across_periods(known: dict[str, Any]) -> None:
-    linked = known["sleeves"]["eq_rp"]["linked"]
-    assert sum(linked.values()) == pytest.approx(
-        known["sleeves"]["eq_rp"]["final_nav"] - 1, abs=1e-9
-    )
-    assert "Linking periods (Carino, Menchero) is not done" in ((performance.brinson.__module__ and
-        sys.modules[performance.brinson.__module__].__doc__) or "")  # fmt: skip
+def test_the_toolbox_links_the_five_legacy_sources_to_the_legacy_carino_totals(
+    known: dict[str, Any], legacy: dict[str, Any]
+) -> None:
+    names = ("price", "fx", "cash", "positioning_fee", "turnover_fee")
+    pnl = legacy["sleeves"]["eq_rp"]["pnl"]
+    effects = np.column_stack([pnl[name] for name in names])
+    linked = performance.link_carino(effects, effects.sum(axis=1))
+    expected = np.array([known["sleeves"]["eq_rp"]["linked"][name] for name in names])
+    np.testing.assert_allclose(linked, expected, rtol=0.0, atol=1e-9)
+    assert linked.sum() == pytest.approx(known["sleeves"]["eq_rp"]["final_nav"] - 1, abs=1e-9)
 
 
 def test_compare_finds_the_gradual_cash_gap_but_names_no_cause(

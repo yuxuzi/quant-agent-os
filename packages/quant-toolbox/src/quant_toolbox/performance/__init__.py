@@ -8,12 +8,17 @@ docstring states its conventions, and `conventions` returns them as text.
 ratios, the distribution, Sharpe inference, horizons, and drawdowns. Also here: rolling metrics
 as values, parametric value at risk, the standard error, probabilistic and deflated Sharpe
 ratios and minimum track record, the probability of backtest overfitting, and single-period
-Brinson attribution.
+Brinson attribution, and Carino linking of per-period effects.
 """
 
 from quant_toolbox._types import FloatArray
 from quant_toolbox.performance._analysis import HORIZONS, Analysis, MetricsFunction, analyze
-from quant_toolbox.performance._attribution import Attribution, GroupAttribution, brinson
+from quant_toolbox.performance._attribution import (
+    Attribution,
+    GroupAttribution,
+    brinson,
+    link_carino,
+)
 from quant_toolbox.performance._backend import (
     BACKEND_VARIABLE,
     BACKENDS,
@@ -125,6 +130,7 @@ __all__ = [
     "horizon_return",
     "horizon_start",
     "is_horizon",
+    "link_carino",
     "max_drawdown",
     "minimum_track_record",
     "monthly_returns",

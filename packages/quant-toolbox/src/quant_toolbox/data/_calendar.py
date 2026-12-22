@@ -356,16 +356,19 @@ def align_to_calendar(
     table: Table,
     calendar: object = None,
     *,
-    fill: Literal["none", "previous"] = "none",
+    fill: Literal["none", "previous", "each"] = "none",
     off_session: Literal["raise", "drop"] = "raise",
 ) -> Table:
     """Return ``table`` with one row per session, from its first date to its last.
 
     ``calendar`` is anything `as_calendar` reads with no range, or None for `default_calendar`. A
-    session the table lacks is NaN, or, with ``fill="previous"``, the previous row's value (for
-    prices and positions; never for returns, whose missing day is not a zero). A row dated on a day
-    that is not a session is an error naming it, or is left out with ``off_session="drop"``: a
-    weekend print, or a holiday row a vendor filled.
+    session the table lacks is NaN, or, with ``fill="previous"``, the previous row's value. With
+    ``fill="each"``, a session's NaN cells are also filled, column by column, from that column's
+    previous session: one market's holiday on a session another market traded is carried over,
+    while a date missing from every column is filled as with "previous". Both fills are for prices
+    and positions, never for returns, whose missing day is not a zero. A row dated on a day that is
+    not a session is an error naming it, or is left out with ``off_session="drop"``: a weekend
+    print, or a holiday row a vendor filled.
     """
     chosen = _resolve(calendar)
     _, off = session_gaps(table, chosen)
@@ -385,8 +388,11 @@ def align_to_calendar(
     for row, day in enumerate(sessions):
         if day in rows:
             values[row] = table.values[rows[day]]
-        elif fill == "previous" and row:
+        elif fill in ("previous", "each") and row:
             values[row] = values[row - 1]
+        if fill == "each" and row:
+            gap = np.isnan(values[row])
+            values[row, gap] = values[row - 1, gap]
     return Table(sessions, list(table.columns), values)
 
 

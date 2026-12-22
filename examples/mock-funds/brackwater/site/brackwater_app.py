@@ -7,23 +7,21 @@ authorises no trade.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
-SITE = Path(__file__).resolve().parent
-if str(SITE) not in sys.path:
-    sys.path.insert(0, str(SITE))
-
-from brackwater_rebuild import shrink_to_constant_correlation  # noqa: E402
-
-from quant_agent_os.registration import FirmApp, Frame  # noqa: E402
-from quant_toolbox.research import rebalance_dates  # noqa: E402
-from quant_toolbox.risk import euler_contributions, ewma_covariance  # noqa: E402
+from quant_agent_os.registration import FirmApp, Frame
+from quant_toolbox.research import rebalance_dates
+from quant_toolbox.risk import (
+    blend_covariance,
+    euler_contributions,
+    ewma_covariance,
+    sample_covariance,
+    shrink_covariance,
+)
 
 INSTRUCTIONS = (
     "Brackwater Multi-Asset's risk tools. Pass daily USD returns by dataset reference (one column "
@@ -55,11 +53,10 @@ def blended_risk(
     dates = [stamp.date() for stamp in pd.to_datetime(returns.index)]
     levels = np.cumprod(1.0 + np.nan_to_num(daily), axis=0)
     weekly = levels[rebalance_dates(dates, "W")]
-    sample = np.cov(weekly[1:] / weekly[:-1] - 1.0, rowvar=False, ddof=1) * 52
+    sample = sample_covariance(weekly[1:] / weekly[:-1] - 1.0, 52)
     ewma = ewma_covariance(daily, 252, halflife=halflife_days)
-    covariance = shrink_to_constant_correlation(
-        blend_weekly_sample * sample + (1.0 - blend_weekly_sample) * ewma, shrinkage
-    )
+    blended = blend_covariance([sample, ewma], [blend_weekly_sample, 1.0 - blend_weekly_sample])
+    covariance = shrink_covariance(blended, "constant_correlation", intensity=shrinkage)
     breakdown = euler_contributions(names, [weights[n] for n in names], covariance)
     return BlendedRisk(
         volatility=breakdown.volatility,

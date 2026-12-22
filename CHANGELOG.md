@@ -141,7 +141,13 @@ All notable changes to this project are documented here. The format follows
   them, the layers, what each subpackage does inside, one request traced end to end, where a firm adds its own
   loaders, metrics, checks, channels, and report sections, and what each error means. The product page now counts
   35 quality scenarios, not 32.
-
+- **Quant Toolbox's building blocks for a multi-asset model** (1.1 plan, B2 to B6): `research.run_backtest` takes
+  cash on an unfunded balance with a financing spread, and a holding cost per year on gross positions; its results
+  report cash and holding costs per bar, and all of it is off by default. `risk` adds sample, shrunk, and blended
+  covariance; `align_to_calendar(fill="each")` fills one market's holiday from its own column; and
+  `performance.link_carino` links per-period attribution to the compounded return. The Brackwater model in
+  `examples/mock-funds` drops the firm code that worked around each of these, and its findings BW-8, 9, and 13 to 16
+  are closed.
 
 ### Changed
 

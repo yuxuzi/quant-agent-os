@@ -8,16 +8,23 @@ Conventions:
 - Brinson-Fachler effects for group g: allocation ``(wp - wb) (rb_g - Rb)``, selection
   ``wb (rp_g - rb_g)``, and interaction ``(wp - wb) (rp_g - rb_g)``. Their sum over groups is
   exactly the active return ``Rp - Rb``, checked by a test.
-- One period only. Linking periods (Carino, Menchero) is not done: summing single-period effects
-  across periods does not give the compounded active return.
+- Brinson is one period. Summing single-period effects across periods does not give the compounded
+  return, so `link_carino` links per-period effects of any sources (Carino, 1999): its effects sum
+  to the compounded total return. Menchero's linking is not done.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+import numpy as np
+
+from quant_toolbox._types import FloatArray
+
 WEIGHT_TOLERANCE = 1e-9
+LINK_TOLERANCE = 1e-9  # how far a period's effects may stray from its return
 
 
 @dataclass(frozen=True)
@@ -92,3 +99,50 @@ def brinson(
         benchmark_return=total_b,
         active_return=total_p - total_b,
     )
+
+
+def link_carino(period_effects: FloatArray, period_returns: FloatArray) -> FloatArray:
+    """Link per-period effects of several sources into effects that sum to the compounded return.
+
+    ``period_effects`` has one row per period and one column per source, and ``period_returns``
+    one return per period. Each row must sum to its period's return (a source list that leaves
+    nothing out), so the linked effects are complete. With ``R_t`` the period returns and ``R`` the
+    compounded return, Carino (1999) scales each effect by ``k_t / k``, where ``k_t = ln(1 + R_t) /
+    R_t`` (1 when ``R_t`` is zero) and ``k = ln(1 + R) / R``. The linked effects sum to ``R``,
+    because the logs of the periods sum to the log of the compounded return.
+
+    A period return of -100% or less is refused, as the log of wealth is undefined there.
+    """
+    effects = np.asarray(period_effects, dtype=np.float64)
+    returns = np.asarray(period_returns, dtype=np.float64)
+    if effects.ndim != 2 or effects.shape[0] < 1 or effects.shape[1] < 1:
+        raise ValueError(
+            "period_effects need one row per period and one column per source; "
+            f"got {effects.shape}."
+        )
+    if returns.shape != (effects.shape[0],):
+        raise ValueError(
+            f"period_returns need one return per period ({effects.shape[0]}); got {returns.shape}."
+        )
+    if not (np.isfinite(effects).all() and np.isfinite(returns).all()):
+        raise ValueError("period effects and returns must be finite numbers.")
+    if (returns <= -1.0).any():
+        raise ValueError("a period return of -100% or less cannot be linked: its log is undefined.")
+    gap = np.abs(effects.sum(axis=1) - returns).max()
+    if gap > LINK_TOLERANCE:
+        raise ValueError(
+            "each period's effects must sum to its return, so that the linked effects add up to "
+            f"the compounded return; they differ by {gap:g}."
+        )
+    compounded = math.prod(1.0 + returns) - 1.0
+    scale = _log_ratio(returns) / _log_ratio(np.array([compounded]))[0]
+    linked: FloatArray = (scale[:, None] * effects).sum(axis=0)
+    return linked
+
+
+def _log_ratio(returns: FloatArray) -> FloatArray:
+    """``ln(1 + r) / r`` elementwise, which is 1 at zero."""
+    small = np.abs(returns) < 1e-12
+    safe = np.where(small, 1.0, returns)
+    ratio: FloatArray = np.where(small, 1.0, np.log1p(returns) / safe)
+    return ratio
