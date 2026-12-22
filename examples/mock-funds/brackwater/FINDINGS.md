@@ -1,0 +1,53 @@
+# Findings: Brackwater Multi-Asset (fictional, multi-asset research and simulation model)
+
+Measured on main after decision 0044's first merges (`ea29d37`, 2026-12-21), seed 20261221, with
+`tests/mock_funds/test_brackwater.py` (23 tests, 0.7 s). Ruff, format, and strict mypy are clean.
+
+The rebuild followed the model's own plan: data contracts, then returns and covariance, then a
+deterministic sleeve backtest, then strategies, the nested total, and attribution, each compared
+with the legacy model's reference run.
+
+## What already fits
+
+| # | Finding | Evidence |
+| --- | --- | --- |
+| BW-1 | Prices, USD returns, weekly sampling, and the blended covariance reproduce the legacy model exactly | Max difference 0.0 on all four (`test_returns_weekly_sampling_and_the_blended_covariance_match_exactly`). `rebalance_dates(dates, "W")` gives the same 104 week ends, including the open last week. `ewma_covariance` is the legacy EWMA |
+| BW-2 | Euler risk contributions under the firm's own covariance match | `euler_contributions` volatility equal to 1e-15. It takes any matrix, so a firm's estimator plugs in |
+| BW-3 | The nested total is a backtest over the sleeves' NAVs | `run_backtest` on the three NAVs, policy weights, month-end flags, lag 0: equal to 1e-12 (`test_the_nested_total_is_a_backtest_over_the_sleeves_navs`) |
+| BW-4 | Periodic sleeves hold the same book; only drift differs | Weekly FX carry and monthly equity: held weights within 1e-3, gross return per bar within 1e-5 of the legacy price + FX P&L |
+| BW-5 | Explicitly registered strategies replace the configuration's `eval` | Three `Strategy` objects with versions and spec hashes; no `eval(` in the rebuild |
+| BW-6 | The vendor files fit the standard `prices` and `securities` tables | `validate` gives 0 problems on 7,240 price rows |
+| BW-7 | A read-only calculation is served with no change to the platform | `brackwater_blended_risk` passes `check_app`; the worksheet stays a command |
+
+## Gaps, ordered by severity
+
+| # | Finding | Measured or inferred | Evidence | Generic or own | Severity |
+| --- | --- | --- | --- | --- | --- |
+| BW-8 | **The backtest has no cash or financing.** An unfunded sleeve (futures, FX forwards) earns the cash rate on its collateral; the weights backtest leaves it out | Measured | FX carry: legacy NAV 1.1311, rebuild 1.0257 at zero cost; the cash line is 0.0984 of NAV over two years (`test_cash_on_an_unfunded_sleeve_is_left_out`) | Generic | High |
+| BW-9 | **Cash as an extra asset column does not fix it.** The column drifts with the book, while collateral stays one minus the funded weight | Measured | Final NAV 1.1178 against 1.1311, a 1.2% gap (`test_cash_as_an_asset_column_drifts_away_from_the_collateral`) | Generic | High |
+| BW-10 | **A rule cannot hold the drifted book.** `History.held` is the last target, not the drifted book, and returning it trades back to it. Tracking-error bands and no-trade zones cannot be written | Measured | Legacy trend sleeve trades 285 times; the rebuild trades on more than 380 bars and ends 0.85% higher (`test_a_tracking_error_band_cannot_be_expressed`). A rule returning `history.held` still trades on more than 100 bars (`test_returning_the_held_weights_still_trades_back_to_them`) | Generic | High |
+| BW-11 | **`walk_forward` crashes on per-asset cost rates** that `run_backtest` accepts | Measured | `TypeError: unsupported format string passed to numpy.ndarray.__format__` from the conventions text (`test_walk_forward_cannot_take_a_rate_per_asset_that_run_backtest_takes`) | Generic, bug | High |
+| BW-12 | **The turnover fee is half the legacy fee at the same rate.** `cost_bps` is charged per unit of one-way turnover (sum of the absolute trade over 2); the legacy fee is per unit of traded notional | Measured | Ratio 0.500 on both periodic sleeves (`test_the_turnover_fee_is_charged_at_half_the_rate_per_traded_notional`). Documented, but `StrategyResult.conventions` says only "cost N bps per unit of turnover" | Generic, convention | Medium |
+| BW-13 | No positioning (holding) fee on gross notional | Measured | 0.0028 of NAV on the trend sleeve. Folding it into returns gives the wrong sign on shorts | Generic | Medium |
+| BW-14 | **One market's holiday stays missing.** `align_to_calendar(fill="previous")` fills only a date absent from every column; a EUR holiday on a day USD trades stays NaN | Measured | 40 missing closes stayed NaN, and every USD return of those instruments was NaN until the firm's own `fill_columns` (`test_one_markets_holiday_stays_missing_after_a_previous_fill`) | Generic | Medium |
+| BW-15 | No covariance shrinkage or estimator blend | Measured | `shrink_to_constant_correlation` and the blend are firm code (22 lines); the toolbox has sample (only inside `volatility_contributions`) and EWMA | Generic | Medium |
+| BW-16 | No multi-period linking of attribution | Measured | The `performance` attribution module says "Linking periods (Carino, Menchero) is not done"; the legacy Carino-linked sources sum to the total return to 1e-9 | Generic | Medium |
+| BW-17 | The five-day overlapping convention (252 / 5 = 50.4) is accepted by the metrics but refused as a frequency, and typed `int` | Measured | `annualized_volatility(x, 252 / 5)` runs; `check_frequency(dates, 252 / 5)` raises "about 7.25 days a period, but the dates are a median 1 days apart"; strict mypy needs an ignore | Generic | Low |
+| BW-18 | A price-level signal needs one more warmup bar than the legacy model | Measured | `walk_forward` takes returns, so row 0 is gone; at the legacy warmup the rule raises a bare `IndexError` that names neither the bar nor the strategy | Generic | Low |
+| BW-19 | FX rates have no standard table, and `validate` accepts a column a table does not define | Measured | FX goes in `prices` as `EURUSD` rows; `funded` on `securities` passes silently (Halyard's F3 again) | Generic | Low |
+| BW-20 | `qf.compare` finds a slow gap but names no cause | Measured | 1,557 of 1,560 cells break (the cash accrual); no cause kind fits a gap that grows | Generic | Low |
+| BW-21 | No look-through of a nested book, and no per-asset contribution from a backtest | Measured | Both are firm code: `held x asset returns`, and the parent weights times each sleeve's book | Generic | Low |
+| BW-22 | The pipeline stays the firm's | Inferred | qaos has no task runner by design (decision 0016); `Platform.report` runs calls its caller names. The 8-task pipeline stays in the firm's code | By design | Info |
+
+## Firm code the rebuild needed
+
+394 lines in `site/brackwater_rebuild.py`. The lines that close the gaps above: `overlay` and
+`composite_nav` (39, BW-8, BW-12, BW-13), the cash column wrapper inside `run_sleeve` (about 30,
+BW-9), `fill_columns` (11, BW-14), and shrinkage and blend (22, BW-15). With the overlay the
+periodic sleeves meet the legacy NAV within 4e-5 (`test_the_firms_overlay_closes_the_gap_for_a_periodic_sleeve`).
+The trend sleeve cannot (BW-10).
+
+Before calling any rebuild equivalent, the firm still owes what no mock can supply: its production
+driver and task order, its authoritative configurations and reference outputs, and its AM/PM
+timing, calendars, source precedence, fill rules, fees, and tolerances, confirmed with the
+model's owners.
