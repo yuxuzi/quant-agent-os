@@ -186,18 +186,22 @@ What a firm with qaos deployed needs to know before it upgrades from 1.0.x ([dec
      dependencies and the sources (copy the lines from the 2.0.0 file); with `serve` it is there already.
   2. In `<package>/store.py`, keep the strategy imports and the entries of `STORE` and `BUILDERS`, move `BUILDERS`
      above `STORE` (1.x defines it after, and the new `STORE` reads it), and build
-     `STORE = Store((...), builders=BUILDERS)` from `quant_strategies`.
+     `STORE = Store((...), builders=BUILDERS)` from `quant_strategies`. Delete the
+     `from quant_toolbox.strategies import Strategy` import and the `STORE: tuple[Strategy, ...]` annotation, which
+     the new line does not need.
   3. Replace `<package>/server.py` with the 2.0.0 file, then add back below `app = strategy_store(STORE)` any
-     function you exposed yourself, as `app.expose(...)`. The app is now called `app`, not 1.x's `store`: change
+     function you exposed yourself, as `app.expose(...)`, with the imports it uses. The app is now called `app`, not 1.x's `store`: change
      your firm server's import (`from <package>.server import app as strategies`), or add `store = app`.
-  4. Replace `<package>/cli.py` with the 2.0.0 file; delete `<package>/backtest.py`; replace
-     `tests/test_backtest.py` and `tests/test_server.py` with the 2.0.0 files, and add to the new `test_server.py`
-     an example call for each function you exposed yourself (`check_app` asks for one). `tests/test_contract.py`
+  4. Replace `<package>/cli.py` and `<package>/card.py` with the 2.0.0 files; delete `<package>/backtest.py`; replace
+     `tests/test_backtest.py` and `tests/test_server.py` with the 2.0.0 files, and in the new `test_server.py` add
+     each function you exposed yourself to `TOOLS` and give it an example call (`check_app` asks for one). `tests/test_contract.py`
      and `tests/test_known_answers.py` changed in 2.0.0 too; the 1.x files still pass, so replacing them is optional.
-  5. Rewrite `STRATEGIES.md` with `uv run <project> strategies card` (its test compares it with the store), then
-     run `uv run pytest`, `uv run ruff check .`, and `uv run mypy <package> tests`. A 1.0.9 store's own
-     `ruff` and `mypy` already failed on its `tests/test_backtest.py` (two long lines and a private import, a defect
-     of the 1.0.9 pack, finding U-110-07); the 2.0.0 file fixes it.
+  5. Rewrite `STRATEGIES.md` with the project's own command, `uv run <project-name> strategies card` (for example
+     `uv run acme-strat strategies card`; its test compares the card with the store). Then run
+     `uv run ruff check --fix .` (it sorts the imports step 2 changed), `uv run pytest`, and
+     `uv run mypy <package> tests`. A 1.0.9 store's own `ruff` and `mypy` already failed on its
+     `tests/test_backtest.py` (two long lines and a private import, a defect of the 1.0.9 pack, finding U-110-07);
+     the 2.0.0 files fix it.
 
   **The strategy modules** (`<package>/strategies/*.py`) may keep importing `quant_toolbox.strategies` until 2.0:
   the store takes a Quant Toolbox `Strategy` with a DeprecationWarning and converts it, with the same numbers. To
