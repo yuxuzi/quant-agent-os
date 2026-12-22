@@ -15,7 +15,6 @@ import numpy as np
 from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import FloatArray
 
-ShrinkTarget = Literal["constant_correlation", "diagonal"]
 SHRINK_TARGETS: tuple[str, ...] = ("constant_correlation", "diagonal")
 _WEIGHT_TOLERANCE = 1e-9
 
@@ -46,7 +45,10 @@ def sample_covariance(returns: FloatArray, periods_per_year: int) -> FloatArray:
 
 
 def shrink_covariance(
-    covariance: FloatArray, target: ShrinkTarget = "constant_correlation", *, intensity: float
+    covariance: FloatArray,
+    target: Literal["constant_correlation", "diagonal"] = "constant_correlation",
+    *,
+    intensity: float,
 ) -> FloatArray:
     """Shrink a covariance matrix toward a structured target: ``(1 - intensity) x covariance`` plus
     ``intensity x target``.

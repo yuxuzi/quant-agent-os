@@ -29,6 +29,24 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   reads every date of the file by that pattern, and a date that does not match is refused, naming its line (or its
   position in `parse_dates`) and the value. Without it, dates are read as before: ISO, or day or month first when
   only one order reads every date.
+- **`research.run_backtest` takes cash, financing, and holding costs** (1.1 plan, B2 and B3): `cash_return`, one
+  rate or one per bar, is earned on the unfunded balance, which is one minus the weight of the `funded` assets (all
+  assets when not given). A negative balance also pays `financing_spread`. With `cash_return`, the book drifts by the
+  total return, cash included. `holding_bps`, one rate or one per asset a year, is charged on the gross position per
+  bar, with `periods_per_year` (the bars a year: 252 for daily, 52 for weekly). `BacktestResult` gains `cash` and
+  `holding_costs` per bar; `gross` now includes cash, and `net = gross - costs - holding_costs`. Everything is off by
+  default, so existing results are unchanged. A keyword that would do nothing is refused: `funded` or
+  `financing_spread` without `cash_return`, and `periods_per_year` without `holding_bps`.
+- **`run_backtest` states the cost basis** in its docstring: `cost_bps` is per unit of one-way turnover (half the sum
+  of absolute trades), so a fee per traded notional is twice this rate. No result changes.
+- **`risk.sample_covariance`, `risk.shrink_covariance`, and `risk.blend_covariance`** (B4): an annualised sample
+  covariance with one degree of freedom; shrinkage of a covariance toward a constant-correlation or diagonal target;
+  and a blend of matrices whose weights sum to one. numpy only.
+- **`data.align_to_calendar(fill="each")`** (B5): also fills a missing cell from that column's previous session, so one
+  market's holiday on a session another market traded is carried over. `fill="previous"` is unchanged.
+- **`performance.link_carino`** (B6): Carino linking of per-period effects of any sources. The linked effects sum to
+  the compounded return, and a period's effects must sum to its return. The attribution module's "not done" line now
+  says that Menchero's linking is not done.
 
 ### Fixed
 
