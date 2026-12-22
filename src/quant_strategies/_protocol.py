@@ -81,7 +81,9 @@ class History:
     """What a rule sees at bar ``t``: the data up to and including that bar, and nothing later.
 
     ``drifted`` is the book at this close after drift and before any trade, one weight per asset
-    (zeros when not given). ``returns`` and ``prices`` have one row per bar (``prices[j]`` is the
+    (zeros when not given). It drifts by the returns up to this close only, so for an asset that
+    delists later it can differ from the book the backtest holds once the exit is known.
+    ``returns`` and ``prices`` have one row per bar (``prices[j]`` is the
     close of bar ``j``, so ``prices[j] / prices[j - 1] - 1`` is ``returns[j]``), cut at ``t``.
     ``held`` is the last target the runner decided, one weight per asset. ``extra`` holds named
     panels, each with one row per bar and cut at ``t``. Every array is a read-only copy of those
