@@ -30,8 +30,8 @@ between.
 
 | Piece | Today | 1.1.0 |
 | --- | --- | --- |
-| Store behaviour | `backtest.py` in each generated store | `quant_toolbox.strategies`: a `Store` of strategies and builders, with `weights` and `backtest` that refuse an unknown name with the known ones, check rebalance codes, warn on missing values, and summarise |
-| Store serving | `server.py`, 95 generated lines | `quant_platform.strategy_store(store) -> FirmApp`, serving `list_strategies`, `strategy_weights`, and `strategy_backtest` with the same results; the strategy named by a string |
+| Store behaviour | `backtest.py` in each generated store | `quant_strategies`, a new product: a `Store` of strategies and builders, with `weights` and `backtest` that refuse an unknown name with the known ones, check rebalance codes, warn on missing values, and summarise |
+| Store serving | `server.py`, 95 generated lines | `quant_strategies.strategy_store(store) -> FirmApp`, serving `list_strategies`, `strategy_weights`, and `strategy_backtest` with the same results; the strategy named by a string |
 | Generated store | `store.py`, `backtest.py`, `server.py`, `cli.py` | `store.py` builds the `Store`; `server.py` is three lines; `cli.py` calls the `Store`; no `backtest.py` (`quant-strategies` 2.0.0) |
 | Registration in packs | `FirmApp`, `@tool`, `ToolRegistry` | `FirmApp` only; every serving project exports `app` from `<package>/server.py` |
 | A firm's server | copied from an example | the `firm-server` profile in the `agent-tool` pack |
@@ -44,8 +44,8 @@ Work lands on main, one pull request per step, CI on Python 3.12 only; the relea
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
 | 0 | Decision 0044, the amendment to 0035, and this plan | me, owner | Merged |
-| 1 | `quant_toolbox.strategies.Store`: the behaviour of the pack's `backtest.py`, moved, numpy-only where it was, pandas loaded where it is used | worker | On the pack's sample returns, the five example strategies give the same weights and backtest totals as a 1.1.0 store to 1e-12; an unknown name and a bad rebalance code are refused naming the valid ones; numpy-only suite passes; API lock and toolbox changelog add names only |
-| 2 | `quant_platform.strategy_store`: builds a `FirmApp` from a `Store` | worker (after 1) | `check_app` passes on it; a test holds its three tools' schemas, the same for any store; `strategy_backtest` is noted for the ledger and windowed by a study as step 5c's tools are; public API lock and changelog; the `quant-strategy` skill names the three tools; client bundles regenerated; agent-efficiency delta reported |
+| 1 | The Quant Strategies product, `src/quant_strategies`, with `Store`: the behaviour of the pack's `backtest.py`, moved; the import rules and the promised modules gain it | worker | On the pack's sample returns, the five example strategies give the same weights and backtest totals as a 1.1.0 store to 1e-12; an unknown name and a bad rebalance code are refused naming the valid ones; Quant Toolbox's API lock unchanged; public API lock gains `quant_strategies` |
+| 2 | `quant_strategies.strategy_store`: builds a `FirmApp` from a `Store` | worker (after 1) | `check_app` passes on it; a test holds its three tools' schemas, the same for any store; `strategy_backtest` is noted for the ledger and windowed by a study as step 5c's tools are; public API lock and changelog; the `quant-strategy` skill names the three tools; client bundles regenerated; agent-efficiency delta reported |
 | 3 | `quant-strategies` 2.0.0: the store as a `Store`, `server.py` in three lines, no `backtest.py`; `STRATEGIES.md`, `AGENTS.md`, and `LIMITATIONS.md` say what is the firm's and what is the platform's | worker (after 2) | The generated project passes its lifecycle offline on every supported Python; `tests/factory/test_quant_strategies.py` renders and runs it; the pack changelog shows how a 1.x store moves, in two file replacements |
 | 4 | One registration style: `agent-tool` 2.0.0 and the `agent-tools` components of `quant-apps` and `quant-baseline` generate `FirmApp`, each project exporting `app` from `<package>/server.py`; data by reference where a function takes a series or a frame | worker (in parallel with 1) | Each generated profile passes its lifecycle offline; `check_app` passes on each `app`; `tests/factory` covers every profile with the component |
 | 5 | The `firm-server` profile: `server.py` listing the firm's apps, a `DatasetStore` to fill in, settings, the Dockerfile from `deploy/Dockerfile.firm`, a smoke test that serves the listed apps and calls each once | worker (after 4) | The generated server, listing a generated store and a generated risk monitor, starts offline and answers `tools/list` with both apps' tools; its lifecycle passes |
@@ -66,9 +66,8 @@ Work lands on main, one pull request per step, CI on Python 3.12 only; the relea
 
 ## Decisions for the owner
 
-1. **The store's behaviour in Quant Toolbox** (recommended), so a store's command line works with Quant Toolbox
-   alone, and `strategy_store` only serves it. The alternative, all of it in the platform, makes every store
-   depend on `quant-agent-os` even when it is never served.
+1. **The store is a product, Quant Strategies** (the owner's ruling of 2026-12-21: Quant Toolbox holds only
+   building blocks). A store depends on `quant-agent-os` even when it is not served, and says so.
 2. **The strategy named by a string, refused with the known names** (recommended), so the three tools' schemas
    are the same for every firm and qaos can hold them and name them in a skill. The alternative keeps today's
    `Literal` of the firm's names, visible in the schema but different for every firm.

@@ -17,13 +17,14 @@ chatbot. For per-product detail see [docs/agent-products.md](docs/agent-products
 | Quant App Factory | `src/quant_app_factory` |
 | Quant Toolbox | `packages/quant-toolbox` |
 | Quant Analytics | `src/quant_analytics` |
+| Quant Strategies | `src/quant_strategies` |
 | Platform server | `src/quant_platform` |
 | Skills / plugin | `skills/`, `.claude-plugin/`, `clients/` |
 
 **Import rules.** Core never imports a product; products never import each
 other. Only the platform server imports all products; nothing imports it. Quant
-Toolbox is imported only by Quant Analytics, the platform server, and generated
-applications. `pytemplate-uv` is used only in
+Toolbox is imported only by Quant Analytics, Quant Strategies, the platform server,
+and generated applications. `pytemplate-uv` is used only in
 `quant_app_factory/infrastructure/pytemplate_uv.py` via its public
 `pytemplate.api`; never vendor it or plan changes to it here.
 

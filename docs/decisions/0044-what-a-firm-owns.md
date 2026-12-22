@@ -54,12 +54,13 @@ the installed package, behind the surfaces decision 0035 promises, and reaches t
    Code that a qaos fix would need to reach is a platform function, as metrics became in decision 0026.
 
 2. **When serving a kind of content needs the platform's behaviour, qaos ships a function that builds a
-   `FirmApp` from the firm's list.** The first is `quant_platform.strategy_store`:
+   `FirmApp` from the firm's list.** The first is `strategy_store`, in a new product, Quant Strategies
+   (`quant_strategies`):
 
    ```python
-   from quant_platform import strategy_store
+   from quant_strategies import strategy_store
 
-   from .store import STORE  # a quant_toolbox.strategies.Store of the firm's strategies and builders
+   from .store import STORE  # a quant_strategies.Store of the firm's strategies and builders
 
    app = strategy_store(STORE)
    ```
@@ -114,12 +115,16 @@ the installed package, behind the surfaces decision 0035 promises, and reaches t
 
 ## Consequences
 
-- `strategy_store` joins `quant_platform`'s `__all__` and the public API lock in 1.1.0, a minor release, which
-  decision 0035 lets add names.
-- The behaviour the store's command line also needs (finding a strategy by name, its weights at the last bar,
-  the walk-forward run, rebalance codes, missing-value warnings, summaries) moves to `quant_toolbox.strategies`,
-  so a store without a server still needs Quant Toolbox alone. `strategy_store` only serves it, and lives in
-  `quant_platform`, which may import Quant Toolbox, so the import rules do not change.
+- **Quant Strategies is a product, `src/quant_strategies`,** beside Quant Analytics: `Store` (the firm's list,
+  finding a strategy by name, its weights at the last bar, the walk-forward run, rebalance codes, missing-value
+  warnings, summaries) and `strategy_store`. It joins the promised modules of decision 0035 and the public API
+  lock in 1.1.0, a minor release. Quant Toolbox keeps only building blocks: the protocol (`Strategy`, `Limits`,
+  `walk_forward`, `target_weights`) stays there unchanged, and a store is not a building block (the owner's
+  ruling of 2026-12-21). The import rules gain one line: Quant Strategies may import Quant Toolbox.
+- **A store now depends on `quant-agent-os`,** not on Quant Toolbox alone, even when it is not served: its
+  `store.py` builds a `quant_strategies.Store`. So a store imports source-available code
+  ([decision 0019](0019-business-source-license.md)), where a 1.x store without the `serve` component ran on
+  MIT code only. The generated project says so.
 - `quant-strategies` 2.0.0 generates `server.py` as the three lines above, and no `backtest.py`; its command line
   calls the same platform functions. A store generated from 1.x keeps working, because everything it imports is
   promised; to take the platform's version, the firm replaces the two files and runs its tests, which the pack's
