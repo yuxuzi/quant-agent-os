@@ -738,9 +738,14 @@ def _migrate(project: Path, reference: Path, firm_edit: str | None) -> list[str]
     shutil.copy(reference / PACKAGE / "server.py", server)
     if firm_block:
         text = server.read_text("utf-8")
-        text = "from dataclasses import dataclass\n\n" + text
         text = text.replace(
-            "app = strategy_store(STORE)\n", "app = strategy_store(STORE)\n\n\n" + firm_block
+            "from .store import STORE\n",
+            "from dataclasses import dataclass\n\nfrom .store import STORE\n",
+            1,
+        )
+        text = text.replace(
+            "app = strategy_store(STORE)\n",
+            "app = strategy_store(STORE)\n\n\n" + firm_block.rstrip() + "\n",
         )
         server.write_text(text, "utf-8")
         steps.append("3: server.py: the 2.0.0 file, with the firm's store_size as app.expose(...)")
@@ -749,6 +754,7 @@ def _migrate(project: Path, reference: Path, firm_edit: str | None) -> list[str]
 
     # Step 4: cli.py, backtest.py, and the two tests; the new test_server gets the example call.
     shutil.copy(reference / PACKAGE / "cli.py", project / PACKAGE / "cli.py")
+    shutil.copy(reference / PACKAGE / "card.py", project / PACKAGE / "card.py")
     (project / PACKAGE / "backtest.py").unlink()
     (project / "tests" / "test_backtest.py").unlink()
     (project / "tests" / "test_server.py").unlink()
@@ -768,7 +774,9 @@ def _migrate(project: Path, reference: Path, firm_edit: str | None) -> list[str]
             'TOOLS = {"list_strategies", "strategy_weights", "strategy_backtest", "store_size"}',
         )
         (project / "tests" / "test_server.py").write_text(served, "utf-8")
-    steps.append("4: cli.py, test_backtest.py, test_server.py replaced; backtest.py deleted")
+    steps.append(
+        "4: cli.py, card.py, test_backtest.py, test_server.py replaced; backtest.py deleted"
+    )
     return steps
 
 
@@ -792,6 +800,8 @@ def test_a_1_0_9_store_migrated_per_the_2_0_0_note_passes_its_tests(
     card = _uv(project, "run", "--offline", "acme-strat", "strategies", "card")
     steps.append(f"5: uv run acme-strat strategies card -> rc {card.returncode}")
     assert card.returncode == 0, "the card failed:\n" + _log(card)
+    fixed = _uv(project, "run", "--offline", "ruff", "check", "--fix", ".")
+    steps.append(f"5: uv run ruff check --fix . -> rc {fixed.returncode}")
     imported = _uv(
         project,
         "run",
@@ -807,6 +817,13 @@ def test_a_1_0_9_store_migrated_per_the_2_0_0_note_passes_its_tests(
         imported
     )
     result = _uv(project, "run", "--offline", "pytest", "-q", "-p", "no:cacheprovider")
+    lint = {
+        "ruff_check": _uv(project, "run", "--offline", "ruff", "check", ".").returncode,
+        "ruff_format": _uv(
+            project, "run", "--offline", "ruff", "format", "--check", "."
+        ).returncode,
+        "mypy": _uv(project, "run", "--offline", "mypy", PACKAGE, "tests").returncode,
+    }
     _record(
         out,
         {
@@ -814,8 +831,9 @@ def test_a_1_0_9_store_migrated_per_the_2_0_0_note_passes_its_tests(
             "slug": slug,
             "steps": steps,
             "candidate_rc": result.returncode,
-            "lint": _lint(project, PACKAGE),
+            "lint": lint,
             "seconds": round(time.monotonic() - started, 1),
         },
     )
     assert result.returncode == 0, "the migrated store failed:\n" + _log(result)
+    assert lint == {"ruff_check": 0, "ruff_format": 0, "mypy": 0}, lint

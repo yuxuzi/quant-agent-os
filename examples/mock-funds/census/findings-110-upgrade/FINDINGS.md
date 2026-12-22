@@ -12,7 +12,9 @@ count 12:40). The migration rerun, with the 2.0.0 note's steps 1 to 5, took 81 s
 | quant-apps `risk-monitor` (agent-tools) | 1 | pass | pass | only the pin changed |
 | quant-apps `strategy-backtest` (agent-tools) | 1 | pass | pass | only the pin changed |
 | Firm server (candidate `agent-tool/firm-server`) listing a 1.0.9 store and the 1.0.9 risk monitor | 1 | n/a | pass | lists `desk_var`, `list_strategies`, `strategy_weights`, `strategy_backtest`, `store_size`, `risk_report`, `check_risk_limits` |
-| Migration to 2.0.0, as the note's steps 1 to 5 now read (brackenridge, calloway) | 2 | n/a | pass (2) | the first rerun failed twice; see U-110-12 and the rerun notes below |
+| Migration to 2.0.0, as the note's steps 1 to 5 now read (brackenridge, calloway): tests | 2 | n/a | pass (2) | `ruff check --fix` run before pytest; the migrated package code is lint-clean |
+| Migration: `ruff check`, `ruff format --check`, `mypy <package> tests` | 2 | n/a | fail (2) | only the census-generated strategy module fails (U-110-15, from U-110-08) |
+| Firm server | 1 | n/a | pass (tests) | `ruff check` still fails in the firm server (not inspected) |
 
 Before the note's rewrite, the migration as written failed in the earlier clean run (3 failures, U-110-01
 and U-110-02). The rewritten note's steps 2, 3, and 5 fix those; step 4 still misses the test pin (U-110-12).
@@ -80,6 +82,8 @@ firm server states the risk project's `config.toml`. Read from the entry; not re
 
 ### U-110-12: step 4 misses the test that pins the app's names to exactly three tools (note gap, wording)
 
+**Resolution.** Resolved in the note (step 4 now adds each exposed function to `TOOLS`). The drill follows it.
+
 - **Fund.** brackenridge, with its `store_size` carried into the app as step 3 says.
 - **Did.** Replaced `tests/test_server.py` with the 2.0.0 file and added `"store_size": {}` to its examples,
   as step 4 says.
@@ -91,6 +95,9 @@ firm server states the risk project's `config.toml`. Read from the entry; not re
 - **Resolved in the drill** (the drill adds the name to `TOOLS`). Not changed in CHANGELOG.md, per the coordinator.
 
 ### U-110-13: `card.py` is not named, and the migrated store fails mypy (note gap, wording)
+
+**Resolution.** Resolved in the note (step 4 replaces `card.py`). The drill copies it; the mypy errors in
+`card.py` and `cli.py` are gone from the migrated package.
 
 - **Fund.** calloway and brackenridge after the note's steps 1 to 5. Test results pass; lint still fails.
 - **Failed.** mypy on `acme_strat/card.py:43`: `Argument 1 to "_row" has incompatible type
@@ -104,6 +111,9 @@ firm server states the risk project's `config.toml`. Read from the entry; not re
   ruff and format). It does not hold for the whole project; the sentence should say so.
 
 ### U-110-14: wording gaps in steps 2, 3, and 5 (note gap, wording)
+
+**Resolution.** Resolved in the note: step 2 deletes the toolbox import and the annotation, step 3 says to carry the
+imports, and step 5 gives the literal command. One wording gap is left, see U-110-16.
 
 - **Step 2** keeps "the strategy imports" but does not say to delete `from quant_toolbox.strategies import Strategy` or the
   `STORE: tuple[Strategy, ...]` annotation. The drill deletes both, since the new `Store` line needs neither.
@@ -119,3 +129,20 @@ firm server states the risk project's `config.toml`. Read from the entry; not re
   `quant_toolbox.strategies`. Not investigated.
 - The census's `funds.toml` changed after the tag (50 funds at 1.0.9, 125 now). The drill uses the candidate's
   census scripts, as the 1.0.9 store-round test does.
+
+### U-110-15: the census-generated strategy modules fail the migrated store's lint (examples; report)
+
+- **Fund.** brackenridge and calloway, after the note's steps 1 to 5. The migrated package code, the tests, `card.py`,
+  `cli.py`, `server.py`, and `store.py` are clean: `ruff check --fix` plus the drill's own steps leave no error there.
+- **Failed.** Only `acme_strat/strategies/<slug>_strategy.py`: E501 at line 58 (the 217-character `convention=` line),
+  `ruff format --check` (line 35), and mypy `no-any-return` at line 26 (`Returning Any from function declared to
+  return "ndarray"`). The census generator writes these into every fund module (U-110-08).
+- **Kind.** The census generator's output, in `examples/mock-funds/census`. The note does not cover strategy modules'
+  lint, and changing the generator changes the census fixtures that the 1.0.9 store round tests use. Not changed here;
+  it needs your decision. Until then the drill's migration lint assertion fails for the two stores.
+
+### U-110-16: where to put the carried imports is not said (note gap, wording)
+
+- Step 3 says "with the imports it uses", but not where they go. My first placement put `from dataclasses import
+  dataclass` above the 2.0.0 module docstring, which gave E402 (module-level import not at top) on two later
+  imports. Placed among the 2.0.0 imports, the E402 is gone. Suggested: "add them to the import block of the 2.0.0 file".
