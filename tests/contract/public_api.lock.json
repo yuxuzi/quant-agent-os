@@ -85,5 +85,16 @@
     "serve_apps": "function(apps: 'Sequence[FirmApp]', *, datasets: 'DatasetStore | None' = None, research: 'ResearchService | None' = None, policy: 'PermissionPolicy | None' = None, access: 'AccessPolicy | None' = None, host: 'str' = '127.0.0.1', port: 'int' = 8000, allowed_hosts: 'Sequence[str]' = ()) -> 'None'",
     "serve_http": "function(catalog: 'Catalog', *, keys: 'Path | None' = None, runs: 'Path | None' = None, host: 'str' = '127.0.0.1', port: 'int' = 8000, allowed_hosts: 'Sequence[str]' = (), sign_in: 'Path | None' = None) -> 'None'",
     "serve_stdio": "function(catalog: 'Catalog', *, runs: 'Path | None' = None, record: 'bool' = True) -> 'None'"
+  },
+  "quant_strategies": {
+    "BacktestSummary": "type(strategy: 'str', version: 'str', spec_hash: 'str', bars: 'int', decisions: 'int', rebalance: 'str', cost_bps: 'float', total_return: 'float', mean_turnover: 'float', total_costs: 'float', conventions: 'dict[str, str]', warnings: 'list[str]' = <factory>) -> None",
+    "REBALANCE_CODES": "tuple",
+    "RebalanceCodeError": "type",
+    "Store": "type(strategies: 'Iterable[Strategy]', *, builders: 'Mapping[str, Builder] | None' = None) -> 'None'",
+    "StrategyListing": "type(name: 'str', version: 'str', spec_hash: 'str', convention: 'str', warmup: 'int') -> None",
+    "UnknownStrategyError": "type",
+    "WeightsSummary": "type(strategy: 'str', version: 'str', spec_hash: 'str', weights: 'dict[str, float]', conventions: 'dict[str, str]', warnings: 'list[str]' = <factory>) -> None",
+    "read_returns": "function(path: 'Path') -> 'pd.DataFrame'",
+    "strategy_store": "function(store: quant_strategies._store.Store, *, name: str = 'strategies', instructions: str | None = None) -> quant_agent_os.registration.FirmApp"
   }
 }

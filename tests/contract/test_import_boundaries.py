@@ -19,18 +19,20 @@ PACKAGES = {
     "quant_agent_os": ROOT / "src" / "quant_agent_os",
     "quant_analytics": ROOT / "src" / "quant_analytics",
     "quant_research": ROOT / "src" / "quant_research",
+    "quant_strategies": ROOT / "src" / "quant_strategies",
     "quant_app_factory": ROOT / "src" / "quant_app_factory",
     "quant_platform": ROOT / "src" / "quant_platform",
     "quant_toolbox": ROOT / "packages" / "quant-toolbox" / "src" / "quant_toolbox",
 }
 # quant_platform is the composition root: it may import every product, and nothing imports it.
-PRODUCTS = {"quant_analytics", "quant_research", "quant_app_factory"}
+PRODUCTS = {"quant_analytics", "quant_research", "quant_strategies", "quant_app_factory"}
 FORBIDDEN = {
     "quant_agent_os": PRODUCTS | {"quant_platform", "pytemplate", "quant_toolbox"},
     "quant_analytics": PRODUCTS - {"quant_analytics"} | {"quant_platform", "pytemplate"},
     "quant_research": PRODUCTS - {"quant_research"}
     | {"quant_platform", "pytemplate", "quant_toolbox"},
     "quant_app_factory": PRODUCTS - {"quant_app_factory"} | {"quant_platform", "quant_toolbox"},
+    "quant_strategies": PRODUCTS - {"quant_strategies"} | {"quant_platform", "pytemplate"},
     "quant_platform": {"pytemplate"},
     "quant_toolbox": PRODUCTS | {"quant_agent_os", "quant_platform", "pytemplate"},
 }
