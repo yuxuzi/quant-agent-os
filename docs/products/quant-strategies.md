@@ -9,7 +9,10 @@ fix to it reaches every store with an upgrade.
 - **The protocol.** A `Strategy` is a rule from the `History` up to a bar to target weights, with its name,
   version, parameters, warmup, `Limits`, and convention. `walk_forward` runs it at each rebalance with the
   look-ahead cut off by construction, and a limit breach is refused by bar, asset, and limit, never clipped.
-  `target_weights` gives the weights a rule says today. `quant_strategies.examples` has equal weight, inverse
+  `target_weights` gives the weights a rule says today. A rule may return None to keep the drifted book
+  (`History.drifted`), as a tracking-error band does; costs may be one rate or one per asset; and `walk_forward`
+  passes cash, financing, and holding costs through to the backtest. An error inside a rule comes back as a
+  `StrategyError` naming the strategy and the bar. `quant_strategies.examples` has equal weight, inverse
   volatility, and momentum, with known answers, and `quant_strategies.testing.assert_strategy_contract` runs
   every bias check on a strategy in one call. The backtest underneath is Quant Toolbox's `run_backtest`.
 - **The store.** `Store(strategies, builders=...)` is the firm's explicit list: an unknown name is refused with
