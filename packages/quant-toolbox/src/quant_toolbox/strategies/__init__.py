@@ -13,6 +13,7 @@ The examples in `quant_toolbox.strategies.examples` (equal weight, inverse volat
 are the protocol in use, each with known answers.
 """
 
+import sys
 import warnings
 
 from quant_toolbox.strategies._protocol import (
@@ -26,12 +27,20 @@ from quant_toolbox.strategies._protocol import (
     walk_forward,
 )
 
-warnings.warn(
-    "quant_toolbox.strategies is deprecated in 1.1.0: import it from quant_strategies "
-    "(Quant Strategies); it is removed in 2.0.",
-    DeprecationWarning,
-    stacklevel=2,
-)
+# Quant Toolbox's own modules import this copy (testing does), and they do not warn: a user who
+# imports it, or a module of another package, does. The importer is the first frame outside the
+# import machinery.
+_frame = sys._getframe(0).f_back
+while _frame is not None and _frame.f_globals.get("__name__", "").startswith("importlib"):
+    _frame = _frame.f_back
+_importer = _frame.f_globals.get("__name__", "") if _frame is not None else ""
+if not (_importer == "quant_toolbox" or _importer.startswith("quant_toolbox.")):
+    warnings.warn(
+        "quant_toolbox.strategies is deprecated in 1.1.0: import it from quant_strategies "
+        "(Quant Strategies); it is removed in 2.0.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
 
 __all__ = [
     "History",

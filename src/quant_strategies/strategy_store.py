@@ -23,7 +23,7 @@ DEFAULT_INSTRUCTIONS = (
 
 
 def strategy_store(
-    store: Store, *, name: str = "strategies", instructions: str | None = None
+    store: "Store", *, name: str = "strategies", instructions: str | None = None
 ) -> FirmApp:
     """A `FirmApp` named ``name`` that serves ``store``'s list, its weights, and its backtests.
 

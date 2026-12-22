@@ -159,14 +159,19 @@ All notable changes to this project are documented here. The format follows
   build `STORE` as `Store((...), builders=BUILDERS)` from `quant_strategies`; delete `<package>/backtest.py`,
   `tests/test_backtest.py`, and `tests/test_server.py` and copy in the 2.0.0 files of those two tests; then run
   `uv run pytest`, `uv run ruff check .`, and `uv run mypy <package> tests`. The rest of a 1.x project already works
-  with 2.0.0's Quant Toolbox.
+  with 2.0.0's Quant Toolbox. **The strategy modules** (`<package>/strategies/*.py`) may keep importing
+  `quant_toolbox.strategies` until 2.0: the store takes a Quant Toolbox `Strategy` with a DeprecationWarning and
+  converts it, with the same numbers. To move them, change each module's import to `quant_strategies` (the same
+  names: `Strategy`, `History`, `Limits`, `StrategyError`); nothing else in them changes. Quant Toolbox's copy
+  is refused by a store in 2.0.
 
 ### Deprecated
 
 - **The strategy protocol moves to Quant Strategies** (decision 0044): `quant_strategies` holds `Strategy`, `History`,
   `Limits`, `walk_forward`, `target_weights`, the examples, and `testing.assert_strategy_contract`. Quant Toolbox's
   `quant_toolbox.strategies` and its contract check are deprecated in 1.1.0: import them from `quant_strategies`;
-  they are removed in 2.0. The copy in Quant Toolbox is frozen, so projects generated at 1.0.9 run unchanged. The
+  they are removed in 2.0. The copy in Quant Toolbox is frozen, so projects generated at 1.0.9 run unchanged. A
+  `Store` takes a copy `Strategy` with a DeprecationWarning and converts it, with the same numbers, until 2.0. The
   ledger knows a `StrategyResult` from either package.
 
 - **`quant-apps` 3.0.0: the strategy-backtest profile's rule is a Quant Strategies `Strategy`, so it depends on

@@ -18,6 +18,8 @@ with the same ``index``, ``columns``, ``shape``, ``isna``, and ``to_numpy``).
 from __future__ import annotations
 
 import csv
+import dataclasses
+import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -27,7 +29,13 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from numpy.typing import NDArray
 
-from quant_strategies._protocol import Strategy, StrategyResult, target_weights, walk_forward
+from quant_strategies._protocol import (
+    Limits,
+    Strategy,
+    StrategyResult,
+    target_weights,
+    walk_forward,
+)
 from quant_toolbox.research import prices_from_returns
 
 if TYPE_CHECKING:
@@ -93,6 +101,48 @@ class BacktestSummary:
     warnings: list[str] = field(default_factory=list)
 
 
+def _is_deprecated_strategy(strategy: object) -> bool:
+    """Whether ``strategy`` is Quant Toolbox's deprecated `Strategy`, known by module and name."""
+    cls = type(strategy)
+    module = getattr(cls, "__module__", "") or ""
+    in_toolbox = module == "quant_toolbox" or module.startswith("quant_toolbox.")
+    return in_toolbox and cls.__name__ == "Strategy"
+
+
+def _accepted(strategy: Any) -> Strategy:
+    """``strategy`` as a Quant Strategies `Strategy`: itself, or a deprecated Quant Toolbox one
+    converted field by field with a DeprecationWarning (the store takes both until 2.0).
+
+    Anything else is refused with `TypeError`.
+    """
+    if isinstance(strategy, Strategy):
+        return strategy
+    if not _is_deprecated_strategy(strategy):
+        raise TypeError(f"a Store holds Strategy objects; got {type(strategy).__name__}.")
+    name = str(getattr(strategy, "name", "?"))
+    warnings.warn(
+        f"strategy {name!r} is a quant_toolbox.strategies.Strategy, deprecated in 1.1.0: import "
+        "Strategy from quant_strategies (Quant Strategies). The store converts it for now; it "
+        "refuses the deprecated copy in 2.0.",
+        DeprecationWarning,
+        stacklevel=4,
+    )
+    limits = {
+        field.name: getattr(strategy.limits, field.name)
+        for field in dataclasses.fields(strategy.limits)
+    }
+    return Strategy(
+        name=strategy.name,
+        version=strategy.version,
+        rule=strategy.rule,
+        params=dict(strategy.params),
+        limits=Limits(**limits),
+        convention=strategy.convention,
+        warmup=strategy.warmup,
+        cost_bps=strategy.cost_bps,
+    )
+
+
 class Store:
     """A firm's strategies, by name, with the builders of the prepared data some of them read.
 
@@ -104,14 +154,11 @@ class Store:
 
     def __init__(
         self,
-        strategies: Iterable[Strategy],
+        strategies: Iterable[Any],
         *,
         builders: Mapping[str, Builder] | None = None,
     ) -> None:
-        held = tuple(strategies)
-        for strategy in held:
-            if not isinstance(strategy, Strategy):
-                raise TypeError(f"a Store holds Strategy objects; got {type(strategy).__name__}.")
+        held = tuple(_accepted(strategy) for strategy in strategies)
         names = [strategy.name for strategy in held]
         if len(set(names)) != len(names):
             raise ValueError(f"strategy names in a Store must be unique; got {names}.")
