@@ -1,0 +1,38 @@
+"""Tools for Quant-Agent-OS: typed functions, registered with a `FirmApp` and served under the
+firm's permissions.
+
+Each function takes plain typed arguments and returns a typed result. The platform checks the
+arguments, runs the function with a timeout, and records the call. Replace the example with your
+own functions, and expose each one on `app`. A function that needs more than its arguments must
+declare the `Permission` it needs; consequential ones (writing files, running code, network
+access) also need an operator approval for each call.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Annotated
+
+from pydantic import Field
+from quant_agent_os.registration import FirmApp
+
+
+@dataclass
+class WordCount:
+    """What the example tool returns."""
+
+    words: int
+    warnings: list[str] = field(default_factory=list)
+
+
+def {{ tool_name }}(text: Annotated[str, Field(min_length=1)]) -> WordCount:
+    """Count the words in a text (an example tool).
+
+    Args:
+        text: The text to analyse.
+    """
+    return WordCount(words=len(text.split()))
+
+
+app = FirmApp("{{ package_name }}", instructions="Tools from this project, with their own checks.")
+app.expose({{ tool_name }})

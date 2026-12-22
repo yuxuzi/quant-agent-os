@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
-from quant_agent_os.tools import Permission, ToolRegistry, ToolSpec, tool
+from quant_agent_os.registration import FirmApp
+from quant_agent_os.tools import Permission
 from quant_toolbox.report import to_dict
 
 from .monitor import build_document, open_view
@@ -23,10 +24,6 @@ from .sections import all_checks
 from .settings import load_settings
 
 CONFIG_VARIABLE = "{{ package_name | upper }}_CONFIG"
-
-
-class NoInput(BaseModel):
-    """These tools use the application's own files and settings."""
 
 
 class ReportOutput(BaseModel):
@@ -67,13 +64,7 @@ def _warnings(view: RiskView) -> list[str]:
     return [*view.notes, *demo]
 
 
-@tool(
-    name="risk_report",
-    description="Compute the risk report from the firm's positions: exposures, risk, and stress.",
-    permissions=[Permission.READ_LOCAL_DATA],
-    timeout_seconds=30.0,
-)
-def risk_report(params: NoInput) -> ReportOutput:
+def risk_report() -> ReportOutput:
     """Compute the report with the application's data and settings."""
     view = _view()
     report = to_dict(build_document(view))
@@ -81,13 +72,7 @@ def risk_report(params: NoInput) -> ReportOutput:
     return ReportOutput(report=report, warnings=_warnings(view))
 
 
-@tool(
-    name="check_risk_limits",
-    description="Check the firm's positions against its limits and own checks.",
-    permissions=[Permission.READ_LOCAL_DATA],
-    timeout_seconds=30.0,
-)
-def check_risk_limits(params: NoInput) -> LimitsOutput:
+def check_risk_limits() -> LimitsOutput:
     """Check every limit; a figure with no data counts as a breach."""
     view = _view()
     checks = all_checks(view)
@@ -108,9 +93,20 @@ def check_risk_limits(params: NoInput) -> LimitsOutput:
     )
 
 
-TOOLS: list[ToolSpec[Any, Any]] = [risk_report, check_risk_limits]
-
-
-def registry() -> ToolRegistry:
-    """Return a registry with every tool, ready for a `Platform` or an MCP server."""
-    return ToolRegistry(TOOLS)
+app = FirmApp(
+    "risk_monitor",
+    instructions="Figures from the firm's risk monitor: the risk report and the limit checks. "
+    "They read the positions and limits in config.toml, so a caller passes no files.",
+)
+app.expose(
+    risk_report,
+    description="Compute the risk report from the firm's positions: exposures, risk, and stress.",
+    permissions=[Permission.READ_LOCAL_DATA],
+    timeout_seconds=30.0,
+)
+app.expose(
+    check_risk_limits,
+    description="Check the firm's positions against its limits and own checks.",
+    permissions=[Permission.READ_LOCAL_DATA],
+    timeout_seconds=30.0,
+)

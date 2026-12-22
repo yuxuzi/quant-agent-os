@@ -10,6 +10,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A firm's server is one generated project** (1.1 plan, step 9a; [decision 0044](docs/decisions/0044-what-a-firm-owns.md)):
+  `qaos app new firm-server` (template `agent-tool`, profile `firm-server`) generates the server that serves a firm's
+  apps. `<package>/server.py` lists them in `APPS` and shows how to add another project's `app`; `example.py` is one
+  app to replace; `DATASETS` reads the firm's `<id>.csv` files from a folder; `main()` serves them with
+  `quant_platform.serve_apps`. The project has a Dockerfile on the platform's image, a README, and a smoke test that
+  serves every listed app offline, lists its tools, and answers each example call over HTTP. It replaces copying
+  `examples/firm-tools`.
+
 - **A mapping can be checked before it is served** (1.1 plan, step 7, the C6 rehearsal): `open_platform(datasets=...)`
   serves another store, such as `MappedDatasetStore(load_mapping(path))`, so `check_dataset` reads a mapped
   dataset from Python. From your data to a first result now shows `check_dataset` and says what `as_of` does
@@ -133,6 +141,20 @@ All notable changes to this project are documented here. The format follows
   them, the layers, what each subpackage does inside, one request traced end to end, where a firm adds its own
   loaders, metrics, checks, channels, and report sections, and what each error means. The product page now counts
   35 quality scenarios, not 32.
+
+
+### Changed
+
+- **Generated projects register their functions one way, with `FirmApp`** (1.1 plan, step 9a;
+  [decision 0044](docs/decisions/0044-what-a-firm-owns.md)). The `agent-tool` pack is 2.0.0, and the
+  `agent-tools` components of `quant-apps` (3.0.0) and `quant-baseline` (5.0.0) no longer write `tools.py` with
+  `@tool` wrappers. Each project exposes its functions on `app`, a `FirmApp`, in `<package>/server.py`, and its
+  tests check that `app` with `check_app`. The tool names, permissions, timeouts, and figures are the same. Two
+  things a firm may notice: each result also carries the platform's `data_versions`, `code_version`,
+  `convention`, and `evidence` fields, and a call with an argument the function does not take is refused, where
+  the old wrapper ignored it. A firm that changed a generated `tools.py` moves each `@tool` function to
+  `server.py` as `app.expose(function, description=..., permissions=..., timeout_seconds=...)`, keeping its
+  permissions. The `agent-tool` package name is at most 32 characters, the name of its app.
 
 ### Fixed
 

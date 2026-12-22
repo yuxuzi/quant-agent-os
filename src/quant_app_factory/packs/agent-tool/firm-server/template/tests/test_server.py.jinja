@@ -1,0 +1,63 @@
+"""The firm's server builds offline, lists every app's tools, and answers each example call."""
+
+from pathlib import Path
+
+import pytest
+from quant_agent_os.api import add_key
+from quant_agent_os.runs import MemoryRunStore
+from quant_agent_os.testing import check_app
+from quant_agent_os.tools import PermissionPolicy
+from quant_platform import build_server_app, compose
+from starlette.testclient import TestClient
+
+from {{ package_name }}.example import desk_var
+from {{ package_name }}.server import APPS, DATASETS, EXAMPLES
+
+
+def test_every_listed_app_has_its_example_calls() -> None:
+    assert set(EXAMPLES) == {app.name for app in APPS}
+
+
+def test_the_server_lists_the_tools_of_every_app() -> None:
+    catalog = compose(policy=PermissionPolicy(), datasets=DATASETS, apps=APPS)
+
+    served = {spec.name for spec in catalog.tools}
+    for app in APPS:
+        assert set(app.names) <= served, app.name
+
+
+def test_each_app_honours_the_platform_contract_on_its_example_calls() -> None:
+    for app in APPS:
+        check_app(app, EXAMPLES[app.name], datasets=DATASETS)
+
+
+def test_the_example_gives_the_known_value() -> None:
+    # 5% of 24 months is rank 2: the two worst months are -3.1% and -2.2%.
+    returns = DATASETS.get("desks").column("growth")
+
+    assert desk_var(returns).var == pytest.approx(0.022)
+
+
+def test_the_http_server_lists_and_answers_every_example_call(tmp_path: Path) -> None:
+    keys = tmp_path / "keys.toml"
+    key = add_key(keys, "tester", ["tools:list", "tools:call"])
+    headers = {"Authorization": f"Bearer {key}"}
+
+    with (
+        build_server_app(
+            APPS,
+            datasets=DATASETS,
+            policy=PermissionPolicy(),
+            keys=keys,
+            runs=MemoryRunStore(),
+        ) as server,
+        TestClient(server) as client,
+    ):
+        listed = {tool["name"] for tool in client.get("/v1/tools", headers=headers).json()}
+        for app in APPS:
+            assert set(app.names) <= listed, app.name
+            for name, arguments in EXAMPLES[app.name].items():
+                answer = client.post(
+                    f"/v1/tools/{name}/call", headers=headers, json={"arguments": arguments}
+                ).json()
+                assert answer["status"] == "ok", answer

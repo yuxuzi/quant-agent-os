@@ -1,7 +1,7 @@
 contract = 1
 id = "agent-tool"
 name = "Quant-Agent-OS tool package"
-description = "A typed tool package for Quant-Agent-OS: one example tool, a registry, and contract tests."
+description = "A typed tool package for Quant-Agent-OS: one example function, exposed on a FirmApp, with contract tests."
 version = "1"
 kind = "library"
 status = "experimental"

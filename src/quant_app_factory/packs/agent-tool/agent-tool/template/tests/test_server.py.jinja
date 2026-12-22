@@ -1,0 +1,30 @@
+"""Every tool honours the Quant-Agent-OS contract: direct calls, MCP calls, and permissions."""
+
+from quant_agent_os.testing import check_app, check_tool
+from quant_agent_os.tools import READ_ONLY
+
+from {{ package_name }}.server import app
+
+
+def test_the_example_tool_honours_the_platform_contract() -> None:
+    (record,) = check_app(app, {"{{ tool_name }}": {"text": "momentum and reversal"}})
+
+    assert record.output is not None
+    assert record.output["words"] == 3
+    assert record.output["warnings"] == []
+
+
+def test_invalid_input_is_recorded_not_raised() -> None:
+    spec = next(spec for spec in app.tools() if spec.name == "{{ tool_name }}")
+
+    record = check_tool(spec, {"text": ""}, expect="invalid_input")
+
+    assert record.output is None
+
+
+def test_tools_are_read_only_unless_they_declare_more() -> None:
+    assert all(spec.permissions <= READ_ONLY for spec in app.tools())
+
+
+def test_the_app_lists_every_tool() -> None:
+    assert app.names == [spec.name for spec in app.tools()]

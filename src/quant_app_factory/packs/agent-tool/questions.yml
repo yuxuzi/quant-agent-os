@@ -8,6 +8,7 @@ profile:
   help: Project profile
   choices:
     - agent-tool
+    - firm-server
 
 project_name:
   type: str
@@ -22,8 +23,8 @@ package_name:
   help: Importable Python package name
   default: "{{ project_name | lower | replace('-', '_') }}"
   validator: >-
-    {% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}
-    Use a lowercase Python identifier.
+    {% if not (package_name | regex_search('^[a-z][a-z0-9_]{0,31}$')) %}
+    Use a lowercase Python identifier of at most 32 characters.
     {% endif %}
 
 description:

@@ -28,6 +28,7 @@ pytestmark = pytest.mark.skipif(
             ("agent-tool", "agent-tool"),
             {"tool_name": "count_signals", "quant_agent_os_source": str(ROOT)},
         ),
+        (("agent-tool", "firm-server"), {"quant_agent_os_source": str(ROOT)}),
         (("bundled", "python"), {}),
         (("bundled", "library"), {"components": ["release"]}),
         (("quant-apps", "alpha-research"), {"quant_agent_os_source": str(ROOT)}),

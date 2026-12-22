@@ -174,7 +174,9 @@ def test_plan_lists_the_exact_files_and_writes_nothing(tmp_path: Path) -> None:
     _, preview = _factory().preview(_spec(tmp_path))
 
     assert preview.package_name == "signal_tools"
-    assert {"signal_tools/tools.py", "tests/test_tools.py", "pyproject.toml"} <= set(preview.files)
+    assert {"signal_tools/server.py", "tests/test_server.py", "pyproject.toml"} <= set(
+        preview.files
+    )
     assert preview.template["pack_id"] == "quant-agent-tool"
     assert preview.lifecycle_commands[-1] == "uv run pytest"
     assert list(tmp_path.iterdir()) == []
@@ -237,7 +239,7 @@ def test_create_renders_the_project_then_runs_every_check(tmp_path: Path) -> Non
     assert checks.calls == LIFECYCLE
     assert report.checks_passed is True
     assert report.scaffolder.startswith("pytemplate-uv==3.")
-    assert "def count_signals" in (project / "signal_tools" / "tools.py").read_text()
+    assert "def count_signals" in (project / "signal_tools" / "server.py").read_text()
     source = pyproject["tool"]["uv"]["sources"]["quant-agent-os"]
     assert source["path"] == tmp_path.resolve().as_posix()
 
@@ -286,7 +288,7 @@ def test_plan_app_is_read_only_and_previews_the_files(tmp_path: Path) -> None:
         record = platform.call("plan_app", spec=_spec(tmp_path).model_dump(mode="json"))
 
     assert record.status == "ok" and record.output is not None
-    assert "signal_tools/tools.py" in record.output["preview"]["files"]
+    assert "signal_tools/server.py" in record.output["preview"]["files"]
     assert record.output["create_app_input"]["spec"]["name"] == "signal-tools"
     assert list(tmp_path.iterdir()) == []
 
@@ -347,9 +349,9 @@ def test_cli_plan_summarises_and_writes_nothing(tmp_path: Path, fake_checks: Fak
     assert "12 files; components: none; checks: uv sync, ruff check, ruff format, mypy, pytest" in (
         " ".join(quiet.output.split())
     )
-    assert "signal_tools/tools.py" not in quiet.output
+    assert "signal_tools/server.py" not in quiet.output
     assert len(quiet.output.splitlines()) <= 3
-    assert "signal_tools/tools.py" in verbose.output  # every file
+    assert "signal_tools/server.py" in verbose.output  # every file
     assert "Dependencies:" in verbose.output and "- agent-tool packages" in verbose.output
     assert list((tmp_path / "out").iterdir()) == []
 

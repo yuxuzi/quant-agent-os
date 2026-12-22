@@ -1,0 +1,128 @@
+"""Quant-Agent-OS tools: this application's backtests, under the firm's permissions.
+
+The tools read the application's own data, as ``data`` in its ``config.toml`` names it. A caller
+chooses only a signal and a few parameters, never prices or file paths. The config file is
+``config.toml`` in the working directory, or the file ``{{ package_name | upper }}_CONFIG`` names.
+They simulate only, return metrics without series, and write nothing.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated, Any
+
+from pydantic import BaseModel, Field
+from quant_agent_os.registration import FirmApp
+from quant_agent_os.tools import Permission
+
+from .backtest import run
+from .data import Panel, open_panel
+from .parameters import Parameters, load_parameters
+from .walk_forward import run_walk_forward
+
+CONFIG_VARIABLE = "{{ package_name | upper }}_CONFIG"
+
+
+class ResultsOutput(BaseModel):
+    """A results document without its series (dates, returns), which can be long."""
+
+    results: dict[str, Any]
+    warnings: list[str] = Field(default_factory=list)
+
+
+def project_parameters() -> tuple[Parameters, Path]:
+    """The application's parameters, and the folder its data paths start in."""
+    path = Path(os.environ.get(CONFIG_VARIABLE, "config.toml"))
+    if not path.is_file():
+        raise ValueError(f"No {path}; run the tools from the project, or set {CONFIG_VARIABLE}.")
+    return load_parameters(path), path.resolve().parent
+
+
+def _research(
+    research: Callable[[Panel, Parameters], dict[str, Any]],
+    *,
+    signal: str | None,
+    lookback: int | None,
+    skip: int | None,
+    lag: int | None,
+    exposure: str | None,
+) -> ResultsOutput:
+    parameters, base = project_parameters()
+    if parameters.data is None:
+        raise ValueError("config.toml sets no data; set data to a price file or demo.")
+    chosen = parameters.updated(
+        signal=signal, lookback=lookback, skip=skip, lag=lag, exposure=exposure
+    )
+    notes: list[str] = []
+    results = research(open_panel(parameters.data, base, notes), chosen)
+    warnings = ["The data is a synthetic random walk."] if parameters.data == "demo" else []
+    return ResultsOutput(
+        results={key: value for key, value in results.items() if key != "series"},
+        warnings=warnings + notes,
+    )
+
+
+def backtest_signal(
+    signal: Annotated[str | None, Field(max_length=64)] = None,
+    lookback: Annotated[int | None, Field(ge=1, le=1000)] = None,
+    skip: Annotated[int | None, Field(ge=0, le=1000)] = None,
+    lag: Annotated[int | None, Field(ge=0, le=20)] = None,
+    exposure: Annotated[str | None, Field(max_length=64)] = None,
+) -> ResultsOutput:
+    """Backtest a signal on the firm's data, net of costs (in-sample).
+
+    Args:
+        signal: A signal's name. Unset uses config.toml.
+        lookback: The window in bars. Unset uses config.toml.
+        skip: Bars to skip, momentum only. Unset uses config.toml.
+        lag: Bars to the trade. Unset uses config.toml.
+        exposure: A portfolio rule. Unset uses config.toml.
+    """
+    return _research(run, signal=signal, lookback=lookback, skip=skip, lag=lag, exposure=exposure)
+
+
+def walk_forward_signal(
+    signal: Annotated[str | None, Field(max_length=64)] = None,
+    lookback: Annotated[int | None, Field(ge=1, le=1000)] = None,
+    skip: Annotated[int | None, Field(ge=0, le=1000)] = None,
+    lag: Annotated[int | None, Field(ge=0, le=20)] = None,
+    exposure: Annotated[str | None, Field(max_length=64)] = None,
+) -> ResultsOutput:
+    """Walk a signal forward on the firm's data: out-of-sample results only.
+
+    Args:
+        signal: A signal's name. Unset uses config.toml.
+        lookback: The window in bars. Unset uses config.toml.
+        skip: Bars to skip, momentum only. Unset uses config.toml.
+        lag: Bars to the trade. Unset uses config.toml.
+        exposure: A portfolio rule. Unset uses config.toml.
+    """
+    return _research(
+        run_walk_forward,
+        signal=signal,
+        lookback=lookback,
+        skip=skip,
+        lag=lag,
+        exposure=exposure,
+    )
+
+
+app = FirmApp(
+    "strategy_backtest",
+    instructions="The firm's backtests: backtest_signal is in-sample, net of costs; "
+    "walk_forward_signal reports out-of-sample results only. Both return metrics, not series.",
+)
+app.expose(
+    backtest_signal,
+    description="Backtest a signal on the firm's data, net of costs (in-sample).",
+    permissions=[Permission.READ_LOCAL_DATA],
+    timeout_seconds=30.0,
+)
+app.expose(
+    walk_forward_signal,
+    description="Walk a signal forward on the firm's data: out-of-sample results only.",
+    permissions=[Permission.READ_LOCAL_DATA],
+    timeout_seconds=60.0,
+)

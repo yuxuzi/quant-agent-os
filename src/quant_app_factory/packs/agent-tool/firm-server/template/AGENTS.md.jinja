@@ -1,0 +1,22 @@
+# {{ project_name }}: instructions for coding assistants
+
+This is a firm's own Quant-Agent-OS server. It serves the apps listed in `{{ package_name }}/server.py`
+(`APPS`), over the firm's datasets, under the platform's keys, permissions, access rules, and audit.
+
+## Rules
+
+- Serve an app by importing its `app` (a `FirmApp`) and adding it to `APPS` and `EXAMPLES`. Nothing
+  is discovered: an app that is not listed is not served.
+- Give each listed app one good call per tool in `EXAMPLES`; `tests/test_server.py` runs them.
+- Keep the firm's content here (its apps and its list) and the platform's behaviour in
+  quant-agent-os. Do not copy platform code into this project to change it.
+- Take data by reference: tools read a dataset id from `DATASETS`, never prices or paths.
+- Never widen a permission in this file, and never approve one in code or defaults.
+- Never start a program with `subprocess` from a tool, and never put a secret in code or output.
+
+## Check your work
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check . && uv run mypy {{ package_name }} tests && uv run pytest
+```

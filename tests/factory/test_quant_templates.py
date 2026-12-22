@@ -138,7 +138,7 @@ def test_one_project_holds_the_study_backtest_and_report(tmp_path: Path) -> None
         "tests/test_strategy.py",
         "tests/test_parameters.py",
     } <= files
-    assert not {"momo_lab/tools.py", "momo_lab/database.py", "momo_lab/metrics.py"} & files
+    assert not {"momo_lab/server.py", "momo_lab/database.py", "momo_lab/metrics.py"} & files
 
 
 def test_the_generated_project_passes_its_own_tests(tmp_path: Path) -> None:
@@ -170,7 +170,7 @@ def test_optional_components_add_their_files_and_dependencies(tmp_path: Path) ->
         )
     )
 
-    assert {"momo_lab/tools.py", "tests/test_tools.py"} <= set(preview.files)
+    assert {"momo_lab/server.py", "tests/test_server.py"} <= set(preview.files)
     assert "pyarrow>=15" in preview.dependencies
     assert "quant-toolbox[charts]" in preview.dependencies
     assert sorted(preview.components) == ["agent-tools", "data-csv", "data-parquet"]

@@ -1,0 +1,17 @@
+contract = 1
+id = "firm-server"
+name = "Firm server"
+description = "A firm's one Quant-Agent-OS server: the list of apps it serves, its datasets, settings, a Dockerfile, and a smoke test that serves every listed app offline."
+version = "1"
+kind = "service"
+status = "experimental"
+supported_python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+default_components = []
+optional_components = []
+dependencies = ["quant-agent-os[analytics,server]"]
+questions = ["description", "author", "email", "python_version", "license", "quant_agent_os_source"]
+lifecycle_commands = ["uv sync", "uv run ruff check .", "uv run ruff format --check .", "uv run mypy {package} tests", "uv run pytest"]
+security_posture = "Serves only the apps listed in server.py, with the platform's keys, permissions, access rules, and audit. Nothing is discovered or loaded from a setting, and no tool is added beyond the listed apps."
+
+[dependency_groups]
+dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6"]

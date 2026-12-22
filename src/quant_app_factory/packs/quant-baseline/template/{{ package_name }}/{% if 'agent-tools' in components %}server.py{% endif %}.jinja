@@ -1,0 +1,182 @@
+"""Quant-Agent-OS tools: this project's research as typed, contract-checked tools.
+
+The research tools read the project's own data, as ``data`` in its ``config.toml`` names it,
+with the project's parameters. A caller chooses only the signal and a few parameters; it never
+passes prices or file paths. The config file is ``config.toml`` in the working directory, or
+the file that ``{{ package_name | upper }}_CONFIG`` names. Tools return metrics, not series, and
+write nothing.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field
+from quant_agent_os.registration import FirmApp
+from quant_agent_os.tools import Permission
+from quant_toolbox.report import run_markdown
+
+from .backtest import run
+from .data import open_source
+from .parameters import Parameters, load_parameters
+from .study import run_study
+from .walk_forward import run_walk_forward
+
+CONFIG_VARIABLE = "{{ package_name | upper }}_CONFIG"
+# Reading the configured data{% if 'data-database' in components and db_kind == 'postgres' %}, which here is a database across the network{% endif %}.
+PERMISSIONS = [Permission.READ_LOCAL_DATA{% if 'data-database' in components and db_kind == 'postgres' %}, Permission.NETWORK{% endif %}]
+
+
+class ResultsOutput(BaseModel):
+    """A results document without its series (dates, returns), which can be long."""
+
+    results: dict[str, Any]
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ReportOutput(BaseModel):
+    """The rendered Markdown report."""
+
+    markdown: str
+    warnings: list[str] = Field(default_factory=list)
+
+
+def project_parameters() -> tuple[Parameters, Path]:
+    """The project's parameters and the folder its data paths start in."""
+    path = Path(os.environ.get(CONFIG_VARIABLE, "config.toml"))
+    if not path.is_file():
+        raise ValueError(f"No {path}; run the tools from the project, or set {CONFIG_VARIABLE}.")
+    return load_parameters(path), path.parent
+
+
+def _research(
+    research: Callable[[Any, Parameters], dict[str, Any]],
+    *,
+    signal: str,
+    lookback: int | None,
+    skip: int | None,
+    lag: int | None,
+    exposure: str | None,
+) -> ResultsOutput:
+    parameters, base = project_parameters()
+    if parameters.data is None and parameters.returns is None:
+        raise ValueError("config.toml sets no data; set data to a price file or demo, or returns.")
+    chosen = parameters.updated(
+        signal=signal, lookback=lookback, skip=skip, lag=lag, exposure=exposure
+    )
+    notes: list[str] = []
+    results = research(open_source(parameters, base, notes), chosen)
+    demo = parameters.returns is None and parameters.data == "demo"
+    warnings = ["The data is a synthetic random walk."] if demo else []
+    return ResultsOutput(
+        results={key: value for key, value in results.items() if key != "series"},
+        warnings=warnings + notes,
+    )
+
+
+def evaluate_signal(
+    signal: Literal["momentum", "reversal"] = "momentum",
+    lookback: Annotated[int | None, Field(ge=1, le=1000)] = None,
+    skip: Annotated[int | None, Field(ge=0, le=1000)] = None,
+    lag: Annotated[int | None, Field(ge=0, le=20)] = None,
+    exposure: Literal["dollar-neutral", "beta-neutral", "long-only"] | None = None,
+) -> ResultsOutput:
+    """Study a signal on the project's data: IC, rank IC, spreads, and decay.
+
+    Args:
+        signal: The signal to evaluate.
+        lookback: The window in bars. Unset uses config.toml.
+        skip: Bars to skip, momentum only. Unset uses config.toml.
+        lag: Bars to the trade. Unset uses config.toml.
+        exposure: A portfolio rule. Unset uses config.toml.
+    """
+    return _research(
+        run_study, signal=signal, lookback=lookback, skip=skip, lag=lag, exposure=exposure
+    )
+
+
+def backtest_signal(
+    signal: Literal["momentum", "reversal"] = "momentum",
+    lookback: Annotated[int | None, Field(ge=1, le=1000)] = None,
+    skip: Annotated[int | None, Field(ge=0, le=1000)] = None,
+    lag: Annotated[int | None, Field(ge=0, le=20)] = None,
+    exposure: Literal["dollar-neutral", "beta-neutral", "long-only"] | None = None,
+) -> ResultsOutput:
+    """Backtest a signal on the project's data, net of costs (in-sample).
+
+    Args:
+        signal: The signal to backtest.
+        lookback: The window in bars. Unset uses config.toml.
+        skip: Bars to skip, momentum only. Unset uses config.toml.
+        lag: Bars to the trade. Unset uses config.toml.
+        exposure: A portfolio rule. Unset uses config.toml.
+    """
+    return _research(run, signal=signal, lookback=lookback, skip=skip, lag=lag, exposure=exposure)
+
+
+def walk_forward_signal(
+    signal: Literal["momentum", "reversal"] = "momentum",
+    lookback: Annotated[int | None, Field(ge=1, le=1000)] = None,
+    skip: Annotated[int | None, Field(ge=0, le=1000)] = None,
+    lag: Annotated[int | None, Field(ge=0, le=20)] = None,
+    exposure: Literal["dollar-neutral", "beta-neutral", "long-only"] | None = None,
+) -> ResultsOutput:
+    """Walk a signal forward on the project's data: out-of-sample results only.
+
+    Args:
+        signal: The signal to walk forward.
+        lookback: The window in bars. Unset uses config.toml.
+        skip: Bars to skip, momentum only. Unset uses config.toml.
+        lag: Bars to the trade. Unset uses config.toml.
+        exposure: A portfolio rule. Unset uses config.toml.
+    """
+    return _research(
+        run_walk_forward,
+        signal=signal,
+        lookback=lookback,
+        skip=skip,
+        lag=lag,
+        exposure=exposure,
+    )
+
+
+def render_report(results: dict[str, Any]) -> ReportOutput:
+    """Render a study or backtest result as Markdown.
+
+    Args:
+        results: A results document from a study, backtest, or walk-forward.
+    """
+    return ReportOutput(markdown=run_markdown(results))
+
+
+app = FirmApp(
+    "quant_lab",
+    instructions="This project's research. The research tools take a signal and a few parameters, "
+    "read the data in config.toml, and return metrics, not series. render_report renders a "
+    "result as Markdown.",
+)
+app.expose(
+    evaluate_signal,
+    description="Study a signal on the project's data: IC, rank IC, spreads, and decay.",
+    permissions=PERMISSIONS,
+    timeout_seconds=30.0,
+)
+app.expose(
+    backtest_signal,
+    description="Backtest a signal on the project's data, net of costs (in-sample).",
+    permissions=PERMISSIONS,
+    timeout_seconds=30.0,
+)
+app.expose(
+    walk_forward_signal,
+    description="Walk a signal forward on the project's data: out-of-sample results only.",
+    permissions=PERMISSIONS,
+    timeout_seconds=60.0,
+)
+app.expose(
+    render_report,
+    description="Render a study or backtest result as Markdown.",
+)

@@ -326,6 +326,7 @@ def _choose(label: str, options: list[str], default: str) -> str:
 # What `qaos app new` accepts for its most common targets; specs name template and profile.
 SHORTCUTS = {
     "agent-tool": ("agent-tool", "agent-tool"),
+    "firm-server": ("agent-tool", "firm-server"),
     "quant-lab": ("quant-baseline", "quant-lab"),
     "alpha-research": ("quant-apps", "alpha-research"),
     "strategy-backtest": ("quant-apps", "strategy-backtest"),

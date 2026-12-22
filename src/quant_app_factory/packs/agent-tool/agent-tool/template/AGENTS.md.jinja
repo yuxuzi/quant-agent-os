@@ -1,13 +1,14 @@
 # {{ project_name }}: instructions for coding assistants
 
-This is a tool package for Quant-Agent-OS. Each tool is a typed Python function that takes one
-pydantic model and returns another; the platform runs it with validation, permissions, a timeout,
-and a recorded run.
+This is a tool package for Quant-Agent-OS. Each tool is a typed Python function, exposed on a
+`FirmApp` named `app`; the platform runs it with validation, permissions, a timeout, and a recorded
+run.
 
 ## Rules
 
-- Add a tool by decorating a function with `@tool`, adding it to `tools()` in
-  `{{ package_name }}/tools.py`, and adding a `check_tool` test.
+- Add a tool by writing a function with typed arguments and a typed result, then exposing it on
+  `app` with `app.expose(...)` in `{{ package_name }}/server.py`, and adding a `check_app` example
+  to `tests/test_server.py`. Register nothing else: the platform finds no tools on its own.
 - A tool reads only its input unless it declares a `Permission`. Consequential permissions need
   per-call approval; never approve one in code or defaults.
 - Never start a program with `subprocess` from a tool, and never read a secret into its output.

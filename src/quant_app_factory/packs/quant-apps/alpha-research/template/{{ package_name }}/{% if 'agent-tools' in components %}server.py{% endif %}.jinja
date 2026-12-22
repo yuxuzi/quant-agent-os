@@ -11,25 +11,17 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
-from quant_agent_os.tools import Permission, ToolRegistry, ToolSpec, tool
+from quant_agent_os.registration import FirmApp
+from quant_agent_os.tools import Permission
 
 from .data import open_panel
 from .parameters import Parameters, load_parameters
 from .study import run_study
 
 CONFIG_VARIABLE = "{{ package_name | upper }}_CONFIG"
-
-
-class SignalInput(BaseModel):
-    """Which signal to use on the application's data; unset fields use config.toml."""
-
-    signal: str | None = Field(default=None, max_length=64, description="A signal's name.")
-    lookback: int | None = Field(default=None, ge=1, le=1000, description="Default: config.")
-    skip: int | None = Field(default=None, ge=0, le=1000, description="Momentum only.")
-    lag: int | None = Field(default=None, ge=0, le=20, description="Bars to the trade.")
 
 
 class ResultsOutput(BaseModel):
@@ -47,18 +39,24 @@ def project_parameters() -> tuple[Parameters, Path]:
     return load_parameters(path), path.resolve().parent
 
 
-@tool(
-    name="evaluate_signal",
-    description="Study a signal on the firm's data: IC, rank IC, spreads, and decay.",
-    permissions=[Permission.READ_LOCAL_DATA],
-    timeout_seconds=30.0,
-)
-def evaluate_signal(params: SignalInput) -> ResultsOutput:
-    """Run a signal study with the application's data and parameters."""
+def evaluate_signal(
+    signal: Annotated[str | None, Field(max_length=64)] = None,
+    lookback: Annotated[int | None, Field(ge=1, le=1000)] = None,
+    skip: Annotated[int | None, Field(ge=0, le=1000)] = None,
+    lag: Annotated[int | None, Field(ge=0, le=20)] = None,
+) -> ResultsOutput:
+    """Study a signal on the firm's data: IC, rank IC, spreads, and decay.
+
+    Args:
+        signal: A signal's name. Unset uses config.toml.
+        lookback: The window in bars. Unset uses config.toml.
+        skip: Bars to skip, momentum only. Unset uses config.toml.
+        lag: Bars to the trade. Unset uses config.toml.
+    """
     parameters, base = project_parameters()
     if parameters.data is None:
         raise ValueError("config.toml sets no data; set data to a price file or demo.")
-    chosen = parameters.updated(**params.model_dump())
+    chosen = parameters.updated(signal=signal, lookback=lookback, skip=skip, lag=lag)
     notes: list[str] = []
     results = run_study(open_panel(parameters.data, base, notes), chosen)
     warnings = ["The data is a synthetic random walk."] if parameters.data == "demo" else []
@@ -68,9 +66,14 @@ def evaluate_signal(params: SignalInput) -> ResultsOutput:
     )
 
 
-TOOLS: list[ToolSpec[Any, Any]] = [evaluate_signal]
-
-
-def registry() -> ToolRegistry:
-    """Return a registry with every tool, ready for a `Platform` or an MCP server."""
-    return ToolRegistry(TOOLS)
+app = FirmApp(
+    "alpha_research",
+    instructions="The firm's alpha research: evaluate_signal studies a signal on the firm's data "
+    "and returns metrics, not series. A caller chooses a signal and a few parameters, not files.",
+)
+app.expose(
+    evaluate_signal,
+    description="Study a signal on the firm's data: IC, rank IC, spreads, and decay.",
+    permissions=[Permission.READ_LOCAL_DATA],
+    timeout_seconds=30.0,
+)
