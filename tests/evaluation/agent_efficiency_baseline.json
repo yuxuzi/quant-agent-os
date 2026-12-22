@@ -36,7 +36,7 @@
     },
     "quant-strategy": {
       "description_bytes": 282,
-      "skill_bytes": 4517
+      "skill_bytes": 5340
     }
   },
   "tasks": {
@@ -92,7 +92,7 @@
       "calls": 1,
       "result_bytes": 3992,
       "skill": "quant-strategy",
-      "skill_bytes": 4517,
+      "skill_bytes": 5340,
       "success": true,
       "tools": [
         "research_report"
@@ -103,7 +103,7 @@
       "calls": 1,
       "result_bytes": 7858,
       "skill": "quant-strategy",
-      "skill_bytes": 4517,
+      "skill_bytes": 5340,
       "success": true,
       "tools": [
         "research_report"
@@ -140,7 +140,7 @@
     "definition_bytes": 19115,
     "instruction_bytes": 817,
     "result_bytes": 53232,
-    "skill_bytes": 21644,
+    "skill_bytes": 22467,
     "skill_description_bytes": 1731,
     "success_rate": 1.0,
     "tools": 11
