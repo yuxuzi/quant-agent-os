@@ -22,7 +22,12 @@ import numpy as np
 
 from quant_toolbox.data import Table, align_to_calendar
 from quant_toolbox.data.model import validate
-from quant_toolbox.research import BacktestResult, rebalance_dates, run_backtest
+from quant_toolbox.research import (
+    BacktestResult,
+    prices_from_returns,
+    rebalance_dates,
+    run_backtest,
+)
 from quant_toolbox.risk import (
     blend_covariance,
     ewma_covariance,
@@ -256,14 +261,9 @@ def run_sleeve(
     sleeve: str,
     usd: FloatArray,
     *,
-    with_cash: bool = False,
     cost_bps: float | None = None,
 ) -> StrategyResult:
-    """`walk_forward` on the sleeve's USD returns, with the legacy schedule and lag.
-
-    ``with_cash`` adds the USD cash return as one more column held at one minus the funded weight,
-    the nearest the weights backtest comes to the legacy model's cash line.
-    """
+    """`walk_forward` on the sleeve's USD returns, with the legacy schedule and lag."""
     spec = estate.config["sleeve"][sleeve]
     cols = [estate.ids.index(i) for i in spec["universe"]]
     strategy = strategies(estate.config)[sleeve]
@@ -272,45 +272,52 @@ def run_sleeve(
         1:
     ]
     extra: dict[str, Any] = {"rate_diff": diff, "local_price": estate.local[1:, cols]}
-    assets = list(spec["universe"])
-    if with_cash:  # firm code: cash as an asset the rule must remember to hold
-        funded = estate.funded[cols]
-        cash = (estate.rates["USD"][:-1] / 252.0)[:, None]
-        bars = np.hstack([bars, cash])
-        assets.append("USD_CASH")
-        inner = strategy.rule
-
-        def with_cash_rule(history: History, **params: Any) -> FloatArray:
-            cut = History(
-                returns=np.asarray(history.returns)[:, :-1],
-                prices=np.asarray(history.prices)[:, :-1],
-                assets=history.assets[:-1],
-                held=np.asarray(history.held)[:-1],
-                dates=history.dates,
-                extra=history.extra,
-            )
-            weights = inner(cut, **params)
-            return np.append(weights, 1.0 - float(weights[funded].sum()))
-
-        strategy = Strategy(
-            name=strategy.name,
-            version=strategy.version,
-            rule=with_cash_rule,
-            params=dict(strategy.params),
-            limits=Limits(long_only=False),  # the cash column breaks the gross limit
-            convention=strategy.convention,
-            warmup=strategy.warmup,
-            cost_bps=strategy.cost_bps,
-        )
     return walk_forward(
         strategy,
         bars,
         dates=estate.dates[1:],
-        assets=assets,
+        assets=list(spec["universe"]),
         rebalance=decision_flags(estate, sleeve),
         cost_bps=cost_bps,
         lag=int(spec.get("lag", 1)),
         extra=extra,
+    )
+
+
+def sleeve_book(estate: Estate, sleeve: str, result: StrategyResult) -> BacktestResult:
+    """The sleeve's decisions run through `run_backtest` with the legacy cash, financing, holding
+    fee, and turnover fee.
+
+    ``walk_forward`` does not pass the cash, financing, or holding keywords through yet, so the
+    firm replays the decisions the run recorded, on the same schedule and lag. The legacy turnover
+    fee is per unit of traded notional, which is twice the one-way rate `run_backtest` charges.
+    """
+    spec = estate.config["sleeve"][sleeve]
+    cols = [estate.ids.index(i) for i in spec["universe"]]
+    fees = estate.config["fees"]
+    classes = [estate.asset_class[j] for j in cols]
+    rows = result.backtest.held.shape[0]
+    targets = np.zeros((rows, len(cols)))
+    trade_on = np.zeros(rows, dtype=bool)
+    current = np.zeros(len(cols))
+    for t in range(rows - 1):
+        if t in result.decisions:
+            current = result.decisions[t]
+            if t + 1 + result.lag < rows:
+                trade_on[t + 1 + result.lag] = True
+        targets[t + 1] = current
+    usd = returns(estate)["usd"][1:, cols]
+    return run_backtest(
+        prices_from_returns(usd),
+        targets,
+        cost_bps=2.0 * np.array([fees["turnover_bps"][c] for c in classes]),
+        lag=result.lag,
+        rebalance_on=trade_on,
+        cash_return=np.r_[0.0, estate.rates["USD"][:-1]] / 252.0,
+        funded=estate.funded[cols],
+        financing_spread=estate.config["run"]["financing_spread"] / 252.0,
+        holding_bps=np.array([fees["positioning_bps_per_year"][c] for c in classes]),
+        periods_per_year=252,
     )
 
 
@@ -327,47 +334,4 @@ def nest_sleeves(navs: Mapping[str, FloatArray], estate: Estate) -> BacktestResu
 def nav(result: BacktestResult, *, net: bool = True) -> FloatArray:
     """NAV from a backtest's per-bar returns, starting at 1."""
     level: FloatArray = np.cumprod(1.0 + (result.net if net else result.gross))
-    return level
-
-
-def overlay(estate: Estate, sleeve: str, result: StrategyResult) -> dict[str, FloatArray]:
-    """The legacy lines a weights backtest leaves out, computed from what it held and traded.
-
-    firm code: cash on the unfunded balance (with the financing spread when it is negative), the
-    positioning fee on gross notional, and the turnover fee per unit of traded notional, per asset
-    class (``walk_forward`` takes one rate, charged per unit of one-way turnover).
-    """
-    spec = estate.config["sleeve"][sleeve]
-    cols = [estate.ids.index(i) for i in spec["universe"]]
-    fees = estate.config["fees"]
-    classes = [estate.asset_class[j] for j in cols]
-    turnover_rate = np.array([fees["turnover_bps"][c] for c in classes]) / 1e4
-    positioning = np.array([fees["positioning_bps_per_year"][c] for c in classes]) / 1e4 / 252
-    held = result.backtest.held  # one row per price row; row b is the book over bar b
-    funded = estate.funded[cols]
-    cash_weight = 1.0 - held[:, funded].sum(axis=1)
-    rate = np.r_[0.0, estate.rates["USD"][:-1]]
-    rate = rate + np.where(cash_weight < 0, estate.config["run"]["financing_spread"], 0.0)
-    cash = np.where(np.arange(len(rate)) > 0, cash_weight * rate / 252, 0.0)
-    trades = np.abs(np.diff(held, axis=0, prepend=held[:1]))
-    # the trade into row b happened at the close before it, from the drifted book
-    drifted = np.zeros_like(held)
-    usd = returns(estate)["usd"][:, cols]
-    for b in range(1, held.shape[0]):
-        growth = 1.0 + result.backtest.gross[b - 1] if b > 1 else 1.0
-        drifted[b] = held[b - 1] * (1.0 + usd[b - 1]) / growth if b > 1 else 0.0
-    trades = np.abs(held - drifted)
-    trades[result.backtest.turnover == 0.0] = 0.0
-    return {
-        "cash": cash,
-        "positioning_fee": -(np.abs(held) @ positioning),
-        "turnover_fee": -(trades @ turnover_rate),
-    }
-
-
-def composite_nav(estate: Estate, sleeve: str, result: StrategyResult) -> FloatArray:
-    """The sleeve's NAV: the backtest's gross return plus the overlay's lines."""
-    lines = overlay(estate, sleeve, result)
-    total = result.backtest.gross + sum(lines.values())
-    level: FloatArray = np.cumprod(1.0 + total)
     return level

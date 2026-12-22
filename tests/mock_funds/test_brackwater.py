@@ -173,30 +173,47 @@ def test_walk_forward_cannot_take_a_rate_per_asset_that_run_backtest_takes(
         walk_forward(rb.strategies(ours.config)["eq_rp"], usd[1:, cols], cost_bps=rates)  # type: ignore[arg-type]
 
 
-def test_cash_on_an_unfunded_sleeve_is_left_out(
+def test_cash_on_an_unfunded_sleeve_is_earned_by_run_backtest(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any
 ) -> None:
     ref = legacy["sleeves"]["fx_carry"]
-    bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, cost_bps=0.0).backtest)[-1]
+    book = rb.sleeve_book(ours, "fx_carry", rb.run_sleeve(ours, "fx_carry", usd))
     assert ref["pnl"]["cash"].sum() == pytest.approx(0.0984, abs=1e-4)
+    assert book.cash.sum() == pytest.approx(ref["pnl"]["cash"].sum(), abs=1e-9)
+    # the default run still leaves cash out: the keywords are off unless asked for
+    bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, cost_bps=0.0).backtest)[-1]
     assert ref["nav"][-1] - bare > 0.10
 
 
-def test_cash_as_an_asset_column_drifts_away_from_the_collateral(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any
-) -> None:
-    ref = legacy["sleeves"]["fx_carry"]["nav"][-1]
-    with_cash = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, with_cash=True, cost_bps=0.0).backtest)
-    assert abs(with_cash[-1] / ref - 1.0) > 0.01
-
-
 @pytest.mark.parametrize("sleeve", PERIODIC)
-def test_the_firms_overlay_closes_the_gap_for_a_periodic_sleeve(
+def test_cash_financing_and_fees_meet_the_legacy_nav_for_a_periodic_sleeve(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
 ) -> None:
-    result = rb.run_sleeve(ours, sleeve, usd, cost_bps=0.0)
-    composite = rb.composite_nav(ours, sleeve, result)
-    assert abs(composite[-1] / legacy["sleeves"][sleeve]["nav"][-1] - 1.0) < 1e-4
+    book = rb.sleeve_book(ours, sleeve, rb.run_sleeve(ours, sleeve, usd))
+    assert abs(rb.nav(book)[-1] / legacy["sleeves"][sleeve]["nav"][-1] - 1.0) < 1e-4
+
+
+def test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+) -> None:
+    ref = legacy["sleeves"]["cmdty_trend"]
+    spec = ours.config["sleeve"]["cmdty_trend"]
+    cols = [ours.ids.index(i) for i in spec["universe"]]
+    book = np.asarray(ref["held"])  # the legacy book over each bar, after its tracking-error band
+    targets = np.vstack([book[1:], book[-1:]])  # decided at one close, held over the next
+    holding = [ours.config["fees"]["positioning_bps_per_year"][ours.asset_class[j]] for j in cols]
+    result = run_backtest(
+        np.cumprod(1.0 + usd[:, cols], axis=0),
+        targets,
+        cost_bps=0.0,
+        lag=0,
+        rebalance_on=np.ones(book.shape[0], dtype=bool),
+        holding_bps=np.array(holding, dtype=np.float64),
+        periods_per_year=252,
+    )
+    fee = -ref["pnl"]["positioning_fee"].sum()
+    assert result.holding_costs.sum() == pytest.approx(fee, abs=1e-9)
+    assert result.holding_costs.sum() == pytest.approx(0.0028, abs=5e-5)
 
 
 def test_a_tracking_error_band_cannot_be_expressed(
@@ -206,7 +223,7 @@ def test_a_tracking_error_band_cannot_be_expressed(
     result = rb.run_sleeve(ours, "cmdty_trend", usd, cost_bps=0.0)
     assert ref["rebalances"] == 285
     assert int((result.backtest.turnover > 0).sum()) > 380
-    composite = rb.composite_nav(ours, "cmdty_trend", result)
+    composite = rb.nav(rb.sleeve_book(ours, "cmdty_trend", result))
     assert composite[-1] / ref["nav"][-1] - 1.0 > 0.005
 
 
