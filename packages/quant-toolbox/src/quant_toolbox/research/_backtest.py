@@ -305,9 +305,11 @@ def prices_from_returns(returns: FloatArray) -> FloatArray:
 def cost_drag(result: BacktestResult, periods_per_year: int) -> CostDrag:
     """Gross and net annualised mean return, cost drag, turnover, and the break-even cost.
 
-    The break-even cost is ``mean(gross) / mean(turnover)`` in basis points: the one rate per
-    unit of one-way turnover that would take the mean net return to zero. It and the cost per
-    unit of turnover are NaN without turnover. Bar 0, before any trade, is included.
+    Cost drag is gross minus net, so it includes holding costs when `run_backtest` charged them,
+    and so does the cost per unit of turnover derived from it. The break-even cost is
+    ``mean(gross) / mean(turnover)`` in basis points: the one rate per unit of one-way turnover
+    that would take the mean net return to zero. It and the cost per unit of turnover are NaN
+    without turnover. Bar 0, before any trade, is included.
     """
     check_periods(periods_per_year)
     gross = float(np.mean(result.gross)) if result.gross.size else math.nan
