@@ -1,7 +1,7 @@
 # 1.1.0's first customer: Brackwater rebuilds its multi-asset model
 
-Status: proposed on 2026-12-22. Owner decisions are listed at the end. This plan does not authorize a release,
-a version bump, or any change to qaos itself.
+Status: proposed on 2026-12-22. 1.1.0 and its packs are released (owner decision 4, taken); decisions 1–3 at
+the end are open. This plan does not authorize a release, a version bump, or any change to qaos itself.
 
 ## Why
 
@@ -22,8 +22,9 @@ into any file.
 
 ## Rules for the round
 
-1. **The customer installs only the tag.** `quant-agent-os @ git+https://github.com/yuxuzi/quant-agent-os@v1.1.0`,
-   pinned in `uv.lock`. It never imports qaos from a checkout or uses an unreleased fix.
+1. **The customer installs only what is released.** `quant-agent-os @ git+https://github.com/yuxuzi/quant-agent-os@v1.1.0`,
+   pinned in `uv.lock`, and the packs as qaos bundles them or as the hub lists them. It never imports qaos from a
+   checkout or uses an unreleased fix.
 2. **qaos does not change during the round.** A gap becomes a finding (`BA-NN`), and the firm works around it in
    its own code, counting the lines. Fixes are planned for 1.1.x or 1.2 after the round.
 3. **Firm code lives outside the qaos repository**, in a local repository `../brackwater-firm` that is never
@@ -59,7 +60,7 @@ tested against it.
 | Phase | User's step | What is done | Exit criteria |
 | --- | --- | --- | --- |
 | 0. Grow the legacy oracle | (4) | Extend `brackwater_msp` toward the real model's scope: a TOML portfolio specification with strategy *expressions* (the `eval` a rebuild removes), nested portfolios, AM/PM fixing, trading lag, positioning and turnover fees on traded notional, expected carry, an Excel report, and a trading worksheet. Save reference runs | The legacy model runs end to end from configuration in under a minute; reference outputs saved with their seed and configuration hash |
-| 1. Install as a customer | 1 | `uv tool install` the tag; `uv init` the workspace; generate each project with `qaos app new`, defaults first, and record every question and every hand edit | Each generated project's own tests pass untouched; time from an empty folder to green recorded |
+| 1. Install as a customer | 1 | `uv tool install` the tag; `uv init` the workspace; generate each project with `qaos app new`, defaults first, and record every question and every hand edit. Generate one project a second way, from its hub listing (`pytemplate-uv create -h yuxuzi/<pack>@<tag>`), and compare the two | Each generated project's own tests pass untouched; the two ways give the same files; time from an empty folder to green recorded |
 | 2. Mocked data | 4 | The warehouse writes vendor-shaped files: prices with one market's holidays and late corrections, FX fixings at two times of day, cash rates, instrument metadata, fees. Map them to the standard tables; write data-quality rules for each delivery | `validate` and the quality rules pass on the clean seed and catch each planted defect (stale close, missing holiday fill, wrong currency, revised history) |
 | 3. Firm code | 2 | `bw-analytics`: the 52 and 252 / 5 conventions, the blended and shrunk covariance, Euler and Carino-linked attribution, look-through. `bw-strategies`: FX carry, commodity trend with a tracking-error band (`History.drifted`), equity momentum, each a `Strategy` in the `Store`. `bw-sim`: sleeves with cash, financing, and holding costs; the nested total; the pipeline as plain firm code | Every legacy `eval` expression has a reviewed, versioned `Strategy`; firm lines counted per gap they work around |
 | 4. Tests | 3 | Known-answer tests for each convention and metric; contract tests (`assert_strategy_contract`); parity tests against `reference/` per step; a look-ahead test on every strategy; `check_app` on each served app | `uv run pytest`, ruff, and strict mypy clean in every project |
@@ -77,10 +78,29 @@ These are expectations to test, not results:
   whether a strategy store can hold a strategy that reads FX and carry data besides returns (builders); whether
   `firm-server` serves two firm apps with no name clash; how a TOML configuration becomes reviewed strategies;
   Excel output, which qaos does not write; and AM/PM timing, which the standard tables have no column for.
-- **Release state:** the `v1.1.0` tag installs and its bundled packs are 1.1.0 (checked on 2026-12-22). The
-  GitHub release is not created, and the mirrors and hub still list the 1.0.x packs (`quant-strategies` v1.0.2;
-  no `agent-tool` mirror). A customer who finds packs on the hub gets the old ones. This is step 9 of
-  [1.1's plan](release-1.1.md), and should land before a real firm is pointed at 1.1.0.
+## What the customer installs
+
+Released on 2026-12-22, before phase 1:
+
+| What | Version | Where |
+| --- | --- | --- |
+| quant-agent-os and quant-toolbox | 1.1.0 | the [`v1.1.0` GitHub release](https://github.com/yuxuzi/quant-agent-os/releases/tag/v1.1.0) (two wheels, two sdists), installed from the tag |
+| agent-tool (with `firm-server`) | 2.0.0 | bundled, and the `yuxuzi/quant-agent-tool` mirror |
+| quant-apps | 3.0.1 | bundled from the next release; the `yuxuzi/quant-apps` mirror |
+| quant-baseline | 5.0.0 | bundled, and the `yuxuzi/quant-baseline` mirror |
+| quant-data | 1.0.1 | bundled, and the `yuxuzi/quant-data` mirror |
+| quant-strategies | 2.0.0 | bundled, and the `yuxuzi/quant-strategies` mirror |
+
+Every profile of the five mirrors passed the hub's lifecycle check, and the mirrors are listed by one hub pull
+request (pytemplate-hub #58). A clean-home install of the tag gives `qaos 1.1.0`, and `qaos app new strategy-store`
+passes its five checks.
+
+The release itself found one gap, before any firm code was written. **The `v1.1.0` tag bundles quant-apps 3.0.0,
+whose strategy-backtest project fails its own `ruff check`** (imports out of order). The hub check of the 3.0.0
+mirror caught it; the [releasing guide](../releasing.md) runs that check before the tag, and this time it ran
+after. 3.0.1 fixes it (#256, with a test that lints every generated application), so the hub lists 3.0.1 and not
+3.0.0. A firm that generates strategy-backtest from the 1.1.0 install gets 3.0.0 and runs
+`uv run ruff check --fix .` once; the round records this as its first finding, BA-01, and phase 1 checks it.
 
 ## Owner decisions
 
@@ -91,5 +111,5 @@ These are expectations to test, not results:
    component the real model has. A larger oracle costs time without finding new kinds of gaps.
 3. **Workers.** Recommend phases 0 and 2 by one worker, then phases 1, 3, and 4 by one worker, with me reviewing
    each phase. Phase 5 and the report are mine.
-4. **The release first?** Recommend finishing the 1.1.0 GitHub release, mirrors, and hub listing before phase 1,
-   so the round measures what a customer would actually find.
+4. **The release first.** Taken on 2026-12-22: the 1.1.0 GitHub release, mirrors, and hub listing were finished
+   before phase 1 (see [What the customer installs](#what-the-customer-installs)).
