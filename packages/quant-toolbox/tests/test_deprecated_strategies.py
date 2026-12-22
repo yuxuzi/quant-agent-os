@@ -14,7 +14,7 @@ import sys
 import numpy as np
 
 from quant_toolbox import testing
-from quant_toolbox.strategies import target_weights
+from quant_toolbox.strategies import target_weights, walk_forward
 from quant_toolbox.strategies.examples import EQUAL_WEIGHT
 
 
@@ -42,3 +42,14 @@ def test_the_copys_equal_weight_gives_one_over_n_at_the_last_bar() -> None:
 
 def test_the_copys_contract_check_still_runs() -> None:
     testing.assert_strategy_contract(EQUAL_WEIGHT)
+
+
+def test_the_copys_walk_forward_takes_a_rate_per_asset_as_run_backtest_does() -> None:
+    # A bug fix only (1.1.0): the conventions text formatted the array and raised a TypeError.
+    returns = np.full((30, 3), 0.001)
+    rates = np.array([2.0, 5.0, 11.0])
+
+    result = walk_forward(EQUAL_WEIGHT, returns, cost_bps=rates)
+
+    assert "a rate per asset" in result.conventions["trade"]
+    assert result.backtest.costs.shape == (31,)

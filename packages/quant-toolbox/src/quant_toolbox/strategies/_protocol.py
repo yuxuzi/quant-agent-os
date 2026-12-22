@@ -452,8 +452,9 @@ def walk_forward(
     conventions = {
         "strategy": strategy.convention,
         "signal": "known at the close of bar t, from returns up to and including t",
-        "trade": f"lag {lag} bar(s) after the decision, at the close, cost {rate:g} bps "
-        "per unit of turnover",
+        "trade": f"lag {lag} bar(s) after the decision, at the close, cost "
+        + (f"{rate:g} bps" if np.ndim(rate) == 0 else "a rate per asset (bps)")
+        + " per unit of turnover",
         "rebalance": "every bar" if bool(flags.all()) else "the flagged bars; drift between them",
     }
     return StrategyResult(
