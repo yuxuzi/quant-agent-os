@@ -5,6 +5,8 @@ recommendations of decisions 2 (the cost basis is wording only) and 3 (drift wit
 It is step 9b of [1.1's plan](release-1.1.md). It does not authorize a release; the 1.1.0 tag waits for the
 owner's word.
 
+Done on 2026-12-22 for 1.1.0 (see [1.1's plan](release-1.1.md#where-11-stands-2026-12-19)).
+
 ## Why
 
 A firm's multi-asset research and simulation model (market and FX data, covariance estimates,

@@ -6,6 +6,8 @@ Status: accepted on 2026-12-21. The owner took [decision 0044](../decisions/0044
 below as recommended; the owner may change them before the steps they touch. This plan does not authorize a
 release; the tag waits for the owner's word.
 
+Done on 2026-12-22 for 1.1.0 (see [1.1's plan](release-1.1.md#where-11-stands-2026-12-19)).
+
 ## Why
 
 qaos is deployed in a firm's own facilities, and the firm changes what it was given. Decision 0044 draws the

@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-19
+## [1.1.0] - 2026-12-22
 
 ### For firms
 
@@ -21,7 +21,9 @@ What a firm with qaos deployed needs to know before it upgrades from 1.0.x ([dec
   `quant-baseline` 5.0.0 change what *new* projects get (generated tools register with `FirmApp` and export
   `app`; a strategy store's serving is the platform's `strategy_store`). A project you already generated is not
   changed; each entry below says how to move one by hand, if you want to.
-- **New:** `agent-tool/firm-server` generates the firm's one server that lists its apps.
+- **New:** `agent-tool/firm-server` generates the firm's one server that lists its apps. An application's app reads its own
+  `config.toml` from the working directory, or the file its `<PACKAGE>_CONFIG` variable names: set that variable
+  for the server's process when it lists an application.
 
 ### Added
 
@@ -177,17 +179,34 @@ What a firm with qaos deployed needs to know before it upgrades from 1.0.x ([dec
   pinned in `pyproject.toml` the way the `serve` component pins it, with or without `serve`, which keeps only `server.py`
   and its test. The firm's files are `strategies/`, `store.py`, `data/`, `STRATEGIES.md`, and `tests/`; `AGENTS.md`
   and `LIMITATIONS.md` say which behaviour is quant-agent-os's.
-  **To move a 1.x store to 2.0.0** (its own edits stay): add `"quant-agent-os"` to the dependencies and the sources of
-  `pyproject.toml` (copy the lines from the 2.0.0 file); replace `<package>/server.py` and `<package>/cli.py` with the
-  2.0.0 files; in `<package>/store.py`, keep the strategy imports, the `STORE` entries, and the `BUILDERS` entries, and
-  build `STORE` as `Store((...), builders=BUILDERS)` from `quant_strategies`; delete `<package>/backtest.py`,
-  `tests/test_backtest.py`, and `tests/test_server.py` and copy in the 2.0.0 files of those two tests; then run
-  `uv run pytest`, `uv run ruff check .`, and `uv run mypy <package> tests`. The rest of a 1.x project already works
-  with 2.0.0's Quant Toolbox. **The strategy modules** (`<package>/strategies/*.py`) may keep importing
-  `quant_toolbox.strategies` until 2.0: the store takes a Quant Toolbox `Strategy` with a DeprecationWarning and
-  converts it, with the same numbers. To move them, change each module's import to `quant_strategies` (the same
-  names: `Strategy`, `History`, `Limits`, `StrategyError`); nothing else in them changes. Quant Toolbox's copy
-  is refused by a store in 2.0.
+  **You do not have to move a 1.x store.** It passes its own tests on 1.1.0 with only the pin changed (the
+  1.1.0 upgrade drill: 25 of 25 stores, five with a firm's own edits). **To move one to 2.0.0** anyway, keeping its
+  own edits, in this order:
+  1. In `pyproject.toml`, if the store was generated without the `serve` component, add `"quant-agent-os"` to the
+     dependencies and the sources (copy the lines from the 2.0.0 file); with `serve` it is there already.
+  2. In `<package>/store.py`, keep the strategy imports and the entries of `STORE` and `BUILDERS`, move `BUILDERS`
+     above `STORE` (1.x defines it after, and the new `STORE` reads it), and build
+     `STORE = Store((...), builders=BUILDERS)` from `quant_strategies`. Delete the
+     `from quant_toolbox.strategies import Strategy` import and the `STORE: tuple[Strategy, ...]` annotation, which
+     the new line does not need.
+  3. Replace `<package>/server.py` with the 2.0.0 file, then add back below `app = strategy_store(STORE)` any
+     function you exposed yourself, as `app.expose(...)`, with the imports it uses. The app is now called `app`, not 1.x's `store`: change
+     your firm server's import (`from <package>.server import app as strategies`), or add `store = app`.
+  4. Replace `<package>/cli.py` and `<package>/card.py` with the 2.0.0 files; delete `<package>/backtest.py`; replace
+     `tests/test_backtest.py` and `tests/test_server.py` with the 2.0.0 files, and in the new `test_server.py` add
+     each function you exposed yourself to `TOOLS` and give it an example call (`check_app` asks for one). `tests/test_contract.py`
+     and `tests/test_known_answers.py` changed in 2.0.0 too; the 1.x files still pass, so replacing them is optional.
+  5. Rewrite `STRATEGIES.md` with the project's own command, `uv run <project-name> strategies card` (for example
+     `uv run acme-strat strategies card`; its test compares the card with the store). Then run
+     `uv run ruff check --fix .` (it sorts the imports step 2 changed), `uv run pytest`, and
+     `uv run mypy <package> tests`. A 1.0.9 store's own `ruff` and `mypy` already failed on its
+     `tests/test_backtest.py` (two long lines and a private import, a defect of the 1.0.9 pack, finding U-110-07);
+     the 2.0.0 files fix it.
+
+  **The strategy modules** (`<package>/strategies/*.py`) may keep importing `quant_toolbox.strategies` until 2.0:
+  the store takes a Quant Toolbox `Strategy` with a DeprecationWarning and converts it, with the same numbers. To
+  move them, change each module's import to `quant_strategies` (the same names: `Strategy`, `History`, `Limits`,
+  `StrategyError`); nothing else in them changes. Quant Toolbox's copy is refused by a store in 2.0.
 
 ### Deprecated
 
