@@ -118,9 +118,15 @@ the installed package, behind the surfaces decision 0035 promises, and reaches t
 - **Quant Strategies is a product, `src/quant_strategies`,** beside Quant Analytics: `Store` (the firm's list,
   finding a strategy by name, its weights at the last bar, the walk-forward run, rebalance codes, missing-value
   warnings, summaries) and `strategy_store`. It joins the promised modules of decision 0035 and the public API
-  lock in 1.1.0, a minor release. Quant Toolbox keeps only building blocks: the protocol (`Strategy`, `Limits`,
-  `walk_forward`, `target_weights`) stays there unchanged, and a store is not a building block (the owner's
-  ruling of 2026-12-21). The import rules gain one line: Quant Strategies may import Quant Toolbox.
+  lock in 1.1.0, a minor release. Quant Toolbox keeps only building blocks (the owner's rulings of 2026-12-21): the
+  store is not one, and neither is the protocol. So the protocol (`Strategy`, `Limits`, `History`,
+  `StrategyResult`, `walk_forward`, `target_weights`), its three examples, and `assert_strategy_contract` move to
+  Quant Strategies too, amending [decision 0043](0043-a-strategy-protocol.md). `quant_toolbox.strategies` and
+  `quant_toolbox.testing.assert_strategy_contract` stay as a frozen, deprecated copy, because 1.0.9 projects
+  import them and decision 0035 removes a released name only in a major release; they are removed in 2.0. The
+  copy is a copy, not an alias, since Quant Toolbox imports nothing of qaos; the ledger accepts a
+  `StrategyResult` from either. The `strategy-backtest` application, whose rule is a `Strategy`, now depends on
+  `quant-agent-os` too. The import rules gain one line: Quant Strategies may import Quant Toolbox.
 - **A store now depends on `quant-agent-os`,** not on Quant Toolbox alone, even when it is not served: its
   `store.py` builds a `quant_strategies.Store`. So a store imports source-available code
   ([decision 0019](0019-business-source-license.md)), where a 1.x store without the `serve` component ran on
