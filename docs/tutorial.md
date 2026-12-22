@@ -496,9 +496,9 @@ calculation. A coding assistant such as Claude Code reads `AGENTS.md`, which inc
 ## Lab 5: Make it usable by an AI client
 
 **Goal:** give your application's tools to an AI client, under the platform's keys, access rules,
-and audit. The `agent-tools` component already wrote `desk_risk/tools.py`: two tools,
-`check_risk_limits` and `risk_report`, which read the application's own files and take no
-arguments. A small server of your own names what it serves.
+and audit. The `agent-tools` component already wrote `desk_risk/server.py`: an `app`, a `FirmApp`,
+with two tools, `check_risk_limits` and `risk_report`, which read the application's own files and
+take no arguments. A small server of your own names what it serves.
 
 Labs 5 to 7 use two terminals:
 
@@ -517,23 +517,17 @@ cat > serve.py <<'EOF'
 
 from quant_agent_os.config import get_settings
 from quant_agent_os.data import DirectoryDatasetStore
-from quant_agent_os.registration import FirmApp, Series
+from quant_agent_os.registration import Series
 from quant_platform import serve_apps
 from quant_toolbox.performance import max_drawdown
 
-from desk_risk.tools import registry
+from desk_risk.server import app  # the app the template generated, with its two tools
 
-risk = FirmApp(
-    "risk",
-    instructions="check_risk_limits checks our book against the firm's limits, and risk_report "
-    "gives its exposures, risk, and stress. Report the figures as computed.",
-)
-risk.include(registry())  # the tools the template generated
-risk.expose(max_drawdown, returns=Series, convention="Compounded wealth, peak to trough")
+app.expose(max_drawdown, returns=Series, convention="Compounded wealth, peak to trough")
 
 if __name__ == "__main__":
     datasets = DirectoryDatasetStore(get_settings().datasets_dir)  # what `qaos data add` added
-    serve_apps([risk], datasets=datasets, port=8765)
+    serve_apps([app], datasets=datasets, port=8765)
 EOF
 ```
 
@@ -543,8 +537,8 @@ the `server` and `analytics` extras to that same dependency, so nothing comes fr
 the `qaos` command in the application's environment, so from here `uv run qaos` works in
 `$TUT/work/desk-risk` too.
 
-`serve.py` is the whole integration. There are two ways to add a tool:
-- **`include`** adds ready-made tools, such as the generated ones.
+`serve.py` is the whole integration. The application's own `app` comes with the generated tools, and
+you add more to it:
 - **`expose`** turns a function you already have into a tool. `max_drawdown` is an ordinary
   function from Quant Toolbox, the library the application computes with, unchanged. Its input schema comes from its type
   hints and its description from its docstring. `returns=Series` says the caller passes a dataset

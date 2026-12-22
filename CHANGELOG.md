@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [1.1.0] - 2026-12-19
 
+### For firms
+
+What a firm with qaos deployed needs to know before it upgrades from 1.0.x ([decision 0044](docs/decisions/0044-what-a-firm-owns.md)):
+
+- **Nothing you own has to change.** Your server, your tools, your files, and the projects you generated keep
+  working on 1.1.0: bump the pin in `uv.lock`, run each project's tests, and ship.
+- **Deprecated, removed in 2.0:** the strategy protocol moved from `quant_toolbox.strategies` (and
+  `quant_toolbox.testing.assert_strategy_contract`) to [Quant Strategies](docs/products/quant-strategies.md),
+  `quant_strategies`. The old imports still work, with a `DeprecationWarning`; move them when convenient.
+- **New starting points, not updates:** `quant-strategies` 2.0.0, `agent-tool` 2.0.0, `quant-apps` 3.0.0, and
+  `quant-baseline` 5.0.0 change what *new* projects get (generated tools register with `FirmApp` and export
+  `app`; a strategy store's serving is the platform's `strategy_store`). A project you already generated is not
+  changed; each entry below says how to move one by hand, if you want to.
+- **New:** `agent-tool/firm-server` generates the firm's one server that lists its apps.
+
 ### Added
 
 - **A strategy can hold its drifted book, and `walk_forward` takes cash, financing, and holding costs** (1.1

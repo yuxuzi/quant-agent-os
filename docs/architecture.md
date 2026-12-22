@@ -283,20 +283,22 @@ Known-answer tests pin the conventions ([Quant Analytics](products/quant-analyti
 
 One word, one shape ([decision 0043](decisions/0043-a-strategy-protocol.md)). A **strategy** is code: a rule
 from the history up to a bar to target weights, with a name, version, parameters, limits, and convention
-(`quant_toolbox.strategies.Strategy`). The other steps are named for what they are:
+(`quant_strategies.Strategy`; from 1.1.0 the protocol is the Quant Strategies product's, and
+`quant_toolbox.strategies` is a deprecated copy until 2.0, [decision 0044](decisions/0044-what-a-firm-owns.md)). The other steps are named for what they are:
 
 ```text
 specification ──▶ strategy ──────────▶ store ─────────────▶ candidate ──────────▶ study
 Quant Research    a rule + its limits    a firm's list,      one strategy at one    contract, gate,
-(cited text)      (Quant Toolbox, or     tested and served   set of params, by      one-use holdout
-                  the firm's code)       (quant-strategies)  spec_hash (ledger)     (1.1)
+(cited text)      (Quant Strategies'     (quant_strategies.  set of params, by      one-use holdout
+                  examples, or the       Store, served by    spec_hash (ledger)     (1.1)
+                  firm's code)           strategy_store)
 ```
 
 - **One identity.** A candidate is the hash of `{"name", "version", "params"}`. The served `run_backtest` is the
   built-in strategy "signal to quantile weights" under the same hash, so a study counts a firm's strategy and a
   served backtest alike.
 - **One look-ahead rule, by structure.** A rule never receives a later bar, and trades lag decisions by at least
-  one bar; a study also confines its calls to the in-sample window. `testing.assert_strategy_contract` checks
+  one bar; a study also confines its calls to the in-sample window. `quant_strategies.testing.assert_strategy_contract` checks
   what structure cannot.
 - **Limits refuse, never clip.** A breach names its bar, asset, and limit.
 - **Into a study through the ledger** (1.1): a tool registered with `FirmApp.expose` that returns a

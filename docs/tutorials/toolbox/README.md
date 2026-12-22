@@ -1010,6 +1010,6 @@ Chapters 1 to 7 were run end to end on Quant Toolbox 1.0.3 on 2026-12-06, and ch
 before 1.1 on 2026-12-10. Chapter 8 needs a clone at main (or 1.1, once tagged): 1.0.4 has
 `qf.explore` but not `qf.check` or `qf.fix`. Chapter 9 needs `qf.compare` and `Rules.compare`, which
 the compare plan's step C4 adds; it was run on that branch on 2026-12-13. Chapter 10 needs
-`quant_toolbox.strategies`, which the 1.0.9 plan's step S1 adds; it was run on that branch on 2026-12-15, and its sector-cap section is checked the same way.
+the strategy protocol, which the 1.0.9 plan's step S1 added to Quant Toolbox; it was run on that branch on 2026-12-15, and its sector-cap section is checked the same way. From 1.1.0 the protocol is Quant Strategies' (`quant_strategies`), so the chapter imports it from there and needs `quant-agent-os`, not Quant Toolbox alone.
 `tests/integration/test_toolbox_tutorial.py` runs each script and checks that every line of output
 quoted here is still printed.

@@ -2,7 +2,7 @@
 # # Chapter 10: a strategy written as a rule, checked, and run walk-forward
 #
 # A strategy is a plain function from the history up to a bar to target weights, with its name,
-# version, parameters, warmup, and limits stated. Quant Toolbox gives the rule a history cut at
+# version, parameters, warmup, and limits stated. Quant Strategies gives the rule a history cut at
 # the bar it is called on, so it cannot read later data; runs it at each rebalance; holds the
 # weights until the next; and checks them against the limits. Run it as a script from the
 # repository root (see docs/tutorials/toolbox/README.md), or open it in VS Code or Jupyter, where
@@ -18,7 +18,7 @@ from __future__ import annotations
 import numpy as np
 import numpy.typing as npt
 
-from quant_toolbox.strategies import (
+from quant_strategies import (
     History,
     Limits,
     Strategy,
@@ -26,7 +26,7 @@ from quant_toolbox.strategies import (
     target_weights,
     walk_forward,
 )
-from quant_toolbox.testing import assert_strategy_contract
+from quant_strategies.testing import assert_strategy_contract
 
 FloatArray = npt.NDArray[np.float64]
 
