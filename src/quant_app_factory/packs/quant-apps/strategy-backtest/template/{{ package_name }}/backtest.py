@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from quant_strategies import walk_forward
 from quant_toolbox.data import (
     FloatArray,
     Panel,
@@ -37,7 +38,6 @@ from quant_toolbox.research import (
     rolling_betas,
     run_backtest,
 )
-from quant_strategies import walk_forward
 
 from . import config, signals
 from .firm.loaders import LOADERS

@@ -151,6 +151,22 @@ def test_a_long_description_wraps_and_the_project_still_lints(tmp_path: Path) ->
         assert done.returncode == 0, done.stdout + done.stderr
 
 
+@pytest.mark.parametrize("profile", EVERY_APP)
+def test_every_application_lints_as_generated(tmp_path: Path, profile: str) -> None:
+    """The hub's lifecycle runs ruff on each profile; quant-apps 3.0.0 failed it on import order."""
+    project = _render(tmp_path, profile)
+
+    for command in (["check", "."], ["format", "--check", "."]):
+        done = subprocess.run(
+            [sys.executable, "-m", "ruff", *command],
+            cwd=project,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
 def test_source_names_where_the_project_installs_quant_agent_os_from(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

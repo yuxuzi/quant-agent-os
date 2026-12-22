@@ -42,8 +42,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from quant_toolbox.data import FloatArray
 from quant_strategies import Strategy
+from quant_toolbox.data import FloatArray
 
 RULES: dict[str, Callable[[FloatArray, FloatArray, Any], FloatArray]] = {}
 STRATEGIES: dict[str, Strategy] = {}
