@@ -18,7 +18,14 @@ trading cost.
 
 Costs: ``cost_bps`` is charged per unit of one-way turnover, on actual trades, either one rate
 for every asset or one rate per asset. ``costs[t]`` is the charge over bar t as a fraction of the
-book, so ``net = gross - costs``. `cost_drag` summarizes what costs take from a backtest.
+book. `cost_drag` summarizes what costs take from a backtest.
+
+Cash and financing: with ``cash_return``, the balance the book does not hold in its ``funded``
+assets (one minus their weight) earns that return over each bar, and a negative balance also pays
+``financing_spread``. Cash is part of ``gross`` and is reported on its own as ``cash``, so the book
+drifts by the total return, cash included. Holding cost: with ``holding_bps``, each asset's
+gross position is charged a rate per year, accrued per bar as ``1 / periods_per_year`` of it, and
+reported as ``holding_costs``. So ``net = gross - costs - holding_costs``.
 
 Splits: `walk_forward_splits` gives rolling train and test ranges, and `purged_kfold_splits`
 contiguous test folds with every other bar as training (López de Prado, 2018, ch. 7). ``purge``
@@ -54,7 +61,13 @@ _PERIODS = ("W", "M", "Q", "Y")
 @dataclass(frozen=True)
 class BacktestResult:
     """Per-bar results of a backtest; ``held[t]`` is the book over bar t, as weights of its value
-    at the start of the bar."""
+    at the start of the bar.
+
+    ``gross`` includes ``cash``, the return the unfunded balance earns (zero unless
+    `run_backtest` got ``cash_return``). ``costs`` are the trading costs and ``holding_costs`` the
+    holding costs, both as fractions of the book; ``net = gross - costs - holding_costs``. Each
+    cost is per bar, and a per-cost array is zero when that cost is off.
+    """
 
     gross: FloatArray
     net: FloatArray
@@ -62,6 +75,8 @@ class BacktestResult:
     held: FloatArray
     forced_exits: FloatArray
     costs: FloatArray = field(default_factory=lambda: np.zeros(0))  # charged per bar, of the book
+    cash: FloatArray = field(default_factory=lambda: np.zeros(0))  # cash return, in gross
+    holding_costs: FloatArray = field(default_factory=lambda: np.zeros(0))  # per bar, of the book
 
 
 @dataclass(frozen=True)
@@ -88,15 +103,33 @@ def run_backtest(
     rebalance_every: int = 1,
     delisting_return: float | FloatArray = DELISTING_RETURN,
     rebalance_on: BoolArray | None = None,
+    cash_return: float | FloatArray | None = None,
+    funded: BoolArray | None = None,
+    financing_spread: float = 0.0,
+    holding_bps: float | FloatArray | None = None,
+    periods_per_year: int | None = None,
 ) -> BacktestResult:
     """Return per-bar gross and net returns, turnover, the weights held, and forced exits.
 
-    ``cost_bps`` is charged per unit of one-way turnover, on actual trades: one rate, or an
-    array with one rate per asset. A negative rate is a rebate, such as a maker rebate, and adds
-    to the net return. ``delisting_return`` is likewise one return or one per asset
+    ``cost_bps`` is charged per unit of one-way turnover (half the sum of absolute trades), on
+    actual trades: one rate, or an array with one rate per asset. A fee per traded notional is
+    twice this rate. A negative rate is a rebate, such as a maker rebate, and adds to the net
+    return. ``delisting_return`` is likewise one return or one per asset
     (see `quant_toolbox.performance.bar_returns`). ``rebalance_on``, one flag per bar, marks the
     closes that also rebalance; it replaces ``rebalance_every``, which must then stay 1. The first
     close with a position always trades.
+
+    ``cash_return`` is the return the unfunded balance earns per bar: one rate, or one per bar
+    (row 0 is unused). The unfunded balance is one minus the weight of the ``funded`` assets (one
+    boolean per asset; all assets when None), so a book of unfunded assets holds cash. A negative
+    balance also pays ``financing_spread``, per bar, as its rate is added to ``cash_return``.
+    These keywords are off by default, and passing ``funded`` or ``financing_spread`` without
+    ``cash_return`` is an error.
+
+    ``holding_bps`` is a holding cost per year on the gross position, one rate or one per asset:
+    each bar charges ``|held| x holding_bps / 10_000 / periods_per_year``, so a year of bars
+    charges the rate once over its gross notional. ``periods_per_year`` is the bars a year (252
+    for daily bars, 52 for weekly, 12 for monthly) and is required with ``holding_bps``.
     """
     if np.ndim(weights) != 2 or np.shape(prices) != np.shape(weights):
         raise ValueError(
@@ -132,14 +165,18 @@ def run_backtest(
     if bad.size:
         where = f" (asset column {int(bad[0])})" if rates.ndim == 1 else ""
         raise ValueError(f"cost_bps must be a finite number of basis points{where}.")
+    bars, assets = int(weights.shape[0]), int(weights.shape[-1])
+    cash_rates, funded_mask = _cash_terms(cash_return, funded, financing_spread, bars, assets)
+    holding_per_bar = _holding_terms(holding_bps, periods_per_year, assets)
     asset_returns, exits = bar_returns(prices, delisting_return)
     priced = np.isfinite(prices)
     gone = np.cumsum(exits, axis=0) > 0  # delisted on or before this bar
-    bars, assets = int(weights.shape[0]), int(weights.shape[-1])
     held: FloatArray = np.zeros((bars, assets))
     gross: FloatArray = np.zeros(bars)
     traded: FloatArray = np.zeros(bars)
     charged: FloatArray = np.zeros(bars)  # per-asset rates: sum of |trade| * rate / 2, in bps
+    cash: FloatArray = np.zeros(bars)
+    holding: FloatArray = np.zeros(bars)
     drifted: FloatArray = np.zeros(assets)  # the book at the last close, before trading
     first: int | None = None
     for bar in range(1, bars):
@@ -158,17 +195,79 @@ def run_backtest(
         if rates.ndim == 1:
             charged[bar] = float(trades @ rates) / 2.0
         gross[bar] = float(held[bar] @ asset_returns[bar])
+        if cash_rates is not None:
+            unfunded = 1.0 - float(held[bar][funded_mask].sum())
+            rate = cash_rates[bar] + (financing_spread if unfunded < 0.0 else 0.0)
+            cash[bar] = unfunded * rate
+            gross[bar] += cash[bar]
+        if holding_per_bar is not None:
+            holding[bar] = float(np.abs(held[bar]) @ holding_per_bar)
         growth = 1.0 + gross[bar]
         if growth > 0.0:
             drifted = held[bar] * (1.0 + asset_returns[bar]) / growth
         else:  # the book lost everything
             drifted = np.zeros(assets)
     costs = traded * float(rates) / 10_000.0 if rates.ndim == 0 else charged / 10_000.0
-    net = gross - costs
+    net = gross - costs - holding
     forced = (exits & (held != 0.0)).sum(axis=1).astype(np.float64)
     return BacktestResult(
-        gross=gross, net=net, turnover=traded, held=held, forced_exits=forced, costs=costs
+        gross=gross,
+        net=net,
+        turnover=traded,
+        held=held,
+        forced_exits=forced,
+        costs=costs,
+        cash=cash,
+        holding_costs=holding,
     )
+
+
+def _cash_terms(
+    cash_return: float | FloatArray | None,
+    funded: BoolArray | None,
+    financing_spread: float,
+    bars: int,
+    assets: int,
+) -> tuple[FloatArray | None, BoolArray]:
+    """Check the cash keywords; return the rate per bar and the funded mask, or None when off."""
+    if cash_return is None:
+        if funded is not None or financing_spread != 0.0:
+            raise ValueError(
+                "funded and financing_spread need cash_return, the rate the unfunded balance "
+                "earns: give cash_return, or leave both out."
+            )
+        return None, np.ones(assets, dtype=bool)
+    rates = np.asarray(cash_return, dtype=np.float64)
+    if rates.ndim not in (0, 1) or (rates.ndim == 1 and rates.size != bars):
+        raise ValueError(f"cash_return must be one rate, or one rate per bar ({bars}).")
+    if not np.isfinite(rates).all() or not math.isfinite(financing_spread):
+        raise ValueError("cash_return and financing_spread must be finite rates.")
+    mask = np.ones(assets, dtype=bool) if funded is None else np.asarray(funded, dtype=bool)
+    if mask.shape != (assets,):
+        raise ValueError(f"funded needs one flag per asset ({assets}), got shape {mask.shape}.")
+    return np.broadcast_to(rates, (bars,)).astype(np.float64), mask
+
+
+def _holding_terms(
+    holding_bps: float | FloatArray | None, periods_per_year: int | None, assets: int
+) -> FloatArray | None:
+    """Check the holding keywords; return the rate per asset per bar, or None when off."""
+    if holding_bps is None:
+        if periods_per_year is not None:
+            raise ValueError("periods_per_year needs holding_bps: give both, or leave both out.")
+        return None
+    if periods_per_year is None:
+        raise ValueError(
+            "holding_bps is a rate per year: give periods_per_year, the bars a year "
+            "(252 for daily bars, 52 for weekly, 12 for monthly)."
+        )
+    check_periods(periods_per_year)
+    rates = np.asarray(holding_bps, dtype=np.float64)
+    if rates.ndim not in (0, 1) or (rates.ndim == 1 and rates.size != assets):
+        raise ValueError("holding_bps must be one rate, or one rate per asset (column of weights).")
+    if not np.isfinite(rates).all():
+        raise ValueError("holding_bps must be a finite number of basis points a year.")
+    return np.broadcast_to(rates, (assets,)).astype(np.float64) / 10_000.0 / periods_per_year
 
 
 def prices_from_returns(returns: FloatArray) -> FloatArray:
