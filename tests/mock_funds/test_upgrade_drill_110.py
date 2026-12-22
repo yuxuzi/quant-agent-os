@@ -694,23 +694,29 @@ def test_the_candidate_firm_server_lists_a_1_0_9_store_and_a_1_0_9_risk_monitor(
 
 
 MIGRATIONS = [
-    pytest.param("brackenridge", False, id="brackenridge-as-written"),
-    pytest.param("calloway", False, id="calloway-as-written"),
-    pytest.param("calloway", True, id="calloway-builders-first"),
+    pytest.param("brackenridge", id="brackenridge"),
+    pytest.param("calloway", id="calloway"),
 ]
 
 
-def _migrate(project: Path, reference: Path, *, builders_first: bool) -> list[str]:
-    """The 2.0.0 changelog's steps, as written. Returns the steps taken, for the record."""
-    steps: list[str] = []
-    pyproject = (project / "pyproject.toml").read_text("utf-8")
-    assert '"quant-agent-os"' in pyproject and "quant-agent-os = {" in pyproject
-    steps.append("pyproject: quant-agent-os already in dependencies and sources (1.0.9 store)")
-    shutil.copy(reference / PACKAGE / "server.py", project / PACKAGE / "server.py")
-    shutil.copy(reference / PACKAGE / "cli.py", project / PACKAGE / "cli.py")
-    steps.append("server.py and cli.py replaced with the 2.0.0 files")
+def _migrate(project: Path, reference: Path, firm_edit: str | None) -> list[str]:
+    """The 2.0.0 changelog's steps 1 to 5, in order, as the note now reads. Returns the steps taken.
 
+    Step 1 is a no-op for these stores (they carry the serve component, which already pins
+    quant-agent-os). The firm's own function on the 1.0.9 server (brackenridge's store_size) is
+    carried into app.expose(...) after the 2.0.0 server's `app`, per step 3.
+    """
+    steps: list[str] = ["1: pyproject already pins quant-agent-os (serve component)"]
     store = project / PACKAGE / "store.py"
+    server = project / PACKAGE / "server.py"
+    old_server = server.read_text("utf-8")
+    firm_block = ""
+    if firm_edit and "extra" in firm_edit:
+        start = old_server.index("@dataclass(frozen=True)\nclass StoreSize")
+        firm_block = old_server[start : old_server.index("__all__ = ")]
+        firm_block = firm_block.replace("store.expose(", "app.expose(")
+
+    # Step 2: BUILDERS above STORE, and STORE built as Store((...), builders=BUILDERS).
     text = store.read_text("utf-8")
     assert "from quant_toolbox.strategies import Strategy\n" in text
     text = text.replace(
@@ -722,48 +728,90 @@ def _migrate(project: Path, reference: Path, *, builders_first: bool) -> list[st
     text = text.replace(
         block.group(0), f"STORE = Store(\n    (\n{entries}    ),\n    builders=BUILDERS,\n)\n"
     )
-    steps.append("store.py: STORE built as Store((...), builders=BUILDERS)")
-    if builders_first:
-        line = "BUILDERS: Mapping[str, Builder] = {}\n"
-        assert text.count(line) == 1
-        text = text.replace(line, "").replace("STORE = Store(", line + "STORE = Store(")
-        steps.append("store.py: BUILDERS moved above STORE (the note does not say to; corrected)")
+    builders = "BUILDERS: Mapping[str, Builder] = {}\n"
+    assert text.count(builders) == 1
+    text = text.replace(builders, "").replace("STORE = Store(", builders + "STORE = Store(")
     store.write_text(text, "utf-8")
+    steps.append("2: store.py: BUILDERS above STORE; STORE = Store((...), builders=BUILDERS)")
 
+    # Step 3: server.py is the 2.0.0 file; the firm's exposed function goes back as app.expose.
+    shutil.copy(reference / PACKAGE / "server.py", server)
+    if firm_block:
+        text = server.read_text("utf-8")
+        text = "from dataclasses import dataclass\n\n" + text
+        text = text.replace(
+            "app = strategy_store(STORE)\n", "app = strategy_store(STORE)\n\n\n" + firm_block
+        )
+        server.write_text(text, "utf-8")
+        steps.append("3: server.py: the 2.0.0 file, with the firm's store_size as app.expose(...)")
+    else:
+        steps.append("3: server.py: the 2.0.0 file (no function of the firm's to add back)")
+
+    # Step 4: cli.py, backtest.py, and the two tests; the new test_server gets the example call.
+    shutil.copy(reference / PACKAGE / "cli.py", project / PACKAGE / "cli.py")
     (project / PACKAGE / "backtest.py").unlink()
     (project / "tests" / "test_backtest.py").unlink()
     (project / "tests" / "test_server.py").unlink()
     shutil.copy(reference / "tests" / "test_backtest.py", project / "tests" / "test_backtest.py")
     shutil.copy(reference / "tests" / "test_server.py", project / "tests" / "test_server.py")
-    steps.append("backtest.py deleted; tests/test_backtest.py and tests/test_server.py replaced")
+    if firm_block:
+        served = (project / "tests" / "test_server.py").read_text("utf-8")
+        assert served.count('"list_strategies": {},') == 1 and served.count("== 3") == 1
+        served = served.replace(
+            '"list_strategies": {},', '"list_strategies": {},\n        "store_size": {},'
+        )
+        served = served.replace("== 3", "== 4")
+        old_tools = 'TOOLS = {"list_strategies", "strategy_weights", "strategy_backtest"}'
+        assert served.count(old_tools) == 1, "the 2.0.0 test_server's TOOLS changed"
+        served = served.replace(
+            old_tools,
+            'TOOLS = {"list_strategies", "strategy_weights", "strategy_backtest", "store_size"}',
+        )
+        (project / "tests" / "test_server.py").write_text(served, "utf-8")
+    steps.append("4: cli.py, test_backtest.py, test_server.py replaced; backtest.py deleted")
     return steps
 
 
-@pytest.mark.parametrize(("slug", "builders_first"), MIGRATIONS)
+@pytest.mark.parametrize("slug", MIGRATIONS)
 def test_a_1_0_9_store_migrated_per_the_2_0_0_note_passes_its_tests(
     slug: str,
-    builders_first: bool,
     out: Path,
     v109: Path,
     store_template: Path,
     reference_200: Path,
 ) -> None:
-    """The changelog's move of a 1.x store to 2.0.0, done literally on a store at the candidate
-    pin, then its tests, ruff, and mypy. A failure is a finding about the note, not a fix here."""
+    """The 2.0.0 note's steps 1 to 5, in order, on a store at the candidate pin; then its tests,
+    the card, ruff, and mypy, as the note's step 5 names them. A failure is a finding, not a fix."""
     started = time.monotonic()
-    root = out / "migrations" / f"{slug}-{'builders-first' if builders_first else 'as-written'}"
+    root = out / "migrations" / slug
     project, _ = _build_store(store_template, slug, root, EDITS.get(slug))
     _bump_and_check(project, v109)
-    steps = _migrate(project, reference_200, builders_first=builders_first)
+    steps = _migrate(project, reference_200, EDITS.get(slug))
     synced = _uv(project, "sync", "--offline")
     assert synced.returncode == 0, _log(synced)
+    card = _uv(project, "run", "--offline", "acme-strat", "strategies", "card")
+    steps.append(f"5: uv run acme-strat strategies card -> rc {card.returncode}")
+    assert card.returncode == 0, "the card failed:\n" + _log(card)
+    imported = _uv(
+        project,
+        "run",
+        "--offline",
+        "python",
+        "-c",
+        "from acme_strat.server import app as strategies; print(strategies.name)",
+    )
+    steps.append(
+        f"firm server import 'from acme_strat.server import app' -> rc {imported.returncode}"
+    )
+    assert imported.returncode == 0 and imported.stdout.strip().endswith("strategies"), _log(
+        imported
+    )
     result = _uv(project, "run", "--offline", "pytest", "-q", "-p", "no:cacheprovider")
     _record(
         out,
         {
             "kind": "migration",
             "slug": slug,
-            "builders_first": builders_first,
             "steps": steps,
             "candidate_rc": result.returncode,
             "lint": _lint(project, PACKAGE),

@@ -19,3 +19,6 @@ Each run writes `results.jsonl` (one line per project) under `<folder>/<worker>/
 
 The census funds are the first 25 served clean funds of the 125-fund census in
 `examples/mock-funds/census` (the candidate's census scripts; the tag's `funds.toml` had 50 funds).
+
+The migration check (two stores) follows the 2.0.0 note's steps 1 to 5 in order, from the rewritten
+CHANGELOG.md entry, and then runs the migrated store's tests. Its lint is reported, not asserted.

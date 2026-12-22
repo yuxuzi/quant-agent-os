@@ -1,124 +1,121 @@
 # Findings: the 1.1.0 upgrade drill (U-110-NN)
 
-Drill: `tests/mock_funds/test_upgrade_drill_110.py`, run with `-n auto` on the candidate
-(`test/110-upgrade-drill`). Wall time of the clean run: 763 s (pytest's own count 12:40).
+Drill: `tests/mock_funds/test_upgrade_drill_110.py`, on the candidate (`test/110-upgrade-drill`, and
+`release/1.1.0-rc2` for the resolutions). The full clean run took 763 s of wall time (pytest's own
+count 12:40). The migration rerun, with the 2.0.0 note's steps 1 to 5, took 81 s for its three tests.
 
 ## Results
 
 | Project kind | Count | Control at 1.0.9 | Candidate, pin bumped only | Notes |
 | --- | --- | --- | --- | --- |
-| Strategy store (census funds, 5 with a firm edit) | 25 | 25 pass | 25 pass | all 25 served on their own returns; only `pyproject.toml` and `uv.lock` changed |
+| Strategy store (census funds; 5 with a firm edit) | 25 | 25 pass | 25 pass | all 25 served on their own returns; only `pyproject.toml` and `uv.lock` changed |
 | quant-apps `risk-monitor` (agent-tools) | 1 | pass | pass | only the pin changed |
 | quant-apps `strategy-backtest` (agent-tools) | 1 | pass | pass | only the pin changed |
-| Firm server (`agent-tool/firm-server`, candidate) listing a 1.0.9 store and the 1.0.9 risk monitor | 1 | n/a | pass | lists `desk_var`, `list_strategies`, `strategy_weights`, `strategy_backtest`, `store_size`, `risk_report`, `check_risk_limits` |
-| Migration to 2.0.0, as the note is written | 2 | n/a | fail (2) | U-110-01 |
-| Migration, builders moved above STORE | 1 | n/a | fail (1) | U-110-02 |
+| Firm server (candidate `agent-tool/firm-server`) listing a 1.0.9 store and the 1.0.9 risk monitor | 1 | n/a | pass | lists `desk_var`, `list_strategies`, `strategy_weights`, `strategy_backtest`, `store_size`, `risk_report`, `check_risk_limits` |
+| Migration to 2.0.0, as the note's steps 1 to 5 now read (brackenridge, calloway) | 2 | n/a | pass (2) | the first rerun failed twice; see U-110-12 and the rerun notes below |
 
-Totals of the clean run: 28 passed, 3 failed (the three migration tests). Every store and app
-test passed with only the pin changed. The DeprecationWarnings from `quant_toolbox.strategies` appear
-once per store (pytest's warnings summary); the two apps show none in their output (not investigated).
+Before the note's rewrite, the migration as written failed in the earlier clean run (3 failures, U-110-01
+and U-110-02). The rewritten note's steps 2, 3, and 5 fix those; step 4 still misses the test pin (U-110-12).
 
-## Findings
+## Resolutions by finding
 
-### U-110-01: the 2.0.0 note's `Store((...), builders=BUILDERS)` fails on import (note gap)
+### U-110-01: `Store((...), builders=BUILDERS)` fails on import (note gap)
 
-- **Fund.** brackenridge (as-written), calloway (as-written).
-- **Did.** Took the 1.0.9 store, replaced `server.py` and `cli.py`, deleted `backtest.py`, and replaced
-  the `STORE` tuple by `STORE = Store((...), builders=BUILDERS)` as the note says.
-- **Failed.** Every test errors at collection with
-  `acme_strat/store.py:33: builders=BUILDERS  NameError: name 'BUILDERS' is not defined`.
-  The 1.0.9 `store.py` defines `BUILDERS` after `STORE`. Candidate return code 2.
-- **Kind.** Note gap. The note does not say that `BUILDERS` must come above `STORE`.
+**Resolution.** The 1.1.0 note's step 2 now says to move `BUILDERS` above `STORE`. The migration follows it,
+and the migrated stores import and pass.
 
-### U-110-02: a migrated store's shipped card is stale, and the note does not mention the card (note gap)
+### U-110-02: the shipped `STRATEGIES.md` is stale after a migration (note gap)
 
-- **Fund.** calloway, with `BUILDERS` moved above `STORE` (the step the note leaves out, see U-110-01).
-- **Did.** Ran the migration and the tests.
-- **Failed.** `tests/test_cli.py::test_the_shipped_strategies_md_is_the_store_card`: the `STRATEGIES.md`
-  row for `calloway_equal` carried hash `46dfec51…`, and the store gives `7d8da9d2…739694ba`. Candidate
-  return code 1, one failure. Running `strategies card` (README step 5) regenerated `STRATEGIES.md`, and
-  then `tests/test_cli.py` and `tests/test_contract.py` passed (12 tests).
-- **Checked.** The spec hash is the same before and after conversion: `Store((strategy,))` gives the
-  same `spec_hash` as the Quant Toolbox strategy (both `7d8da9d2…739694ba`), so the hash is not changing
-  inside the platform.
-- **Kind.** Note gap: the note should say to regenerate `STRATEGIES.md` after moving a store. The drill's
-  migration path also did not run the card step after adoption, so the stale file is partly the drill's
-  omission; the store-level path does run it.
+**Resolution.** The note's step 5 now says to rewrite `STRATEGIES.md` with `strategies card`. The drill runs
+that step and both stores pass `test_the_shipped_strategies_md_is_the_store_card`.
 
-### U-110-03: replacing `server.py` drops the firm's own additions (note gap)
+### U-110-03: replacing `server.py` drops the firm's own function (note gap)
 
-- **Fund.** brackenridge. At 1.0.9 the firm exposed `store_size` on the store's `FirmApp` in `server.py`,
-  with `tests/test_firm.py` importing it.
-- **Did.** Ran the note's replacement of `server.py`. The migration run stopped earlier (U-110-01), so I
-  moved `BUILDERS` above `STORE` in a copy to reach this step.
-- **Failed.** `tests/test_firm.py` collection error: `ImportError: cannot import name 'store_size' from
-  'acme_strat.server'`.
-- **Kind.** Note gap. The note does not say where a firm's own functions go when `server.py` is replaced
-  (for example, into `store.py`, or exposed on the new `app`).
+**Resolution.** Step 3 now says to add the firm's function back below `app = strategy_store(STORE)` as
+`app.expose(...)`. The drill carries `store_size` that way, and `tests/test_firm.py` imports it again.
 
-### U-110-04: the 2.0.0 server exports `app`, not `store` (note gap, read from the file, not run)
+### U-110-04: the server's name changes from `store` to `app` (note gap)
 
-- The 1.0.9 store's `server.py` exports `store: FirmApp`. The 2.0.0 `server.py` exports `app = strategy_store(STORE)`
-  only. The note says "exports `app`" for new projects but does not say that a migrated store's name
-  changes, so a firm server that imports `store` (as this drill's firm server does) breaks on migration.
-  Not run: I did not migrate the firm server. The evidence is the 2.0.0 file's contents.
+**Resolution.** Step 3 names the import change (`from <package>.server import app as strategies`) and offers
+`store = app`. Checked: the migrated store's `from acme_strat.server import app` works and its name is `strategies`.
+The firm server in this drill still imports the 1.0.9 `store`, unchanged.
 
-### U-110-05: the note omits two test files that changed in 2.0.0 (note gap)
+### U-110-05: `test_contract.py` and `test_known_answers.py` changed in 2.0.0 (note gap)
 
-- `tests/test_contract.py` (imports from `quant_strategies`, iterates `STORE.strategies`) and
-  `tests/test_known_answers.py` differ between 1.0.9 and 2.0.0. The note names only `test_backtest.py` and
-  `test_server.py`. The 1.0.9 versions still ran (the deprecated imports work), so this did not fail a test.
+**Resolution.** The note now says the 1.x files still pass and replacing them is optional. The drill keeps
+the 1.0.9 copies, which pass after migration with a PytestRemovedIn10Warning only.
 
-### U-110-06: the note's dependency step is already done for these stores (note gap, minor)
+### U-110-06: the dependency step applies only without `serve` (note gap, minor)
 
-- The 1.0.9 stores carry the `serve` component (on by default), which already puts `quant-agent-os` in
-  `dependencies` and `sources`. The note says to add it without saying that a store generated without
-  `serve` is the case where it is needed. Not run for a store without `serve`.
+**Resolution.** Step 1 now says it applies only to a store generated without `serve`. These stores carry
+`serve`, and the drill records the step as already done.
 
-### U-110-07: a fresh 1.0.9 strategy-store fails its own ruff and mypy checks (platform bug, the pack; stopped, not fixed)
+### U-110-07: a 1.0.9 strategy store fails its own ruff and mypy (platform bug in the 1.0.9 pack)
 
-- **Fund.** None: an untouched 1.0.9 render (`quant-strategies/strategy-store`), no census modules. Found
-  while running the lint report on the drill's stores.
-- **Failed.** `ruff check .`: `tests/test_backtest.py:179` and `:184`, E501 (108 and 103 characters).
-  `ruff format --check .`: `tests/test_backtest.py` would be reformatted. `mypy acme_strat tests`:
-  `tests/test_backtest.py:111: Module "acme_strat.backtest" does not explicitly export attribute
-  "prices_from_returns"`.
-- **Consequence.** All 25 drill stores fail the same three checks on the candidate, because they carry the
-  same file. It is not caused by the pin: the same checks fail on the untouched 1.0.9 render.
-- **Kind.** Platform bug in the 1.0.9 pack (its own lifecycle commands include ruff and mypy). Recorded and
-  not fixed, per the brief. I did not check whether the 2.0.0 pack still has these lines.
+**Resolution.** Fixed for new stores: the factory tests run each generated project's ruff and strict mypy, so
+2.0.0 generates a clean `tests/test_backtest.py`. For 1.0.9 stores the note's step 4 names the file and replaces
+it. Checked after migration: `tests/test_backtest.py` now passes ruff and format. The migrated stores still
+fail lint for other reasons: U-110-08 and U-110-13.
 
-### U-110-08: the census generator's fund modules fail lint (examples, not the platform; report only)
+### U-110-08: the census generator's fund modules fail lint (examples; left)
 
-- The fund module `calloway_strategy.py` has an E501 at line 59 (its convention string is one long line)
-  and mypy `no-any-return` at line 27. The migrated `store.py` also has an I001 import order problem. The
-  census generator writes the same convention line into each fund module; I checked calloway only.
-- **Kind.** Generator issue in `examples/mock-funds/census`, not a platform bug. Not changed here.
+**Resolution.** Left as it is. The census fund modules are generator output in `examples/mock-funds/census`, not
+platform code. The drill's lint line is report-only.
 
-### U-110-09: a firm's new tool needs an example call in its store's own test (expected, found at 1.0.9)
+### U-110-09: a firm's new tool needs an example call in its store's test (expected)
 
-- **Fund.** brackenridge. Its 1.0.9 control failed: `App 'strategies' breaks the contract: store_size has
-  no example call; add one to examples.` The store's `tests/test_server.py` lists one example per tool.
-- **Kind.** Expected. The platform's contract check did its job. The drill's edit now adds
-  `"store_size": {}` and the count of records, and the drill's served check covers the extra tool.
-  It is not an upgrade failure: it happens before the pin changes.
+**Resolution.** Expected, and now in the note: step 4 says to add an example call for each exposed function.
+The drill does it, and the platform's gate enforces it.
 
-### U-110-10: the firm server's app name must be snake_case (expected, drill error)
+### U-110-10: the firm server's app name must be snake_case (expected)
 
-- The drill first named the risk app `"risk-monitor"`: `App name 'risk-monitor' must be snake_case, start
-  with a letter, and be at most 32 characters.` Corrected to `risk_monitor`. Expected behaviour; my error.
+**Resolution.** Expected; the drill's own naming error, fixed to `risk_monitor`.
 
-### U-110-11: the risk monitor's tools need `RISK_MON_CONFIG` in a firm server (note gap, inferred)
+### U-110-11: the risk monitor's tools need `RISK_MON_CONFIG` in a firm server (note gap)
 
-- The 1.0.9 risk monitor's `_view()` reads `config.toml` from the working directory, or the file named by
-  `RISK_MON_CONFIG`. The firm server's own tests passed only with `RISK_MON_CONFIG` set to the risk
-  project's `config.toml`. Not run without it: the evidence is the code of `_view()`. The firm-server
-  template does not say to set the variable.
+**Resolution.** The changelog's firm-server entry now says the server reads its `<PACKAGE>_CONFIG` variable, so the
+firm server states the risk project's `config.toml`. Read from the entry; not re-run without the variable.
+
+## New findings from the rerun
+
+### U-110-12: step 4 misses the test that pins the app's names to exactly three tools (note gap, wording)
+
+- **Fund.** brackenridge, with its `store_size` carried into the app as step 3 says.
+- **Did.** Replaced `tests/test_server.py` with the 2.0.0 file and added `"store_size": {}` to its examples,
+  as step 4 says.
+- **Failed.** `tests/test_server.py::test_the_app_serves_the_three_store_tools`: the 2.0.0 file asserts
+  `set(app.names) == TOOLS` with `TOOLS` of exactly the three store tools. The exposed function makes it four.
+  Return code 1, one failure.
+- **Wording problem.** Step 4 says "add to the new `test_server.py` an example call for each function you exposed",
+  and does not mention `TOOLS`. Suggested wording: "and add each such function's name to `TOOLS` in the same file".
+- **Resolved in the drill** (the drill adds the name to `TOOLS`). Not changed in CHANGELOG.md, per the coordinator.
+
+### U-110-13: `card.py` is not named, and the migrated store fails mypy (note gap, wording)
+
+- **Fund.** calloway and brackenridge after the note's steps 1 to 5. Test results pass; lint still fails.
+- **Failed.** mypy on `acme_strat/card.py:43`: `Argument 1 to "_row" has incompatible type
+  "quant_strategies._protocol.Strategy"; expected "quant_toolbox.strategies._protocol.Strategy"`, and on
+  `acme_strat/cli.py:28`: the same for `describe_limits` with `Limits`. ruff: `acme_strat/store.py:12` I001 (import order)
+  after step 2's rewrite. These come from the 1.0.9 `card.py`, which the note does not replace.
+- **Wording problem.** The note replaces `server.py` and `cli.py` but not `card.py`, which the 2.0.0 pack also ships
+  and which types its functions against Quant Toolbox's protocol. Suggested: add `<package>/card.py` to step 4's
+  replacement list. Not run with 2.0.0's `card.py` in this drill; the drill's check reports mypy only.
+- The note's step 5 says the 2.0.0 file fixes `tests/test_backtest.py`'s lint. That holds (`test_backtest.py` now passes
+  ruff and format). It does not hold for the whole project; the sentence should say so.
+
+### U-110-14: wording gaps in steps 2, 3, and 5 (note gap, wording)
+
+- **Step 2** keeps "the strategy imports" but does not say to delete `from quant_toolbox.strategies import Strategy` or the
+  `STORE: tuple[Strategy, ...]` annotation. The drill deletes both, since the new `Store` line needs neither.
+- **Step 3**: the function carried back uses `dataclass` and `STORE`. The note does not say to import `dataclass`
+  (the 2.0.0 `server.py` does not import it). The drill adds `from dataclasses import dataclass`.
+- **Step 5** writes `uv run <project> strategies card`. The project's script is named by its project name
+  (`acme-strat`), so the command is `uv run acme-strat strategies card`. Suggest writing the literal command.
 
 ## Not investigated
 
-- The firm server's `ruff check` failed (mypy and format passed). Not inspected; report only.
-- The strategy-backtest app shows no DeprecationWarning in its output, although its 1.0.9 `backtest.py`
-  imports `quant_toolbox.strategies`. Not investigated.
-- The census's `funds.toml` changed after the tag (50 funds at 1.0.9, 125 now). The drill uses the
-  candidate's census scripts, as the 1.0.9 store round test does.
+- The firm server's `ruff check` failed in the clean run (mypy and format passed). Report-only; not inspected.
+- The strategy-backtest app prints no DeprecationWarning, although its 1.0.9 `backtest.py` imports
+  `quant_toolbox.strategies`. Not investigated.
+- The census's `funds.toml` changed after the tag (50 funds at 1.0.9, 125 now). The drill uses the candidate's
+  census scripts, as the 1.0.9 store-round test does.
