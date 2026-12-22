@@ -608,6 +608,11 @@ def test_a_vendor_service_that_is_down_fails_at_once_with_an_error(
             client, pool, "pm-hy", "wrenfield_pricing_vendor_marks", {"bond_id": "MARL_28A"}
         )
     # Round 1 measured "internal error" here (R1-W6); since #104 the caller is told what failed.
+    if sys.platform == "win32" and reply["status"] == "timeout":
+        # Windows retries a refused connection for about two seconds, so the call can reach the
+        # tool's one-second limit before the refusal arrives: a timeout, also a failure, not a hang.
+        assert str(closed) not in reply["error"]
+        return
     assert reply["status"] == "error" and "ServiceUnavailableError" in reply["error"]
     assert str(closed) not in reply["error"]  # the service's address stays private
     if sys.platform != "win32":  # Windows retries a refused connection until the time limit
