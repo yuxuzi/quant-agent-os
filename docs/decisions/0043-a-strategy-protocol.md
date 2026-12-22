@@ -4,6 +4,8 @@
   follow; builds on [0020](0020-a-firms-own-server.md), [0024](0024-registering-a-firms-functions.md),
   [0026](0026-quant-toolbox.md), and [0041](0041-a-harness-without-a-server-loop.md)
 - Date: 2026-12-15
+- Amended by: [0044](0044-what-a-firm-owns.md): from 1.1.0 the protocol and the examples live in Quant
+  Strategies (`quant_strategies`); `quant_toolbox.strategies` is a deprecated copy, removed in 2.0
 
 ## Context
 
