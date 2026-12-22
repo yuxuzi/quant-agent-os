@@ -241,13 +241,16 @@ def test_the_nested_total_is_a_backtest_over_the_sleeves_navs(
     assert np.abs(total - legacy["total"]["nav"]).max() < 1e-12
 
 
-def test_the_toolbox_does_not_link_attribution_across_periods(known: dict[str, Any]) -> None:
-    linked = known["sleeves"]["eq_rp"]["linked"]
-    assert sum(linked.values()) == pytest.approx(
-        known["sleeves"]["eq_rp"]["final_nav"] - 1, abs=1e-9
-    )
-    assert "Linking periods (Carino, Menchero) is not done" in ((performance.brinson.__module__ and
-        sys.modules[performance.brinson.__module__].__doc__) or "")  # fmt: skip
+def test_the_toolbox_links_the_five_legacy_sources_to_the_legacy_carino_totals(
+    known: dict[str, Any], legacy: dict[str, Any]
+) -> None:
+    names = ("price", "fx", "cash", "positioning_fee", "turnover_fee")
+    pnl = legacy["sleeves"]["eq_rp"]["pnl"]
+    effects = np.column_stack([pnl[name] for name in names])
+    linked = performance.link_carino(effects, effects.sum(axis=1))
+    expected = np.array([known["sleeves"]["eq_rp"]["linked"][name] for name in names])
+    np.testing.assert_allclose(linked, expected, rtol=0.0, atol=1e-9)
+    assert linked.sum() == pytest.approx(known["sleeves"]["eq_rp"]["final_nav"] - 1, abs=1e-9)
 
 
 def test_compare_finds_the_gradual_cash_gap_but_names_no_cause(
