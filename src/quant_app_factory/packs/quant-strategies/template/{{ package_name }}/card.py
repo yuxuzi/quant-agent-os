@@ -3,7 +3,7 @@ parameters, and spec hash. The card is generated; edit the strategies, then writ
 
 from __future__ import annotations
 
-from quant_toolbox.strategies import Limits, Strategy
+from quant_strategies import Limits, Strategy
 
 from .store import STORE
 

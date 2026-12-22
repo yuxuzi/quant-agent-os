@@ -161,6 +161,14 @@ All notable changes to this project are documented here. The format follows
   `uv run pytest`, `uv run ruff check .`, and `uv run mypy <package> tests`. The rest of a 1.x project already works
   with 2.0.0's Quant Toolbox.
 
+### Deprecated
+
+- **The strategy protocol moves to Quant Strategies** (decision 0044): `quant_strategies` holds `Strategy`, `History`,
+  `Limits`, `walk_forward`, `target_weights`, the examples, and `testing.assert_strategy_contract`. Quant Toolbox's
+  `quant_toolbox.strategies` and its contract check are deprecated in 1.1.0: import them from `quant_strategies`;
+  they are removed in 2.0. The copy in Quant Toolbox is frozen, so projects generated at 1.0.9 run unchanged. The
+  ledger knows a `StrategyResult` from either package.
+
 ### Fixed
 
 - **The same numbers have one data version in every store** (finding R6-F2): a mapped dataset wrote a

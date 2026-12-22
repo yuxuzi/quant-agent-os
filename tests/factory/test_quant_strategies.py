@@ -193,7 +193,7 @@ from quant_agent_os.testing import check_app
 from acme_strat.server import app
 from acme_strat.store import STORE
 from quant_strategies import read_returns
-from quant_toolbox.testing import assert_strategy_contract
+from quant_strategies.testing import assert_strategy_contract
 
 for strategy in STORE:
     assert_strategy_contract(strategy)

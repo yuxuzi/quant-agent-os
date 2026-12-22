@@ -152,7 +152,7 @@ class Study(BaseModel):
 def spec_hash(name: str, version: str, params: dict[str, Any]) -> str:
     """Return a candidate's identity: SHA-256 of the canonical JSON of name, version, and params.
 
-    Sorted keys, no whitespace, no NaN: the bytes `quant_toolbox.strategies.Strategy.spec_hash`
+    Sorted keys, no whitespace, no NaN: the bytes `quant_strategies.Strategy.spec_hash`
     hashes, so a firm's strategy and a served backtest are counted the same way (decision 0043).
     Raises `ValueError` for params that are not JSON values.
     """

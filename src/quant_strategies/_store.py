@@ -27,8 +27,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from numpy.typing import NDArray
 
+from quant_strategies._protocol import Strategy, StrategyResult, target_weights, walk_forward
 from quant_toolbox.research import prices_from_returns
-from quant_toolbox.strategies import Strategy, StrategyResult, target_weights, walk_forward
 
 if TYPE_CHECKING:
     import pandas as pd

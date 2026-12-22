@@ -18,24 +18,22 @@ import pytest
 from quant_strategies import (
     REBALANCE_CODES,
     BacktestSummary,
+    History,
+    LimitError,
+    Limits,
     RebalanceCodeError,
     Store,
+    Strategy,
     StrategyListing,
     UnknownStrategyError,
     WeightsSummary,
     read_returns,
-)
-from quant_toolbox._types import FloatArray
-from quant_toolbox.research import prices_from_returns
-from quant_toolbox.strategies import (
-    History,
-    LimitError,
-    Limits,
-    Strategy,
     target_weights,
     walk_forward,
 )
-from quant_toolbox.strategies.examples import EQUAL_WEIGHT, INVERSE_VOLATILITY, MOMENTUM
+from quant_strategies.examples import EQUAL_WEIGHT, INVERSE_VOLATILITY, MOMENTUM
+from quant_toolbox._types import FloatArray
+from quant_toolbox.research import prices_from_returns
 
 
 def _leader(history: History) -> FloatArray:

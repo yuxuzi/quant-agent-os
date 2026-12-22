@@ -48,6 +48,15 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   the compounded return, and a period's effects must sum to its return. The attribution module's "not done" line now
   says that Menchero's linking is not done.
 
+### Deprecated
+
+- **`quant_toolbox.strategies` and `testing.assert_strategy_contract` are deprecated: the strategy protocol moved to
+  Quant Strategies** (decision 0044, step 1 of the strategy protocol move). Deprecated in 1.1.0: import it from
+  `quant_strategies` (Quant Strategies); removed in 2.0. The copy here is frozen: its names, signatures, and behaviour
+  do not change, so projects generated at 1.0.9 run unchanged. Importing `quant_toolbox.strategies` emits a
+  `DeprecationWarning`. The API lock is unchanged; the protocol's known answers and contract tests are in the
+  repository's `tests/strategies`.
+
 ### Fixed
 
 - **Excel serial dates passed to `data.parse_dates` now get the same conversion guidance as

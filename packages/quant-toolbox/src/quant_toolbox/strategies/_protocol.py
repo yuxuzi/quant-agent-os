@@ -14,6 +14,8 @@ What a rule is given is read-only. Its arrays are copies of the bars up to its o
 read-only: a rule cannot write into the caller's data, and ``.base`` of any of them is never the
 run, so no later bar is reachable from them. `History.held` is the last target the runner decided,
 not the drifted book, and is zeros before the first decision.
+
+Deprecated in 1.1.0: import it from quant_strategies (Quant Strategies); removed in 2.0.
 """
 
 from __future__ import annotations

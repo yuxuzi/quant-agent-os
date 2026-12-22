@@ -1,6 +1,6 @@
 """A firm's strategy store as a served FirmApp: its list, its weights, and its backtests.
 
-`strategy_store` serves a `quant_toolbox.strategies.Store` through three tools: `list_strategies`,
+`strategy_store` serves a `Store` through three tools: `list_strategies`,
 `strategy_weights`, and `strategy_backtest`. A strategy is named by a string, and an unknown name is
 refused with the names the store holds, so the three tools have the same schemas for every store.
 The app is an ordinary `FirmApp`: a firm may `expose` more on it, and it joins a server like any
@@ -13,8 +13,8 @@ loads when the app is built.
 """
 
 from quant_agent_os.registration import FirmApp, Frame
+from quant_strategies._protocol import StrategyResult
 from quant_strategies._store import Store, StrategyListing, WeightsSummary
-from quant_toolbox.strategies import StrategyResult
 
 DEFAULT_INSTRUCTIONS = (
     "The firm's strategy store. Report results as computed; they are research, not orders. "
@@ -34,7 +34,9 @@ def strategy_store(
     instructions for clients. Raises `TypeError` for anything that is not a `Store`.
     """
     if not isinstance(store, Store):
-        raise TypeError(f"strategy_store serves a quant_toolbox Store; got {type(store).__name__}.")
+        raise TypeError(
+            f"strategy_store serves a Store of this product; got {type(store).__name__}."
+        )
     import pandas as pd
 
     def list_strategies() -> list[StrategyListing]:

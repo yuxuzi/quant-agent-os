@@ -25,7 +25,7 @@ from quant_app_factory import AppFactory, PytemplateUvScaffolder
 from quant_platform import Catalog, compose
 from quant_research import open_research
 from quant_strategies import Store, strategy_store
-from quant_toolbox.strategies.examples import EQUAL_WEIGHT
+from quant_strategies.examples import EQUAL_WEIGHT
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = ROOT / "skills"

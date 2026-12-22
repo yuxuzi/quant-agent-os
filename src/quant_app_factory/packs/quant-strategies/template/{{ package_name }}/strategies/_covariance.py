@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
-from quant_toolbox.strategies import History, StrategyError
+from quant_strategies import History, StrategyError
 
 FloatArray = NDArray[np.float64]
 

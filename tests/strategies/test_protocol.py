@@ -9,20 +9,20 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from quant_toolbox import testing
-from quant_toolbox._types import FloatArray
-from quant_toolbox.data import random_walk_panel
-from quant_toolbox.research import TRADE_LAG, prices_from_returns, run_backtest
-from quant_toolbox.strategies import (
+from quant_strategies import (
     History,
     LimitError,
     Limits,
     Strategy,
     StrategyError,
     target_weights,
+    testing,
     walk_forward,
 )
-from quant_toolbox.testing import assert_strategy_contract
+from quant_strategies._protocol import FloatArray
+from quant_strategies.testing import assert_strategy_contract
+from quant_toolbox.data import random_walk_panel
+from quant_toolbox.research import TRADE_LAG, prices_from_returns, run_backtest
 
 
 def fixed(weights: list[float], **changes: object) -> Strategy:

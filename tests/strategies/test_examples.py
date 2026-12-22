@@ -7,8 +7,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from quant_toolbox.strategies import History, Strategy, StrategyError, target_weights, walk_forward
-from quant_toolbox.strategies.examples import (
+from quant_strategies import History, Strategy, StrategyError, target_weights, walk_forward
+from quant_strategies.examples import (
     EQUAL_WEIGHT,
     INVERSE_VOLATILITY,
     MOMENTUM,
@@ -16,7 +16,7 @@ from quant_toolbox.strategies.examples import (
     inverse_volatility,
     momentum,
 )
-from quant_toolbox.testing import assert_strategy_contract
+from quant_strategies.testing import assert_strategy_contract
 
 NAN = np.nan
 

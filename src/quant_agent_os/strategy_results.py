@@ -6,9 +6,9 @@ study's contract, and notes the per-bar series with the strategy's spec hash, so
 firm's strategy as it counts a served backtest. The client gets a summary, never the series: data
 stays by reference.
 
-Quant Toolbox is not imported here. The type is known by its module and name, as `registration`
-knows NumPy's and pandas' types, and its fields are read by name: ``backtest`` (``gross``,
-``net``, ``turnover``, one row more than ``dates``), ``decisions``, ``spec_hash``,
+Quant Strategies and Quant Toolbox are not imported here. The type is known by its module and name,
+as `registration` knows NumPy's and pandas' types, and its fields are read by name: ``backtest``
+(``gross``, ``net``, ``turnover``, one row more than ``dates``), ``decisions``, ``spec_hash``,
 ``conventions``, ``warnings``, ``dates``, ``cost_bps``, ``name``, ``version``, and ``lag``.
 """
 
@@ -28,11 +28,20 @@ STUDY_INPUTS = ("study", "start", "end")
 """The inputs the platform adds to a tool that returns a `StrategyResult`."""
 
 
+STRATEGY_RESULT_PACKAGES = ("quant_strategies", "quant_toolbox")
+"""The packages whose `StrategyResult` is the ledger's: the Quant Strategies product, and the
+deprecated copy in Quant Toolbox that 1.0.9 projects still return (decision 0035)."""
+
+
 def is_strategy_result(hint: Any) -> bool:
-    """Whether ``hint`` is Quant Toolbox's `StrategyResult`, known without importing it."""
+    """Whether ``hint`` is a `StrategyResult` of Quant Strategies or of the deprecated Quant Toolbox
+    copy, known by its module and name without importing either (core imports no product)."""
     module = getattr(hint, "__module__", "") or ""
-    in_toolbox = module == "quant_toolbox" or module.startswith("quant_toolbox.")
-    return in_toolbox and getattr(hint, "__name__", "") == "StrategyResult"
+    from_package = any(
+        module == package or module.startswith(f"{package}.")
+        for package in STRATEGY_RESULT_PACKAGES
+    )
+    return from_package and getattr(hint, "__name__", "") == "StrategyResult"
 
 
 def study_fields() -> dict[str, Any]:

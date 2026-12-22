@@ -3,6 +3,8 @@
 Each rule takes a `History` and returns one weight per asset, long only and summing to at most 1.
 An asset with no usable data on the bar (a missing latest return, or a volatility or momentum that
 cannot be computed) gets weight 0. Each `Strategy` object below uses the rule's default parameters.
+
+Deprecated in 1.1.0: import it from quant_strategies (Quant Strategies); removed in 2.0.
 """
 
 from __future__ import annotations

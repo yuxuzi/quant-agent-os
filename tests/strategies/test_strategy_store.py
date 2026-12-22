@@ -1,7 +1,7 @@
 """The strategy store as a served app: the platform contract, the same tool schemas for any store,
 a refusal that names the held strategies, and a backtest noted for the ledger (1.1 step 5c).
 
-The store is a `quant_toolbox.strategies.Store`, and `quant_platform.strategy_store` serves it. Two
+The store is a `quant_strategies.Store`, and `quant_strategies.strategy_store` serves it. Two
 different stores must give the same three tools with the same schemas, because a strategy is named
 by a string, so qaos can hold the tools to one contract and a skill can name them.
 """
@@ -21,9 +21,8 @@ from quant_agent_os.runtime import ToolCall, ToolCallRecord, ToolExecutor
 from quant_agent_os.testing import check_app
 from quant_agent_os.tools import PermissionPolicy, ToolRegistry
 from quant_platform.studies import register_study
-from quant_strategies import Store, UnknownStrategyError, strategy_store
-from quant_toolbox.strategies import History, Limits, Strategy
-from quant_toolbox.strategies.examples import EQUAL_WEIGHT, MOMENTUM
+from quant_strategies import History, Limits, Store, Strategy, UnknownStrategyError, strategy_store
+from quant_strategies.examples import EQUAL_WEIGHT, MOMENTUM
 
 TOOLS = ("list_strategies", "strategy_weights", "strategy_backtest")
 
@@ -93,7 +92,7 @@ def test_the_name_and_the_instructions_can_be_given() -> None:
 
 
 def test_it_refuses_anything_that_is_not_a_store() -> None:
-    with pytest.raises(TypeError, match="serves a quant_toolbox Store"):
+    with pytest.raises(TypeError, match="serves a Store of this product"):
         strategy_store([EQUAL_WEIGHT])  # type: ignore[arg-type]
 
 

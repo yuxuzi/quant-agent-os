@@ -15,15 +15,18 @@ import numpy as np
 import pandas as pd
 import pytest
 from quant_strategies import (
+    History,
+    LimitError,
+    Limits,
     RebalanceCodeError,
     Store,
+    Strategy,
     UnknownStrategyError,
     read_returns,
 )
+from quant_strategies.examples import EQUAL_WEIGHT
+from quant_strategies.testing import assert_strategy_contract
 from quant_toolbox.research import prices_from_returns
-from quant_toolbox.strategies import History, LimitError, Limits, Strategy
-from quant_toolbox.strategies.examples import EQUAL_WEIGHT
-from quant_toolbox.testing import assert_strategy_contract
 
 from {{ package_name }}.store import STORE
 

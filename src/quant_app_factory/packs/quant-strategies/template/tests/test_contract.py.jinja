@@ -4,8 +4,8 @@ in `{{ package_name }}/store.py`, and this test runs on it."""
 from __future__ import annotations
 
 import pytest
-from quant_toolbox.strategies import Strategy
-from quant_toolbox.testing import assert_strategy_contract
+from quant_strategies import Strategy
+from quant_strategies.testing import assert_strategy_contract
 
 from {{ package_name }}.store import BUILDERS, STORE
 
