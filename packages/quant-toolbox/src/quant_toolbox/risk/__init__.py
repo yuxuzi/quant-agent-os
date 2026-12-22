@@ -8,6 +8,9 @@ Also here: liquidity by Form PF bucket, historical scenario windows, risk under 
 model (`factor_risk`), returns-based style regression with HAC t-statistics, correlation
 summaries, expected-shortfall contributions, and EWMA covariance for `euler_contributions`.
 
+Covariance estimators to combine: `sample_covariance`, `shrink_covariance` toward a constant-
+correlation or diagonal target, and `blend_covariance` of several matrices.
+
 `net_books` sums several books' weights by instrument and reports the gross that netting removes.
 `present_value`, `pv01`, and `discount_factors` value cash flows on a zero curve.
 """
@@ -25,6 +28,7 @@ from quant_toolbox.risk._book import (
     stress_return,
 )
 from quant_toolbox.risk._conventions import CONVENTIONS, FACTOR_CONVENTIONS, MEASURE_CONVENTIONS
+from quant_toolbox.risk._covariance import blend_covariance, sample_covariance, shrink_covariance
 from quant_toolbox.risk._decomposition import (
     FLAT,
     Contribution,
@@ -80,6 +84,7 @@ __all__ = [
     "NettedBooks",
     "StyleRegression",
     "VolatilityBreakdown",
+    "blend_covariance",
     "correlation_summary",
     "discount_factors",
     "euler_contributions",
@@ -96,7 +101,9 @@ __all__ = [
     "present_value",
     "pv01",
     "risk_shares",
+    "sample_covariance",
     "scenario_shocks",
+    "shrink_covariance",
     "simulated_returns",
     "stress_return",
     "style_regression",
