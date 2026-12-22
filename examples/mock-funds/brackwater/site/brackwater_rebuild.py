@@ -23,7 +23,12 @@ import numpy as np
 from quant_toolbox.data import Table, align_to_calendar
 from quant_toolbox.data.model import validate
 from quant_toolbox.research import BacktestResult, rebalance_dates, run_backtest
-from quant_toolbox.risk import ewma_covariance
+from quant_toolbox.risk import (
+    blend_covariance,
+    ewma_covariance,
+    sample_covariance,
+    shrink_covariance,
+)
 from quant_toolbox.strategies import History, Limits, Strategy, StrategyResult, walk_forward
 
 FloatArray = np.ndarray[Any, np.dtype[np.float64]]
@@ -137,20 +142,6 @@ def returns(estate: Estate) -> dict[str, FloatArray]:
     return {"local": local, "fx": fx, "usd": (1.0 + local) * (1.0 + fx) - 1.0}
 
 
-# firm code: the toolbox has sample (inside volatility_contributions) and EWMA covariance, but no
-# blend of estimators and no shrinkage target, so both are written here.
-def shrink_to_constant_correlation(covariance: FloatArray, intensity: float) -> FloatArray:
-    """Shrink toward the matrix with the same variances and the mean off-diagonal correlation."""
-    vol = np.sqrt(np.diag(covariance))
-    correlation = covariance / np.outer(vol, vol)
-    n = len(vol)
-    mean = (correlation.sum() - n) / (n * (n - 1))
-    target = mean * np.outer(vol, vol)
-    np.fill_diagonal(target, vol**2)
-    shrunk: FloatArray = (1.0 - intensity) * covariance + intensity * target
-    return shrunk
-
-
 def weekly_levels(levels: FloatArray, dates: list[dt.date]) -> FloatArray:
     """The levels on the last date of each week, as `rebalance_dates` flags them."""
     flags = rebalance_dates(dates, "W")
@@ -164,11 +155,12 @@ def blended_covariance(estate: Estate, usd: FloatArray) -> FloatArray:
     levels = np.cumprod(1.0 + usd, axis=0)
     weekly = weekly_levels(levels, estate.dates)
     weekly_returns = weekly[1:] / weekly[:-1] - 1.0
-    sample = np.cov(weekly_returns, rowvar=False, ddof=1) * 52
+    sample = sample_covariance(weekly_returns, 52)
     ewma = ewma_covariance(usd[1:], 252, halflife=spec["halflife_days"])
     a = spec["blend_weekly_sample"]
-    return shrink_to_constant_correlation(
-        a * sample + (1.0 - a) * ewma, spec["shrink_to_constant_correlation"]
+    blended = blend_covariance([sample, ewma], [a, 1.0 - a])
+    return shrink_covariance(
+        blended, "constant_correlation", intensity=spec["shrink_to_constant_correlation"]
     )
 
 

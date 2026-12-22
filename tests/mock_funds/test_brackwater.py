@@ -122,7 +122,7 @@ def test_the_forty_missing_closes_fill_by_column_to_the_legacy_prices(
     assert np.array_equal(each, legacy["data"]["px"])
 
 
-def test_returns_weekly_sampling_and_the_blended_covariance_match_exactly(
+def test_returns_weekly_sampling_and_the_blended_shrunk_covariance_match_exactly(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any
 ) -> None:
     assert np.array_equal(ours.local, legacy["data"]["px"])
