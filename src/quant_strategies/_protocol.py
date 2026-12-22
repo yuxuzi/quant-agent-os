@@ -3,7 +3,9 @@
 Timing convention: a rule called at returns bar ``t`` sees ``returns[:t + 1]``, and nothing later.
 Its weights are known at the close of bar ``t``, and `research.run_backtest` trades them ``lag``
 bars later (`TRADE_LAG`, one bar, by default), so they earn the returns of bar ``t + 1 + lag``.
-Between rebalances the book is held and drifts with prices.
+Between rebalances the book is held and drifts with prices. A rule may return ``None`` to mean no
+trade: the drifted book is kept, and `History.drifted` gives that book at the close the rule is
+called on, after the drift and before any trade, so a rule can compare it with a target.
 
 Row layout: `walk_forward` takes ``returns`` with one row per bar. The weights it hands the
 backtest have one more row, because `research.prices_from_returns` does: row ``t + 1`` holds the
@@ -13,7 +15,8 @@ per price row, and its ``net[b]`` is the return of bar ``b - 1``.
 What a rule is given is read-only. Its arrays are copies of the bars up to its own, marked
 read-only: a rule cannot write into the caller's data, and ``.base`` of any of them is never the
 run, so no later bar is reachable from them. `History.held` is the last target the runner decided,
-not the drifted book, and is zeros before the first decision.
+not the drifted book, and is zeros before the first decision. `History.drifted` is the drifted book
+(zeros before the first trade). Drift uses only the bars up to the call, so it is causal.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from quant_toolbox.performance import bar_returns
 from quant_toolbox.research import (
     TRADE_LAG,
     BacktestResult,
@@ -76,11 +80,15 @@ def _read_only(values: Any, name: str) -> FloatArray:
 class History:
     """What a rule sees at bar ``t``: the data up to and including that bar, and nothing later.
 
-    ``returns`` and ``prices`` have one row per bar (``prices[j]`` is the close of bar ``j``, so
-    ``prices[j] / prices[j - 1] - 1`` is ``returns[j]``), cut at ``t``. ``held`` is the last target
-    the runner decided, one weight per asset. ``extra`` holds named panels, each with one row per
-    bar and cut at ``t``. Every array is a read-only copy of those bars: it owns its data, so
-    ``.base`` of it is None and never the run, and a rule cannot reach a bar after ``t`` from it.
+    ``drifted`` is the book at this close after drift and before any trade, one weight per asset
+    (zeros when not given). It drifts by the returns up to this close only, so for an asset that
+    delists later it can differ from the book the backtest holds once the exit is known.
+    ``returns`` and ``prices`` have one row per bar (``prices[j]`` is the
+    close of bar ``j``, so ``prices[j] / prices[j - 1] - 1`` is ``returns[j]``), cut at ``t``.
+    ``held`` is the last target the runner decided, one weight per asset. ``extra`` holds named
+    panels, each with one row per bar and cut at ``t``. Every array is a read-only copy of those
+    bars: it owns its data, so ``.base`` of it is None and never the run, and a rule cannot reach a
+    bar after ``t`` from it.
     """
 
     returns: FloatArray
@@ -89,6 +97,7 @@ class History:
     held: FloatArray
     dates: tuple[Any, ...] | None = None
     extra: Mapping[str, FloatArray] = field(default_factory=lambda: MappingProxyType({}))
+    drifted: FloatArray | None = None
 
     def __post_init__(self) -> None:
         returns = _read_only(self.returns, "returns")
@@ -124,6 +133,15 @@ class History:
         object.__setattr__(self, "held", held)
         object.__setattr__(self, "dates", None if self.dates is None else tuple(self.dates))
         object.__setattr__(self, "extra", MappingProxyType(extra))
+        if self.drifted is None:
+            drifted = _read_only(np.zeros(returns.shape[1]), "drifted")
+        else:
+            drifted = _read_only(self.drifted, "drifted")
+            if drifted.shape != (returns.shape[1],):
+                raise ValueError(
+                    f"drifted needs one weight per asset ({returns.shape[1]}), got {drifted.shape}."
+                )
+        object.__setattr__(self, "drifted", drifted)
 
 
 @dataclass(frozen=True)
@@ -220,24 +238,42 @@ class Limits:
                     )
 
 
+def _cost_rates(value: Any, label: str) -> float | FloatArray:
+    """One cost rate in basis points, or one per asset as a one-dimensional array."""
+    try:
+        rates: FloatArray = np.array(value, dtype=np.float64)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{label} must be a number, or one number per asset: {error}") from error
+    if rates.ndim not in (0, 1) or not np.isfinite(rates).all():
+        raise ValueError(
+            f"{label} must be a finite number of basis points, or one finite number per asset in "
+            f"a one-dimensional array; got shape {rates.shape}."
+        )
+    if rates.ndim == 0:
+        return float(rates)
+    rates.setflags(write=False)
+    return rates
+
+
 @dataclass(frozen=True, kw_only=True)
 class Strategy:
     """A named, versioned rule with its parameters, warmup, limits, and convention.
 
-    ``rule`` is called as ``rule(history, **params)`` and returns one weight per asset. ``warmup``
-    bars come before the first decision, and hold zero. ``cost_bps`` is the default cost for
-    calling the strategy on prices, which makes it the `Strategy` the bias checks take. ``params``
-    must be JSON values, since `spec_hash` hashes them.
+    ``rule`` is called as ``rule(history, **params)`` and returns one weight per asset, or None for
+    no trade. ``warmup`` bars come before the first decision, and hold zero. ``cost_bps`` is the
+    default cost for calling the strategy on prices, which makes it the `Strategy` the bias checks
+    take: one rate, or one rate per asset, per unit of one-way turnover (see `StrategyResult`).
+    ``params`` must be JSON values, since `spec_hash` hashes them.
     """
 
     name: str
     version: str
-    rule: Callable[..., FloatArray]
+    rule: Callable[..., FloatArray | None]
     params: Mapping[str, object]
     limits: Limits
     convention: str
     warmup: int = 0
-    cost_bps: float = 5.0
+    cost_bps: float | FloatArray | Sequence[float] = 5.0
 
     def __post_init__(self) -> None:
         if not (isinstance(self.name, str) and self.name.strip()):
@@ -252,10 +288,11 @@ class Strategy:
             raise ValueError(
                 f"strategy {self.name!r} warmup must be a count of bars, zero or more."
             )
-        if not math.isfinite(self.cost_bps):
-            raise ValueError(
-                f"strategy {self.name!r} cost_bps must be a finite number of basis points."
-            )
+        rates = _cost_rates(self.cost_bps, f"strategy {self.name!r} cost_bps")
+        stored: float | tuple[float, ...] = (
+            rates if isinstance(rates, float) else tuple(float(rate) for rate in rates)
+        )
+        object.__setattr__(self, "cost_bps", stored)
         object.__setattr__(self, "params", MappingProxyType(dict(self.params)))
         _ = self.spec_hash  # refuses params that are not JSON values, here, not at run time
 
@@ -297,14 +334,15 @@ class Strategy:
 class StrategyResult:
     """What `walk_forward` returns: the backtest, the decisions, the spec hash, and the conventions.
 
-    ``decisions`` maps each returns bar at which the rule was called to the weights it returned.
+    ``decisions`` maps each returns bar at which the rule returned weights (not None) to those
+    weights: only trades are recorded.
     ``warnings`` names anything the run should not pass without a look. ``dates`` are the dates
     given to `walk_forward` (None if none were), one per returns bar: ``backtest`` has one row more,
     the start, so ``dates[j]`` is the date of its row ``j + 1``. ``cost_bps`` is the rate the run
-    charged per unit of turnover, so the net return at any other rate can be rebuilt from
-    ``backtest.gross`` and ``backtest.turnover``. ``name``, ``version``, and ``lag`` are the
-    strategy's name and version and the bars between a decision and its trade, so a ledger can
-    name the candidate and check the lag without the strategy itself.
+    charged per unit of one-way turnover (one rate, or one per asset), so the net return at any
+    other rate can be rebuilt from ``backtest.gross`` and ``backtest.turnover``. ``name``,
+    ``version``, and ``lag`` are the strategy's name and version and the bars between a decision and
+    its trade, so a ledger can name the candidate and check the lag without the strategy itself.
     """
 
     backtest: BacktestResult
@@ -313,20 +351,31 @@ class StrategyResult:
     conventions: dict[str, str]
     warnings: list[str]
     dates: tuple[Any, ...] | None
-    cost_bps: float
+    cost_bps: float | FloatArray
     name: str = ""
     version: str = ""
     lag: int = TRADE_LAG
 
 
-def _decide(strategy: Strategy, history: History, t: int, *, first: bool) -> FloatArray:
+def _decide(strategy: Strategy, history: History, t: int, *, first: bool) -> FloatArray | None:
     """Call the rule at bar ``t``; refuse weights of the wrong shape or not finite.
 
+    ``None`` from the rule is no trade, and is returned as None. A rule that raises is re-raised as
+    `StrategyError` naming the strategy, the bar, and the date when the run has dates.
     ``first`` marks the first decision of a run: a refusal there names the warmup, because a warmup
     shorter than the history the rule reads (a volatility over 63 bars after no warmup) fails first
     on that bar.
     """
-    decided = np.asarray(strategy.rule(history, **dict(strategy.params)), dtype=np.float64)
+    where = f"strategy {strategy.name!r} bar {t}"
+    if history.dates is not None and history.dates:
+        where += f", date {history.dates[-1]}"
+    try:
+        returned = strategy.rule(history, **dict(strategy.params))
+        if returned is None:
+            return None
+        decided = np.asarray(returned, dtype=np.float64)
+    except Exception as error:
+        raise StrategyError(f"{where}: the rule raised {type(error).__name__}: {error}") from error
     note = (
         f" This is the first bar after the warmup ({strategy.warmup} bars): the warmup may be "
         "shorter than the history the rule needs."
@@ -368,6 +417,24 @@ def _names(assets: Sequence[object] | None, columns: int) -> tuple[str, ...]:
     return names
 
 
+def _cash_path(cash_return: Any, bars: int) -> FloatArray:
+    """The cash return per row of the panel: one rate, or one per returns bar; row 0 holds zero."""
+    values = np.asarray(cash_return, dtype=np.float64)
+    if values.ndim == 0:
+        per_bar = np.full(bars, float(values))
+    elif values.shape == (bars,):
+        per_bar = values
+    else:
+        raise ValueError(
+            f"cash_return needs one rate, or one rate per returns bar ({bars}); got shape "
+            f"{values.shape}."
+        )
+    if not np.isfinite(per_bar).all():
+        raise ValueError("cash_return must hold finite rates.")
+    path: FloatArray = np.r_[0.0, per_bar]
+    return path
+
+
 def _cut_extra(extra: Mapping[str, Any] | None, bars: int) -> dict[str, FloatArray]:
     panels: dict[str, FloatArray] = {}
     for name, panel in (extra or {}).items():
@@ -388,16 +455,30 @@ def walk_forward(
     dates: Sequence[Any] | None = None,
     assets: Sequence[object] | None = None,
     rebalance: BoolArray | None = None,
-    cost_bps: float | None = None,
+    cost_bps: float | FloatArray | Sequence[float] | None = None,
     lag: int = TRADE_LAG,
     extra: Mapping[str, Any] | None = None,
+    cash_return: float | FloatArray | None = None,
+    funded: BoolArray | None = None,
+    financing_spread: float = 0.0,
+    holding_bps: float | FloatArray | None = None,
+    periods_per_year: int | None = None,
 ) -> StrategyResult:
     """Call the rule at each rebalance bar, hold its weights until the next, and run the backtest.
 
     ``returns`` has one row per bar. At each flagged bar ``t`` from the warmup on, the rule sees
-    the history cut at ``t`` (never later), and its weights are checked against the limits.
-    ``rebalance`` has one flag per bar (None means every bar). ``cost_bps`` defaults to the
-    strategy's. ``lag`` is the bars between a decision and the trade.
+    the history cut at ``t`` (never later), with `History.drifted` the book at ``t`` after drift.
+    If it returns weights they are checked against the limits and traded ``lag`` bars later; if
+    it returns None the drifted book is kept. ``rebalance`` has one flag per bar (None means every
+    bar). ``cost_bps`` defaults to the strategy's: one rate, or one per asset, per unit of one-way
+    turnover. ``lag`` is the bars between a decision and the trade.
+
+    The cash and holding keywords pass through to `research.run_backtest` and are off by default:
+    ``cash_return`` is one rate or one per returns bar (what the unfunded balance earns per bar),
+    ``funded`` one flag per asset, ``financing_spread`` the extra rate a negative balance pays,
+    ``holding_bps`` a rate per year on gross notional (one rate or one per asset), and
+    ``periods_per_year`` the bars a year, required with ``holding_bps``. With ``cash_return`` the
+    drifted book includes cash, as the backtest does.
     """
     values = _as_returns(returns)
     bars, columns = values.shape
@@ -413,19 +494,40 @@ def walk_forward(
             raise ValueError(f"rebalance needs one flag per bar ({bars}), got shape {flags.shape}.")
     if lag < 0:
         raise ValueError("lag must be zero or more bars.")
-    rate = strategy.cost_bps if cost_bps is None else cost_bps
+    rate = _cost_rates(strategy.cost_bps if cost_bps is None else cost_bps, "cost_bps")
     frozen = values
     frozen.setflags(write=False)
     panel = prices_from_returns(frozen)  # bars + 1 rows; the decision at bar t is kept in row t + 1
     bar_prices = panel[1:]  # one row per bar: the close of each bar
     panels = _cut_extra(extra, bars)
+    cash_path = None if cash_return is None else _cash_path(cash_return, bars)
+    funded_mask = np.ones(columns, dtype=bool) if funded is None else np.asarray(funded, dtype=bool)
+    if funded_mask.shape != (columns,):
+        raise ValueError(f"funded needs one flag per asset ({columns}), got {funded_mask.shape}.")
+    # Drift for History.drifted, row by row: only the return of each bar and the book held over it,
+    # so a decision never sees a later bar. Row r is the return over bar r - 1.
+    priced: BoolArray = np.isfinite(panel)
+    bar_return, _ = bar_returns(panel, 0.0)
 
     weights: FloatArray = np.zeros((bars + 1, columns))
     trade_on: BoolArray = np.zeros(bars + 1, dtype=bool)
     decisions: dict[int, FloatArray] = {}
+    calls = 0
     held: FloatArray = np.zeros(columns)
     current: FloatArray = np.zeros(columns)
+    drifted: FloatArray = np.zeros(columns)  # the book at close t, after drift, before its trade
     for t in range(bars):
+        # The trade at close t is the decision of bar t - 1 - lag, if the rule returned weights.
+        decided_before = decisions.get(t - 1 - lag)
+        book = drifted if decided_before is None else np.where(priced[t], decided_before, drifted)
+        ahead = bar_return[t + 1]  # the return of bar t, which the book held over bar t earns
+        gross = float(book @ ahead)
+        if cash_path is not None:
+            unfunded = 1.0 - float(book[funded_mask].sum())
+            cash_rate = cash_path[t + 1] + (financing_spread if unfunded < 0.0 else 0.0)
+            gross += unfunded * cash_rate
+        growth = 1.0 + gross
+        drifted = book * (1.0 + ahead) / growth if growth > 0.0 else np.zeros(columns)
         if t >= strategy.warmup and flags[t]:
             history = History(
                 returns=frozen[: t + 1],
@@ -434,27 +536,50 @@ def walk_forward(
                 held=held,
                 dates=None if dates is None else tuple(dates[: t + 1]),
                 extra={name: array[: t + 1] for name, array in panels.items()},
+                drifted=drifted,
             )
-            current = _decide(strategy, history, t, first=not decisions)
-            decisions[t] = current
-            held = current
-            if t + 1 + lag <= bars:
-                trade_on[t + 1 + lag] = True  # the trade for this decision is at that close
+            calls += 1
+            decided = _decide(strategy, history, t, first=not decisions)
+            if decided is not None:
+                decisions[t] = decided
+                held = decided
+                current = decided
+                if t + 1 + lag <= bars:
+                    trade_on[t + 1 + lag] = True  # the trade for this decision is at that close
         weights[t + 1] = current
 
-    result = run_backtest(panel, weights, cost_bps=rate, lag=lag, rebalance_on=trade_on)
+    result = run_backtest(
+        panel,
+        weights,
+        cost_bps=rate,
+        lag=lag,
+        rebalance_on=trade_on,
+        cash_return=cash_path,
+        funded=None if funded is None else funded_mask,
+        financing_spread=financing_spread,
+        holding_bps=holding_bps,
+        periods_per_year=periods_per_year,
+    )
     warnings: list[str] = []
-    if not decisions:
+    if not calls:
         warnings.append("no rebalance bar came after the warmup, so the rule was never called.")
+    elif not decisions:
+        warnings.append("the rule returned None at every rebalance bar, so the book never traded.")
     elif not any(np.any(weight != 0.0) for weight in decisions.values()):
         warnings.append(
             "the rule returned zero weights at every rebalance bar: the book never held a position."
         )
+    if isinstance(rate, float):
+        rate_text = f"{rate:g} bps"
+    else:
+        per_asset = ", ".join(f"{name} {value:g}" for name, value in zip(names, rate, strict=True))
+        rate_text = f"a rate per asset ({per_asset} bps)"
     conventions = {
         "strategy": strategy.convention,
         "signal": "known at the close of bar t, from returns up to and including t",
-        "trade": f"lag {lag} bar(s) after the decision, at the close, cost {rate:g} bps "
-        "per unit of turnover",
+        "trade": f"lag {lag} bar(s) after the decision, at the close, cost {rate_text} per unit of "
+        "one-way turnover (half the sum of absolute trades); a fee per traded notional is twice "
+        "this rate",
         "rebalance": "every bar" if bool(flags.all()) else "the flagged bars; drift between them",
     }
     return StrategyResult(
@@ -503,4 +628,9 @@ def target_weights(
         extra={name: array for name, array in _cut_extra(extra, bars).items()},
     )
     decided = _decide(strategy, history, bars - 1, first=True)
+    if decided is None:
+        raise StrategyError(
+            f"strategy {strategy.name!r} returned None at the last bar: a target needs weights. "
+            "A rule that holds its book returns None only inside walk_forward, where a book exists."
+        )
     return {name: float(weight) for name, weight in zip(names, decided, strict=True)}

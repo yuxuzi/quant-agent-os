@@ -3,10 +3,9 @@
 Measured on main after decision 0044's first merges (`ea29d37`, 2026-12-21), seed 20261221, with
 `tests/mock_funds/test_brackwater.py` (23 tests, 0.7 s). Ruff, format, and strict mypy are clean.
 
-Updated on `feat/110-multi-asset-toolbox` for the 1.1 toolbox items B2-B6 (plan
-`docs/plans/release-1.1-multi-asset.md`): five findings are closed, and each closed one's status
-and test are in the table after the gaps. The remaining gaps wait for the strategy protocol (BW-10,
-BW-11, BW-18, and the statement in BW-12) or for C in the plan (BW-17, BW-19 to BW-22).
+Updated for the 1.1 toolbox items B2-B6 and the strategy protocol items A1-A3 and B1 (plan
+`docs/plans/release-1.1-multi-asset.md`): each closed finding's status and test are in the table after
+the gaps. The remaining gaps wait for C in the plan (BW-17, BW-19 to BW-22).
 
 The rebuild followed the model's own plan: data contracts, then returns and covariance, then a
 deterministic sleeve backtest, then strategies, the nested total, and attribution, each compared
@@ -50,26 +49,32 @@ with the legacy model's reference run.
 | --- | --- | --- | --- |
 | BW-8 | **Closed in 1.1.0.** `run_backtest` takes `cash_return`, `funded`, and `financing_spread`, and reports `cash` per bar | B2 | `test_cash_on_an_unfunded_sleeve_is_earned_by_run_backtest`; `test_cash_financing_and_fees_meet_the_legacy_nav_for_a_periodic_sleeve` (within 1e-4) |
 | BW-9 | **Closed in 1.1.0.** The cash-as-a-column workaround is deleted: the unfunded balance is one minus the funded weight, as the legacy model has it. The test that measured the gap is removed | B2 | the same two tests |
-| BW-12 | **Open in part.** The toolbox's `run_backtest` docstring states the basis ("half the sum of absolute trades; a fee per traded notional is twice this rate"). `StrategyResult.conventions` still says only "N bps per unit of turnover", which is the protocol step's text (A2) | A2 | `test_the_turnover_fee_is_charged_at_half_the_rate_per_traded_notional` |
+| BW-12 | **Closed in 1.1.0.** `StrategyResult.conventions` states the basis (one-way turnover, half the sum of absolute trades; a fee per traded notional is twice the rate). The firm's sleeves charge twice their one-way rate, the legacy basis, and meet the legacy fee | A2 | `test_the_turnover_fee_at_twice_the_one_way_rate_matches_the_legacy_fee` (ratio to 0.002) |
 | BW-13 | **Closed in 1.1.0.** `run_backtest` takes `holding_bps` with `periods_per_year`, on gross notional, accrued per bar | B3 | `test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9` (0.0028 of NAV, to 1e-9) |
 | BW-14 | **Closed in 1.1.0.** `align_to_calendar(fill="each")` fills a column's holiday from that column's previous close | B5 | `test_one_markets_holiday_is_filled_from_its_own_column_with_each`; `test_the_forty_missing_closes_fill_by_column_to_the_legacy_prices` |
 | BW-15 | **Closed in 1.1.0.** `risk.sample_covariance`, `shrink_covariance`, and `blend_covariance`; the firm's shrink function is deleted | B4 | `test_returns_weekly_sampling_and_the_blended_shrunk_covariance_match_exactly` (to 0.0) |
 | BW-16 | **Closed in 1.1.0.** `performance.link_carino` links per-period effects to the compounded total | B6 | `test_the_toolbox_links_the_five_legacy_sources_to_the_legacy_carino_totals` (to 1e-9) |
 
-Still open, for the strategy protocol (`quant_strategies`): BW-10 (a rule holding the drifted book),
-BW-11 (per-asset rates in `walk_forward`), and BW-18 (the error that names the strategy and bar).
-`sleeve_book` replays the sleeve's decisions through `run_backtest` because `walk_forward` does not
-pass the cash, financing, or holding keywords yet; once it does, `sleeve_book` can go.
+| BW-10 | **Closed in 1.1.0.** A rule may return `None` to keep the drifted book, and `History.drifted` gives that book at the close, before any trade. The trend sleeve's 1% tracking-error band is written in its rule (`trend_rule`) and trades 285 times, as the legacy model does | B1 | `test_a_tracking_error_band_holds_the_drifted_book_and_meets_the_legacy_nav` (285 decisions; NAV within 1e-4) |
+| BW-11 | **Closed in 1.1.0.** `walk_forward` takes one rate per asset, and its costs equal `run_backtest`'s on the same trades | A1 | `test_walk_forward_takes_a_rate_per_asset_and_charges_what_run_backtest_charges` (to 1e-12) |
+| BW-18 | **Closed in 1.1.0, named.** The protocol names the strategy and bar in the error. The trend rule reads the prices of its decision close (the panel is the close before each bar), so it runs at the legacy warmup of 126 bars; one bar earlier it is refused, naming the strategy and bar | A3 | `test_a_price_level_signal_one_bar_early_is_refused_naming_the_strategy_and_bar`; `test_a_rule_indexing_one_bar_too_early_is_named_by_strategy_bar_and_date` |
+
+The firm's sleeves run through `walk_forward` with the cash, financing, and holding keywords (B2),
+so `sleeve_book` is deleted. Both periodic sleeves still meet the legacy NAV within 1e-4.
+Known difference, not a finding: the legacy book drifts by a total that includes its fee terms, and
+the protocol drifts by the gross return with cash. On the equity sleeve that moves the cash line by
+about 5e-6 of NAV; the NAV still meets 1e-4.
 
 ## Firm code the rebuild needed
 
-337 lines in `site/brackwater_rebuild.py`, down from 394. Removed with the closed findings: the
-overlay and `composite_nav` (41 lines, BW-8, BW-12, BW-13), the cash column wrapper and its
-parameter in `run_sleeve` (37 lines, BW-9), `fill_columns` (15 lines, BW-14), and the firm's shrink
-function (18 lines, BW-15); the app's duplicate blend and its `sys.path` block (about 15 lines).
-Added: `sleeve_book`, the replay (37 lines), which goes once `walk_forward` takes the keywords. With
-it, the periodic sleeves meet the legacy NAV within 1e-4 (`test_cash_financing_and_fees_meet_the_legacy_nav_for_a_periodic_sleeve`).
-The trend sleeve cannot (BW-10).
+338 lines in `site/brackwater_rebuild.py`, down from 394 before the 1.1 items. Removed with the
+closed findings: the overlay and `composite_nav` (41 lines, BW-8, BW-12, BW-13), the cash column
+wrapper and its parameter in `run_sleeve` (37 lines, BW-9), `fill_columns` (15 lines, BW-14), and the
+firm's shrink function (18 lines, BW-15); the app's duplicate blend and its `sys.path` block (about 15
+lines). In this step: `sleeve_book`, the replay (37 lines, BW-8 to BW-13 through `run_backtest`), is
+deleted, and 55 lines changed or went in `brackwater_rebuild.py` in all, so the file is one line
+longer net: the band rule (`trend_rule`), the keywords in `run_sleeve`, and the imports from
+`quant_strategies` take the place of the replay. The overlay is now `walk_forward` only.
 
 Before calling any rebuild equivalent, the firm still owes what no mock can supply: its production
 driver and task order, its authoritative configurations and reference outputs, and its AM/PM

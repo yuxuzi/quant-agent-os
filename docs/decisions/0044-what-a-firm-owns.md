@@ -108,7 +108,7 @@ the installed package, behind the surfaces decision 0035 promises, and reaches t
 
 ### What a firm does
 
-- **Once:** `qaos app new quant-agent-tool/firm-server`, then one project per stage it wants, for example
+- **Once:** `qaos app new agent-tool/firm-server`, then one project per stage it wants, for example
   `quant-strategies/strategy-store`. It adds each project's `app` to its server's list.
 - **Every day:** writes functions and strategies in its own projects, and lists them. Nothing is discovered.
 - **Every release:** reads **For firms**, bumps the pin, runs the tests, ships.

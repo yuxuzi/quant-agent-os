@@ -88,21 +88,21 @@
   },
   "quant_strategies": {
     "BacktestSummary": "type(strategy: 'str', version: 'str', spec_hash: 'str', bars: 'int', decisions: 'int', rebalance: 'str', cost_bps: 'float', total_return: 'float', mean_turnover: 'float', total_costs: 'float', conventions: 'dict[str, str]', warnings: 'list[str]' = <factory>) -> None",
-    "History": "type(returns: 'FloatArray', prices: 'FloatArray', assets: 'tuple[str, ...]', held: 'FloatArray', dates: 'tuple[Any, ...] | None' = None, extra: 'Mapping[str, FloatArray]' = <factory>) -> None",
+    "History": "type(returns: 'FloatArray', prices: 'FloatArray', assets: 'tuple[str, ...]', held: 'FloatArray', dates: 'tuple[Any, ...] | None' = None, extra: 'Mapping[str, FloatArray]' = <factory>, drifted: 'FloatArray | None' = None) -> None",
     "LimitError": "type",
     "Limits": "type(long_only: 'bool' = True, max_weight: 'float | None' = None, gross: 'float | None' = None, net: 'float | None' = None, groups: 'Mapping[str, str] | None' = None, group_max: 'Mapping[str, float] | None' = None) -> None",
     "REBALANCE_CODES": "tuple",
     "RebalanceCodeError": "type",
     "Store": "type(strategies: 'Iterable[Any]', *, builders: 'Mapping[str, Builder] | None' = None) -> 'None'",
-    "Strategy": "type(*, name: 'str', version: 'str', rule: 'Callable[..., FloatArray]', params: 'Mapping[str, object]', limits: 'Limits', convention: 'str', warmup: 'int' = 0, cost_bps: 'float' = 5.0) -> None",
+    "Strategy": "type(*, name: 'str', version: 'str', rule: 'Callable[..., FloatArray | None]', params: 'Mapping[str, object]', limits: 'Limits', convention: 'str', warmup: 'int' = 0, cost_bps: 'float | FloatArray | Sequence[float]' = 5.0) -> None",
     "StrategyError": "type",
     "StrategyListing": "type(name: 'str', version: 'str', spec_hash: 'str', convention: 'str', warmup: 'int') -> None",
-    "StrategyResult": "type(backtest: 'BacktestResult', decisions: 'dict[int, FloatArray]', spec_hash: 'str', conventions: 'dict[str, str]', warnings: 'list[str]', dates: 'tuple[Any, ...] | None', cost_bps: 'float', name: 'str' = '', version: 'str' = '', lag: 'int' = 1) -> None",
+    "StrategyResult": "type(backtest: 'BacktestResult', decisions: 'dict[int, FloatArray]', spec_hash: 'str', conventions: 'dict[str, str]', warnings: 'list[str]', dates: 'tuple[Any, ...] | None', cost_bps: 'float | FloatArray', name: 'str' = '', version: 'str' = '', lag: 'int' = 1) -> None",
     "UnknownStrategyError": "type",
     "WeightsSummary": "type(strategy: 'str', version: 'str', spec_hash: 'str', weights: 'dict[str, float]', conventions: 'dict[str, str]', warnings: 'list[str]' = <factory>) -> None",
     "read_returns": "function(path: 'Path') -> 'pd.DataFrame'",
     "strategy_store": "function(store: 'Store', *, name: str = 'strategies', instructions: str | None = None) -> quant_agent_os.registration.FirmApp",
     "target_weights": "function(strategy: 'Strategy', returns: 'Any', *, assets: 'Sequence[object] | None' = None, extra: 'Mapping[str, Any] | None' = None) -> 'dict[str, float]'",
-    "walk_forward": "function(strategy: 'Strategy', returns: 'Any', *, dates: 'Sequence[Any] | None' = None, assets: 'Sequence[object] | None' = None, rebalance: 'BoolArray | None' = None, cost_bps: 'float | None' = None, lag: 'int' = 1, extra: 'Mapping[str, Any] | None' = None) -> 'StrategyResult'"
+    "walk_forward": "function(strategy: 'Strategy', returns: 'Any', *, dates: 'Sequence[Any] | None' = None, assets: 'Sequence[object] | None' = None, rebalance: 'BoolArray | None' = None, cost_bps: 'float | FloatArray | Sequence[float] | None' = None, lag: 'int' = 1, extra: 'Mapping[str, Any] | None' = None, cash_return: 'float | FloatArray | None' = None, funded: 'BoolArray | None' = None, financing_spread: 'float' = 0.0, holding_bps: 'float | FloatArray | None' = None, periods_per_year: 'int | None' = None) -> 'StrategyResult'"
   }
 }

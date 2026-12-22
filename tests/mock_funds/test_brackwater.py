@@ -26,13 +26,13 @@ from brackwater_msp import build_pipeline  # noqa: E402
 from build_brackwater import DEFAULT_SEED, build  # noqa: E402
 
 from quant_agent_os.testing import check_app  # noqa: E402
+from quant_strategies import History, StrategyError, walk_forward  # noqa: E402
 from quant_toolbox import performance  # noqa: E402
 from quant_toolbox.data import Table, TableError, align_to_calendar, check_frequency  # noqa: E402
 from quant_toolbox.data.model import validate  # noqa: E402
 from quant_toolbox.quality import frame as qf  # noqa: E402
-from quant_toolbox.research import run_backtest  # noqa: E402
+from quant_toolbox.research import prices_from_returns, run_backtest  # noqa: E402
 from quant_toolbox.risk import euler_contributions  # noqa: E402
-from quant_toolbox.strategies import History, walk_forward  # noqa: E402
 
 PLATFORM = re.compile(r"^\s*(from|import)\s+(quant_agent_os|quant_platform|quant_toolbox)\b", re.M)
 PERIODIC = (
@@ -148,40 +148,60 @@ def test_a_periodic_sleeve_holds_the_same_book_up_to_drift(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
 ) -> None:
     ref = legacy["sleeves"][sleeve]
-    result = rb.run_sleeve(ours, sleeve, usd, cost_bps=0.0)
+    result = rb.run_sleeve(ours, sleeve, usd, cost_bps=0.0, financed=False)
     assert np.abs(result.backtest.held[1:] - ref["held"][1:]).max() < 1e-3
     assert np.abs(result.backtest.gross - ref["pnl"]["price"] - ref["pnl"]["fx"]).max() < 1e-5
 
 
 @pytest.mark.parametrize("sleeve", PERIODIC)
-def test_the_turnover_fee_is_charged_at_half_the_rate_per_traded_notional(
+def test_the_turnover_fee_at_twice_the_one_way_rate_matches_the_legacy_fee(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
 ) -> None:
-    result = rb.run_sleeve(ours, sleeve, usd)
+    # The protocol charges one-way turnover; the legacy fee is per traded notional, so it is met
+    # at twice the one-way rate, and the conventions say so (finding BW-12).
+    spec = ours.config["sleeve"][sleeve]
+    cols = [ours.ids.index(i) for i in spec["universe"]]
+    classes = [ours.asset_class[j] for j in cols]
+    one_way = np.array([ours.config["fees"]["turnover_bps"][c] for c in classes])
     legacy_fee = -legacy["sleeves"][sleeve]["pnl"]["turnover_fee"].sum()
-    assert result.backtest.costs.sum() / legacy_fee == pytest.approx(0.5, abs=0.002)
+    doubled = rb.run_sleeve(ours, sleeve, usd, cost_bps=2.0 * one_way, financed=False)
+    assert doubled.backtest.costs.sum() / legacy_fee == pytest.approx(1.0, abs=0.002)
+    assert "twice this rate" in doubled.conventions["trade"]
+    assert "one-way turnover" in doubled.conventions["trade"]
 
 
-def test_walk_forward_cannot_take_a_rate_per_asset_that_run_backtest_takes(
+def test_walk_forward_takes_a_rate_per_asset_and_charges_what_run_backtest_charges(
     ours: rb.Estate, usd: Any
 ) -> None:
+    strategy = rb.strategies(ours.config)["eq_rp"]
     cols = [ours.ids.index(i) for i in ours.config["sleeve"]["eq_rp"]["universe"]]
-    rates = np.array([2.0, 2.0, 2.0, 2.0])
-    prices = np.cumprod(1.0 + usd[:, cols], axis=0)
-    run_backtest(prices, np.full_like(prices, 0.25), cost_bps=rates)  # accepted
-    with pytest.raises(TypeError, match="format"):
-        walk_forward(rb.strategies(ours.config)["eq_rp"], usd[1:, cols], cost_bps=rates)  # type: ignore[arg-type]
+    rates = np.array([2.0, 3.0, 5.0, 7.0])
+    result = walk_forward(strategy, usd[1:, cols], cost_bps=rates)
+    # The same trades through run_backtest, on the timing walk_forward documents: the decision at
+    # bar t is held from row t + 2 (lag 1), and its weights sit in row t + 1.
+    weights = np.zeros((result.backtest.held.shape[0], len(cols)))
+    trade_on = np.zeros(weights.shape[0], dtype=bool)
+    for t, decided in result.decisions.items():
+        weights[t + 1] = decided
+        if t + 2 < weights.shape[0]:
+            trade_on[t + 2] = True
+    replay = run_backtest(
+        prices_from_returns(usd[1:, cols]), weights, cost_bps=rates, lag=1, rebalance_on=trade_on
+    )
+    assert np.array_equal(result.cost_bps, rates)
+    assert np.abs(result.backtest.costs - replay.costs).max() < 1e-12
+    assert result.backtest.costs.sum() > 0.0
 
 
-def test_cash_on_an_unfunded_sleeve_is_earned_by_run_backtest(
+def test_cash_on_an_unfunded_sleeve_is_earned_by_walk_forward(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any
 ) -> None:
     ref = legacy["sleeves"]["fx_carry"]
-    book = rb.sleeve_book(ours, "fx_carry", rb.run_sleeve(ours, "fx_carry", usd))
+    book = rb.run_sleeve(ours, "fx_carry", usd).backtest
     assert ref["pnl"]["cash"].sum() == pytest.approx(0.0984, abs=1e-4)
     assert book.cash.sum() == pytest.approx(ref["pnl"]["cash"].sum(), abs=1e-9)
-    # the default run still leaves cash out: the keywords are off unless asked for
-    bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, cost_bps=0.0).backtest)[-1]
+    # the bare run leaves cash out: the keywords are off unless asked for
+    bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, financed=False).backtest)[-1]
     assert ref["nav"][-1] - bare > 0.10
 
 
@@ -189,7 +209,7 @@ def test_cash_on_an_unfunded_sleeve_is_earned_by_run_backtest(
 def test_cash_financing_and_fees_meet_the_legacy_nav_for_a_periodic_sleeve(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
 ) -> None:
-    book = rb.sleeve_book(ours, sleeve, rb.run_sleeve(ours, sleeve, usd))
+    book = rb.run_sleeve(ours, sleeve, usd).backtest
     assert abs(rb.nav(book)[-1] / legacy["sleeves"][sleeve]["nav"][-1] - 1.0) < 1e-4
 
 
@@ -216,15 +236,14 @@ def test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9(
     assert result.holding_costs.sum() == pytest.approx(0.0028, abs=5e-5)
 
 
-def test_a_tracking_error_band_cannot_be_expressed(
+def test_a_tracking_error_band_holds_the_drifted_book_and_meets_the_legacy_nav(
     ours: rb.Estate, legacy: dict[str, Any], usd: Any
 ) -> None:
     ref = legacy["sleeves"]["cmdty_trend"]
-    result = rb.run_sleeve(ours, "cmdty_trend", usd, cost_bps=0.0)
+    result = rb.run_sleeve(ours, "cmdty_trend", usd)
     assert ref["rebalances"] == 285
-    assert int((result.backtest.turnover > 0).sum()) > 380
-    composite = rb.nav(rb.sleeve_book(ours, "cmdty_trend", result))
-    assert composite[-1] / ref["nav"][-1] - 1.0 > 0.005
+    assert len(result.decisions) == 285  # a rule that returns None is not recorded
+    assert abs(rb.nav(result.backtest)[-1] / ref["nav"][-1] - 1.0) < 1e-4
 
 
 def test_returning_the_held_weights_still_trades_back_to_them(ours: rb.Estate, usd: Any) -> None:
@@ -242,12 +261,14 @@ def test_returning_the_held_weights_still_trades_back_to_them(ours: rb.Estate, u
     assert int(traded.sum()) > 100  # every bar trades the drifted book back to the first target
 
 
-def test_a_price_level_signal_needs_one_more_warmup_bar(ours: rb.Estate, usd: Any) -> None:
+def test_a_price_level_signal_one_bar_early_is_refused_naming_the_strategy_and_bar(
+    ours: rb.Estate, usd: Any
+) -> None:
     trend = rb.strategies(ours.config)["cmdty_trend"]
     early = dataclasses.replace(trend, warmup=trend.warmup - 1)
     cols = [ours.ids.index(i) for i in ours.config["sleeve"]["cmdty_trend"]["universe"]]
-    with pytest.raises(IndexError):
-        walk_forward(early, usd[1:, cols], extra={"local_price": ours.local[1:, cols]})
+    with pytest.raises(StrategyError, match=rf"'cmdty_trend' bar {trend.warmup - 1}"):
+        walk_forward(early, usd[1:, cols], lag=0, extra={"local_price": ours.local[:-1, cols]})
 
 
 def test_the_nested_total_is_a_backtest_over_the_sleeves_navs(
@@ -277,7 +298,8 @@ def test_compare_finds_the_gradual_cash_gap_but_names_no_cause(
         list(PERIODIC)
     ]
     mine = pd.DataFrame(
-        {k: rb.nav(rb.run_sleeve(ours, k, usd).backtest) for k in PERIODIC}, index=ref.index
+        {k: rb.nav(rb.run_sleeve(ours, k, usd, financed=False).backtest) for k in PERIODIC},
+        index=ref.index,
     )
     comparison = qf.compare(ref, mine, rtol=1e-6)
     assert "breaks" in comparison.headline()

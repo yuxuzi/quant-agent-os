@@ -73,8 +73,9 @@ The stages exchange ordinary CSV files with a date column, so you can use one al
 | 3 | Add your own signals, rules, sections, checks, and file formats | the project's `firm/` folder |
 | 4 | Change anything else | Any file: you own the code, and its known-answer tests catch mistakes |
 
-Each project's `AGENTS.md` gives a coding assistant the same rules. The `agent-tools` component serves an application's
-calculations to AI clients through a firm's own server. The templates supply no alpha: momentum and reversal are textbook
+Each project's `AGENTS.md` gives a coding assistant the same rules. The `agent-tools` component writes `<package>/server.py`, an
+`app` (a `FirmApp`) that serves the application's calculations to AI clients; `agent-tool/firm-server` generates
+the firm's own server that lists such apps. The templates supply no alpha: momentum and reversal are textbook
 examples, and a firm's named signal is tested for look-ahead before each run.
 
 A quant-lab project has bias tests (no look-ahead, a real trade lag, costs that only cost) and a
@@ -98,14 +99,16 @@ uv run qaos app new strategy-store desk-strategies --defaults  # template quant-
   a scheduler can act on (`run`, the nightly job). A version is current only after `promote`. The `compare`
   component, on by default, compares a firm's file with a vendor's and names the causes of each difference.
   Notebooks are in an optional dependency group.
-- **`quant-strategies/strategy-store`** holds a firm's strategies on Quant Toolbox's strategy protocol
-  ([decision 0043](../decisions/0043-a-strategy-protocol.md)): each a module with a `STRATEGY` (a rule from the
+- **`quant-strategies/strategy-store`** (2.0.0) holds a firm's strategies on Quant Strategies' protocol
+  ([decisions 0043](../decisions/0043-a-strategy-protocol.md) and [0044](../decisions/0044-what-a-firm-owns.md)): each a module with a `STRATEGY` (a rule from the
   history up to a bar to target weights, with its name, version, parameters, limits, and convention), listed by
-  hand in `store.py`, checked by `test_contract.py` through `assert_strategy_contract`, and written up in
+  hand in the `Store` in `store.py`, checked by `test_contract.py` through `assert_strategy_contract`, and written up in
   `STRATEGIES.md` by `strategies card`. It ships equal weight, inverse volatility, and momentum from Quant
-  Toolbox, and minimum variance and risk parity, whose scipy dependency stays in the project. A limit breach is
-  refused by bar and asset, never clipped. The `serve` component, on by default, serves the store through
-  `FirmApp` as `list_strategies`, `strategy_weights`, and `strategy_backtest`; results are research, not orders.
+  Strategies, and minimum variance and risk parity, whose scipy dependency stays in the project. A limit breach is
+  refused by bar and asset, never clipped. The `serve` component's `server.py` is three lines, `app = strategy_store(STORE)`, serving
+  `list_strategies`, `strategy_weights`, and `strategy_backtest`; results are research, not orders. The walk-forward
+  run, the refusals, and the summaries are the platform's, so a fix arrives with an upgrade. A store depends on
+  `quant-agent-os`.
   [Analytics tutorial 8](../tutorials/analytics/8-a-strategy-store.md) walks through one.
 
 ## Formulas come from Quant Toolbox
