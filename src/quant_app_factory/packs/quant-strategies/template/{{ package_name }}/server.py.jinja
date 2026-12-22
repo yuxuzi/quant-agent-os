@@ -1,96 +1,14 @@
-"""{{ project_name }}'s strategy store as a served FirmApp: the list, weights, and backtests.
+"""{{ project_name }}'s strategy store, served: `app` is the FirmApp that a firm's server lists.
 
-Registration is explicit: the functions below are the whole of what is served. A strategy is
-named by a string, and an unknown name is refused with the names the store holds, which
-`list_strategies` also returns. Results are research, not orders: each carries its spec hash,
-its conventions, and any warnings.
+The firm's strategies are in `store.py`. The served tools (`list_strategies`, `strategy_weights`,
+and `strategy_backtest`) come from quant-agent-os's Quant Strategies product, which builds them
+with `strategy_store` from that store.
 """
 
-from __future__ import annotations
+from quant_strategies import strategy_store
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from .store import STORE
 
-import pandas as pd
-from quant_agent_os.registration import FirmApp, Frame
-from quant_toolbox.strategies import StrategyResult
+app = strategy_store(STORE)
 
-from . import backtest
-from .store import STORE, names
-
-if TYPE_CHECKING:
-    StrategyName = str  # mypy cannot see the store's names; at run time, the Literal below
-else:
-    # The names of the store, so a client sees exactly the firm's strategies and nothing else.
-    StrategyName = Literal[tuple(names())]
-
-
-@dataclass(frozen=True)
-class StrategyListing:
-    """One strategy in the store: its name, version, convention, and spec hash."""
-
-    name: str
-    version: str
-    spec_hash: str
-    convention: str
-    warmup: int
-
-
-def list_strategies() -> list[StrategyListing]:
-    """The store's strategies. Pass one of these names as ``strategy`` to the other tools."""
-    return [
-        StrategyListing(
-            name=strategy.name,
-            version=strategy.version,
-            spec_hash=strategy.spec_hash,
-            convention=strategy.convention,
-            warmup=strategy.warmup,
-        )
-        for strategy in STORE
-    ]
-
-
-def strategy_weights(strategy: StrategyName, returns: pd.DataFrame) -> backtest.WeightsSummary:
-    """Target weights of ``strategy`` at the last bar of ``returns``, checked against its limits.
-
-    ``strategy`` is one of the names `list_strategies` returns; any other name is refused. A rule
-    that breaks its limits or the protocol on these returns is refused with the reason.
-    """
-    return backtest.weights_of(strategy, returns)
-
-
-def strategy_backtest(
-    strategy: StrategyName,
-    returns: pd.DataFrame,
-    cost_bps: float = 5.0,
-    rebalance: str = "M",
-) -> StrategyResult:
-    """Walk ``strategy`` forward over ``returns``: totals, turnover, and spec hash, not the series.
-
-    ``strategy`` is one of the names `list_strategies` returns. ``rebalance`` is D, W, M, or Q,
-    the period whose last bar's close is the rebalance. Refused for any other name or code, and for
-    a rule that breaks its limits or the protocol on these returns, with the reason. The platform
-    returns a summary, keeps the series in its run records, and adds ``study``, ``start``, and
-    ``end``, so a call can count as a trial of a study the user registered.
-    """
-    return backtest.run_of(strategy, returns, cost_bps=cost_bps, rebalance=rebalance)
-
-
-store: FirmApp = FirmApp(
-    "strategies",
-    instructions="The firm's strategy store. Report results as computed; they are research, "
-    "not orders. Each result states its convention, spec hash, and warnings.",
-)
-store.expose(list_strategies, convention="The store's strategies, as its code states them")
-store.expose(
-    strategy_weights,
-    returns=Frame,
-    convention="Target weights from the named strategy at the last bar",
-)
-store.expose(
-    strategy_backtest,
-    returns=Frame,
-    convention="Walk-forward, one-bar trade lag, linear costs, rebalanced on the period's last bar",
-)
-
-__all__ = ["list_strategies", "store", "strategy_backtest", "strategy_weights"]
+__all__ = ["app"]

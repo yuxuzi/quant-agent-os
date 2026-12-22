@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from quant_strategies import History, StrategyError
 from quant_toolbox.risk import euler_contributions
-from quant_toolbox.strategies import History, StrategyError
 
 from {{ package_name }}.strategies.minimum_variance import minimum_variance
 from {{ package_name }}.strategies.risk_parity import risk_parity

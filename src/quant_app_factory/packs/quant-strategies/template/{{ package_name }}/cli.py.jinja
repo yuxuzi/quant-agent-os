@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from quant_toolbox.testing import assert_strategy_contract
+from quant_strategies import read_returns
+from quant_strategies.testing import assert_strategy_contract
 
-from . import backtest, card
+from . import card
 from .store import BUILDERS, STORE
 
 app = typer.Typer(help=__doc__, no_args_is_help=True)
@@ -68,8 +69,8 @@ def run_backtest(
 ) -> None:
     """Walk one strategy forward over a returns file and print the totals."""
     try:
-        summary = backtest.backtest_of(
-            name, backtest.read_returns(returns), cost_bps=cost_bps, rebalance=rebalance
+        summary = STORE.backtest(
+            name, read_returns(returns), cost_bps=cost_bps, rebalance=rebalance
         )
     except (ValueError, OSError) as error:
         typer.echo(f"Refused: {error}", err=True)

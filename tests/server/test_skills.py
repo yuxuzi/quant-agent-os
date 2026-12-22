@@ -1,8 +1,12 @@
 """The skills (plan step P3.2) agree with what the platform server actually serves.
 
 Skills are instructions only. Every tool, prompt, resource, and field a skill names must exist in
-the composed catalog, every served tool, prompt, and resource template must be taught by some
-skill, and no skill may need a newer server than this one.
+the composed catalog or in what `strategy_store` serves, every served tool, prompt, and resource
+template must be taught by some skill, and no skill may need a newer server than this one.
+
+A firm's strategy store is served by the firm's own server through `strategy_store`, not by the
+platform's catalog, so its three tools are checked by their schemas from a sample store: the same
+for any store (decision 0044).
 """
 
 import re
@@ -14,12 +18,14 @@ from typing import Any, get_args
 
 import pytest
 
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, MemoryDatasetStore
 from quant_agent_os.runtime.executor import CallStatus
 from quant_agent_os.tools import PermissionPolicy
 from quant_app_factory import AppFactory, PytemplateUvScaffolder
 from quant_platform import Catalog, compose
 from quant_research import open_research
+from quant_strategies import Store, strategy_store
+from quant_strategies.examples import EQUAL_WEIGHT
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = ROOT / "skills"
@@ -96,10 +102,16 @@ def _field_names(schema: Any) -> set[str]:
     return names
 
 
+def _store_tools() -> list[Any]:
+    """The tools `strategy_store` serves for a store; their schemas are the same for any store."""
+    return strategy_store(Store([EQUAL_WEIGHT])).tools(MemoryDatasetStore())
+
+
 def _known(catalog: Catalog) -> set[str]:
-    names = {spec.name for spec in catalog.tools} | {prompt.name for prompt in catalog.prompts}
+    served = [*catalog.tools, *_store_tools()]
+    names = {spec.name for spec in served} | {prompt.name for prompt in catalog.prompts}
     names |= set(get_args(CallStatus))  # statuses a failed call reports
-    for spec in catalog.tools:
+    for spec in served:
         names |= _field_names(spec.input_model.model_json_schema())
         names |= _field_names(spec.output_model.model_json_schema())
     return names

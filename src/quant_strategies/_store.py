@@ -1,0 +1,391 @@
+"""A store of strategies: the firm's list, and the behaviour every store shares.
+
+A `Store` holds the strategies a firm keeps, by name, with the builders of any prepared data they
+read. Its methods find a strategy by name (refusing an unknown name with the names it holds), give
+its weights at the last bar, walk it forward over a returns table, and summarise the result. A
+firm's command line and its served tools call the same methods, so a rule's numbers and warnings
+come from one place. Results are research: the weights a rule gives today, and how it would have
+done. They are not orders, and nothing here reads positions or sends anything.
+
+Missing returns are passed as NaN, never as zero: a gap in a returns table is unknown, not a flat
+bar. Every result's warnings say how many values were missing and which assets they are in.
+
+Pandas loads in the function that needs it, so importing this module needs numpy alone. The returns
+of `weights`, `run`, and `backtest` are a pandas DataFrame with dates as its index (or any frame
+with the same ``index``, ``columns``, ``shape``, ``isna``, and ``to_numpy``).
+"""
+
+from __future__ import annotations
+
+import csv
+import dataclasses
+import warnings
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from quant_strategies._protocol import (
+    Limits,
+    Strategy,
+    StrategyResult,
+    target_weights,
+    walk_forward,
+)
+from quant_toolbox.research import prices_from_returns
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+REBALANCE_CODES = ("D", "W", "M", "Q")
+"""The rebalance codes a store takes: day, week, month, and quarter ends."""
+
+# A rebalance code's length in days, and its name in a warning.
+_CODE_DAYS = {"D": 1.0, "W": 7.0, "M": 31.0, "Q": 92.0}
+_CODE_NAMES = {"D": "days", "W": "week ends", "M": "month ends", "Q": "quarter ends"}
+
+Builder = Callable[[NDArray[np.float64]], Mapping[str, Any]]
+"""A strategy's builder: prices (one row per price row) to its panels, one row per return row."""
+
+
+class UnknownStrategyError(ValueError):
+    """A name the store does not hold; the message lists the names it does."""
+
+
+class RebalanceCodeError(ValueError):
+    """A rebalance code that is not D, W, M, or Q."""
+
+
+@dataclass(frozen=True)
+class StrategyListing:
+    """One strategy in a store: its name, version, convention, spec hash, and warmup."""
+
+    name: str
+    version: str
+    spec_hash: str
+    convention: str
+    warmup: int
+
+
+@dataclass(frozen=True)
+class WeightsSummary:
+    """The target weights a strategy gives at the last bar, with what they rest on."""
+
+    strategy: str
+    version: str
+    spec_hash: str
+    weights: dict[str, float]
+    conventions: dict[str, str]
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BacktestSummary:
+    """A walk-forward backtest of a strategy over a returns table: totals, not the series."""
+
+    strategy: str
+    version: str
+    spec_hash: str
+    bars: int
+    decisions: int
+    rebalance: str
+    cost_bps: float
+    total_return: float
+    mean_turnover: float
+    total_costs: float
+    conventions: dict[str, str]
+    warnings: list[str] = field(default_factory=list)
+
+
+def _is_deprecated_strategy(strategy: object) -> bool:
+    """Whether ``strategy`` is Quant Toolbox's deprecated `Strategy`, known by module and name."""
+    cls = type(strategy)
+    module = getattr(cls, "__module__", "") or ""
+    in_toolbox = module == "quant_toolbox" or module.startswith("quant_toolbox.")
+    return in_toolbox and cls.__name__ == "Strategy"
+
+
+def _accepted(strategy: Any) -> Strategy:
+    """``strategy`` as a Quant Strategies `Strategy`: itself, or a deprecated Quant Toolbox one
+    converted field by field with a DeprecationWarning (the store takes both until 2.0).
+
+    Anything else is refused with `TypeError`.
+    """
+    if isinstance(strategy, Strategy):
+        return strategy
+    if not _is_deprecated_strategy(strategy):
+        raise TypeError(f"a Store holds Strategy objects; got {type(strategy).__name__}.")
+    name = str(getattr(strategy, "name", "?"))
+    warnings.warn(
+        f"strategy {name!r} is a quant_toolbox.strategies.Strategy, deprecated in 1.1.0: import "
+        "Strategy from quant_strategies (Quant Strategies). The store converts it for now; it "
+        "refuses the deprecated copy in 2.0.",
+        DeprecationWarning,
+        stacklevel=4,
+    )
+    limits = {
+        field.name: getattr(strategy.limits, field.name)
+        for field in dataclasses.fields(strategy.limits)
+    }
+    return Strategy(
+        name=strategy.name,
+        version=strategy.version,
+        rule=strategy.rule,
+        params=dict(strategy.params),
+        limits=Limits(**limits),
+        convention=strategy.convention,
+        warmup=strategy.warmup,
+        cost_bps=strategy.cost_bps,
+    )
+
+
+class Store:
+    """A firm's strategies, by name, with the builders of the prepared data some of them read.
+
+    ``strategies`` are the store's strategies, and their names must be unique. ``builders`` maps a
+    strategy's name to its builder, which takes a price panel (one row per price row) and returns
+    the panels the rule reads through ``history.extra``, one row per return row, as `walk_forward`
+    takes them. A builder that names no strategy in the store is refused, naming it.
+    """
+
+    def __init__(
+        self,
+        strategies: Iterable[Any],
+        *,
+        builders: Mapping[str, Builder] | None = None,
+    ) -> None:
+        held = tuple(_accepted(strategy) for strategy in strategies)
+        names = [strategy.name for strategy in held]
+        if len(set(names)) != len(names):
+            raise ValueError(f"strategy names in a Store must be unique; got {names}.")
+        chosen = dict(builders or {})
+        unbuilt = sorted(set(chosen) - set(names))
+        if unbuilt:
+            raise ValueError(
+                f"builders name strategies that are not in the store: {unbuilt}. "
+                f"It holds: {', '.join(names)}."
+            )
+        for name, builder in chosen.items():
+            if not callable(builder):
+                raise ValueError(f"the builder of {name!r} must be callable.")
+        self._strategies = held
+        self._by_name = {strategy.name: strategy for strategy in held}
+        self._builders = chosen
+
+    @property
+    def strategies(self) -> tuple[Strategy, ...]:
+        """The store's strategies, in the order they were given."""
+        return self._strategies
+
+    @property
+    def names(self) -> list[str]:
+        """The names of the store's strategies, in order."""
+        return [strategy.name for strategy in self._strategies]
+
+    def __iter__(self) -> Iterator[Strategy]:
+        """Iterate over the store's strategies, in order, as a tuple of them does."""
+        return iter(self._strategies)
+
+    def __len__(self) -> int:
+        """The number of strategies in the store."""
+        return len(self._strategies)
+
+    def find(self, name: str) -> Strategy:
+        """The strategy called ``name``; refuses an unknown name with the names the store holds."""
+        strategy = self._by_name.get(name)
+        if strategy is None:
+            raise UnknownStrategyError(
+                f"No strategy {name!r} in the store. It holds: {', '.join(self.names)}."
+            )
+        return strategy
+
+    def listing(self) -> list[StrategyListing]:
+        """Each strategy's name, version, convention, spec hash, and warmup, in order."""
+        return [
+            StrategyListing(
+                name=strategy.name,
+                version=strategy.version,
+                spec_hash=strategy.spec_hash,
+                convention=strategy.convention,
+                warmup=strategy.warmup,
+            )
+            for strategy in self._strategies
+        ]
+
+    def weights(self, name: str, returns: pd.DataFrame) -> WeightsSummary:
+        """The weights ``name`` gives at the last bar of ``returns``, checked against its limits."""
+        strategy = self.find(name)
+        values = returns.to_numpy(dtype=np.float64)
+        weights = target_weights(
+            strategy,
+            values,
+            assets=[str(column) for column in returns.columns],
+            extra=self._prepared(strategy, values),
+        )
+        return WeightsSummary(
+            strategy=strategy.name,
+            version=strategy.version,
+            spec_hash=strategy.spec_hash,
+            weights=weights,
+            conventions={"strategy": strategy.convention},
+            warnings=_missing_warnings(returns),
+        )
+
+    def run(
+        self,
+        name: str,
+        returns: pd.DataFrame,
+        *,
+        cost_bps: float = 5.0,
+        rebalance: str = "M",
+    ) -> StrategyResult:
+        """Walk ``name`` forward over ``returns``, rebalancing on each ``rebalance`` period's close.
+
+        The result keeps the series and the bar dates, so a server can note it for a study. Its
+        warnings include the store's own, on the calendar and on missing returns, and the rule's.
+        Refuses an unknown name, or a rebalance code that is not D, W, M, or Q.
+        """
+        strategy = self.find(name)
+        flags = _rebalance_flags(returns.index, rebalance)
+        values = returns.to_numpy(dtype=np.float64)
+        result = walk_forward(
+            strategy,
+            values,
+            dates=[day.date() for day in _datetimes(returns.index)],
+            assets=[str(column) for column in returns.columns],
+            rebalance=flags,
+            cost_bps=cost_bps,
+            extra=self._prepared(strategy, values),
+        )
+        warnings = [
+            *_calendar_warning(returns.index, rebalance, len(result.decisions)),
+            *_missing_warnings(returns),
+            *result.warnings,
+        ]
+        return replace(result, warnings=warnings)
+
+    def backtest(
+        self,
+        name: str,
+        returns: pd.DataFrame,
+        *,
+        cost_bps: float = 5.0,
+        rebalance: str = "M",
+    ) -> BacktestSummary:
+        """`run`'s totals: the figures a command line prints, without the series."""
+        result = self.run(name, returns, cost_bps=cost_bps, rebalance=rebalance)
+        net = np.nan_to_num(result.backtest.net, nan=0.0)
+        turnover = result.backtest.turnover
+        return BacktestSummary(
+            strategy=result.name,
+            version=result.version,
+            spec_hash=result.spec_hash,
+            bars=int(returns.shape[0]),
+            decisions=len(result.decisions),
+            rebalance=rebalance,
+            cost_bps=float(cost_bps),
+            total_return=float(np.prod(1.0 + net) - 1.0),
+            mean_turnover=float(np.nanmean(turnover)) if turnover.size else 0.0,
+            total_costs=float(np.nansum(result.backtest.costs)),
+            conventions=result.conventions,
+            warnings=result.warnings,
+        )
+
+    def _prepared(
+        self, strategy: Strategy, returns: NDArray[np.float64]
+    ) -> dict[str, NDArray[np.float64]] | None:
+        """The panels of ``strategy``'s builder, on the prices of ``returns``; None if it has none.
+
+        The prices are a wealth index from 1.0 that compounds the returns (`prices_from_returns`): a
+        missing return leaves its price missing (NaN) on that bar, and the next return compounds
+        from the last price before the gap. Nothing is priced across a gap as if it were zero.
+        """
+        builder = self._builders.get(strategy.name)
+        if builder is None:
+            return None
+        return {
+            name: np.asarray(panel, dtype=np.float64)
+            for name, panel in builder(prices_from_returns(returns)).items()
+        }
+
+
+def read_returns(path: Path) -> pd.DataFrame:
+    """Read a returns file: dates in the first column, one numeric column per asset.
+
+    A header that repeats an asset's name is refused, naming it: pandas would rename the repeat
+    (``NAME.1``) and hold it as a further asset with its own weight.
+    """
+    import pandas
+
+    with path.open(newline="", encoding="utf-8") as handle:
+        header = next(csv.reader(handle), [])
+    counts = Counter(header[1:])
+    repeated = [name for name in header[1:] if counts[name] > 1]
+    if repeated:
+        raise ValueError(
+            f"{path} repeats the column {repeated[0]!r}: each asset needs one column, and a repeat "
+            "would be read as a further asset. Remove the repeat or rename it."
+        )
+    frame = pandas.read_csv(path, index_col=0, parse_dates=True)
+    numeric = frame.apply(pandas.to_numeric, errors="coerce")
+    if numeric.isna().all(axis=None) or len(numeric.columns) == 0:
+        raise ValueError(f"{path} has no numeric columns of returns.")
+    return numeric
+
+
+def _datetimes(index: Any) -> Any:
+    """The index as a DatetimeIndex, converting its values with pandas."""
+    import pandas
+
+    return pandas.DatetimeIndex(pandas.to_datetime(index))
+
+
+def _rebalance_flags(index: Any, rebalance: str) -> NDArray[np.bool_]:
+    """One flag per bar: True on the last bar of each ``rebalance`` period (D, W, M, or Q)."""
+    if rebalance not in REBALANCE_CODES:
+        codes = ", ".join(REBALANCE_CODES)
+        raise RebalanceCodeError(f"rebalance must be one of {codes}; got {rebalance!r}.")
+    periods = _datetimes(index).to_period(rebalance)
+    return np.append(periods[1:] != periods[:-1], True)
+
+
+def _spacing_code(index: Any) -> str:
+    """The rebalance code closest to the table's typical gap between bars: D, W, M, or Q."""
+    dates = _datetimes(index)
+    if len(dates) < 2:
+        return "D"
+    gap_days = float(np.median(np.diff(dates.asi8)) / 86_400e9)
+    for code, days in (("D", 2.0), ("W", 10.0), ("M", 45.0)):
+        if gap_days <= days:
+            return code
+    return "Q"
+
+
+def _calendar_warning(index: Any, rebalance: str, decisions: int) -> list[str]:
+    """A warning when the rebalance code is at least twice as coarse as the table's bar spacing."""
+    finest = _spacing_code(index)
+    if _CODE_DAYS[rebalance] < 2.0 * _CODE_DAYS[finest]:
+        return []
+    bars = len(index)
+    return [
+        f"rebalance {rebalance!r}: decided on {decisions} {_CODE_NAMES[rebalance]} of {bars} bars; "
+        f"pass rebalance={finest!r} to decide every bar"
+    ]
+
+
+def _missing_warnings(returns: pd.DataFrame) -> list[str]:
+    """A warning naming the assets with missing returns, which are passed as NaN, never as zero."""
+    missing = returns.isna()
+    cells = int(missing.to_numpy().sum())
+    if not cells:
+        return []
+    columns = [str(column) for column in returns.columns[missing.any(axis=0)]]
+    shown = ", ".join(columns[:5]) + (", ..." if len(columns) > 5 else "")
+    return [
+        f"returns: {len(columns)} of {returns.shape[1]} columns have missing values "
+        f"({cells} cells), passed as NaN, never as zero: {shown}"
+    ]

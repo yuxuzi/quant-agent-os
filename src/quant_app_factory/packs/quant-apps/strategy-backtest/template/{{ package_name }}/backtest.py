@@ -37,7 +37,7 @@ from quant_toolbox.research import (
     rolling_betas,
     run_backtest,
 )
-from quant_toolbox.strategies import walk_forward
+from quant_strategies import walk_forward
 
 from . import config, signals
 from .firm.loaders import LOADERS
@@ -237,7 +237,7 @@ def run_with_tables(
                 "break_even_cost_bps is the one rate that takes the mean net return to zero"
             ),
             "delistings": (
-                "as quant_toolbox.strategies.walk_forward runs them; delisting_return is not used"
+                "as quant_strategies.walk_forward runs them; delisting_return is not used"
                 if about
                 else f"a delisted holding earns {chosen.delisting_return:+.0%} once"
             ),

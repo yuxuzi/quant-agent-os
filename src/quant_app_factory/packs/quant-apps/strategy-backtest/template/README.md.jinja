@@ -5,6 +5,9 @@
 From signals or target weights to net returns: lagged trades, drift, rebalancing, costs, delistings,
 and walk-forward evaluation. It runs as generated, and it is yours to change.
 
+The rule is a `Strategy` of Quant Strategies, from quant-agent-os, so the project depends on quant-agent-os
+as well as on Quant Toolbox; `pyproject.toml` pins both to the release that generated it.
+
 ```bash
 uv sync
 uv run {{ project_name }} backtest            # momentum on random-walk demo prices

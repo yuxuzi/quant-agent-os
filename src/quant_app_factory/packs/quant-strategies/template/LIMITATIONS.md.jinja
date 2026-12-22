@@ -20,6 +20,9 @@ number the project produced.
   period; drift between them is kept. Events do not trigger a rebalance.
 - **Fictional sample.** `data/sample_returns.csv` is seeded and invented. Its numbers show the
   project runs, not how any strategy would have done.
+- **The store's behaviour is the platform's.** Finding a strategy, the weights, the backtest, the
+  rebalance codes, the warnings, and the served tools come from Quant Toolbox and quant-agent-os (`quant_strategies`) at
+  the pinned release. A defect in them is fixed upstream, and reaches this project by an upgrade.
 - **Installed release.** The project's Quant Toolbox is the release that generated it
   (`{{ quant_agent_os_source }}`). Upgrading it is a change to `pyproject.toml` and a test run.
 {%- if 'serve' in components %}

@@ -206,6 +206,8 @@ def assert_strategy_contract(
 ) -> None:
     """A strategy passes the bias checks and keeps the protocol's promises, or says what failed.
 
+    Deprecated in 1.1.0: import it from quant_strategies (Quant Strategies); removed in 2.0.
+
     First, two calls on the same prices must decide the same weights and give the same returns.
     Then the bias checks: the weights decided up to a bar must not change when later closes do
     (`_assert_decisions_ignore_the_later_closes`), `assert_future_does_not_change_the_past`,

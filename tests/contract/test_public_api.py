@@ -23,6 +23,7 @@ LOCK = Path(__file__).with_name("public_api.lock.json")
 UPDATE = os.environ.get("QUANT_AGENT_OS_UPDATE_API_LOCK") == "1"
 MODULES = (
     "quant_platform",
+    "quant_strategies",
     "quant_agent_os.registration",
     "quant_agent_os.testing",
     "quant_agent_os.tools",

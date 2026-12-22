@@ -19,6 +19,23 @@ protocol. The project computes; it places no orders and reads no positions.
 | List and check the store | `uv run {{ project_name }} strategies list` and `... strategies check` |
 | Write STRATEGIES.md | `uv run {{ project_name }} strategies card` |
 
+## Whose code is what
+
+The firm owns these files, and changes them freely: `{{ package_name }}/strategies/` (each rule and
+its `STRATEGY`), `{{ package_name }}/store.py` (the `STORE` of its strategies and the `BUILDERS` of
+its prepared data), `data/`, `STRATEGIES.md` (written by `strategies card`), and `tests/`.
+
+The behaviour is quant-agent-os's, and this project does not copy it. `quant_strategies.Store`
+finds a strategy by name, gives its weights, walks it forward, checks rebalance codes, warns on
+missing returns, and summarises the results. `quant_strategies.strategy_store` serves the store as
+`list_strategies`, `strategy_weights`, and `strategy_backtest`, and `{{ package_name }}/server.py`
+is the three lines that build `app` from `STORE`. A fix to either reaches this project through an
+upgrade of quant-agent-os and Quant Toolbox, and the tests here check the store still runs.
+
+**A store depends on quant-agent-os.** `store.py` imports `quant_strategies` (the Store), so this
+project pins `quant-agent-os` in `pyproject.toml` to the release that generated it, with or without
+the `serve` component. The `serve` component adds only `server.py` and its test.
+
 ## Invariants
 
 - A strategy is a module in `{{ package_name }}/strategies/` ending in `STRATEGY`, and it is listed
@@ -27,21 +44,23 @@ protocol. The project computes; it places no orders and reads no positions.
   `History.returns`, and do not change a strategy's limits to make a test pass.
 - The contract test runs every strategy in the store. A strategy that fails it is fixed, not
   excluded from the store.
-- Quant Toolbox is imported from `quant_toolbox`, pinned in `pyproject.toml` to the release that
-  generated the project. The project carries no copy of it.
+- Quant Toolbox is imported from `quant_toolbox`, and quant-agent-os from `quant_strategies`; both are
+  pinned in `pyproject.toml` to the release that generated the project. The project carries no copy of
+  either.
 - scipy is used only by the two optimiser strategies, in this project and never in Quant Toolbox.
-- {%- if 'serve' in components %} The served tools are in `{{ package_name }}/server.py`. A tool
-  whose name or arguments change needs a version bump and a new lock.{%- else %} This project has no
-  served tools: it was generated without the `serve` component.{%- endif %}
+- {%- if 'serve' in components %} The served app is `app` in `{{ package_name }}/server.py`, built by
+  `strategy_store(STORE)`. Do not add the store's behaviour to this project; a change to the store is
+  a change to `store.py` or a strategy.{%- else %} This project has no served
+  app: it was generated without the `serve` component.{%- endif %}
 
 ## Layout
 
 - `{{ package_name }}/strategies/`: one module per strategy, re-exporting or defining `STRATEGY`.
-- `{{ package_name }}/store.py`: the explicit `STORE` tuple.
-- `{{ package_name }}/backtest.py`: weights and backtests of a store strategy, used by the CLI.
+- `{{ package_name }}/store.py`: the explicit `STORE` of the firm's strategies, and `BUILDERS`.
+- `{{ package_name }}/server.py`: the served `app`, three lines of wiring (no behaviour).
 - `{{ package_name }}/card.py`: writes STRATEGIES.md from the store.
-- `{{ package_name }}/cli.py`: the `strategies` commands.
-- `tests/`: the contract test over the store, the known answers, the CLI, and the server.
+- `{{ package_name }}/cli.py`: the `strategies` commands, which call `STORE`.
+- `tests/`: the contract test over the store, the known answers, the backtests, the CLI, and the server.
 - `data/sample_returns.csv`: the fictional returns the tests and the server run on.
 
 ## Working here

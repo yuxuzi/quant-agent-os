@@ -4,6 +4,6 @@ Change the rule, its parameters, or its limits here; bump `version` when you do,
 `spec_hash` follows name, version, and params.
 """
 
-from quant_toolbox.strategies.examples import EQUAL_WEIGHT as STRATEGY
+from quant_strategies.examples import EQUAL_WEIGHT as STRATEGY
 
 __all__ = ["STRATEGY"]

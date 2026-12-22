@@ -123,6 +123,7 @@ module-name = [
     "quant_app_factory",
     "quant_platform",
     "quant_research",
+    "quant_strategies",
 ]
 
 [tool.ruff]
@@ -141,6 +142,7 @@ known-first-party = [
     "quant_agent_os",
     "quant_analytics",
     "quant_research",
+    "quant_strategies",
     "quant_app_factory",
     "quant_platform",
     "quant_toolbox",
@@ -185,7 +187,7 @@ filterwarnings = [
     # starlette 1.8's TestClient prefers httpx2; httpx (already locked via mcp) still works.
     "ignore:Using `httpx` with `starlette.testclient` is deprecated",
 ]
-addopts = "-ra --cov=quant_agent_os --cov=quant_analytics --cov=quant_research --cov=quant_app_factory --cov=quant_platform --cov=quant_toolbox --cov-report=term-missing"
+addopts = "-ra --cov=quant_agent_os --cov=quant_analytics --cov=quant_research --cov=quant_app_factory --cov=quant_platform --cov=quant_strategies --cov=quant_toolbox --cov-report=term-missing"
 
 [tool.coverage.run]
 branch = true

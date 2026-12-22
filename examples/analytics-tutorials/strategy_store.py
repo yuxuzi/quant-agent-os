@@ -27,8 +27,8 @@ import json, sys
 from pathlib import Path
 from quant_agent_os.data.datasets import MemoryDatasetStore
 from quant_agent_os.testing import check_app
-from desk_strategies.backtest import read_returns
-from desk_strategies.server import store
+from desk_strategies.server import app
+from quant_strategies import read_returns
 
 name, returns = sys.argv[1], Path(sys.argv[2])
 datasets = MemoryDatasetStore()
@@ -42,7 +42,7 @@ examples = {
         "rebalance": "D",
     },
 }
-records = check_app(store, examples, datasets=datasets)
+records = check_app(app, examples, datasets=datasets)
 print(json.dumps(
     [{"tool": r.tool, "status": r.status, "output": r.output} for r in records],
     default=str,

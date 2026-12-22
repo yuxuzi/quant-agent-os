@@ -10,14 +10,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **A firm's server is one generated project** (1.1 plan, step 9a; [decision 0044](docs/decisions/0044-what-a-firm-owns.md)):
-  `qaos app new firm-server` (template `agent-tool`, profile `firm-server`) generates the server that serves a firm's
-  apps. `<package>/server.py` lists them in `APPS` and shows how to add another project's `app`; `example.py` is one
-  app to replace; `DATASETS` reads the firm's `<id>.csv` files from a folder; `main()` serves them with
-  `quant_platform.serve_apps`. The project has a Dockerfile on the platform's image, a README, and a smoke test that
-  serves every listed app offline, lists its tools, and answers each example call over HTTP. It replaces copying
-  `examples/firm-tools`.
-
 - **A mapping can be checked before it is served** (1.1 plan, step 7, the C6 rehearsal): `open_platform(datasets=...)`
   serves another store, such as `MappedDatasetStore(load_mapping(path))`, so `check_dataset` reads a mapped
   dataset from Python. From your data to a first result now shows `check_dataset` and says what `as_of` does
@@ -70,8 +62,8 @@ All notable changes to this project are documented here. The format follows
   `{"name", "version", "params"}`: `run_backtest` is the strategy named by the tool at its major version, so
   the same strategy at a new version is a new candidate. Every `FirmApp` tool now notes the datasets it read,
   with their dates, so a firm tool's read of a holdout window is seen. `qaos study holdout` refuses a firm's
-  candidate, which only the firm's server can run. The `quant-strategies` pack (1.1.0) serves
-  `strategy_backtest` this way, and the `quant-strategy` skill teaches it. Quant Toolbox's `StrategyResult`
+  candidate, which only the firm's server can run. The `quant-strategies` pack (2.0.0) serves
+  `strategy_backtest` this way through `quant_strategies.strategy_store`, and the `quant-strategy` skill teaches it. Quant Toolbox's `StrategyResult`
   adds `name`, `version`, and `lag`.
 
 - **`analyze_risk` can keep the dates a sparse asset leaves blank** (1.1 plan, step 5; finding R-21): with
@@ -148,19 +140,47 @@ All notable changes to this project are documented here. The format follows
   `performance.link_carino` links per-period attribution to the compounded return. The Brackwater model in
   `examples/mock-funds` drops the firm code that worked around each of these, and its findings BW-8, 9, and 13 to 16
   are closed.
+- **The Quant Strategies product (`quant_strategies`): a firm's strategy store and its served app** (decision 0044, steps 1-2; [decision](docs/decisions/0044-what-a-firm-owns.md)). `Store(strategies, *, builders=None)` holds a firm's strategies by name, with the builders of the prepared data some of them read; a repeated name, or a builder that names no held strategy, is refused. `find` refuses an unknown name with the names the store holds (`UnknownStrategyError`); iterating a store, or `len`, gives its strategies in order; `listing()` gives each one's `StrategyListing`; `weights` gives the target weights at the last bar (`WeightsSummary`); `run` walks a strategy forward with the calendar and missing-value warnings and returns a `StrategyResult`; `backtest` gives its totals (`BacktestSummary`). A rebalance code is D, W, M, or Q (`REBALANCE_CODES`), and any other is refused (`RebalanceCodeError`). `read_returns(path)` reads a returns file, refusing a repeated column by name. `strategy_store(store, *, name="strategies", instructions=None)` serves a store as a `FirmApp`: `list_strategies`, `strategy_weights`, and `strategy_backtest`, with the strategy named by a string, so the three schemas are the same for every store. `strategy_backtest` returns a `StrategyResult`, so the ledger notes its series and a tagged call is windowed for its study (1.1 step 5c). The `quant-strategy` skill names the three tools, and `tests/server/test_skills.py` checks them against `strategy_store`'s schemas. Pandas loads in the functions that need it.
 
 ### Changed
 
-- **Generated projects register their functions one way, with `FirmApp`** (1.1 plan, step 9a;
-  [decision 0044](docs/decisions/0044-what-a-firm-owns.md)). The `agent-tool` pack is 2.0.0, and the
-  `agent-tools` components of `quant-apps` (3.0.0) and `quant-baseline` (5.0.0) no longer write `tools.py` with
-  `@tool` wrappers. Each project exposes its functions on `app`, a `FirmApp`, in `<package>/server.py`, and its
-  tests check that `app` with `check_app`. The tool names, permissions, timeouts, and figures are the same. Two
-  things a firm may notice: each result also carries the platform's `data_versions`, `code_version`,
-  `convention`, and `evidence` fields, and a call with an argument the function does not take is refused, where
-  the old wrapper ignored it. A firm that changed a generated `tools.py` moves each `@tool` function to
-  `server.py` as `app.expose(function, description=..., permissions=..., timeout_seconds=...)`, keeping its
-  permissions. The `agent-tool` package name is at most 32 characters, the name of its app.
+- **`quant-strategies` 2.0.0: a store's behaviour comes from quant-agent-os, so a store now depends on it** (decision 0044,
+  step 3; [decision](docs/decisions/0044-what-a-firm-owns.md)). The generated `backtest.py` is gone: finding a strategy,
+  weights, backtests, rebalance codes, warnings, and summaries are the `Store` of the Quant Strategies product
+  (`quant_strategies`). `server.py` is wiring, `app = strategy_store(STORE)`, and exports `app`, the `FirmApp` a firm's
+  server lists. `store.py` builds `STORE = Store((...), builders=BUILDERS)`; the firm's strategies and builders are
+  unchanged. `cli.py` calls `STORE` and `read_returns`. **A store now depends on quant-agent-os**: `quant-agent-os` is
+  pinned in `pyproject.toml` the way the `serve` component pins it, with or without `serve`, which keeps only `server.py`
+  and its test. The firm's files are `strategies/`, `store.py`, `data/`, `STRATEGIES.md`, and `tests/`; `AGENTS.md`
+  and `LIMITATIONS.md` say which behaviour is quant-agent-os's.
+  **To move a 1.x store to 2.0.0** (its own edits stay): add `"quant-agent-os"` to the dependencies and the sources of
+  `pyproject.toml` (copy the lines from the 2.0.0 file); replace `<package>/server.py` and `<package>/cli.py` with the
+  2.0.0 files; in `<package>/store.py`, keep the strategy imports, the `STORE` entries, and the `BUILDERS` entries, and
+  build `STORE` as `Store((...), builders=BUILDERS)` from `quant_strategies`; delete `<package>/backtest.py`,
+  `tests/test_backtest.py`, and `tests/test_server.py` and copy in the 2.0.0 files of those two tests; then run
+  `uv run pytest`, `uv run ruff check .`, and `uv run mypy <package> tests`. The rest of a 1.x project already works
+  with 2.0.0's Quant Toolbox. **The strategy modules** (`<package>/strategies/*.py`) may keep importing
+  `quant_toolbox.strategies` until 2.0: the store takes a Quant Toolbox `Strategy` with a DeprecationWarning and
+  converts it, with the same numbers. To move them, change each module's import to `quant_strategies` (the same
+  names: `Strategy`, `History`, `Limits`, `StrategyError`); nothing else in them changes. Quant Toolbox's copy
+  is refused by a store in 2.0.
+
+### Deprecated
+
+- **The strategy protocol moves to Quant Strategies** (decision 0044): `quant_strategies` holds `Strategy`, `History`,
+  `Limits`, `walk_forward`, `target_weights`, the examples, and `testing.assert_strategy_contract`. Quant Toolbox's
+  `quant_toolbox.strategies` and its contract check are deprecated in 1.1.0: import them from `quant_strategies`;
+  they are removed in 2.0. The copy in Quant Toolbox is frozen, so projects generated at 1.0.9 run unchanged. A
+  `Store` takes a copy `Strategy` with a DeprecationWarning and converts it, with the same numbers, until 2.0. The
+  ledger knows a `StrategyResult` from either package.
+
+- **`quant-apps` 3.0.0: the strategy-backtest profile's rule is a Quant Strategies `Strategy`, so it depends on
+  quant-agent-os** (decision 0044; [decision](docs/decisions/0044-what-a-firm-owns.md)). Its `backtest.py` runs
+  `quant_strategies.walk_forward`, its `firm/rules.py` and tests import `Strategy` and the examples from
+  `quant_strategies`, and `pyproject.toml` pins `quant-agent-os` the way the `agent-tools` component does, for this
+  profile with or without that component. The profile's README and AGENTS.md say so. Moving to 3.0.0 is for the
+  dependency and the import names; the other profiles are unchanged. A project generated at 2.6.0 keeps its
+  Quant Toolbox imports and works unchanged until it moves its rule's imports to `quant_strategies`.
 
 ### Fixed
 

@@ -4,13 +4,16 @@
 
 The project holds a firm's own strategies. Each is a plain rule from the history up to a bar to
 target weights, with its name, version, parameters, limits, and convention, written on Quant
-Toolbox's strategy protocol (`quant_toolbox.strategies`). Each is checked by a contract test, listed
+strategy protocol (`quant_strategies`, from quant-agent-os; Quant Toolbox's copy is deprecated). Each is checked by a contract test, listed
 in `STRATEGIES.md`, and, with the `serve` component, served through `FirmApp`.
+
+The store depends on quant-agent-os, which provides the `Store` (`quant_strategies`) that `store.py`
+builds, so `pyproject.toml` pins it to the release that generated this project.
 
 ## Start
 
 ```bash
-uv sync                                          # installs Quant Toolbox, scipy, and typer
+uv sync                                          # installs Quant Toolbox, quant-agent-os, scipy, and typer
 uv run {{ project_name }} strategies list        # the store's strategies and their limits
 uv run {{ project_name }} strategies check       # the contract check on every strategy
 uv run {{ project_name }} strategies card        # writes STRATEGIES.md
@@ -72,8 +75,9 @@ that matches the file: `D` for a daily file, `W` for weekly, `M` for monthly, `Q
 
 ## Served
 
-With the `serve` component, `{{ package_name }}/server.py` is a `FirmApp` named `strategies`. Its
-tools are `list_strategies`, `strategy_weights`, and `strategy_backtest`, each taking a dataset
-reference for its returns. A strategy is named by a string; an unknown name is refused with the
+With the `serve` component, `{{ package_name }}/server.py` exports `app`, the `FirmApp` that
+`quant_strategies.strategy_store(STORE)` builds. Its tools are `list_strategies`, `strategy_weights`,
+and `strategy_backtest`, each taking a dataset reference for its returns. The tools and their
+behaviour are quant-agent-os's; the strategies and `store.py` are the firm's. A strategy is named by a string; an unknown name is refused with the
 names the store holds. Results are research, not orders.
 {%- endif %}

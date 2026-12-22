@@ -11,9 +11,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from quant_toolbox.strategies import History, Limits, Strategy
-from quant_toolbox.strategies.examples import equal_weight
-from quant_toolbox.testing import assert_strategy_contract
+from quant_strategies import History, Limits, Strategy
+from quant_strategies.examples import equal_weight
+from quant_strategies.testing import assert_strategy_contract
 
 REAL_NAMES = ("ACME_A", "ACME_B", "ACME_C", "ACME_D")
 SECTORS = {"ACME_A": "energy", "ACME_B": "energy", "ACME_C": "tech", "ACME_D": "tech"}

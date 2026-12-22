@@ -1,7 +1,7 @@
 contract = 1
 id = "serve"
 name = "Serve the store"
-description = "A FirmApp named strategies that serves the store's weights, backtests, and list, with its contract test; adds the quant-agent-os dependency."
+description = "Serves the store through quant-agent-os's strategy store app (list, weights, and backtests), with a test of the app; adds the quant-agent-os dependency."
 version = "1"
 status = "experimental"
 compatible_profiles = ["strategy-store"]
