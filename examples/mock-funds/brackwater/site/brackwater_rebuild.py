@@ -152,7 +152,7 @@ def weekly_levels(levels: FloatArray, dates: list[dt.date]) -> FloatArray:
 def blended_covariance(estate: Estate, usd: FloatArray) -> FloatArray:
     """The model's covariance: weekly sample (x 52) blended with daily EWMA (x 252), shrunk."""
     spec = estate.config["covariance"]
-    levels = np.cumprod(1.0 + usd, axis=0)
+    levels = np.asarray(np.cumprod(1.0 + usd, axis=0), dtype=np.float64)
     weekly = weekly_levels(levels, estate.dates)
     weekly_returns = weekly[1:] / weekly[:-1] - 1.0
     sample = sample_covariance(weekly_returns, 52)
@@ -209,7 +209,7 @@ def trend_rule(
     if band is not None and history.held.any():  # the first trade is always made
         assert history.drifted is not None  # History fills it with zeros when not given
         diff = history.drifted - target
-        if float(np.sqrt(max(diff @ covariance @ diff, 0.0))) <= band:
+        if float(np.sqrt(max(float(diff @ covariance @ diff), 0.0))) <= band:
             return None
     return target
 
@@ -334,5 +334,7 @@ def nest_sleeves(navs: Mapping[str, FloatArray], estate: Estate) -> BacktestResu
 
 def nav(result: BacktestResult, *, net: bool = True) -> FloatArray:
     """NAV from a backtest's per-bar returns, starting at 1."""
-    level: FloatArray = np.cumprod(1.0 + (result.net if net else result.gross))
+    level: FloatArray = np.asarray(
+        np.cumprod(1.0 + (result.net if net else result.gross)), dtype=np.float64
+    )
     return level

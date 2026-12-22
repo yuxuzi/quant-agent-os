@@ -63,6 +63,12 @@ checks find (#243, the owner's choice: no pandas or `qf` added to an application
 classifier, the tools changelog's 1.1.0 section, the packs agent-tool 1.1.9, quant-apps 2.6.0, quant-baseline
 4.3.0, quant-data 1.0.1, and quant-strategies 1.1.0. The tag, and step 8, wait for the owner.
 
+**Steps 9a and 9b are done, and the release candidate is redone** (2026-12-22): Quant Strategies (#251), the
+packs on `FirmApp` and the `firm-server` profile (#247), the toolbox's multi-asset building blocks (#250), and
+the protocol's (#252) are on main; 1.1.0 in lockstep, the packs agent-tool 2.0.0, quant-apps 3.0.0,
+quant-baseline 5.0.0, quant-data 1.0.1, and quant-strategies 2.0.0; the changelogs dated 2026-12-22. The owner
+asked for the tag once main's full matrix is green.
+
 **The first sealed report** (2026-12-22, step 8): the owner drew fresh sealed seeds outside the repository (five
 per family) and ran the benchmark on main at `348e2c7`, after #252. Aggregates only, as the procedure says:
 

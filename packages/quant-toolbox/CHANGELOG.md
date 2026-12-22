@@ -6,7 +6,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-19
+## [1.1.0] - 2026-12-22
 
 ### Added
 
