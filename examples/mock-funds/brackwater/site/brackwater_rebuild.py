@@ -20,21 +20,16 @@ from typing import Any
 
 import numpy as np
 
+from quant_strategies import History, Limits, Strategy, StrategyResult, walk_forward
 from quant_toolbox.data import Table, align_to_calendar
 from quant_toolbox.data.model import validate
-from quant_toolbox.research import (
-    BacktestResult,
-    prices_from_returns,
-    rebalance_dates,
-    run_backtest,
-)
+from quant_toolbox.research import BacktestResult, rebalance_dates, run_backtest
 from quant_toolbox.risk import (
     blend_covariance,
     ewma_covariance,
     sample_covariance,
     shrink_covariance,
 )
-from quant_toolbox.strategies import History, Limits, Strategy, StrategyResult, walk_forward
 
 FloatArray = np.ndarray[Any, np.dtype[np.float64]]
 LEGACY_WARMUP = 63
@@ -194,13 +189,29 @@ def carry_rule(history: History, risk_target: float, gross_cap: float) -> FloatA
     return _scale_to_risk(raw, _sleeve_covariance(history), risk_target, gross_cap)
 
 
-def trend_rule(history: History, risk_target: float, gross_cap: float) -> FloatArray:
-    """sign(mom 21) + sign(mom 63) + sign(mom 126) on local log prices, over 3 x vol, scaled."""
-    logpx = np.log(np.asarray(history.extra["local_price"]))
+def trend_rule(
+    history: History, risk_target: float, gross_cap: float, band: float | None = None
+) -> FloatArray | None:
+    """sign(mom 21) + sign(mom 63) + sign(mom 126) on local log prices, over 3 x vol, scaled.
+
+    The legacy model decides a target at one close and trades it at the next, only when the
+    drifted book's tracking error against the target exceeds the band. This rule is called at the
+    trade close (lag 0). Its target is the one the legacy model decides at the close before, from
+    the prices and returns up to that close, and the band is checked here on `History.drifted`.
+    None keeps the drifted book.
+    """
+    logpx = np.log(np.asarray(history.extra["local_price"]))  # dates up to the close before
+    returns = np.asarray(history.returns)[:-1]  # the returns up to that same close
     signal = sum(np.sign(logpx[-1] - logpx[-1 - k]) for k in (21, 63, 126))
-    covariance = _sleeve_covariance(history)
+    covariance = ewma_covariance(returns, 252, halflife=63)
     raw = np.asarray(signal) / 3.0 / np.sqrt(np.diag(covariance))
-    return _scale_to_risk(raw, covariance, risk_target, gross_cap)
+    target = _scale_to_risk(raw, covariance, risk_target, gross_cap)
+    if band is not None and history.held.any():  # the first trade is always made
+        assert history.drifted is not None  # History fills it with zeros when not given
+        diff = history.drifted - target
+        if float(np.sqrt(max(diff @ covariance @ diff, 0.0))) <= band:
+            return None
+    return target
 
 
 def inverse_vol_rule(history: History) -> FloatArray:
@@ -228,10 +239,14 @@ def strategies(config: Mapping[str, Any]) -> dict[str, Strategy]:
             name="cmdty_trend",
             version="1",
             rule=trend_rule,
-            params={"risk_target": trend["risk_target"], "gross_cap": trend["gross_cap"]},
+            params={
+                "risk_target": trend["risk_target"],
+                "gross_cap": trend["gross_cap"],
+                "band": trend.get("tracking_error_band"),
+            },
             limits=Limits(long_only=False, gross=trend["gross_cap"]),
             convention="mean sign of 21/63/126-day momentum over volatility, scaled to target",
-            warmup=trend["warmup"],  # one more than the legacy model's: see finding on row 0
+            warmup=trend["warmup"],  # the legacy first decision close; see trend_rule
             cost_bps=config["fees"]["turnover_bps"]["commodity"],
         ),
         "eq_rp": Strategy(
@@ -261,17 +276,39 @@ def run_sleeve(
     sleeve: str,
     usd: FloatArray,
     *,
-    cost_bps: float | None = None,
+    cost_bps: float | FloatArray | None = None,
+    financed: bool = True,
 ) -> StrategyResult:
-    """`walk_forward` on the sleeve's USD returns, with the legacy schedule and lag."""
+    """`walk_forward` on the sleeve's USD returns, with the legacy schedule, cash, and fees.
+
+    The turnover cost is per unit of traded notional in the legacy model, so the default rate is
+    twice the one-way rate per asset. ``financed=False`` leaves out cash, financing, and holding.
+    A tracking-error sleeve runs at lag 0: its rule decides at the trade close (see `trend_rule`).
+    """
     spec = estate.config["sleeve"][sleeve]
     cols = [estate.ids.index(i) for i in spec["universe"]]
+    fees = estate.config["fees"]
+    classes = [estate.asset_class[j] for j in cols]
     strategy = strategies(estate.config)[sleeve]
+    if cost_bps is None:
+        cost_bps = 2.0 * np.array([fees["turnover_bps"][c] for c in classes])
     bars = usd[1:, cols]
     diff = np.column_stack([estate.rates[estate.currency[j]] - estate.rates["USD"] for j in cols])[
         1:
     ]
-    extra: dict[str, Any] = {"rate_diff": diff, "local_price": estate.local[1:, cols]}
+    # local_price is the close before each bar: a tracking-error rule needs the prices of its own
+    # decision close, which is the close the bar starts from.
+    extra: dict[str, Any] = {"rate_diff": diff, "local_price": estate.local[:-1, cols]}
+    keywords: dict[str, Any] = {}
+    if financed:
+        keywords = {
+            "cash_return": estate.rates["USD"][:-1] / 252.0,
+            "funded": estate.funded[cols],
+            "financing_spread": estate.config["run"]["financing_spread"] / 252.0,
+            "holding_bps": np.array([fees["positioning_bps_per_year"][c] for c in classes]),
+            "periods_per_year": 252,
+        }
+    tracking = spec["rebalance"] == "tracking_error"
     return walk_forward(
         strategy,
         bars,
@@ -279,45 +316,9 @@ def run_sleeve(
         assets=list(spec["universe"]),
         rebalance=decision_flags(estate, sleeve),
         cost_bps=cost_bps,
-        lag=int(spec.get("lag", 1)),
+        lag=0 if tracking else int(spec.get("lag", 1)),
         extra=extra,
-    )
-
-
-def sleeve_book(estate: Estate, sleeve: str, result: StrategyResult) -> BacktestResult:
-    """The sleeve's decisions run through `run_backtest` with the legacy cash, financing, holding
-    fee, and turnover fee.
-
-    ``walk_forward`` does not pass the cash, financing, or holding keywords through yet, so the
-    firm replays the decisions the run recorded, on the same schedule and lag. The legacy turnover
-    fee is per unit of traded notional, which is twice the one-way rate `run_backtest` charges.
-    """
-    spec = estate.config["sleeve"][sleeve]
-    cols = [estate.ids.index(i) for i in spec["universe"]]
-    fees = estate.config["fees"]
-    classes = [estate.asset_class[j] for j in cols]
-    rows = result.backtest.held.shape[0]
-    targets = np.zeros((rows, len(cols)))
-    trade_on = np.zeros(rows, dtype=bool)
-    current = np.zeros(len(cols))
-    for t in range(rows - 1):
-        if t in result.decisions:
-            current = result.decisions[t]
-            if t + 1 + result.lag < rows:
-                trade_on[t + 1 + result.lag] = True
-        targets[t + 1] = current
-    usd = returns(estate)["usd"][1:, cols]
-    return run_backtest(
-        prices_from_returns(usd),
-        targets,
-        cost_bps=2.0 * np.array([fees["turnover_bps"][c] for c in classes]),
-        lag=result.lag,
-        rebalance_on=trade_on,
-        cash_return=np.r_[0.0, estate.rates["USD"][:-1]] / 252.0,
-        funded=estate.funded[cols],
-        financing_spread=estate.config["run"]["financing_spread"] / 252.0,
-        holding_bps=np.array([fees["positioning_bps_per_year"][c] for c in classes]),
-        periods_per_year=252,
+        **keywords,
     )
 
 
