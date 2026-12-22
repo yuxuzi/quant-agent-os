@@ -10,6 +10,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A strategy can hold its drifted book, and `walk_forward` takes cash, financing, and holding costs** (1.1
+  plan, step 9b, items B1 and B2; findings BW-8, BW-10, BW-13): a rule may return `None` for no trade, so the
+  book it holds drifts with prices and is not traded back to its target. `History.drifted` gives that book at the
+  close the rule is called on, after the drift and before any trade, so a tracking-error band can be written in
+  the rule. Limits are checked only on the weights a rule returns, and `StrategyResult.decisions` records only the
+  trades. `walk_forward` also takes `cash_return`, `funded`, `financing_spread`, `holding_bps`, and
+  `periods_per_year`, and passes them to `run_backtest`. They are off by default, so every existing result is
+  unchanged; with `cash_return` the book drifts by the cash it earns, as the backtest does.
+
 - **A mapping can be checked before it is served** (1.1 plan, step 7, the C6 rehearsal): `open_platform(datasets=...)`
   serves another store, such as `MappedDatasetStore(load_mapping(path))`, so `check_dataset` reads a mapped
   dataset from Python. From your data to a first result now shows `check_dataset` and says what `as_of` does
@@ -183,6 +192,18 @@ All notable changes to this project are documented here. The format follows
   Quant Toolbox imports and works unchanged until it moves its rule's imports to `quant_strategies`.
 
 ### Fixed
+
+- **`walk_forward` and `Strategy` take a cost rate per asset** (1.1 plan, item A1; finding BW-11): `cost_bps`
+  may be one array with one rate per asset, as `run_backtest` takes it. `walk_forward` used to fail on that with
+  a `TypeError` from its conventions text. The conventions now name each asset's rate. The frozen copy in
+  `quant_toolbox.strategies` gets the same fix and nothing else.
+- **A rule's exception names its strategy, bar, and date** (1.1 plan, item A3; finding BW-18): an exception raised
+  inside a rule is re-raised as `StrategyError` naming the strategy, the bar, and the date when the run has dates,
+  with the original error as its cause. A rule that reads one bar too early now says where.
+- **The conventions state the cost basis** (1.1 plan, item A2; finding BW-12): `StrategyResult.conventions` says a
+  cost is per unit of one-way turnover (half the sum of absolute trades), and that a fee per traded notional is
+  twice this rate. This is wording only; no result changes. A firm whose fee is per traded notional passes twice
+  its rate.
 
 - **The same numbers have one data version in every store** (finding R6-F2): a mapped dataset wrote a
   missing cell as an empty field, and a frame or SQL rows as `NaN`, so one table had two fingerprints.
