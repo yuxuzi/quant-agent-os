@@ -169,6 +169,14 @@ All notable changes to this project are documented here. The format follows
   they are removed in 2.0. The copy in Quant Toolbox is frozen, so projects generated at 1.0.9 run unchanged. The
   ledger knows a `StrategyResult` from either package.
 
+- **`quant-apps` 3.0.0: the strategy-backtest profile's rule is a Quant Strategies `Strategy`, so it depends on
+  quant-agent-os** (decision 0044; [decision](docs/decisions/0044-what-a-firm-owns.md)). Its `backtest.py` runs
+  `quant_strategies.walk_forward`, its `firm/rules.py` and tests import `Strategy` and the examples from
+  `quant_strategies`, and `pyproject.toml` pins `quant-agent-os` the way the `agent-tools` component does, for this
+  profile with or without that component. The profile's README and AGENTS.md say so. Moving to 3.0.0 is for the
+  dependency and the import names; the other profiles are unchanged. A project generated at 2.6.0 keeps its
+  Quant Toolbox imports and works unchanged until it moves its rule's imports to `quant_strategies`.
+
 ### Fixed
 
 - **The same numbers have one data version in every store** (finding R6-F2): a mapped dataset wrote a

@@ -14,8 +14,10 @@ dependencies = [
     "quant-toolbox[charts]",
 {%- endif %}
     "typer>=0.12",
-{%- if 'agent-tools' in components %}
+{%- if profile == 'strategy-backtest' or 'agent-tools' in components %}
     "quant-agent-os",
+{%- endif %}
+{%- if 'agent-tools' in components %}
     "pydantic>=2.7",
 {%- endif %}
 ]
@@ -36,12 +38,12 @@ dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6"]
 {%- set repository = 'git = "' ~ quant_agent_os_source[4:] ~ '"' %}
 {%- endif %}
 quant-toolbox = { {{ repository }}, subdirectory = "packages/quant-toolbox" }
-{%- if 'agent-tools' in components %}
+{%- if profile == 'strategy-backtest' or 'agent-tools' in components %}
 quant-agent-os = { {{ repository }} }
 {%- endif %}
 {%- else %}
 quant-toolbox = { path = "{{ quant_agent_os_source }}/packages/quant-toolbox", editable = true }
-{%- if 'agent-tools' in components %}
+{%- if profile == 'strategy-backtest' or 'agent-tools' in components %}
 quant-agent-os = { path = "{{ quant_agent_os_source }}", editable = true }
 {%- endif %}
 {%- endif %}

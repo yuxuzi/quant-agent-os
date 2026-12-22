@@ -32,7 +32,7 @@ a bar to that bar's weights, with its name, version, parameters, and limits. Put
 application's rebalance schedule, lag, and costs, and the results carry its ``spec_hash``, the
 identity a study counts::
 
-    from quant_toolbox.strategies.examples import INVERSE_VOLATILITY
+    from quant_strategies.examples import INVERSE_VOLATILITY
 
     STRATEGIES = {INVERSE_VOLATILITY.name: INVERSE_VOLATILITY}
 """
@@ -43,7 +43,7 @@ from collections.abc import Callable
 from typing import Any
 
 from quant_toolbox.data import FloatArray
-from quant_toolbox.strategies import Strategy
+from quant_strategies import Strategy
 
 RULES: dict[str, Callable[[FloatArray, FloatArray, Any], FloatArray]] = {}
 STRATEGIES: dict[str, Strategy] = {}
