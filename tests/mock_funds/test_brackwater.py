@@ -1,0 +1,266 @@
+"""examples/mock-funds/brackwater: a multi-asset research and simulation model rebuilt on 1.1.
+
+Each test measures one finding in the fund's FINDINGS.md against the legacy model's reference run.
+"""
+
+import dataclasses
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).parents[2] / "examples" / "mock-funds" / "brackwater"
+for sub in ("facility/warehouse", "facility/legacy", "site"):
+    if str(ROOT / sub) not in sys.path:
+        sys.path.insert(0, str(ROOT / sub))
+
+import brackwater_app  # noqa: E402
+import brackwater_rebuild as rb  # noqa: E402
+from brackwater_msp import build_pipeline  # noqa: E402
+from build_brackwater import DEFAULT_SEED, build  # noqa: E402
+
+from quant_agent_os.testing import check_app  # noqa: E402
+from quant_toolbox import performance  # noqa: E402
+from quant_toolbox.data import Table, TableError, align_to_calendar, check_frequency  # noqa: E402
+from quant_toolbox.data.model import validate  # noqa: E402
+from quant_toolbox.quality import frame as qf  # noqa: E402
+from quant_toolbox.research import run_backtest  # noqa: E402
+from quant_toolbox.risk import euler_contributions  # noqa: E402
+from quant_toolbox.strategies import History, walk_forward  # noqa: E402
+
+PLATFORM = re.compile(r"^\s*(from|import)\s+(quant_agent_os|quant_platform|quant_toolbox)\b", re.M)
+PERIODIC = (
+    "fx_carry",
+    "eq_rp",
+)  # weekly and monthly sleeves; cmdty_trend uses a tracking-error band
+
+
+@pytest.fixture(scope="module")
+def estate(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("brackwater") / "estate"
+    build(path, DEFAULT_SEED)
+    return path
+
+
+@pytest.fixture(scope="module")
+def known(estate: Path) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads((estate / "known_answers.json").read_text())
+    return loaded
+
+
+@pytest.fixture(scope="module")
+def legacy(estate: Path) -> dict[str, Any]:
+    ctx: dict[str, Any] = build_pipeline().run({"root": estate})
+    return ctx
+
+
+@pytest.fixture(scope="module")
+def ours(estate: Path) -> rb.Estate:
+    return rb.load_estate(estate)
+
+
+@pytest.fixture(scope="module")
+def usd(ours: rb.Estate) -> Any:
+    return rb.returns(ours)["usd"]
+
+
+def test_the_facility_imports_nothing_of_the_platform() -> None:
+    for path in (ROOT / "facility").rglob("*.py"):
+        assert not PLATFORM.search(path.read_text()), path
+
+
+def test_the_legacy_model_runs_as_named_tasks_with_a_nested_pipeline(known: dict[str, Any]) -> None:
+    assert known["tasks_run"][:3] == ["model.data", "risk.returns", "risk.covariance"]
+    assert len(known["tasks_run"]) == 8
+    assert known["missing_closes"] == 40
+
+
+def test_the_rebuild_registers_strategies_and_evaluates_no_expression() -> None:
+    text = (ROOT / "site" / "brackwater_rebuild.py").read_text()
+    assert "eval(" not in text
+    legacy = (ROOT / "facility" / "legacy" / "brackwater_msp" / "strategies.py").read_text()
+    assert "eval(spec" in legacy
+
+
+def test_the_vendor_files_fit_the_standard_tables_but_fx_only_as_prices(ours: rb.Estate) -> None:
+    problems = rb.contract_problems(ours)
+    assert problems == {"prices": [], "securities": [], "fx_as_prices": []}
+    # `funded` is not a column of `securities`, and validate says nothing about it
+    assert (
+        validate("securities", {"instrument": ["X"], "valid_from": ["2025-01-06"], "funded": ["1"]})
+        == []
+    )
+
+
+def test_one_markets_holiday_stays_missing_after_a_previous_fill(ours: rb.Estate) -> None:
+    raw = ours.local.copy()
+    holes = [(74, ours.ids.index("SX5E"))]  # 2025-04-18, a EUR holiday; other markets trade
+    for row, col in holes:
+        raw[row, col] = np.nan
+    aligned = align_to_calendar(Table(ours.dates, ours.ids, raw), fill="previous")
+    assert np.isnan(aligned.values[74, ours.ids.index("SX5E")])
+    assert not np.isnan(rb.fill_columns(raw)[74, ours.ids.index("SX5E")])
+
+
+def test_returns_weekly_sampling_and_the_blended_covariance_match_exactly(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+) -> None:
+    assert np.array_equal(ours.local, legacy["data"]["px"])
+    assert np.abs(usd - legacy["returns"]["usd"]).max() == 0.0
+    blend = rb.blended_covariance(ours, usd)
+    assert np.abs(blend - legacy["covariance"]["blend"]).max() == 0.0
+    look = legacy["total"]["look_through"]
+    euler = euler_contributions(ours.ids, look, blend)
+    assert euler.volatility == pytest.approx(legacy["attribution"]["risk"]["volatility"], abs=1e-15)
+
+
+def test_a_five_day_overlapping_convention_is_annualised_but_refused_as_a_frequency(
+    ours: rb.Estate, legacy: dict[str, Any]
+) -> None:
+    overlap = legacy["covariance"]["overlap5"][:, 10]
+    assert performance.annualized_volatility(overlap, 252 / 5) > 0  # accepted at run time
+    with pytest.raises(TableError, match=r"50\.4"):
+        check_frequency(ours.dates[5:], 252 / 5)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("sleeve", PERIODIC)
+def test_a_periodic_sleeve_holds_the_same_book_up_to_drift(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
+) -> None:
+    ref = legacy["sleeves"][sleeve]
+    result = rb.run_sleeve(ours, sleeve, usd, cost_bps=0.0)
+    assert np.abs(result.backtest.held[1:] - ref["held"][1:]).max() < 1e-3
+    assert np.abs(result.backtest.gross - ref["pnl"]["price"] - ref["pnl"]["fx"]).max() < 1e-5
+
+
+@pytest.mark.parametrize("sleeve", PERIODIC)
+def test_the_turnover_fee_is_charged_at_half_the_rate_per_traded_notional(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
+) -> None:
+    result = rb.run_sleeve(ours, sleeve, usd)
+    legacy_fee = -legacy["sleeves"][sleeve]["pnl"]["turnover_fee"].sum()
+    assert result.backtest.costs.sum() / legacy_fee == pytest.approx(0.5, abs=0.002)
+
+
+def test_walk_forward_cannot_take_a_rate_per_asset_that_run_backtest_takes(
+    ours: rb.Estate, usd: Any
+) -> None:
+    cols = [ours.ids.index(i) for i in ours.config["sleeve"]["eq_rp"]["universe"]]
+    rates = np.array([2.0, 2.0, 2.0, 2.0])
+    prices = np.cumprod(1.0 + usd[:, cols], axis=0)
+    run_backtest(prices, np.full_like(prices, 0.25), cost_bps=rates)  # accepted
+    with pytest.raises(TypeError, match="format"):
+        walk_forward(rb.strategies(ours.config)["eq_rp"], usd[1:, cols], cost_bps=rates)  # type: ignore[arg-type]
+
+
+def test_cash_on_an_unfunded_sleeve_is_left_out(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+) -> None:
+    ref = legacy["sleeves"]["fx_carry"]
+    bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, cost_bps=0.0).backtest)[-1]
+    assert ref["pnl"]["cash"].sum() == pytest.approx(0.0984, abs=1e-4)
+    assert ref["nav"][-1] - bare > 0.10
+
+
+def test_cash_as_an_asset_column_drifts_away_from_the_collateral(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+) -> None:
+    ref = legacy["sleeves"]["fx_carry"]["nav"][-1]
+    with_cash = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, with_cash=True, cost_bps=0.0).backtest)
+    assert abs(with_cash[-1] / ref - 1.0) > 0.01
+
+
+@pytest.mark.parametrize("sleeve", PERIODIC)
+def test_the_firms_overlay_closes_the_gap_for_a_periodic_sleeve(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, sleeve: str
+) -> None:
+    result = rb.run_sleeve(ours, sleeve, usd, cost_bps=0.0)
+    composite = rb.composite_nav(ours, sleeve, result)
+    assert abs(composite[-1] / legacy["sleeves"][sleeve]["nav"][-1] - 1.0) < 1e-4
+
+
+def test_a_tracking_error_band_cannot_be_expressed(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+) -> None:
+    ref = legacy["sleeves"]["cmdty_trend"]
+    result = rb.run_sleeve(ours, "cmdty_trend", usd, cost_bps=0.0)
+    assert ref["rebalances"] == 285
+    assert int((result.backtest.turnover > 0).sum()) > 380
+    composite = rb.composite_nav(ours, "cmdty_trend", result)
+    assert composite[-1] / ref["nav"][-1] - 1.0 > 0.005
+
+
+def test_returning_the_held_weights_still_trades_back_to_them(ours: rb.Estate, usd: Any) -> None:
+    strategy = rb.strategies(ours.config)["eq_rp"]
+    inner = strategy.rule
+
+    def keep_after_first(history: History) -> Any:
+        held = np.asarray(history.held)
+        return held if held.any() else inner(history)
+
+    keeping = dataclasses.replace(strategy, rule=keep_after_first)
+    cols = [ours.ids.index(i) for i in ours.config["sleeve"]["eq_rp"]["universe"]]
+    result = walk_forward(keeping, usd[1:, cols], cost_bps=0.0)
+    traded = result.backtest.turnover > 0
+    assert int(traded.sum()) > 100  # every bar trades the drifted book back to the first target
+
+
+def test_a_price_level_signal_needs_one_more_warmup_bar(ours: rb.Estate, usd: Any) -> None:
+    trend = rb.strategies(ours.config)["cmdty_trend"]
+    early = dataclasses.replace(trend, warmup=trend.warmup - 1)
+    cols = [ours.ids.index(i) for i in ours.config["sleeve"]["cmdty_trend"]["universe"]]
+    with pytest.raises(IndexError):
+        walk_forward(early, usd[1:, cols], extra={"local_price": ours.local[1:, cols]})
+
+
+def test_the_nested_total_is_a_backtest_over_the_sleeves_navs(
+    ours: rb.Estate, legacy: dict[str, Any]
+) -> None:
+    navs = {k: v["nav"] for k, v in legacy["sleeves"].items()}
+    total = rb.nav(rb.nest_sleeves(navs, ours))
+    assert np.abs(total - legacy["total"]["nav"]).max() < 1e-12
+
+
+def test_the_toolbox_does_not_link_attribution_across_periods(known: dict[str, Any]) -> None:
+    linked = known["sleeves"]["eq_rp"]["linked"]
+    assert sum(linked.values()) == pytest.approx(
+        known["sleeves"]["eq_rp"]["final_nav"] - 1, abs=1e-9
+    )
+    assert "Linking periods (Carino, Menchero) is not done" in ((performance.brinson.__module__ and
+        sys.modules[performance.brinson.__module__].__doc__) or "")  # fmt: skip
+
+
+def test_compare_finds_the_gradual_cash_gap_but_names_no_cause(
+    estate: Path, ours: rb.Estate, usd: Any
+) -> None:
+    ref = pd.read_csv(estate / "reference" / "nav.csv", index_col=0, parse_dates=True)[
+        list(PERIODIC)
+    ]
+    mine = pd.DataFrame(
+        {k: rb.nav(rb.run_sleeve(ours, k, usd).backtest) for k in PERIODIC}, index=ref.index
+    )
+    comparison = qf.compare(ref, mine, rtol=1e-6)
+    assert "breaks" in comparison.headline()
+    assert comparison.causes == [] or not any(c.applied for c in comparison.causes)
+
+
+def test_the_risk_facade_passes_check_app_and_matches_the_model(
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+) -> None:
+    frame = pd.DataFrame(usd[1:], index=pd.to_datetime(ours.dates[1:]), columns=ours.ids)
+    look = dict(zip(ours.ids, legacy["total"]["look_through"], strict=True))
+    records = check_app(
+        brackwater_app.build_app(),
+        {"brackwater_blended_risk": {"returns": {"dataset": "usd_returns"}, "weights": look}},
+        datasets=brackwater_app.example_store(frame),
+    )
+    output = records[0].output
+    assert output is not None
+    assert output["volatility"] == pytest.approx(
+        legacy["attribution"]["risk"]["volatility"], rel=0.02
+    )
