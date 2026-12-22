@@ -1,7 +1,9 @@
 # 1.1: what a multi-asset model needs to be rebuilt on qaos
 
-Status: proposed on 2026-12-21, for the owner to accept, trim, or move to 1.2. It does not authorize a
-release; the 1.1.0 tag waits for the owner's word, as [1.1's plan](release-1.1.md) says.
+Status: accepted by the owner on 2026-12-21 for 1.1.0, before the tag: A1–A3 and B1–B6, with the
+recommendations of decisions 2 (the cost basis is wording only) and 3 (drift with cash). Part C waits for 1.2.
+It is step 9b of [1.1's plan](release-1.1.md). It does not authorize a release; the 1.1.0 tag waits for the
+owner's word.
 
 ## Why
 
