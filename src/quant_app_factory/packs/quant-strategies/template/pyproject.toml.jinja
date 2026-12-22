@@ -11,9 +11,7 @@ dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
     "typer>=0.12",
-{%- if 'serve' in components %}
     "quant-agent-os",
-{%- endif %}
 ]
 
 [project.scripts]
@@ -35,14 +33,10 @@ default-groups = ["dev"]
 {%- set repository = 'git = "' ~ quant_agent_os_source[4:] ~ '"' %}
 {%- endif %}
 quant-toolbox = { {{ repository }}, subdirectory = "packages/quant-toolbox" }
-{%- if 'serve' in components %}
 quant-agent-os = { {{ repository }} }
-{%- endif %}
 {%- else %}
 quant-toolbox = { path = "{{ quant_agent_os_source }}/packages/quant-toolbox", editable = true }
-{%- if 'serve' in components %}
 quant-agent-os = { path = "{{ quant_agent_os_source }}", editable = true }
-{%- endif %}
 {%- endif %}
 
 [build-system]

@@ -125,14 +125,27 @@ def test_the_store_is_served_and_its_scipy_stays_in_the_project(project: Path) -
 
     assert "scipy" in pyproject  # the two optimisers, in this project only
     assert "quant-agent-os" in pyproject  # the serve component
-    assert 'FirmApp(\n    "strategies"' in server
+    assert "app = strategy_store(STORE)" in server
+
+
+def test_the_behaviour_is_not_generated_and_the_server_is_wiring_only(project: Path) -> None:
+    """Decision 0044: the store's behaviour is quant-agent-os's, so no file of it is generated."""
+    assert not (project / PACKAGE / "backtest.py").exists()
+    server = (project / PACKAGE / "server.py").read_text("utf-8")
+    code = [
+        line
+        for line in server.splitlines()
+        if line.strip() and not line.startswith(('"""', "    ", "The ", "`"))
+    ]
+    assert not any(line.startswith(("def ", "class ")) for line in code)
+    assert len([line for line in server.splitlines() if line.strip()]) <= 14
 
 
 def test_a_project_without_serve_has_no_server(project_without_serve: Path) -> None:
     assert not (project_without_serve / PACKAGE / "server.py").exists()
     assert not (project_without_serve / "tests" / "test_server.py").exists()
     pyproject = (project_without_serve / "pyproject.toml").read_text("utf-8")
-    assert '"quant-agent-os",' not in pyproject  # no dependency line, so no import
+    assert '"quant-agent-os",' in pyproject  # the store depends on it; only server.py is absent
 
 
 @pytest.mark.parametrize("which", ["project", "project_without_serve"])
@@ -177,9 +190,9 @@ import sys
 from pathlib import Path
 from quant_agent_os.data.datasets import MemoryDatasetStore
 from quant_agent_os.testing import check_app
-from acme_strat.backtest import read_returns
-from acme_strat.server import store
+from acme_strat.server import app
 from acme_strat.store import STORE
+from quant_strategies import read_returns
 from quant_toolbox.testing import assert_strategy_contract
 
 for strategy in STORE:
@@ -192,7 +205,7 @@ examples = {
     "strategy_weights": {"strategy": "equal_weight", "returns": {"dataset": "returns"}},
     "strategy_backtest": {"strategy": "equal_weight", "returns": {"dataset": "returns"}},
 }
-records = check_app(store, examples, datasets=datasets)
+records = check_app(app, examples, datasets=datasets)
 assert len(records) == 3, records
 print("ok app", len(records))
 sys.exit(0)

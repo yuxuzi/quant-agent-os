@@ -58,14 +58,15 @@ def store(tmp_path_factory: pytest.TempPathFactory) -> Path:
     anchors = [
         "from .strategies import equal_weight, inverse_volatility, minimum_variance, momentum, "
         "risk_parity\n",
-        "    risk_parity.STRATEGY,\n)\n",
+        "        risk_parity.STRATEGY,\n    ),\n",
         "BUILDERS: Mapping[str, Builder] = {}\n",
     ]
     for anchor in anchors:
         assert anchor in text, f"the store's template changed: {anchor!r}"
     text = text.replace(anchors[0], anchors[0] + "from .strategies import signal_trend_strategy\n")
     text = text.replace(
-        anchors[1], "    risk_parity.STRATEGY,\n    signal_trend_strategy.STRATEGY,\n)\n"
+        anchors[1],
+        "        risk_parity.STRATEGY,\n        signal_trend_strategy.STRATEGY,\n    ),\n",
     )
     text = text.replace(
         anchors[2],

@@ -73,7 +73,7 @@ IMPORT_ANCHOR = (
     "from .strategies import equal_weight, inverse_volatility, minimum_variance, momentum, "
     "risk_parity\n"
 )
-STORE_ANCHOR = "    risk_parity.STRATEGY,\n)\n"
+STORE_ANCHOR = "        risk_parity.STRATEGY,\n    ),\n"
 BUILDERS_ANCHOR = "BUILDERS: Mapping[str, Builder] = {}\n"
 
 CARD_SCRIPT = (
@@ -88,8 +88,8 @@ import json, sys
 from pathlib import Path
 from quant_agent_os.data.datasets import MemoryDatasetStore
 from quant_agent_os.testing import check_app
-from acme_strat.backtest import read_returns
-from acme_strat.server import store
+from acme_strat.server import app
+from quant_strategies import read_returns
 
 name, returns, rebalance = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 datasets = MemoryDatasetStore()
@@ -103,7 +103,7 @@ examples = {
         "rebalance": rebalance,
     },
 }
-records = check_app(store, examples, datasets=datasets)
+records = check_app(app, examples, datasets=datasets)
 print(json.dumps(
     [{"tool": r.tool, "status": r.status, "output": r.output, "error": r.error}
      for r in records],
@@ -223,7 +223,7 @@ def _add_to_store(project: Path, module_file: Path, name: str, leak: bool) -> No
     assert BUILDERS_ANCHOR in text, "the store's BUILDERS anchor changed"
     text = text.replace(IMPORT_ANCHOR, IMPORT_ANCHOR + f"from .strategies import {slug}_strategy\n")
     text = text.replace(
-        STORE_ANCHOR, f"    risk_parity.STRATEGY,\n    {slug}_strategy.STRATEGY,\n)\n"
+        STORE_ANCHOR, f"        risk_parity.STRATEGY,\n        {slug}_strategy.STRATEGY,\n    ),\n"
     )
     if leak:
         text = text.replace(

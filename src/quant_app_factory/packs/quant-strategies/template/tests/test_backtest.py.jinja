@@ -1,25 +1,31 @@
-"""The backtest's refusals, its prepared data, its calendar warning, and its missing returns.
+"""The store's behaviour as this project uses it: refusals, prepared data, the calendar warning,
+missing returns, and a limit a call breaks. The behaviour is the `Store` of `quant_strategies`
+(quant-agent-os). These tests hold what the firm's store relies on, over the sample returns and a
+strategy of its own.
 
-A strategy that reads prepared data is built here, in the test, and put into the store's STORE and
-BUILDERS for each test, so the project's own strategies stay as they ship.
+A strategy that reads prepared data is built here, in the test, in a `Store` of its own, so the
+project's strategies stay as they ship.
 """
 
 from __future__ import annotations
 
-{% if 'serve' in components %}from dataclasses import replace
-{% endif %}from pathlib import Path
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+from quant_strategies import (
+    RebalanceCodeError,
+    Store,
+    UnknownStrategyError,
+    read_returns,
+)
 from quant_toolbox.research import prices_from_returns
-{% if 'serve' in components %}from quant_toolbox.strategies import History, LimitError, Limits, Strategy
-{% else %}from quant_toolbox.strategies import History, Limits, Strategy
-{% endif %}from quant_toolbox.testing import assert_strategy_contract
+from quant_toolbox.strategies import History, LimitError, Limits, Strategy
+from quant_toolbox.strategies.examples import EQUAL_WEIGHT
+from quant_toolbox.testing import assert_strategy_contract
 
-{% if 'serve' in components %}from {{ package_name }} import backtest, server
-{% else %}from {{ package_name }} import backtest
-{% endif %}from {{ package_name }}.strategies.equal_weight import STRATEGY as EQUAL_WEIGHT
+from {{ package_name }}.store import STORE
 
 SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample_returns.csv"
 
@@ -66,14 +72,23 @@ def _daily_returns(bars: int = 300, assets: int = 3) -> pd.DataFrame:
     return pd.DataFrame(values, index=index, columns=[f"A{i}" for i in range(assets)])
 
 
-@pytest.fixture
-def prepared(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The store holds the trend strategy, and its builder, for the test that asks for it."""
-    monkeypatch.setattr(backtest, "STORE", (TREND,))
-    monkeypatch.setattr(backtest, "BUILDERS", {"trend": trend_builder})
+TREND_STORE = Store((TREND,), builders={"trend": trend_builder})
 
 
-# ------------------------------------------------------------ duplicate columns (F-109-S04)
+# ------------------------------------------------------------ the store's names and codes
+
+
+def test_an_unknown_strategy_is_refused_naming_the_strategies_the_store_holds() -> None:
+    with pytest.raises(UnknownStrategyError, match="It holds: equal_weight"):
+        STORE.backtest("nope", _daily_returns())
+
+
+def test_a_bad_rebalance_code_is_refused_naming_the_valid_ones() -> None:
+    with pytest.raises(RebalanceCodeError, match="rebalance must be one of D, W, M, Q; got 'X'"):
+        STORE.backtest("equal_weight", _daily_returns(), rebalance="X")
+
+
+# ------------------------------------------------------------ duplicate columns
 
 
 def test_a_repeated_column_is_refused_by_name(tmp_path: Path) -> None:
@@ -81,26 +96,23 @@ def test_a_repeated_column_is_refused_by_name(tmp_path: Path) -> None:
     path.write_text("date,A,B,A\n2020-01-01,0.01,0.02,0.03\n2020-01-02,0.00,0.01,0.02\n")
 
     with pytest.raises(ValueError, match="repeats the column 'A'"):
-        backtest.read_returns(path)
+        read_returns(path)
 
 
-def test_a_file_with_distinct_columns_is_read(tmp_path: Path) -> None:
-    path = tmp_path / "returns.csv"
-    path.write_text("date,A,B\n2020-01-01,0.01,0.02\n2020-01-02,0.00,0.01\n")
+def test_the_sample_returns_are_read_with_distinct_columns() -> None:
+    columns = list(read_returns(SAMPLE).columns)
 
-    frame = backtest.read_returns(path)
-
-    assert list(frame.columns) == ["A", "B"]
+    assert len(columns) == len(set(columns))
 
 
-# ------------------------------------------------------------ missing returns (F-109-S06)
+# ------------------------------------------------------------ missing returns
 
 
 def test_a_missing_return_is_passed_as_nan_and_the_warning_says_so() -> None:
     returns = _daily_returns()
     returns.iloc[10, 1] = np.nan
 
-    summary = backtest.backtest_of(EQUAL_WEIGHT.name, returns, rebalance="D")
+    summary = STORE.backtest("equal_weight", returns, rebalance="D")
 
     text = " ".join(summary.warnings)
     assert "passed as NaN, never as zero" in text and "A1" in text
@@ -118,13 +130,13 @@ def test_a_missing_return_is_not_a_flat_bar_in_the_prices() -> None:
     assert prices[3, 0] == pytest.approx(1.21)
 
 
-# ------------------------------------------------------------ the calendar (F-109-S03)
+# ------------------------------------------------------------ the calendar
 
 
 def test_a_monthly_code_on_a_daily_file_says_how_many_decisions_and_the_code_to_pass() -> None:
     returns = _daily_returns(bars=300)
 
-    summary = backtest.backtest_of(EQUAL_WEIGHT.name, returns, rebalance="M")
+    summary = STORE.backtest("equal_weight", returns, rebalance="M")
 
     calendar = [w for w in summary.warnings if w.startswith("rebalance 'M'")]
     assert len(calendar) == 1
@@ -133,23 +145,15 @@ def test_a_monthly_code_on_a_daily_file_says_how_many_decisions_and_the_code_to_
 
 
 def test_the_daily_code_on_a_daily_file_says_nothing_about_the_calendar() -> None:
-    summary = backtest.backtest_of(EQUAL_WEIGHT.name, _daily_returns(), rebalance="D")
+    summary = STORE.backtest("equal_weight", _daily_returns(), rebalance="D")
 
     assert not [w for w in summary.warnings if "rebalance" in w]
 
 
-# ------------------------------------------------------------ bad rebalance codes are refused
+# ------------------------------------------------------------ prepared data
 
 
-{% if 'serve' in components %}def test_a_bad_rebalance_code_is_refused_by_the_served_tool() -> None:
-    with pytest.raises(backtest.RebalanceCodeError, match="rebalance must be one of D, W, M, Q"):
-        server.strategy_backtest(EQUAL_WEIGHT.name, _daily_returns(), rebalance="X")
-
-
-{% endif %}# ------------------------------------------------------------ prepared data (F-109-S01)
-
-
-def test_a_strategy_with_a_builder_passes_the_contract_with_it(prepared: None) -> None:
+def test_a_strategy_with_a_builder_passes_the_contract_with_it() -> None:
     assert_strategy_contract(TREND, extra=trend_builder)
 
 
@@ -158,41 +162,40 @@ def test_a_leaking_builder_is_refused_by_the_contract_as_a_look_ahead() -> None:
         assert_strategy_contract(TREND, extra=leaking_builder)
 
 
-{% if 'serve' in components %}def test_a_prepared_strategy_is_served_by_both_tools(prepared: None) -> None:
+def test_a_prepared_strategy_is_walked_forward_with_its_builder() -> None:
     returns = _daily_returns(bars=120)
 
-    weights = server.strategy_weights(TREND.name, returns)
-    result = server.strategy_backtest(TREND.name, returns, rebalance="M")
+    weights = TREND_STORE.weights(TREND.name, returns)
+    result = TREND_STORE.run(TREND.name, returns, rebalance="M")
 
     assert weights.spec_hash == TREND.spec_hash
     assert all(np.isfinite(value) for value in weights.weights.values())
     assert result.spec_hash == TREND.spec_hash
     assert result.decisions
-    assert result.dates is not None and len(result.dates) == len(returns)  # so a study can count it
+    assert result.dates is not None and len(result.dates) == len(returns)
 
 
-{% endif %}def test_a_builder_is_used_only_for_the_strategy_it_names(prepared: None) -> None:
-    assert backtest._prepared(EQUAL_WEIGHT, np.ones((5, 2))) is None
-    panels = backtest._prepared(TREND, np.full((30, 2), 0.01))
-    assert panels is not None and panels["trend"].shape == (30, 2)
-{% if 'serve' in components %}
-
-# ------------------------------------------------------------ served refusals
+def test_a_builder_for_a_strategy_the_store_does_not_hold_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"not in the store: \['trend'\]"):
+        Store((EQUAL_WEIGHT,), builders={"trend": trend_builder})
 
 
-def test_a_limit_the_served_call_breaks_is_refused_with_its_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+# ------------------------------------------------------------ a limit the call breaks
+
+
+def test_a_limit_the_call_breaks_is_refused_with_its_reason() -> None:
     """A cap on a group the file does not hold: walk_forward refuses the asset with no group. A
-    LimitError is a ValueError, which the platform passes to the client with its reason."""
-    capped = replace(
-        EQUAL_WEIGHT,
+    LimitError is a ValueError, which the served app passes to the client with its reason."""
+    capped = Strategy(
+        name="capped",
+        version="1.0.0",
+        rule=EQUAL_WEIGHT.rule,
+        params={},
         limits=Limits(
             long_only=True, gross=1.0, groups={"NOPE": "energy"}, group_max={"energy": 0.5}
         ),
+        convention=EQUAL_WEIGHT.convention,
     )
-    monkeypatch.setattr(backtest, "STORE", (capped,))
 
     with pytest.raises(LimitError, match="has no group"):
-        server.strategy_weights(capped.name, _daily_returns())
-{% endif %}
+        Store((capped,)).weights("capped", _daily_returns())
