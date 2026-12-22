@@ -4,6 +4,7 @@ Each test measures one finding in the fund's FINDINGS.md against the legacy mode
 """
 
 import dataclasses
+import datetime as dt
 import json
 import re
 import sys
@@ -97,14 +98,28 @@ def test_the_vendor_files_fit_the_standard_tables_but_fx_only_as_prices(ours: rb
     )
 
 
-def test_one_markets_holiday_stays_missing_after_a_previous_fill(ours: rb.Estate) -> None:
+def test_one_markets_holiday_is_filled_from_its_own_column_with_each(ours: rb.Estate) -> None:
     raw = ours.local.copy()
-    holes = [(74, ours.ids.index("SX5E"))]  # 2025-04-18, a EUR holiday; other markets trade
-    for row, col in holes:
-        raw[row, col] = np.nan
-    aligned = align_to_calendar(Table(ours.dates, ours.ids, raw), fill="previous")
-    assert np.isnan(aligned.values[74, ours.ids.index("SX5E")])
-    assert not np.isnan(rb.fill_columns(raw)[74, ours.ids.index("SX5E")])
+    col = ours.ids.index("SX5E")
+    raw[74, col] = np.nan  # 2025-04-18, a EUR holiday; other markets trade
+    table = Table(ours.dates, ours.ids, raw)
+    assert np.isnan(align_to_calendar(table, fill="previous").values[74, col])
+    assert align_to_calendar(table, fill="each").values[74, col] == ours.local[73, col]
+
+
+def test_the_forty_missing_closes_fill_by_column_to_the_legacy_prices(
+    ours: rb.Estate, legacy: dict[str, Any], known: dict[str, Any]
+) -> None:
+    by_date: dict[dt.date, dict[str, float]] = {}
+    for row in ours.price_rows:
+        day = dt.date.fromisoformat(row["date"])
+        by_date.setdefault(day, {})[row["instrument"]] = float(row["value"])
+    days = sorted(by_date)
+    raw = np.array([[by_date[day].get(i, np.nan) for i in ours.ids] for day in days])
+    previous = align_to_calendar(Table(days, ours.ids, raw), fill="previous").values
+    each = align_to_calendar(Table(days, ours.ids, raw), fill="each").values
+    assert int(np.isnan(previous).sum()) == known["missing_closes"] == 40
+    assert np.array_equal(each, legacy["data"]["px"])
 
 
 def test_returns_weekly_sampling_and_the_blended_covariance_match_exactly(

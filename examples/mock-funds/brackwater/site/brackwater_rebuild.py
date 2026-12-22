@@ -51,19 +51,6 @@ def _rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def fill_columns(values: FloatArray) -> FloatArray:
-    """Carry each column's last close over its own holidays.
-
-    firm code: `align_to_calendar(fill="previous")` fills only a date missing from every column;
-    one market's holiday on a date other markets trade stays NaN.
-    """
-    filled = values.copy()
-    for t in range(1, filled.shape[0]):
-        gap = np.isnan(filled[t])
-        filled[t, gap] = filled[t - 1, gap]
-    return filled
-
-
 def load_estate(root: Path) -> Estate:
     """Read the files, and align prices to the weekday calendar, carrying the last close forward."""
     instruments = _rows(root / "data" / "instruments.csv")
@@ -76,8 +63,8 @@ def load_estate(root: Path) -> Estate:
         )
     days = sorted(by_date)
     raw = np.array([[by_date[day].get(i, np.nan) for i in ids] for day in days])
-    aligned = align_to_calendar(Table(days, ids, raw), fill="previous")
-    local = fill_columns(aligned.values)
+    aligned = align_to_calendar(Table(days, ids, raw), fill="each")
+    local = aligned.values
     fx: dict[str, dict[dt.date, float]] = {}
     for row in _rows(root / "data" / "fx.csv"):
         fx.setdefault(row["currency"], {})[dt.date.fromisoformat(row["date"])] = float(
