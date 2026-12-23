@@ -16,6 +16,23 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   both lines. Source precedence, corrections, and calendars stay a firm's rules. A new name only (a patch may add
   Quant Toolbox names, decision 0035); nothing else changes.
 
+### Fixed
+
+- **`period_ends(..., "W")` counts a Friday last session as a week end** (BA-20 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`): Saturday shares the Friday's ISO week, so a series ending on a Friday
+  dropped its last week. When the calendar never opens on a weekend, that week is now complete. A calendar that trades
+  on weekends, or whose last session is before Friday, is unchanged.
+
+- **`risk.ewma_covariance` says when it reads a missing return as zero** (finding BA-21 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). A missing or infinite return counted as 0 (a flat day in the
+  EWMA half of a blend) with no message. The documented convention stays, so no result changes, and a
+  `UserWarning` now names how many returns were read so; `sample_covariance` still refuses them.
+
+- **`periods_per_year` is a number in the covariance functions** (BA-27 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`): `sample_covariance`, `ewma_covariance`, and `volatility_contributions`
+  annotate it `float`, not `int`, so a static check accepts a five-day annualisation such as `252 / 5` without a
+  type-ignore. The runtime already accepted it; no result changes. API lock updated (annotation only).
+
 ## [1.1.0] - 2026-12-22
 
 ### Added

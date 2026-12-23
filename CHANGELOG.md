@@ -27,6 +27,18 @@ All notable changes to this project are documented here. The format follows
   unchanged. A rule that returns weights at every bar is checked exactly as before. The deprecated copy in
   `quant_toolbox.testing` is unchanged: its protocol predates `None`.
 
+- **Quant Toolbox's weekly period ends keep a series' last week when it ends on a Friday** (BA-20 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
+
+- **`risk.ewma_covariance` says when it reads a missing return as zero** (finding BA-21 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). A missing or infinite return counted as 0 (a flat day in the
+  EWMA half of a blend) with no message. The documented convention stays, so no result changes, and a
+  `UserWarning` now names how many returns were read so; `sample_covariance` still refuses them.
+
+- **Quant Toolbox's covariance functions accept `periods_per_year` as a number** (BA-27 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`): five-day annualising at `252 / 5` passes a strict type check. See
+  `packages/quant-toolbox/CHANGELOG.md`.
+
 - **`quant-apps` 3.0.1: a strategy-backtest project passes its own `ruff check` as generated.** 3.0.0 imported
   `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order
   (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.

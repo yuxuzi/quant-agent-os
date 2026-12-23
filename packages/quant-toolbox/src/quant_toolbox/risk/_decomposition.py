@@ -76,7 +76,7 @@ class FactorBreakdown:
 def volatility_contributions(
     weights: Mapping[str, float],
     asset_returns: Mapping[str, Sequence[float]],
-    periods_per_year: int,
+    periods_per_year: float,
 ) -> VolatilityBreakdown:
     """Decompose portfolio volatility into Euler contributions; None where volatility is zero.
 

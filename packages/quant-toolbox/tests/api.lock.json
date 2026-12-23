@@ -398,7 +398,7 @@
     "correlation_summary": "def(series: 'Mapping[str, FloatArray | Sequence[float]]') -> 'CorrelationSummary'",
     "discount_factors": "def(times: 'Sequence[float] | FloatArray', tenors: 'Sequence[float] | FloatArray', rates: 'Sequence[float] | FloatArray', *, shift: 'float' = 0.0, compounding: 'str' = 'continuous') -> 'FloatArray'",
     "euler_contributions": "def(names: 'Sequence[str]', weights: 'Sequence[float] | FloatArray', covariance: 'FloatArray') -> 'VolatilityBreakdown'",
-    "ewma_covariance": "def(asset_returns: 'FloatArray', periods_per_year: 'int', halflife: 'float | None' = None, decay: 'float' = 0.94) -> 'FloatArray'",
+    "ewma_covariance": "def(asset_returns: 'FloatArray', periods_per_year: 'float', halflife: 'float | None' = None, decay: 'float' = 0.94) -> 'FloatArray'",
     "expected_shortfall": "def(returns: 'Series', cutoff: 'float' = 0.05) -> 'float'",
     "expected_shortfall_contributions": "def(weights: 'FloatArray', asset_returns: 'FloatArray', cutoff: 'float' = 0.05) -> 'FloatArray'",
     "exposures": "def(weights: 'FloatArray') -> 'Exposures'",
@@ -411,14 +411,14 @@
     "present_value": "def(times: 'Sequence[float] | FloatArray', flows: 'Sequence[float] | FloatArray', tenors: 'Sequence[float] | FloatArray', rates: 'Sequence[float] | FloatArray', *, shift: 'float' = 0.0, compounding: 'str' = 'continuous') -> 'float'",
     "pv01": "def(times: 'Sequence[float] | FloatArray', flows: 'Sequence[float] | FloatArray', tenors: 'Sequence[float] | FloatArray', rates: 'Sequence[float] | FloatArray', *, bump: 'float' = 0.0001, compounding: 'str' = 'continuous') -> 'float'",
     "risk_shares": "def(weights: 'FloatArray', asset_returns: 'FloatArray') -> 'FloatArray'",
-    "sample_covariance": "def(returns: 'FloatArray', periods_per_year: 'int') -> 'FloatArray'",
+    "sample_covariance": "def(returns: 'FloatArray', periods_per_year: 'float') -> 'FloatArray'",
     "scenario_shocks": "def(dates: 'Sequence[dt.date]', asset_returns: 'FloatArray', start: 'dt.date', end: 'dt.date') -> 'FloatArray | None'",
     "shrink_covariance": "def(covariance: 'FloatArray', target: \"Literal['constant_correlation', 'diagonal']\" = 'constant_correlation', *, intensity: 'float') -> 'FloatArray'",
     "simulated_returns": "def(weights: 'FloatArray', asset_returns: 'FloatArray') -> 'FloatArray'",
     "stress_return": "def(weights: 'FloatArray', shocks: 'FloatArray') -> 'float'",
     "style_regression": "def(returns: 'FloatArray | Sequence[float]', factor_returns: 'Mapping[str, FloatArray | Sequence[float]]', periods_per_year: 'int', lags: 'int | None' = None) -> 'StyleRegression'",
     "value_at_risk": "def(returns: 'Series', cutoff: 'float' = 0.05, *, backend: 'str | None' = None) -> 'float'",
-    "volatility_contributions": "def(weights: 'Mapping[str, float]', asset_returns: 'Mapping[str, Sequence[float]]', periods_per_year: 'int') -> 'VolatilityBreakdown'"
+    "volatility_contributions": "def(weights: 'Mapping[str, float]', asset_returns: 'Mapping[str, Sequence[float]]', periods_per_year: 'float') -> 'VolatilityBreakdown'"
   },
   "quant_toolbox.strategies": {
     "History": "dataclass(returns: FloatArray, prices: FloatArray, assets: tuple[str, ...], held: FloatArray, dates: tuple[Any, ...] | None, extra: Mapping[str, FloatArray])",
