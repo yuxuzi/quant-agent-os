@@ -96,7 +96,7 @@ def expected_shortfall_contributions(
 
 def ewma_covariance(
     asset_returns: FloatArray,
-    periods_per_year: int,
+    periods_per_year: float,
     halflife: float | None = None,
     decay: float = EWMA_DECAY,
 ) -> FloatArray:

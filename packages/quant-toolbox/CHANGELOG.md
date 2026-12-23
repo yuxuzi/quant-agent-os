@@ -6,6 +6,13 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`periods_per_year` is a number in the covariance functions** (BA-27 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`): `sample_covariance`, `ewma_covariance`, and `volatility_contributions`
+  annotate it `float`, not `int`, so a static check accepts a five-day annualisation such as `252 / 5` without a
+  type-ignore. The runtime already accepted it; no result changes. API lock updated (annotation only).
+
 ## [1.1.0] - 2026-12-22
 
 ### Added

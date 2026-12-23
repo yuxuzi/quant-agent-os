@@ -26,7 +26,7 @@ def varies(values: FloatArray) -> bool:
     return deviation > FLAT * max(1.0, abs(float(np.mean(values))))
 
 
-def check_periods(periods_per_year: int) -> None:
+def check_periods(periods_per_year: float) -> None:
     """Refuse a ``periods_per_year`` that is not positive: annualising by it would mislead."""
     if isinstance(periods_per_year, bool) or not isinstance(periods_per_year, numbers.Real):
         raise TypeError(

@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Quant Toolbox's covariance functions accept `periods_per_year` as a number** (BA-27 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`): five-day annualising at `252 / 5` passes a strict type check. See
+  `packages/quant-toolbox/CHANGELOG.md`.
+
 - **`quant-apps` 3.0.1: a strategy-backtest project passes its own `ruff check` as generated.** 3.0.0 imported
   `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order
   (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.
