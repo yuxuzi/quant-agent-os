@@ -241,3 +241,16 @@ def test_the_data_quality_shortcut_names_the_profile(
     )
 
     assert 'template = "quant-data"' in (tmp_path / "my-short.toml").read_text("utf-8")
+
+
+def test_every_template_names_its_mypy_targets() -> None:
+    # BA-19 and BA-35 of the first customer round: a bare `uv run mypy` in a generated project
+    # refused with "Missing target". Every template's [tool.mypy] names the package and the tests,
+    # as its lifecycle check (`uv run mypy {package} tests`) does.
+    packs = ROOT / "src" / "quant_app_factory" / "packs"
+    templates = sorted(packs.glob("*/**/template/pyproject.toml.jinja"))
+    assert len(templates) >= 10
+    for template in templates:
+        text = template.read_text("utf-8")
+        if "[tool.mypy]" in text:
+            assert 'files = ["{{ package_name }}", "tests"]' in text, template

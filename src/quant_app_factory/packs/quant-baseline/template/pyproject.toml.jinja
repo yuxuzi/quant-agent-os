@@ -69,6 +69,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
+files = ["{{ package_name }}", "tests"]
 strict = true
 {%- if 'data-parquet' in components %}
 

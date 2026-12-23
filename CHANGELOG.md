@@ -8,10 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- **The App Factory refuses the docs' placeholder author from its identity defaults** (BA-02 of the first customer
-  round, `examples/mock-funds/brackwater/adoption`). A `factory.toml` identity of `Ada Lovelace` (or `Your Name`) reached
-  every generated `pyproject.toml`; the factory now refuses it with a message naming `identity.author`, unless the spec
-  gives its own author. The docs' example is now `Jane Analyst`. A firm whose settings carry the placeholder sets its name.
+- **The App Factory names the docs' placeholder author instead of writing it silently** (BA-02 of the first
+  customer round, `examples/mock-funds/brackwater/adoption`). A `factory.toml` identity of `Ada Lovelace` (or `Your
+  Name`) reached every generated `pyproject.toml` with no word. The plan's reasons and the create report now say so,
+  naming `qaos app settings set identity.author "NAME"`; nothing is refused, so a `factory.toml` that copied the docs
+  keeps working. The docs' example is now `Jane Analyst`.
 - **`quant-apps` 3.0.1: a strategy-backtest project passes its own `ruff check` as generated.** 3.0.0 imported
   `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order
   (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.
@@ -22,17 +23,14 @@ All notable changes to this project are documented here. The format follows
 - **A sparse long source is read when its columns are named** (BA-17 of the first customer round): a `shape = "long"` source
   with one revision per instrument (no repeated id) was refused with "the id column has no repeated value", so a firm dropped
   the source. Quant Toolbox now reads a named id as the id (`qf.to_wide`, `qf.shape`); the automatic reading is unchanged.
-- **A generated data-quality project's bare `uv run mypy` checks the project** (BA-19 of the first customer round, `examples/mock-funds/brackwater/adoption`):
-  the project names its targets (`files`), so `uv run mypy` no longer refuses with "Missing target" (quant-data pack 1.0.2).
-- **A generated strategy store's bare `uv run mypy` checks the store** (BA-35 of the first customer round, `examples/mock-funds/brackwater/adoption`):
-  the project names its mypy targets (`files`), so a bare run no longer checks nothing (quant-strategies pack 2.0.1).
-
-## [1.1.0] - 2026-12-22
-
-### For firms
-
-What a firm with qaos deployed needs to know before it upgrades from 1.0.x ([decision 0044](docs/decisions/0044-what-a-firm-owns.md)):
-
+- **Every generated project's bare `uv run mypy` checks the project** (BA-19 and BA-35 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`). The templates' `[tool.mypy]` named no files, so a bare run refused with
+  "Missing target" and checked nothing; each now names the package and the tests, as its lifecycle check does. All five
+  packs change (quant-data, quant-strategies, quant-apps, agent-tool, quant-baseline); a project already generated can
+  add `files = ["<package>", "tests"]` under `[tool.mypy]`.
+- **The hub's strategy store is served only with `-c serve`** (BA-03 of the first customer round): pytemplate-uv cannot
+  make a component both default and optional, so `qaos app new strategy-store` (serve on, as documented) and the hub
+  listing (serve off unless asked) differ. The mirror's README now gives the command with `-c serve`.
 - **Nothing you own has to change.** Your server, your tools, your files, and the projects you generated keep
   working on 1.1.0: bump the pin in `uv.lock`, run each project's tests, and ship.
 - **Deprecated, removed in 2.0:** the strategy protocol moved from `quant_toolbox.strategies` (and
