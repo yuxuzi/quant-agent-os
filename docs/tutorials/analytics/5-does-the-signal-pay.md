@@ -62,10 +62,10 @@ The same command prints the backtests:
   Backtest, long the top fifth and short the bottom fifth, traded a day late:
   Costs   Rebalance  Net return  Sharpe  Max DD   Turnover  Break-even  P(Sharpe>0)
     0 bp      daily       7.09%    1.15   -9.04%    162.7x      4.3 bp        0.995
-   10 bp      daily      -8.99%   -1.52  -39.21%    162.7x      4.3 bp        0.000
+   10 bp      daily      -9.00%   -1.52  -39.22%    162.8x      4.3 bp        0.000
    10 bp          W       4.28%    0.72   -5.66%     33.5x     23.1 bp        0.948
-   10 bp          M       2.77%    0.48  -10.15%      8.3x     45.1 bp        0.862
-   10 bp          Q       4.08%    0.69   -6.47%      3.0x    150.4 bp        0.940
+   10 bp          M       2.77%    0.48  -10.16%      8.3x     45.1 bp        0.862
+   10 bp          Q       4.08%    0.69   -6.47%      3.0x    150.5 bp        0.940
   Period: 2021-01-06 to 2025-11-28, 1278 bars.
 ```
 

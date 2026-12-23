@@ -242,8 +242,11 @@ def test_the_doubled_cost_check_is_rebuilt_from_the_stored_series(store: RunStor
 
     report = selection_report(store.get_study("s1"), store)  # type: ignore[arg-type]
 
+    # The report rebuilds the doubled cost from the run at the contract's cost: first order, since
+    # costs paid from the book move its later trades a little (BA-40; measured 5e-6 relative).
     assert report.candidates[0].mean_net_at_multiple == pytest.approx(
-        float(np.mean(rerun.series.gross) - np.mean(rerun.series.turnover) * 4.0 / 10_000)
+        float(np.mean(rerun.series.gross) - np.mean(rerun.series.turnover) * 4.0 / 10_000),
+        rel=1e-4,
     )
     gross = np.asarray(rerun.series.gross)
     turnover = np.asarray(rerun.series.turnover)

@@ -18,6 +18,18 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **The backtest's book drifts by its net return: costs are paid from the book** (finding BA-40 of the first
+  customer round, `examples/mock-funds/brackwater/adoption`). Between trades `research.run_backtest` divided each
+  position by the book's gross growth, as though the bar's trading and holding costs were never paid from it, so the
+  drifted weights, and the next trade sized on them, were slightly off after every costly bar. A position's weight is
+  now its value over the book's value after the bar's costs, which `test_toolbox_backtest_ledger.py` checks against a
+  ledger kept in money (to 1e-13). `walk_forward` and `History.drifted` drift the same way. **Results change for every
+  backtest with a non-zero cost** (by about 1e-4 of the cost-bearing sums on the toolbox's known cases, and up to 9e-6
+  of NAV over two years on the first customer's portfolio); a backtest with no costs is bit for bit unchanged. Because
+  costs now move the book, a net return rebuilt at another cost rate from a run's gross and turnover (`selection_report`'s
+  cost multiple, `cost_drag`'s break-even, per-asset rates summed) is exact at the run's own rate and first order at
+  another (measured: 1e-7 a bar at double the cost).
+
 - **`period_ends(..., "W")` counts a Friday last session as a week end** (BA-20 of the first customer round,
   `examples/mock-funds/brackwater/adoption`): Saturday shares the Friday's ISO week, so a series ending on a Friday
   dropped its last week. When the calendar never opens on a weekend, that week is now complete. A calendar that trades

@@ -35,17 +35,19 @@ def test_the_defaults_reproduce_the_results_before_cash_existed() -> None:
         prices, weights, cost_bps=np.array([2.0, 5.0, -1.0]), lag=1, rebalance_on=flags
     )
 
-    # Sums of each array's values, as float.hex, recorded before cash and holding costs existed.
+    # Sums of each array's values, as float.hex, recorded before cash and holding costs existed,
+    # and re-recorded in 1.1.2 when the book began to drift by the net return (BA-40;
+    # test_toolbox_backtest_ledger.py checks the new values against a ledger kept in money).
     # Held to 1e-14 relative, not bit for bit: the order numpy sums in differs by platform, which
     # moves the last bit (macOS and Linux disagree on scalar.gross).
-    assert _near(scalar.gross.sum(), "0x1.ca5e3d31b371fp-6")
-    assert _near(scalar.net.sum(), "0x1.9c88dece7e425p-6")
-    assert _near(scalar.held.sum(), "0x1.cdcbedb22a5eep+2")
-    assert _near(scalar.costs.sum(), "0x1.6eaaf319a97cep-9")
-    assert _near(per_asset.gross.sum(), "-0x1.b8005bc258071p-7")
-    assert _near(per_asset.net.sum(), "-0x1.c61d97dc7673fp-7")
-    assert _near(per_asset.held.sum(), "0x1.459d98aae6414p+3")
-    assert _near(per_asset.costs.sum(), "0x1.c3a78343cd957p-12")
+    assert _near(scalar.gross.sum(), "0x1.ca6495d2e08dcp-6")
+    assert _near(scalar.net.sum(), "0x1.9c8d2db031731p-6")
+    assert _near(scalar.held.sum(), "0x1.cde76afce79d8p+2")
+    assert _near(scalar.costs.sum(), "0x1.6ebb411578d6ap-9")
+    assert _near(per_asset.gross.sum(), "-0x1.b808d1108781cp-7")
+    assert _near(per_asset.net.sum(), "-0x1.c6262d8c3918ap-7")
+    assert _near(per_asset.held.sum(), "0x1.45a3742efb5e7p+3")
+    assert _near(per_asset.costs.sum(), "0x1.c3ab8f7632dd9p-12")
     for result in (scalar, per_asset):
         assert np.array_equal(result.cash, np.zeros(prices.shape[0]))
         assert np.array_equal(result.holding_costs, np.zeros(prices.shape[0]))

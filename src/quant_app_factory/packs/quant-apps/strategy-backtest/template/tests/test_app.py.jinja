@@ -62,7 +62,9 @@ def test_a_firm_strategy_runs_walk_forward_and_carries_its_spec_hash(
     assert results["strategy"] == EQUAL_WEIGHT.name
     assert "walk-forward" in results["conventions"]["weights"]
     held = tables["weights.csv"].values
-    assert np.allclose(held[30].sum(), 1.0)  # equal weights, fully invested once it trades
+    # Equal weights, fully invested once it trades. The book drifts by its net return (BA-40): a
+    # trade's cost is paid from the book, so the weights sum a little above 1 (measured 1e-5).
+    assert held[30].sum() == pytest.approx(1.0, abs=1e-4)
 
 
 def test_an_unknown_rule_names_the_choices() -> None:

@@ -110,8 +110,8 @@ Then the four rebalancing frequencies, in the in-sample window only:
 ```text
   Backtests in study revision-score, 2021-01-04 to 2024-06-28, at 10 bp:
   Rebalance  Net return  Sharpe  Max DD
-      daily     -10.52%   -1.79  -34.14%
-          W       4.28%    0.72   -5.66%
+      daily     -10.53%   -1.79  -34.16%
+          W       4.29%    0.72   -5.66%
           M       4.73%    0.79   -7.15%
           Q       4.89%    0.83   -6.47%
 ```
@@ -126,7 +126,7 @@ Quarterly looks best. In tutorial 5 the meeting would have stopped here.
   Variance of the trials' Sharpe ratios: 1.66
   PBO: 0.92 (CSCV over 4 candidates on 908 shared bars, 12870 splits of 16 blocks.)
   Candidate     Rebalance  Sharpe  DSR    Passes  Fails
-  c1b4e9ff2ac4          Q    0.83  0.160      no  dsr_at_bar, pbo_below_bar
+  c1b4e9ff2ac4          Q    0.83  0.159      no  dsr_at_bar, pbo_below_bar
   d989c264b199          M    0.79  0.143      no  dsr_at_bar, pbo_below_bar
   31a3c7284f50          W    0.72  0.114      no  dsr_at_bar, pbo_below_bar
   b4ae3dd1ff43      daily   -1.79  0.000      no  dsr_at_bar, positive_net_at_costs, positive_net_at_multiple, pbo_below_bar

@@ -25,7 +25,10 @@ assets (one minus their weight) earns that return over each bar, and a negative 
 ``financing_spread``. Cash is part of ``gross`` and is reported on its own as ``cash``, so the book
 drifts by the total return, cash included. Holding cost: with ``holding_bps``, each asset's
 gross position is charged a rate per year, accrued per bar as ``1 / periods_per_year`` of it, and
-reported as ``holding_costs``. So ``net = gross - costs - holding_costs``.
+reported as ``holding_costs``. So ``net = gross - costs - holding_costs``, and between trades the
+book drifts by the net return: a position's weight after a bar is its value over the book's value
+after that bar's costs. A cost is paid from cash, so a fully invested book holds a little more than
+one (about the cost) after a costly bar, until it next rebalances.
 
 Splits: `walk_forward_splits` gives rolling train and test ranges, and `purged_kfold_splits`
 contiguous test folds with every other bar as training (López de Prado, 2018, ch. 7). ``purge``
@@ -91,7 +94,7 @@ class CostDrag:
     cost_drag: float  # gross minus net
     annual_turnover: float
     cost_per_turnover_bps: float  # the cost charged per unit of one-way turnover, on average
-    break_even_bps: float  # the one rate per unit of turnover at which the mean net return is 0
+    break_even_bps: float  # the rate per unit of turnover at which mean net is 0, to first order
 
 
 def run_backtest(
@@ -202,7 +205,10 @@ def run_backtest(
             gross[bar] += cash[bar]
         if holding_per_bar is not None:
             holding[bar] = float(np.abs(held[bar]) @ holding_per_bar)
-        growth = 1.0 + gross[bar]
+        # The book ends the bar worth 1 + net (its costs paid), so each position's weight is its
+        # value over that: held x (1 + r) / (1 + net). With no costs net is gross, unchanged.
+        cost = (traded[bar] * float(rates) if rates.ndim == 0 else charged[bar]) / 10_000.0
+        growth = 1.0 + gross[bar] - cost - holding[bar]
         if growth > 0.0:
             drifted = held[bar] * (1.0 + asset_returns[bar]) / growth
         else:  # the book lost everything
@@ -308,7 +314,8 @@ def cost_drag(result: BacktestResult, periods_per_year: int) -> CostDrag:
     Cost drag is gross minus net, so it includes holding costs when `run_backtest` charged them,
     and so does the cost per unit of turnover derived from it. The break-even cost is
     ``mean(gross) / mean(turnover)`` in basis points: the one rate per unit of one-way turnover
-    that would take the mean net return to zero. It and the cost per unit of turnover are NaN
+    that would take the mean net return to zero, to first order (costs are paid from the book, so
+    a different rate moves the later trades a little). It and the cost per unit of turnover are NaN
     without turnover. Bar 0, before any trade, is included.
     """
     check_periods(periods_per_year)

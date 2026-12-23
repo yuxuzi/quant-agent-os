@@ -102,7 +102,9 @@ def test_a_held_position_that_delists_loses_once_without_a_trading_cost() -> Non
         prices, weights, cost_bps=100.0, lag=0, rebalance_every=100, delisting_return=-0.4
     )
 
-    assert result.gross.tolist() == pytest.approx([0.0, 0.0, 0.0, -0.2, 0.0, 0.0])
+    # The entry trade costs 100 bp of half the book (0.005), paid from it, so the held position is
+    # 0.5 / 0.995 of the book when it is written off at -40% (BA-40: the book drifts by net).
+    assert result.gross.tolist() == pytest.approx([0.0, 0.0, 0.0, -0.2 / 0.995, 0.0, 0.0])
     assert result.forced_exits.sum() == 1
     np.testing.assert_allclose(result.held[4:, 1], 0.0)
     assert result.turnover[4:].tolist() == [0.0, 0.0]  # the write-off is not a trade

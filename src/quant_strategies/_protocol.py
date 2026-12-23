@@ -448,6 +448,17 @@ def _cut_extra(extra: Mapping[str, Any] | None, bars: int) -> dict[str, FloatArr
     return panels
 
 
+def _per_asset(rate: float | FloatArray, columns: int) -> FloatArray | None:
+    """One rate per asset from one rate or a vector, or None when the vector's length is wrong.
+
+    A wrong length is left to `research.run_backtest`, which refuses it with its own message.
+    """
+    values = np.asarray(rate, dtype=np.float64)
+    if values.ndim == 0:
+        return np.full(columns, float(values))
+    return values if values.shape == (columns,) else None
+
+
 def walk_forward(
     strategy: Strategy,
     returns: Any,
@@ -478,7 +489,8 @@ def walk_forward(
     ``funded`` one flag per asset, ``financing_spread`` the extra rate a negative balance pays,
     ``holding_bps`` a rate per year on gross notional (one rate or one per asset), and
     ``periods_per_year`` the bars a year, required with ``holding_bps``. With ``cash_return`` the
-    drifted book includes cash, as the backtest does.
+    drifted book includes cash, as the backtest does, and it drifts by the net return: the trade
+    and holding costs are paid from the book before its weights are taken.
     """
     values = _as_returns(returns)
     bars, columns = values.shape
@@ -508,6 +520,15 @@ def walk_forward(
     # so a decision never sees a later bar. Row r is the return over bar r - 1.
     priced: BoolArray = np.isfinite(panel)
     bar_return, _ = bar_returns(panel, 0.0)
+    # The book drifts by the net return, as the backtest's does: a trade's cost and the holding
+    # cost are paid from the book before its weights are taken.
+    rate_per_asset = _per_asset(rate, columns)
+    holding_rates = None if holding_bps is None else _per_asset(holding_bps, columns)
+    holding_per_bar = (
+        holding_rates / 10_000.0 / float(periods_per_year)
+        if holding_rates is not None and periods_per_year is not None
+        else None
+    )
 
     weights: FloatArray = np.zeros((bars + 1, columns))
     trade_on: BoolArray = np.zeros(bars + 1, dtype=bool)
@@ -526,7 +547,13 @@ def walk_forward(
             unfunded = 1.0 - float(book[funded_mask].sum())
             cash_rate = cash_path[t + 1] + (financing_spread if unfunded < 0.0 else 0.0)
             gross += unfunded * cash_rate
-        growth = 1.0 + gross
+        cost = (
+            0.0
+            if rate_per_asset is None
+            else float(np.abs(book - drifted) @ rate_per_asset) / 2.0 / 10_000.0
+        )
+        holding = 0.0 if holding_per_bar is None else float(np.abs(book) @ holding_per_bar)
+        growth = 1.0 + gross - cost - holding
         drifted = book * (1.0 + ahead) / growth if growth > 0.0 else np.zeros(columns)
         if t >= strategy.warmup and flags[t]:
             history = History(

@@ -94,9 +94,11 @@ def test_per_asset_rates_add_up_to_one_rate_for_all() -> None:
     one = run_backtest(prices, weights, cost_bps=20.0)
     each = [run_backtest(prices, weights, cost_bps=20.0 * np.eye(8)[i]) for i in range(8)]
 
-    np.testing.assert_allclose(sum(r.costs for r in each), one.costs, rtol=1e-12, atol=1e-18)
+    # Costs are paid from the book, so a cost moves the drifted book and the later trades a little
+    # (BA-40): the per-asset parts add up to the whole to second order, not exactly (measured 2e-4).
+    total = sum(float(r.costs.sum()) for r in each)
+    assert total == pytest.approx(float(one.costs.sum()), rel=1e-3)
     assert all(np.all(r.costs >= 0.0) for r in each)
-    np.testing.assert_array_equal(each[0].gross, one.gross)
 
 
 def test_rates_must_match_the_assets() -> None:
@@ -116,7 +118,9 @@ def test_cost_drag_of_a_known_backtest() -> None:
     assert drag.annual_turnover == pytest.approx(np.mean(result.turnover) * 252)
     assert drag.cost_per_turnover_bps == pytest.approx(10.0)
     at_break_even = run_backtest(prices, weights, cost_bps=drag.break_even_bps)
-    assert np.mean(at_break_even.net) == pytest.approx(0.0, abs=1e-15)
+    # To first order: at the break-even rate the turnover moves a little, as costs are paid from the
+    # book (BA-40), so the mean net is zero to about 1e-4 of the mean gross (measured).
+    assert abs(np.mean(at_break_even.net)) <= 1e-3 * abs(np.mean(at_break_even.gross))
 
 
 def test_cost_drag_without_trades_has_no_break_even() -> None:
