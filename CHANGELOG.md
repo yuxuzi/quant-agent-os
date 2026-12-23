@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The App Factory refuses the docs' placeholder author from its identity defaults** (BA-02 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). A `factory.toml` identity of `Ada Lovelace` (or `Your Name`) reached
+  every generated `pyproject.toml`; the factory now refuses it with a message naming `identity.author`, unless the spec
+  gives its own author. The docs' example is now `Jane Analyst`. A firm whose settings carry the placeholder sets its name.
 - **`quant-apps` 3.0.1: a strategy-backtest project passes its own `ruff check` as generated.** 3.0.0 imported
   `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order
   (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.

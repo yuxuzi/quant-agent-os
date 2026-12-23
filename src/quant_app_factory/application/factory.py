@@ -50,6 +50,11 @@ CHECK_OUTPUT_CHARS = 1500
 ALLOWED_PROGRAMS = frozenset({"uv"})
 
 
+# Names the factory's docs and examples use as stand-ins. A generated project never carries one
+# that came from the identity defaults (BA-02 of the first customer round).
+PLACEHOLDER_AUTHORS = frozenset({"Ada Lovelace", "Your Name"})
+
+
 class CheckResult(BaseModel):
     """One lifecycle command run in the generated project."""
 
@@ -317,6 +322,12 @@ class AppFactory:
         if self._identity is None:
             self._identity = self._identity_source()
         identity = self._identity
+        if not spec.author and identity.author in PLACEHOLDER_AUTHORS:
+            raise PlanningError(
+                f"The author {identity.author!r} in factory.toml is a placeholder from the docs, "
+                "not a name a generated project should carry; set your own with "
+                'qaos app settings set identity.author "NAME", or give the spec an author.'
+            )
         return spec.model_copy(
             update={
                 "author": spec.author or identity.author,
