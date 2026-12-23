@@ -23,10 +23,9 @@ may add names" to it. By item:
 
 Decided: **1.1.2 = BA-23 and BA-40** (the owner's first and second priorities that fit a patch), and the other four wait for a minor release the owner has
 not opened. Taking all six as 1.1.2 would need decision 0035 amended so a patch may add any
-public name, which the owner declined on 2026-12-21. The owner's order (BA-23 and BA-59 first) then becomes
-BA-23 in 1.1.2 and BA-59 first in 1.2.0, built in parallel.
+public name, which the owner declined on 2026-12-21. When a minor release opens, BA-59 comes first.
 
-## BA-23: a standard long-format reader (first)
+## BA-23: a standard long-format reader (1.1.2, first)
 
 **Problem.** Vendor files are long (one row per date, name, and value); `quant_toolbox.data.load_csv` reads
 only wide tables. `quant_toolbox.data.to_wide` pivots long *columns* already in memory, and
@@ -65,7 +64,7 @@ Brackwater's loader rewritten on it, with its parity tests unchanged (the measur
 
 **Migration.** None required. A firm that wrote its own reader can replace it.
 
-## BA-59: list and revoke API keys (first)
+## BA-59: list and revoke API keys (a later minor, first)
 
 **Problem.** `qaos keys` has only `new`. A key's entry in the keys file already has `disabled`, and a running
 server reloads the file without a restart (`KeyRing.from_file`), but a firm must edit the file by hand to
@@ -96,7 +95,7 @@ atomically, the audit log gets one line per action; an older keys file (no `crea
 
 **Migration.** None. Firms that edited the file by hand can switch to `revoke`.
 
-## BA-40: fees reduce the drifted book (second)
+## BA-40: fees reduce the drifted book (1.1.2, second)
 
 **Problem.** `run_backtest` drifts the book between trades by the gross return
 (`drifted = held * (1 + r) / (1 + gross)`), but the book's value grows by the net return, after turnover and
@@ -122,7 +121,7 @@ which is the release's acceptance check.
 **Migration.** A firm with stored backtests sees small differences when it reruns them; the changelog gives
 the size to expect.
 
-## BA-58: warn when a strategy is run with settings it is not registered with (second)
+## BA-58: refuse a strategy run with settings it is not registered with (a later minor)
 
 **Problem.** A `Strategy`'s identity is its spec hash (name, version, parameters). A firm can run
 `dataclasses.replace(strategy, params=...)` through `walk_forward`, and the store will serve the registered
@@ -151,7 +150,7 @@ without `store` is unchanged.
 
 **Migration.** Firms that walk strategies directly add `store=STORE`.
 
-## BA-12: a standard FX fixings table (later)
+## BA-12: a standard FX fixings table (a later minor)
 
 **Problem.** [Decision 0037](../decisions/0037-a-standard-data-model-by-mapping.md) fixes seven standard tables;
 FX fixings go in `reference` with the currency and fixing time joined into a name (`EUR_PM`), losing the time,
@@ -168,7 +167,7 @@ first.
 **Tests.** Mapping and validation known answers; a revision with a later `as_of` kept as a second vintage, not an
 overwrite; the wide reader at one fixing.
 
-## BA-30: builders that receive more than prices (later)
+## BA-30: builders that receive more than prices (a later minor)
 
 **Problem.** A store's builder receives only the price panel, so a rule that needs cash rates or roll yields
 must read the firm's files by row outside the protocol, and the contract's look-ahead check cannot see those
@@ -197,14 +196,15 @@ against the price rows.
 
 ## Order and size
 
-| Order | Item | Size | Changes results |
+| Release | Item | Size | Changes results |
 | --- | --- | --- | --- |
-| 1 | BA-23 reader | small | no |
-| 1 | BA-59 keys | small to medium | no |
-| 2 | BA-40 drift | small code, large note | yes, with costs |
-| 2 | BA-58 check | small | no |
-| 3 | BA-12 FX table | medium, needs a decision record | no |
-| 3 | BA-30 builder input | medium | no |
+| 1.1.2, first | BA-23 reader | small | no |
+| 1.1.2, second | BA-40 drift | small code, large note | yes, with costs |
+| a later minor | BA-59 keys | small to medium | no |
+| a later minor | BA-58 check | small | no |
+| a later minor | BA-12 FX table | medium, needs a decision record | no |
+| a later minor | BA-30 builder input | medium | no |
 
 Each lands as its own pull request with its tests, API lock, changelog entry, and Brackwater's code moved onto
-it as the check that it closes the finding.
+it as the check that it closes the finding. 1.1.1 (BA-31) is tagged before the first 1.1.2 change merges, so
+main's "Unreleased" section never mixes the two releases.
