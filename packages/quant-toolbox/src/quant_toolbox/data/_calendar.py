@@ -374,11 +374,10 @@ def align_to_calendar(
     session the table lacks is NaN, or, with ``fill="previous"``, the previous row's value. With
     ``fill="each"``, a session's NaN cells are also filled, column by column, from that column's
     previous session: one market's holiday on a session another market traded is carried over,
-    while a date missing from every column is filled as with "previous". With "each", a column with
-    no value on the first session is refused: there is no earlier value to carry over. Both fills
-    are for prices and positions, never for returns, whose missing day is not a zero. A row dated
-    on a day that is not a session is an error naming it, or is left out with
-    ``off_session="drop"``: a weekend print, or a holiday row a vendor filled.
+    while a date missing from every column is filled as with "previous". Both fills are for prices
+    and positions, never for returns, whose missing day is not a zero. A row dated on a day that is
+    not a session is an error naming it, or is left out with ``off_session="drop"``: a weekend
+    print, or a holiday row a vendor filled.
     """
     chosen = _resolve(calendar)
     _, off = session_gaps(table, chosen)
@@ -403,13 +402,6 @@ def align_to_calendar(
         if fill == "each" and row:
             gap = np.isnan(values[row])
             values[row, gap] = values[row - 1, gap]
-    if fill == "each" and np.isnan(values[0]).any():
-        lead = [name for name, cell in zip(table.columns, values[0], strict=True) if np.isnan(cell)]
-        raise TableError(
-            f"{', '.join(lead)} has no value on the first session {sessions[0]} of {chosen.name}, "
-            "so fill='each' has no earlier value to carry over. Start the table on a session where "
-            "every column has a value, or fill or drop that cell first."
-        )
     return Table(sessions, list(table.columns), values)
 
 

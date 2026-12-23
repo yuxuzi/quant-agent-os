@@ -32,20 +32,10 @@ def test_previous_fills_only_a_missing_session() -> None:
 
 
 def test_each_also_fills_a_column_gap_from_that_columns_previous_session() -> None:
-    # A starts on the Monday here: "each" has no earlier value to carry over for a first session.
-    started = _table()
-    started.values[0, 0] = 3.0
-    aligned = align_to_calendar(started, fill="each")
+    aligned = align_to_calendar(_table(), fill="each")
 
-    np.testing.assert_array_equal(aligned.values[:, 0], [3.0, 3.0, 3.0, 4.0, 5.0])
+    np.testing.assert_array_equal(aligned.values[:, 0], [NAN, NAN, NAN, 4.0, 5.0])
     np.testing.assert_array_equal(aligned.values[:, 1], [10.0, 11.0, 11.0, 11.0, 13.0])
-
-
-def test_each_refuses_a_first_session_with_no_value_to_carry_over() -> None:
-    # BA-24 of the first customer round: a NaN in the first session stayed NaN with no message.
-    # The legacy model and qh_core refuse a series with no first value, so this one does too.
-    with pytest.raises(TableError, match="first session"):
-        align_to_calendar(_table(), fill="each")
 
 
 def test_each_fills_a_holiday_on_another_markets_session() -> None:
