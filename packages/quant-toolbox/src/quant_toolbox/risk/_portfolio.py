@@ -11,7 +11,8 @@ Conventions:
   expected shortfall.
 - EWMA covariance (RiskMetrics) weights the bar k bars before the last by ``decay ** k``,
   normalised to sum to one, around a zero mean, and is annualised by ``periods_per_year``. A
-  ``halflife`` in bars sets ``decay = 0.5 ** (1 / halflife)``. A missing return counts as 0.
+  ``halflife`` in bars sets ``decay = 0.5 ** (1 / halflife)``. A missing return is refused, as
+  in `sample_covariance`: read as 0 it would be a flat day in the blend, with no message.
 """
 
 from __future__ import annotations
@@ -103,6 +104,8 @@ def ewma_covariance(
     """Exponentially weighted covariance of asset returns (bars by assets), annualised.
 
     ``halflife`` (in bars) sets the decay to ``0.5 ** (1 / halflife)``; pass it or ``decay``.
+    Every return must be a number, as in `sample_covariance`: a missing return is refused, not
+    read as a zero, so fill or drop those bars first.
     """
     check_periods(periods_per_year)
     if halflife is not None:
@@ -113,9 +116,14 @@ def ewma_covariance(
         decay = 0.5 ** (1.0 / halflife)
     if not 0.0 < decay < 1.0:
         raise ValueError(f"decay must be between 0 and 1; got {decay}.")
-    returns = np.nan_to_num(_columns(asset_returns))
+    returns = _columns(asset_returns)
     if returns.shape[0] == 0:
         raise ValueError("EWMA covariance needs at least one bar.")
+    if not np.isfinite(returns).all():
+        raise ValueError(
+            "returns hold a missing or infinite value: an EWMA covariance needs every return, "
+            "so drop or fill those bars first."
+        )
     weights = decay ** np.arange(returns.shape[0] - 1, -1, -1, dtype=np.float64)
     weights /= weights.sum()
     result: FloatArray = (returns * weights[:, None]).T @ returns * periods_per_year

@@ -8,6 +8,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`ewma_covariance` refuses a missing return** (BA-21 of the first customer round, `examples/mock-funds/brackwater/adoption`):
+  a NaN return was read as a zero with no message, so a missing day was a flat day in the EWMA half of a blend. It now
+  raises `ValueError` as `sample_covariance` does. A complete series gives the same result as before.
+
 - **`periods_per_year` is a number in the covariance functions** (BA-27 of the first customer round,
   `examples/mock-funds/brackwater/adoption`): `sample_covariance`, `ewma_covariance`, and `volatility_contributions`
   annotate it `float`, not `int`, so a static check accepts a five-day annualisation such as `252 / 5` without a

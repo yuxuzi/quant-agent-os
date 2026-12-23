@@ -133,3 +133,23 @@ def test_periods_per_year_is_typed_as_a_number_so_five_day_annualising_checks() 
     assert ewma_hints["periods_per_year"] is float
     expected = 50.4 * np.cov(returns, rowvar=False)
     np.testing.assert_allclose(sample_covariance(returns, periods), expected, rtol=1e-12)
+
+
+def test_ewma_refuses_a_missing_return_as_sample_covariance_does() -> None:
+    # BA-21 of the first customer round: a NaN return was read as a zero, so a missing day became a
+    # flat day in the EWMA half of a blend, with no message. It is refused, as sample_covariance is.
+    returns = np.array([[0.1, 0.2], [np.nan, 0.1], [0.3, -0.1]])
+
+    with pytest.raises(ValueError, match="missing or infinite"):
+        ewma_covariance(returns, 252)
+    with pytest.raises(ValueError, match="missing or infinite"):
+        ewma_covariance(np.array([0.1, np.inf, 0.2]), 252)
+
+
+def test_ewma_of_complete_returns_is_unchanged_by_the_refusal() -> None:
+    returns = np.array([[0.1, 0.2], [0.0, 0.1], [0.3, -0.1]])
+    weights = 0.94 ** np.array([2.0, 1.0, 0.0])
+    weights /= weights.sum()
+
+    expected = 252 * (returns * weights[:, None]).T @ returns
+    np.testing.assert_allclose(ewma_covariance(returns, 252), expected, rtol=1e-12)
