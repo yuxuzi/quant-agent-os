@@ -27,7 +27,7 @@ into any file.
    checkout or uses an unreleased fix.
 2. **qaos does not change during the round.** A gap becomes a finding (`BA-NN`), and the firm works around it in
    its own code, counting the lines. Fixes are planned for 1.1.x or 1.2 after the round.
-3. **Firm code lives outside the qaos repository**, in a local repository `../multi-asset-platform` that is never
+3. **Firm code lives outside the qaos repository**, in a local repository `../quanthub` that is never
    pushed. Only the findings, and the generator for the mocked data, come back to qaos
    (`examples/mock-funds/brackwater/adoption/`).
 4. **The legacy model is the oracle.** Each rebuilt step is compared with a saved legacy reference run, with
@@ -35,29 +35,38 @@ into any file.
 5. **Read-only serving.** The firm's server serves calculations. Trading worksheets are files a person runs a
    command to write, never a tool, and never an order.
 
-## The firm's repository: `multi-asset-platform`
+## The firm's repository: `quanthub`
+
+One firm has one implementation, and it will hold more than this model: the repository is named for the
+firm's quant work, `quanthub` (not `quantlab`, which a qaos template already uses), with the import prefix
+`qh_`. It is organized by layer, not by model. The multi-asset model becomes one **portfolio** (a
+specification that combines strategies with policy weights, nesting, cash, fees, and lag) and one **family** of
+strategies; a strategy of another kind is another family in the same store.
 
 ```
-multi-asset-platform/             uv workspace; qaos 1.1.0 pinned once at the root
-  legacy/brackwater_msp/          the system being replaced, frozen; makes reference runs
-  reference/                      the saved legacy runs: NAVs, weights, trades, risk, attribution
-  warehouse/                      seeded generator for the mocked vendor files and configuration
-  data/  mapping.toml             qaos standard tables through a mapping
-  msp-data/                       qaos app new data-quality: rules for each vendor delivery
-  msp-core/                       the firm's shared code: data access, conventions, signal helpers, covariance, attribution
-  msp-strategies/                 qaos app new strategy-store: the reviewed sleeve strategies
-  msp-sim/                        the sleeves and the nested total on walk_forward; the pipeline
-  msp-reports/                    performance-report and risk-monitor generated, configured per audience
-  msp-server/                     agent-tool/firm-server: lists the strategies app and the analytics app
-  FINDINGS.md                     BA-NN, each measured or inferred, generic or the firm's own
+quanthub/                       uv workspace; qaos 1.1.0 pinned in every project
+  core/        qh_core          firm-wide shared code: data access, conventions, calendars, signal helpers,
+                                risk and attribution formulas
+  data/        qh_data          vendor deliveries, quality rules, versions (quant-data/data-quality)
+  strategies/  qh_strategies    one store for every family (quant-strategies/strategy-store)
+                 multi_asset/     fx_carry, commodity_trend, commodity_carry, equity_inverse_vol
+  sim/         qh_sim           what walk_forward alone does not do: nested portfolios, sleeves, policy
+                                weights, look-through
+  reports/     performance/, risk/   the generated report applications (quant-apps)
+  server/      qh_server        the firm's one server (agent-tool/firm-server)
+  config/portfolios/msp.toml    the multi-asset portfolio, a specification rather than a package
+  legacy/brackwater_msp/        the system being replaced, frozen; makes the reference runs
+  reference/  warehouse/        the saved legacy runs; the seeded generator of the mocked vendor files
+  docs/tutorial/                for the firm's developers and analysts
+  FINDINGS.md                   BA-NN, each measured or inferred, generic or the firm's own
 ```
 
-Strategies share code, so `msp-core` is the one shared library. `msp-strategies`, `msp-sim`, `msp-reports`,
-and `msp-server` import it; it imports only Quant Toolbox, Quant Strategies, numpy, and pandas, never one of
-them (the rule qaos keeps between its core and its products). A strategy module holds its rule, parameters,
-and limits, and calls `msp-core` for the arithmetic, so a change to a shared helper reaches every strategy
-and each strategy's contract test catches a changed result. What is generic is taken from Quant Toolbox, not
-copied into `msp-core`; a generic helper the toolbox lacks is a finding.
+Imports go one way, and a test holds it. `qh_core` imports only Quant Toolbox, Quant Strategies, numpy, and
+pandas. A family imports `qh_core`, never another family. `qh_sim`, the reports, and `qh_server` import the
+strategies and the core; nothing imports them. A strategy module holds its rule, parameters, and limits, and
+calls `qh_core` for the arithmetic, so a change to a shared helper reaches every strategy and each strategy's
+contract test catches a changed result. What is generic is taken from Quant Toolbox, not copied into
+`qh_core`; a generic helper the toolbox lacks is a finding. Ownership by desk is a folder, not a repository.
 
 ## Phases
 
@@ -69,9 +78,9 @@ tested against it.
 | 0. Grow the legacy oracle | (4) | Extend `brackwater_msp` toward the real model's scope: a TOML portfolio specification with strategy *expressions* (the `eval` a rebuild removes), nested portfolios, AM/PM fixing, trading lag, positioning and turnover fees on traded notional, expected carry, an Excel report, and a trading worksheet. Save reference runs | The legacy model runs end to end from configuration in under a minute; reference outputs saved with their seed and configuration hash |
 | 1. Install as a customer | 1 | `uv tool install` the tag; `uv init` the workspace; generate each project with `qaos app new`, defaults first, and record every question and every hand edit. Generate one project a second way, from its hub listing (`pytemplate-uv create -h yuxuzi/<pack>@<tag>`), and compare the two | Each generated project's own tests pass untouched; the two ways give the same files; time from an empty folder to green recorded |
 | 2. Mocked data | 4 | The warehouse writes vendor-shaped files: prices with one market's holidays and late corrections, FX fixings at two times of day, cash rates, instrument metadata, fees. Map them to the standard tables; write data-quality rules for each delivery | `validate` and the quality rules pass on the clean seed and catch each planted defect (stale close, missing holiday fill, wrong currency, revised history) |
-| 3. Firm code | 2 | `msp-core`: the 52 and 252 / 5 conventions, the blended and shrunk covariance, Euler and Carino-linked attribution, look-through. `msp-strategies`: FX carry, commodity trend with a tracking-error band (`History.drifted`), equity momentum, each a `Strategy` in the `Store`. `msp-sim`: sleeves with cash, financing, and holding costs; the nested total; the pipeline as plain firm code | Every legacy `eval` expression has a reviewed, versioned `Strategy`; firm lines counted per gap they work around |
+| 3. Firm code | 2 | `qh_core`: the 52 and 252 / 5 conventions, the blended and shrunk covariance, Euler and Carino-linked attribution, look-through. `qh_strategies` (the `multi_asset` family): FX carry, commodity trend with a tracking-error band (`History.drifted`), commodity carry, and equity inverse volatility, each a `Strategy` in the `Store`. `qh_sim`: sleeves with cash, financing, and holding costs; the nested total; the portfolio `msp.toml` and the pipeline as plain firm code | Every legacy `eval` expression has a reviewed, versioned `Strategy`; firm lines counted per gap they work around |
 | 4. Tests | 3 | Known-answer tests for each convention and metric; contract tests (`assert_strategy_contract`); parity tests against `reference/` per step; a look-ahead test on every strategy; `check_app` on each served app | `uv run pytest`, ruff, and strict mypy clean in every project |
-| 5. Backtest, analysis, and risk | 5 | Run the sleeves, the total, attribution, and risk through the generated reports and the served tools; compare each with the legacy run | A parity table for every step, matched within tolerance or explained; a session in Claude Code that answers three desk questions through `msp-server` only |
+| 5. Backtest, analysis, and risk | 5 | Run the sleeves, the total, attribution, and risk through the generated reports and the served tools; compare each with the legacy run | A parity table for every step, matched within tolerance or explained; a session in Claude Code that answers three desk questions through `qh_server` only |
 | 6. Report | | FINDINGS.md, the work-around lines, and a ranked list for 1.1.x and 1.2 | Owner review |
 
 ## What the round is expected to find
@@ -111,7 +120,7 @@ after. 3.0.1 fixes it (#256, with a test that lints every generated application)
 
 ## Owner decisions
 
-1. **Where the firm code lives.** Recommend a local repository `../multi-asset-platform`, never pushed; only the
+1. **Where the firm code lives.** Recommend a local repository `../quanthub`, never pushed; only the
    findings and the data generator come back. The alternative is a private GitHub repository, if CI on the
    firm's side is part of what is measured.
 2. **How large the legacy oracle grows (phase 0).** Recommend the scope above, about 1,500 lines, enough for each
