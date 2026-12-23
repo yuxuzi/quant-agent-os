@@ -203,6 +203,35 @@ def test_a_repeated_date_and_id_is_refused_naming_the_first_three() -> None:
     assert "duplicates='last'" in message
 
 
+def test_a_sparse_long_frame_pivots_when_its_date_and_id_are_named() -> None:
+    # BA-17 of the first customer round: one revision per instrument has no repeated id, and the
+    # named columns made to_wide refuse it ("the id column has no repeated value").
+    pd = pandas()
+    frame = pd.DataFrame(  # type: ignore[attr-defined]
+        {
+            "date": ["2025-01-02", "2025-01-03", "2025-01-02"],
+            "instrument": ["AAA", "BBB", "CCC"],
+            "price": [1.0, 2.0, 3.0],
+        }
+    )
+    wide = qf.to_wide(frame, date="date", id="instrument", value="price")
+    assert list(wide.columns) == ["AAA", "BBB", "CCC"]  # type: ignore[attr-defined]
+    assert wide.loc["2025-01-02", "AAA"] == pytest.approx(1.0)  # type: ignore[attr-defined]
+    assert wide.loc["2025-01-02", "CCC"] == pytest.approx(3.0)  # type: ignore[attr-defined]
+    assert wide.loc["2025-01-03", "BBB"] == pytest.approx(2.0)  # type: ignore[attr-defined]
+
+
+def test_a_restatement_names_the_ids_whose_first_posting_was_dropped() -> None:
+    # BA-13 of the first customer round: the count of restated ids did not say which were lost.
+    pd = pandas()
+    frame = long_of(pd, wide_frame(pd, rows=3))
+    restated = frame.iloc[[0]].copy()  # type: ignore[attr-defined]
+    restated["price"] = 9.5
+    frame = pd.concat([frame, restated], ignore_index=True)  # type: ignore[attr-defined]
+    kept_last = qf.to_wide(frame, value="price", duplicates="last")
+    assert [item["names"] for item in kept_last.attrs["restated"]] == [["A"]]  # type: ignore[attr-defined]
+
+
 def test_duplicates_last_keeps_the_restatement() -> None:
     pd = pandas()
     frame = long_of(pd, wide_frame(pd, rows=3))

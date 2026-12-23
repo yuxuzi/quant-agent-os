@@ -11,12 +11,14 @@ Conventions:
   expected shortfall.
 - EWMA covariance (RiskMetrics) weights the bar k bars before the last by ``decay ** k``,
   normalised to sum to one, around a zero mean, and is annualised by ``periods_per_year``. A
-  ``halflife`` in bars sets ``decay = 0.5 ** (1 / halflife)``. A missing return counts as 0.
+  ``halflife`` in bars sets ``decay = 0.5 ** (1 / halflife)``. A missing return counts as 0, and
+  a warning says how many were so read (a flat day in the blend is otherwise silent).
 """
 
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -96,13 +98,15 @@ def expected_shortfall_contributions(
 
 def ewma_covariance(
     asset_returns: FloatArray,
-    periods_per_year: int,
+    periods_per_year: float,
     halflife: float | None = None,
     decay: float = EWMA_DECAY,
 ) -> FloatArray:
     """Exponentially weighted covariance of asset returns (bars by assets), annualised.
 
     ``halflife`` (in bars) sets the decay to ``0.5 ** (1 / halflife)``; pass it or ``decay``.
+    A missing return counts as 0, as it always has, and a `UserWarning` names how many were read
+    so; `sample_covariance` refuses them instead, so fill or drop those bars to blend the two.
     """
     check_periods(periods_per_year)
     if halflife is not None:
@@ -113,9 +117,18 @@ def ewma_covariance(
         decay = 0.5 ** (1.0 / halflife)
     if not 0.0 < decay < 1.0:
         raise ValueError(f"decay must be between 0 and 1; got {decay}.")
-    returns = np.nan_to_num(_columns(asset_returns))
-    if returns.shape[0] == 0:
+    raw = _columns(asset_returns)
+    if raw.shape[0] == 0:
         raise ValueError("EWMA covariance needs at least one bar.")
+    missing = int((~np.isfinite(raw)).sum())
+    if missing:
+        warnings.warn(
+            f"ewma_covariance read {missing} missing or infinite return(s) as 0 (flat days); "
+            "fill or drop those bars first if they are not flat days.",
+            UserWarning,
+            stacklevel=2,
+        )
+    returns = np.nan_to_num(raw, nan=0.0, posinf=0.0, neginf=0.0)
     weights = decay ** np.arange(returns.shape[0] - 1, -1, -1, dtype=np.float64)
     weights /= weights.sum()
     result: FloatArray = (returns * weights[:, None]).T @ returns * periods_per_year

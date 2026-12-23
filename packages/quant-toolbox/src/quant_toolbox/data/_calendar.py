@@ -218,11 +218,15 @@ class SessionCalendar:
         """Return the last session of each week, month, quarter, or year from ``start`` to ``end``.
 
         A period counts only when the calendar knows it to its last day, so the last session
-        before ``last`` is not taken for a month end the calendar cannot see.
+        before ``last`` is not taken for a month end the calendar cannot see. A week ending on a
+        Friday counts when the calendar never opens on a weekend: the Saturday after it shares its
+        ISO week, but cannot trade.
         """
         low, high = self._range(start, end)
         keys = _period_keys(self._days, frequency)
         beyond = _period_keys(np.array([np.datetime64(self._last, "D") + _ONE_DAY]), frequency)
+        if frequency == "W" and self._last.weekday() >= 4 and self._weekend_closed():
+            beyond = beyond + 1  # the rest of the week is a weekend, which the calendar never opens
         ends = np.flatnonzero(keys != np.append(keys[1:], beyond))
         return [_date(self._days[index]) for index in ends[(ends >= low) & (ends < high)]]
 
@@ -246,6 +250,11 @@ class SessionCalendar:
                 f"{self._first} to {self._last}"
             )
         return target
+
+    def _weekend_closed(self) -> bool:
+        """Whether no session of the calendar falls on a Saturday or a Sunday."""
+        weekdays = (self._days.astype("int64") + 3) % 7  # 1970-01-01 was a Thursday; Monday is 0
+        return not bool((weekdays >= 5).any())
 
     def _range(self, start: DayLike, end: DayLike) -> tuple[int, int]:
         low = int(np.searchsorted(self._days, self._known(start), side="left"))

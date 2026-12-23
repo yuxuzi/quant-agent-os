@@ -19,7 +19,7 @@ SHRINK_TARGETS: tuple[str, ...] = ("constant_correlation", "diagonal")
 _WEIGHT_TOLERANCE = 1e-9
 
 
-def sample_covariance(returns: FloatArray, periods_per_year: int) -> FloatArray:
+def sample_covariance(returns: FloatArray, periods_per_year: float) -> FloatArray:
     """Annualised sample covariance of ``returns`` (bars by assets), with ``ddof=1``.
 
     Each bar is one observation, so ``periods_per_year`` is the bars a year of these returns (52

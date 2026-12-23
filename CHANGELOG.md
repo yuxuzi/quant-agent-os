@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Quant Toolbox: `data.model.load_long` reads a long CSV file to a wide table** (finding BA-23 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`). Vendor deliveries are long (one row per date, name, and value);
+  `load_csv` reads only wide files, and `to_wide` pivots only columns already in memory. `load_long(path, *, date,
+  names, value, where, date_format)` reads the file and gives `to_wide`'s table: `where` picks one source or field
+  (compared as text), a blank or absent value is NaN, never 0, and two rows for one date and name are refused naming
+  both lines. Source precedence, corrections, and calendars stay a firm's rules. A new name only (a patch may add
+  Quant Toolbox names, decision 0035); nothing else changes.
+
 ### Fixed
 
 - **The backtest's book drifts by its net return: costs are paid from the book** (finding BA-40 of the first
@@ -23,10 +33,55 @@ All notable changes to this project are documented here. The format follows
   tests to the same first-order and drift tolerances. **For firms:** a project generated from `quant-apps` 3.0.x
   whose own known-answer tests charge costs will see them move by this fix when it upgrades.
 
+- **`assert_strategy_contract` accepts a rule that returns `None` to keep its drifted book** (finding BA-31 of
+  the first customer round, `examples/mock-funds/brackwater/adoption`). 1.1.0 let a rule return `None`
+  for no trade, and `walk_forward` records no decision at such a bar, but the contract still asked for weights at
+  every bar after the warmup, so a rule that holds its book in a tracking-error band could never pass it. A `None`
+  bar is now a kept book. The rule must still give weights at its first bar after the warmup (it has no book to
+  keep before), every weight it returns is still checked for shape and finiteness, and every other check is
+  unchanged. A rule that returns weights at every bar is checked exactly as before. The deprecated copy in
+  `quant_toolbox.testing` is unchanged: its protocol predates `None`.
+
+- **Quant Toolbox's weekly period ends keep a series' last week when it ends on a Friday** (BA-20 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
+
+- **`risk.ewma_covariance` says when it reads a missing return as zero** (finding BA-21 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). A missing or infinite return counted as 0 (a flat day in the
+  EWMA half of a blend) with no message. The documented convention stays, so no result changes, and a
+  `UserWarning` now names how many returns were read so; `sample_covariance` still refuses them.
+
+- **Quant Toolbox's covariance functions accept `periods_per_year` as a number** (BA-27 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`): five-day annualising at `252 / 5` passes a strict type check. See
+  `packages/quant-toolbox/CHANGELOG.md`.
+
 - **`quant-apps` 3.0.1: a strategy-backtest project passes its own `ruff check` as generated.** 3.0.0 imported
   `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order
   (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.
   `tests/factory/test_quant_apps.py` now lints every application as generated.
+
+- **The App Factory names the docs' placeholder author instead of writing it silently** (BA-02 of the first
+  customer round, `examples/mock-funds/brackwater/adoption`). A `factory.toml` identity of `Ada Lovelace` (or `Your
+  Name`) reached every generated `pyproject.toml` with no word. The plan's reasons and the create report now say so,
+  naming `qaos app settings set identity.author "NAME"`; nothing is refused, so a `factory.toml` that copied the docs
+  keeps working. The docs' example is now `Jane Analyst`.
+
+- **A restatement names the postings it dropped** (BA-13 of the first customer round, `examples/mock-funds/brackwater/adoption`).
+  A long delivery's repeated (date, id) keeps the last posting; the `restated` finding said how many ids, not which. It now
+  names them (quant-data pack 1.0.2; Quant Toolbox's restated attrs gain `names`). Nothing kept or compared changes.
+
+- **A sparse long source is read when its columns are named** (BA-17 of the first customer round): a `shape = "long"` source
+  with one revision per instrument (no repeated id) was refused with "the id column has no repeated value", so a firm dropped
+  the source. Quant Toolbox now reads a named id as the id (`qf.to_wide`, `qf.shape`); the automatic reading is unchanged.
+
+- **Every generated project's bare `uv run mypy` checks the project** (BA-19 and BA-35 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`). The templates' `[tool.mypy]` named no files, so a bare run refused with
+  "Missing target" and checked nothing; each now names the package and the tests, as its lifecycle check does. All five
+  packs change (quant-data, quant-strategies, quant-apps, agent-tool, quant-baseline); a project already generated can
+  add `files = ["<package>", "tests"]` under `[tool.mypy]`.
+
+- **The hub's strategy store is served only with `-c serve`** (BA-03 of the first customer round): pytemplate-uv cannot
+  make a component both default and optional, so `qaos app new strategy-store` (serve on, as documented) and the hub
+  listing (serve off unless asked) differ. The mirror's README now gives the command with `-c serve`.
 
 ## [1.1.0] - 2026-12-22
 

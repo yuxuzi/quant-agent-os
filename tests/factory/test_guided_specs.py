@@ -202,6 +202,20 @@ def test_identity_fills_only_what_the_spec_leaves_out(tmp_path: Path) -> None:
     assert "license" not in filled  # the template's own default applies
 
 
+def test_a_placeholder_identity_from_settings_is_named_not_refused(tmp_path: Path) -> None:
+    # BA-02 of the first customer round: the docs' example name reached every generated project
+    # with no word. It is named in the plan, so the preview shows it; a factory.toml that copied
+    # the docs keeps working.
+    factory = _factory(identity=lambda: Identity(author="Ada Lovelace", email="me@example.com"))
+
+    plan = factory.plan(AppSpec.model_validate(_raw(tmp_path)))
+    assert any("placeholder" in reason and "identity.author" in reason for reason in plan.reasons)
+    # a name the spec gives is the person's own choice: kept, and nothing is said
+    chosen = factory.plan(AppSpec.model_validate(_raw(tmp_path, author="Grace")))
+    assert chosen.request.defaults["author"] == "Grace"
+    assert not any("placeholder" in reason for reason in chosen.reasons)
+
+
 def test_git_identity_reads_git_config_and_survives_without_git() -> None:
     def fake(argv: list[str], **_: Any) -> CommandResult:
         values = {"user.name": "Ada Lovelace", "user.email": "ada@example.com"}
