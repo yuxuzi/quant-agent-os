@@ -27,7 +27,8 @@ drifts by the total return, cash included. Holding cost: with ``holding_bps``, e
 gross position is charged a rate per year, accrued per bar as ``1 / periods_per_year`` of it, and
 reported as ``holding_costs``. So ``net = gross - costs - holding_costs``, and between trades the
 book drifts by the net return: a position's weight after a bar is its value over the book's value
-after that bar's costs.
+after that bar's costs. A cost is paid from cash, so a fully invested book holds a little more than
+one (about the cost) after a costly bar, until it next rebalances.
 
 Splits: `walk_forward_splits` gives rolling train and test ranges, and `purged_kfold_splits`
 contiguous test folds with every other bar as training (López de Prado, 2018, ch. 7). ``purge``
