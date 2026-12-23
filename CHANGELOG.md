@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
 - **A restatement names the postings it dropped** (BA-13 of the first customer round, `examples/mock-funds/brackwater/adoption`).
   A long delivery's repeated (date, id) keeps the last posting; the `restated` finding said how many ids, not which. It now
   names them (quant-data pack 1.0.2; Quant Toolbox's restated attrs gain `names`). Nothing kept or compared changes.
+- **A sparse long source is read when its columns are named** (BA-17 of the first customer round): a `shape = "long"` source
+  with one revision per instrument (no repeated id) was refused with "the id column has no repeated value", so a firm dropped
+  the source. Quant Toolbox now reads a named id as the id (`qf.to_wide`, `qf.shape`); the automatic reading is unchanged.
 
 ## [1.1.0] - 2026-12-22
 
