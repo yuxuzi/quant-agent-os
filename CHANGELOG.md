@@ -6,7 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Quant Toolbox: `data.model.load_long` reads a long CSV file to a wide table** (finding BA-23 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`). Vendor deliveries are long (one row per date, name, and value);
+  `load_csv` reads only wide files, and `to_wide` pivots only columns already in memory. `load_long(path, *, date,
+  names, value, where, date_format)` reads the file and gives `to_wide`'s table: `where` picks one source or field
+  (compared as text), a blank or absent value is NaN, never 0, and two rows for one date and name are refused naming
+  both lines. Source precedence, corrections, and calendars stay a firm's rules. A new name only (a patch may add
+  Quant Toolbox names, decision 0035); nothing else changes.
+
 ### Fixed
+
+- **`assert_strategy_contract` accepts a rule that returns `None` to keep its drifted book** (finding BA-31 of
+  the first customer round, `examples/mock-funds/brackwater/adoption`). 1.1.0 let a rule return `None`
+  for no trade, and `walk_forward` records no decision at such a bar, but the contract still asked for weights at
+  every bar after the warmup, so a rule that holds its book in a tracking-error band could never pass it. A `None`
+  bar is now a kept book. The rule must still give weights at its first bar after the warmup (it has no book to
+  keep before), every weight it returns is still checked for shape and finiteness, and every other check is
+  unchanged. A rule that returns weights at every bar is checked exactly as before. The deprecated copy in
+  `quant_toolbox.testing` is unchanged: its protocol predates `None`.
 
 - **Quant Toolbox's weekly period ends keep a series' last week when it ends on a Friday** (BA-20 of the first customer
   round, `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
@@ -15,6 +34,7 @@ All notable changes to this project are documented here. The format follows
   round, `examples/mock-funds/brackwater/adoption`). A missing or infinite return counted as 0 (a flat day in the
   EWMA half of a blend) with no message. The documented convention stays, so no result changes, and a
   `UserWarning` now names how many returns were read so; `sample_covariance` still refuses them.
+
 - **Quant Toolbox's covariance functions accept `periods_per_year` as a number** (BA-27 of the first customer round,
   `examples/mock-funds/brackwater/adoption`): five-day annualising at `252 / 5` passes a strict type check. See
   `packages/quant-toolbox/CHANGELOG.md`.

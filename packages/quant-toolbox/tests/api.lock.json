@@ -111,6 +111,7 @@
   },
   "quant_toolbox.data.model": {
     "as_of": "def(rows: 'Sequence[Mapping[str, Any]]', date: 'dt.date', vintage: 'dt.date | None' = None, *, key: 'Sequence[str]' = ('entity', 'date')) -> 'list[dict[str, Any]]'",
+    "load_long": "def(path: 'Path', *, date: 'str' = 'date', names: 'str' = 'entity', value: 'str' = 'value', where: 'Mapping[str, object] | None' = None, date_format: 'str | None' = None) -> 'Table'",
     "to_wide": "def(columns: 'Mapping[str, Sequence[Any]]', *, names: 'str' = 'entity', value: 'str' = 'value', date: 'str' = 'date', where: 'Mapping[str, object] | None' = None) -> 'Table'",
     "validate": "def(table_name: 'str', columns: 'Mapping[str, Sequence[Any]]') -> 'list[str]'"
   },

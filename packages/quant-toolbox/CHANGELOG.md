@@ -6,6 +6,16 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`data.model.load_long` reads a long CSV file to a wide table** (finding BA-23 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`). Vendor deliveries are long (one row per date, name, and value);
+  `load_csv` reads only wide files, and `to_wide` pivots only columns already in memory. `load_long(path, *, date,
+  names, value, where, date_format)` reads the file and gives `to_wide`'s table: `where` picks one source or field
+  (compared as text), a blank or absent value is NaN, never 0, and two rows for one date and name are refused naming
+  both lines. Source precedence, corrections, and calendars stay a firm's rules. A new name only (a patch may add
+  Quant Toolbox names, decision 0035); nothing else changes.
+
 ### Fixed
 
 - **`period_ends(..., "W")` counts a Friday last session as a week end** (BA-20 of the first customer round,
@@ -17,6 +27,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   round, `examples/mock-funds/brackwater/adoption`). A missing or infinite return counted as 0 (a flat day in the
   EWMA half of a blend) with no message. The documented convention stays, so no result changes, and a
   `UserWarning` now names how many returns were read so; `sample_covariance` still refuses them.
+
 - **`periods_per_year` is a number in the covariance functions** (BA-27 of the first customer round,
   `examples/mock-funds/brackwater/adoption`): `sample_covariance`, `ewma_covariance`, and `volatility_contributions`
   annotate it `float`, not `int`, so a static check accepts a five-day annualisation such as `252 / 5` without a

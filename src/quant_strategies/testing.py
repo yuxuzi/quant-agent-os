@@ -87,8 +87,10 @@ def assert_strategy_contract(
     Then the bias checks: the weights decided up to a bar must not change when later closes do
     (`_assert_decisions_ignore_the_later_closes`), `assert_future_does_not_change_the_past`,
     `assert_costs_only_cost` (by varying the cost), and `assert_no_edge_on_random_walks` at zero
-    cost, so a strategy that only loses to its costs is not called an edge. Then: from its warmup
-    on, the rule gives one finite weight per asset at every bar; the limits hold on random walks;
+    cost, so a strategy that only loses to its costs is not called an edge. Then: the rule gives
+    one finite weight per asset at its first bar after the warmup and at every later bar where it
+    does not return None (None keeps the drifted book, as `walk_forward` allows); the limits hold
+    on random walks;
     and an asset whose prices stop is held at 0 from then on. ``prices`` is
     one row per bar and defaults to a random walk. A breach of the protocol that `walk_forward`
     refuses, at any of these steps, is reported as an AssertionError naming the bar.
@@ -142,8 +144,16 @@ def _run_strategy_contract(
     assert strategy.warmup < bars, (
         f"The warmup ({strategy.warmup}) leaves no bar of the {bars}-bar prices to check."
     )
+    # A rule may return None at a bar to keep its drifted book (no trade): such a bar has no
+    # decision, and is not a failure. The rule must give weights at its first bar after the warmup,
+    # since it has no book to keep before it has decided one.
+    assert strategy.warmup in base, (
+        f"Strategy {strategy.name!r} gave no weights at bar {strategy.warmup}, its first bar after "
+        "the warmup: a rule may return None to keep its book only once it holds one."
+    )
     for bar in range(strategy.warmup, bars):
-        assert bar in base, f"Strategy {strategy.name!r} gave no weights at bar {bar}."
+        if bar not in base:
+            continue  # the rule returned None: it keeps its drifted book
         assert base[bar].shape == (data.shape[1],) and np.isfinite(base[bar]).all(), (
             f"Strategy {strategy.name!r} gave weights at bar {bar} that are not one finite "
             "weight per asset."
