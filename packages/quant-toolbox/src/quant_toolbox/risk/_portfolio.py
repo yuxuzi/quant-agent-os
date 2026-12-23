@@ -11,13 +11,14 @@ Conventions:
   expected shortfall.
 - EWMA covariance (RiskMetrics) weights the bar k bars before the last by ``decay ** k``,
   normalised to sum to one, around a zero mean, and is annualised by ``periods_per_year``. A
-  ``halflife`` in bars sets ``decay = 0.5 ** (1 / halflife)``. A missing return is refused, as
-  in `sample_covariance`: read as 0 it would be a flat day in the blend, with no message.
+  ``halflife`` in bars sets ``decay = 0.5 ** (1 / halflife)``. A missing return counts as 0, and
+  a warning says how many were so read (a flat day in the blend is otherwise silent).
 """
 
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -104,8 +105,8 @@ def ewma_covariance(
     """Exponentially weighted covariance of asset returns (bars by assets), annualised.
 
     ``halflife`` (in bars) sets the decay to ``0.5 ** (1 / halflife)``; pass it or ``decay``.
-    Every return must be a number, as in `sample_covariance`: a missing return is refused, not
-    read as a zero, so fill or drop those bars first.
+    A missing return counts as 0, as it always has, and a `UserWarning` names how many were read
+    so; `sample_covariance` refuses them instead, so fill or drop those bars to blend the two.
     """
     check_periods(periods_per_year)
     if halflife is not None:
@@ -116,14 +117,18 @@ def ewma_covariance(
         decay = 0.5 ** (1.0 / halflife)
     if not 0.0 < decay < 1.0:
         raise ValueError(f"decay must be between 0 and 1; got {decay}.")
-    returns = _columns(asset_returns)
-    if returns.shape[0] == 0:
+    raw = _columns(asset_returns)
+    if raw.shape[0] == 0:
         raise ValueError("EWMA covariance needs at least one bar.")
-    if not np.isfinite(returns).all():
-        raise ValueError(
-            "returns hold a missing or infinite value: an EWMA covariance needs every return, "
-            "so drop or fill those bars first."
+    missing = int((~np.isfinite(raw)).sum())
+    if missing:
+        warnings.warn(
+            f"ewma_covariance read {missing} missing or infinite return(s) as 0 (flat days); "
+            "fill or drop those bars first if they are not flat days.",
+            UserWarning,
+            stacklevel=2,
         )
+    returns = np.nan_to_num(raw, nan=0.0, posinf=0.0, neginf=0.0)
     weights = decay ** np.arange(returns.shape[0] - 1, -1, -1, dtype=np.float64)
     weights /= weights.sum()
     result: FloatArray = (returns * weights[:, None]).T @ returns * periods_per_year

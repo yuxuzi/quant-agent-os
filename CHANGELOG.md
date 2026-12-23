@@ -14,8 +14,10 @@ All notable changes to this project are documented here. The format follows
 - **`align_to_calendar(fill="each")` refuses a first session with no value** instead of leaving a silent NaN (BA-24 of
   the first customer round, `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
 
-- **`ewma_covariance` refuses a missing return instead of reading it as zero** (BA-21 of the first customer round,
-  `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
+- **`risk.ewma_covariance` says when it reads a missing return as zero** (finding BA-21 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). A missing or infinite return counted as 0 (a flat day in the
+  EWMA half of a blend) with no message. The documented convention stays, so no result changes, and a
+  `UserWarning` now names how many returns were read so; `sample_covariance` still refuses them.
 
 - **Quant Toolbox's covariance functions accept `periods_per_year` as a number** (BA-27 of the first customer round,
   `examples/mock-funds/brackwater/adoption`): five-day annualising at `252 / 5` passes a strict type check. See

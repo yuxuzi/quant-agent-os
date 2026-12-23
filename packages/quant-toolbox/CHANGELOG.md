@@ -18,9 +18,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   no message. It now raises `TableError` naming the column and the session. A table that starts on a session where every
   column has a value is unchanged.
 
-- **`ewma_covariance` refuses a missing return** (BA-21 of the first customer round, `examples/mock-funds/brackwater/adoption`):
-  a NaN return was read as a zero with no message, so a missing day was a flat day in the EWMA half of a blend. It now
-  raises `ValueError` as `sample_covariance` does. A complete series gives the same result as before.
+- **`risk.ewma_covariance` says when it reads a missing return as zero** (finding BA-21 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). A missing or infinite return counted as 0 (a flat day in the
+  EWMA half of a blend) with no message. The documented convention stays, so no result changes, and a
+  `UserWarning` now names how many returns were read so; `sample_covariance` still refuses them.
 
 - **`periods_per_year` is a number in the covariance functions** (BA-27 of the first customer round,
   `examples/mock-funds/brackwater/adoption`): `sample_covariance`, `ewma_covariance`, and `volatility_contributions`
