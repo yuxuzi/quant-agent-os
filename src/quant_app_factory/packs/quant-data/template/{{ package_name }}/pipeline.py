@@ -64,12 +64,19 @@ class SourceCheck:
         return self.counts()["error"] == 0
 
 
+_NAMED_IDS = 10  # the ids a restated finding names before it says "and N more"
+
+
 def _restatement(restated: tuple[dict[str, Any], ...]) -> dict[str, Any]:
     """The restated dates of a long source, as a finding (no values): how many ids were posted
     twice, and how many of those changed. The posting kept is the last one."""
     days = [str(item["date"]) for item in restated]
     postings = sum(int(item["ids"]) for item in restated)
     changed = sum(int(item["changed"]) for item in restated)
+    names = list(dict.fromkeys(str(name) for item in restated for name in item.get("names", [])))
+    shown = ", ".join(names[:_NAMED_IDS]) + (
+        f" and {len(names) - _NAMED_IDS} more" if len(names) > _NAMED_IDS else ""
+    )
     return {
         "check": "restated",
         "severity": "warning",
@@ -77,8 +84,9 @@ def _restatement(restated: tuple[dict[str, Any], ...]) -> dict[str, Any]:
         "count": postings,
         "dates": days,
         "message": (
-            f"{len(days)} date(s) posted twice for {postings} id(s), {changed} of them changed. "
-            "The last posting of each is kept (a restatement); compare names it."
+            f"{len(days)} date(s) posted twice for {postings} id(s) ({shown}), {changed} of them "
+            "changed. The first posting of each is dropped and the last is kept (a restatement); "
+            "compare names it."
         ),
     }
 

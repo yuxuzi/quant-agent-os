@@ -155,7 +155,7 @@ uv run qaos app new                # answer the template's questions; writes a r
 uv run qaos app plan app.toml      # writes nothing; --verbose lists every file
 uv run qaos app create app.toml    # asks; your yes is the recorded, single-use approval
 uv run qaos app check app.toml     # re-run an existing project's checks
-uv run qaos app settings set identity.author "Ada Lovelace"   # ~/.quant-agent-os/factory.toml
+uv run qaos app settings set identity.author "Jane Analyst"   # ~/.quant-agent-os/factory.toml
 uv run qaos serve --toolsets factory          # describe_template, check_spec for Claude
 uv run qaos app template fork quant-baseline/quant-lab packs/mine   # make it yours
 uv run qaos app template list                     # every template, as pack/profile
@@ -203,7 +203,7 @@ edge is the expected result.
 never secrets):
 
 ```bash
-uv run qaos app settings set identity.author "Ada Lovelace"
+uv run qaos app settings set identity.author "Jane Analyst"
 uv run qaos app settings set connections.local-prices.kind sqlite
 uv run qaos app settings set connections.local-prices.database "$PWD/prices.db"
 ```

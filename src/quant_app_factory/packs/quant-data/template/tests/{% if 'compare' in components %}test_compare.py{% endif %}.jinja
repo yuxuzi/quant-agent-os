@@ -162,6 +162,7 @@ def test_a_restated_long_delivery_is_kept_last_and_named_by_check_and_compare(
     assert len(restated) == 1
     assert restated[0]["severity"] == "warning"
     assert restated[0]["dates"] == ["2026-01-05"]
+    assert "AAA" in restated[0]["message"]  # the id whose first posting was dropped is named
     assert found.clean  # a warning, not an error: the delivery is ingested, not refused
 
     pair = config.pair("ours", "longvendor")

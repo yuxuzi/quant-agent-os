@@ -44,6 +44,30 @@ All notable changes to this project are documented here. The format follows
   (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.
   `tests/factory/test_quant_apps.py` now lints every application as generated.
 
+- **The App Factory names the docs' placeholder author instead of writing it silently** (BA-02 of the first
+  customer round, `examples/mock-funds/brackwater/adoption`). A `factory.toml` identity of `Ada Lovelace` (or `Your
+  Name`) reached every generated `pyproject.toml` with no word. The plan's reasons and the create report now say so,
+  naming `qaos app settings set identity.author "NAME"`; nothing is refused, so a `factory.toml` that copied the docs
+  keeps working. The docs' example is now `Jane Analyst`.
+
+- **A restatement names the postings it dropped** (BA-13 of the first customer round, `examples/mock-funds/brackwater/adoption`).
+  A long delivery's repeated (date, id) keeps the last posting; the `restated` finding said how many ids, not which. It now
+  names them (quant-data pack 1.0.2; Quant Toolbox's restated attrs gain `names`). Nothing kept or compared changes.
+
+- **A sparse long source is read when its columns are named** (BA-17 of the first customer round): a `shape = "long"` source
+  with one revision per instrument (no repeated id) was refused with "the id column has no repeated value", so a firm dropped
+  the source. Quant Toolbox now reads a named id as the id (`qf.to_wide`, `qf.shape`); the automatic reading is unchanged.
+
+- **Every generated project's bare `uv run mypy` checks the project** (BA-19 and BA-35 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`). The templates' `[tool.mypy]` named no files, so a bare run refused with
+  "Missing target" and checked nothing; each now names the package and the tests, as its lifecycle check does. All five
+  packs change (quant-data, quant-strategies, quant-apps, agent-tool, quant-baseline); a project already generated can
+  add `files = ["<package>", "tests"]` under `[tool.mypy]`.
+
+- **The hub's strategy store is served only with `-c serve`** (BA-03 of the first customer round): pytemplate-uv cannot
+  make a component both default and optional, so `qaos app new strategy-store` (serve on, as documented) and the hub
+  listing (serve off unless asked) differ. The mirror's README now gives the command with `-c serve`.
+
 ## [1.1.0] - 2026-12-22
 
 ### For firms

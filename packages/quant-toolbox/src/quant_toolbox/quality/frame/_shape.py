@@ -56,7 +56,8 @@ def shape(frame: Any, *, date: str | None = None, id: str | None = None) -> Shap
     """What ``frame`` is: wide, long, a cross-section, or unknown, with the columns it chose.
 
     ``date`` and ``id`` name the date column and the id column when the default choice is not
-    the one wanted (``shape(df, date="asof", id="ticker")``). Two readings that both fit are
+    the one wanted (``shape(df, date="asof", id="ticker")``). A named id is the id even when it
+    has no repeated value, as in one revision per instrument. Two readings that both fit are
     refused, naming both, as `parse_dates` refuses day-first and month-first dates. A frame that
     fits no reading is ``"unknown"``, with the reason; a name that is not a column is refused.
     """
@@ -112,7 +113,7 @@ def _dated(
         id_name = texts[0]
         if not numeric:
             return Shape("unknown", date_name, id_name, reason="no numeric column holds values")
-        if fields[id_name].nunique(dropna=False) >= rows:
+        if id is None and fields[id_name].nunique(dropna=False) >= rows:  # a named id is the id
             return Shape(
                 "unknown",
                 date_name,
@@ -416,13 +417,21 @@ def _pivot(pd: Any, frame: Any, reading: Shape, field: str, duplicates: str) -> 
 
 
 def _restated(key: Any, repeated: Any) -> list[dict[str, Any]]:
-    """Each date with a repeated (date, id): its ids posted more than once, and how many of them
-    changed between the first posting and the last."""
+    """Each date with a repeated (date, id): its ids posted more than once, how many of them
+    changed between the first posting and the last, and the ids themselves (``names``), so a
+    report can say which postings the rule dropped."""
     rows = key.loc[repeated]
     out = []
     for day, group in rows.groupby("date", sort=True):
         firsts = group.groupby("id", sort=False)["value"].first()
         lasts = group.groupby("id", sort=False)["value"].last()
         changed = ~((firsts == lasts) | (firsts.isna() & lasts.isna()))
-        out.append({"date": str(day.date()), "ids": len(firsts), "changed": int(changed.sum())})
+        out.append(
+            {
+                "date": str(day.date()),
+                "ids": len(firsts),
+                "changed": int(changed.sum()),
+                "names": [str(name) for name in firsts.index],
+            }
+        )
     return out

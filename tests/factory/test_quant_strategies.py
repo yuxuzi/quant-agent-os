@@ -177,6 +177,14 @@ def test_the_generated_project_passes_strict_mypy(
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_a_bare_mypy_checks_the_project_it_names(project: Path) -> None:
+    # BA-35 of the first customer round: with no mypy target, a bare `uv run mypy` checked nothing.
+    done = _python(project, "-m", "mypy")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Success" in done.stdout
+
+
 def test_the_project_checks_its_strategies_and_serves_them(project: Path) -> None:
     """The CLI's contract check and the served app's platform check, run in-process."""
     result = _python(project, "-c", _CHECK_SCRIPT)

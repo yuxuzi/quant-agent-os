@@ -50,6 +50,11 @@ CHECK_OUTPUT_CHARS = 1500
 ALLOWED_PROGRAMS = frozenset({"uv"})
 
 
+# Names the factory's docs and examples use as stand-ins. A generated project never carries one
+# that came from the identity defaults (BA-02 of the first customer round).
+PLACEHOLDER_AUTHORS = frozenset({"Ada Lovelace", "Your Name"})
+
+
 class CheckResult(BaseModel):
     """One lifecycle command run in the generated project."""
 
@@ -148,8 +153,34 @@ class AppFactory:
         self._environ = environ
 
     def plan(self, spec: AppSpec) -> AppPlan:
-        """Return the planner's decision for ``spec`` completed with identity and connection."""
-        return self.planner.plan(self.complete(spec))
+        """Return the planner's decision for ``spec`` completed with identity and connection.
+
+        A placeholder author from the identity settings is named in the plan's reasons, so the
+        preview shows it before anything is created (BA-02).
+        """
+        plan = self.planner.plan(self.complete(spec))
+        warning = self._placeholder_author(spec)
+        if warning is not None:
+            plan = plan.model_copy(update={"reasons": [*plan.reasons, warning]})
+        return plan
+
+    def _placeholder_author(self, spec: AppSpec) -> str | None:
+        """A warning when the author would be a docs placeholder from factory.toml, else None.
+
+        It is a warning, not a refusal: a factory.toml that copied the docs' example keeps working,
+        and the project can be corrected afterwards.
+        """
+        if spec.author or self._identity_source is None:
+            return None
+        if self._identity is None:
+            self._identity = self._identity_source()
+        if self._identity.author not in PLACEHOLDER_AUTHORS:
+            return None
+        return (
+            f"Warning: the author {self._identity.author!r} in factory.toml is a placeholder from "
+            "the docs, and the project will carry it; set your own with "
+            'qaos app settings set identity.author "NAME", or give the spec an author.'
+        )
 
     def template_location(self, template: str) -> str | None:
         """Return the pack directory for a built-in name, a registered name, or a path."""
@@ -367,7 +398,8 @@ class AppFactory:
                 )
         result = self.scaffolder.create(plan.request)
         checks: list[CheckResult] = []
-        warnings: list[str] = []
+        placeholder = self._placeholder_author(spec)
+        warnings: list[str] = [] if placeholder is None else [placeholder]
         if run_checks:
             checks, check_warnings = self.check(
                 Path(result.project_path), result.lifecycle_commands, preview.package_name

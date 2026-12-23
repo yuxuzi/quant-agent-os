@@ -33,6 +33,13 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   annotate it `float`, not `int`, so a static check accepts a five-day annualisation such as `252 / 5` without a
   type-ignore. The runtime already accepted it; no result changes. API lock updated (annotation only).
 
+- **A restatement names its ids** (BA-13 of the first customer round, `examples/mock-funds/brackwater/adoption`):
+  `to_wide`'s `attrs["restated"]` entries gain `names`, the ids whose first posting `duplicates="last"` dropped. Nothing kept changes.
+
+- **A named id is the id, even with no repeated value** (BA-17 of the first customer round): `shape` and `to_wide`
+  refused a sparse long frame (one revision per instrument) with "the id column has no repeated value" when `date` and `id`
+  were named. A named id is now read as the id; an unnamed one keeps the repeat rule, so an automatic reading is unchanged.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
