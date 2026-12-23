@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`align_to_calendar(fill="each")` refuses a first session with no value** instead of leaving a silent NaN (BA-24 of
+  the first customer round, `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
+
 - **`ewma_covariance` refuses a missing return instead of reading it as zero** (BA-21 of the first customer round,
   `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
 

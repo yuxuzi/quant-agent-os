@@ -8,6 +8,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`align_to_calendar(fill="each")` refuses a column with no value on the first session** (BA-24 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`): such a NaN had no earlier value to carry over and came out NaN with
+  no message. It now raises `TableError` naming the column and the session. A table that starts on a session where every
+  column has a value is unchanged.
+
 - **`ewma_covariance` refuses a missing return** (BA-21 of the first customer round, `examples/mock-funds/brackwater/adoption`):
   a NaN return was read as a zero with no message, so a missing day was a flat day in the EWMA half of a blend. It now
   raises `ValueError` as `sample_covariance` does. A complete series gives the same result as before.
