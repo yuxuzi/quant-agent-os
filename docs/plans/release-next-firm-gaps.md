@@ -1,9 +1,10 @@
 # The next release: six gaps the first customer found (design proposals)
 
-Status: proposed on 2026-12-23 for the owner's review. Nothing here is implemented. The owner set the order:
-BA-23 and BA-59 first, then BA-40 and BA-58; BA-12 and BA-30 after. Each is built and merged on its own.
-The findings are in [the Brackwater round](../../examples/mock-funds/brackwater/adoption/README.md); 1.1.1 holds
-only the BA-31 fix.
+Status: owner decisions taken on 2026-12-23. **1.1.2 holds BA-23 and BA-40 only**, built and merged one at a
+time (BA-23 first). **No 1.2.0 yet:** BA-59, BA-58, BA-12, and BA-30 stay designed here and are not built until
+the owner opens a minor release. For BA-58 the owner took the recommendation: a mismatch is an error, not a
+warning. 1.1.1 holds only the BA-31 fix. The findings are in
+[the Brackwater round](../../examples/mock-funds/brackwater/adoption/README.md).
 
 ## The version number
 
@@ -20,8 +21,8 @@ may add names" to it. By item:
 | BA-12 | an eighth standard table | no: a minor, and an amendment to decision 0037 |
 | BA-30 | `quant_strategies` names | no: a minor |
 
-Recommended: **1.1.2 = BA-23 and BA-40** (the owner's first and second priorities that fit a patch), then **1.2.0 =
-BA-59, BA-58, BA-12, BA-30**. Taking all six as 1.1.2 would need decision 0035 amended so a patch may add any
+Decided: **1.1.2 = BA-23 and BA-40** (the owner's first and second priorities that fit a patch), and the other four wait for a minor release the owner has
+not opened. Taking all six as 1.1.2 would need decision 0035 amended so a patch may add any
 public name, which the owner declined on 2026-12-21. The owner's order (BA-23 and BA-59 first) then becomes
 BA-23 in 1.1.2 and BA-59 first in 1.2.0, built in parallel.
 
@@ -139,10 +140,8 @@ names the differing parameters or version. And `walk_forward(..., store=None)`: 
 `check` first, so a firm that walks strategies itself opts into the check with one argument. `Store.run` and the
 served tools already use the registered strategy and need no change.
 
-**Why an error, not a warning.** A warning in a batch job is unread; the owner's words were "a warning", so the
-choice is the owner's: a `StrategyWarning` (a `UserWarning`) that tests can turn into errors with
-`-W error::StrategyWarning`, or the error above. Recommended: the error, because the mismatch makes served and
-simulated results disagree.
+**An error, not a warning** (owner's decision, 2026-12-23): a warning in a batch job is unread, and the mismatch
+makes served and simulated results disagree.
 
 **Compatibility.** New names and a new optional keyword; nothing changes unless a store is passed.
 
