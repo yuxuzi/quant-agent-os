@@ -22,6 +22,8 @@ All notable changes to this project are documented here. The format follows
 - **A sparse long source is read when its columns are named** (BA-17 of the first customer round): a `shape = "long"` source
   with one revision per instrument (no repeated id) was refused with "the id column has no repeated value", so a firm dropped
   the source. Quant Toolbox now reads a named id as the id (`qf.to_wide`, `qf.shape`); the automatic reading is unchanged.
+- **A generated data-quality project's bare `uv run mypy` checks the project** (BA-19 of the first customer round, `examples/mock-funds/brackwater/adoption`):
+  the project names its targets (`files`), so `uv run mypy` no longer refuses with "Missing target" (quant-data pack 1.0.2).
 
 ## [1.1.0] - 2026-12-22
 

@@ -202,6 +202,15 @@ def test_the_generated_project_passes_strict_mypy(
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_a_bare_mypy_checks_the_project_it_names(project: Path) -> None:
+    # BA-19 of the first customer round: the generated AGENTS.md lists no target, so a bare
+    # `uv run mypy` refused with "Missing target" and checked nothing.
+    done = _tool(project, "-m", "mypy")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Success" in done.stdout
+
+
 def test_the_new_command_builds_the_project_by_template_and_profile(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
