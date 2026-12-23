@@ -32,6 +32,17 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.1.2
+
+Every served tool takes 1.1.2 in lockstep with the release
+([decision 0039](decisions/0039-tool-versions-follow-the-release.md)). No schema changes: no tool is new, removed, or
+renamed, and no input or output changes.
+
+- **Results with costs change slightly** in `run_backtest`, `strategy_backtest`, and `selection_report`: the book drifts
+  by its net return, so costs are paid from it (BA-40 of the first customer round). Differences are about 1e-4 of
+  cost-bearing sums; results with no costs are unchanged. `selection_report`'s net at a multiple of the contract's
+  costs is rebuilt from the run's gross and turnover, exact at the run's own rate and first order at the multiple.
+
 ## 1.1.0
 
 Every served tool takes 1.1.0 in lockstep with the release
