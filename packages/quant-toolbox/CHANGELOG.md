@@ -6,6 +6,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A restatement names its ids** (BA-13 of the first customer round, `examples/mock-funds/brackwater/adoption`):
+  `to_wide`'s `attrs["restated"]` entries gain `names`, the ids whose first posting `duplicates="last"` dropped. Nothing kept changes.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added

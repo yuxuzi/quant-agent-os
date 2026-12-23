@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
   `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order
   (I001). Nothing else changed. A project generated from 3.0.0 can run `uv run ruff check --fix .` once.
   `tests/factory/test_quant_apps.py` now lints every application as generated.
+- **A restatement names the postings it dropped** (BA-13 of the first customer round, `examples/mock-funds/brackwater/adoption`).
+  A long delivery's repeated (date, id) keeps the last posting; the `restated` finding said how many ids, not which. It now
+  names them (quant-data pack 1.0.2; Quant Toolbox's restated attrs gain `names`). Nothing kept or compared changes.
 
 ## [1.1.0] - 2026-12-22
 

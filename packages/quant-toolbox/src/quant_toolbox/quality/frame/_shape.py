@@ -416,13 +416,21 @@ def _pivot(pd: Any, frame: Any, reading: Shape, field: str, duplicates: str) -> 
 
 
 def _restated(key: Any, repeated: Any) -> list[dict[str, Any]]:
-    """Each date with a repeated (date, id): its ids posted more than once, and how many of them
-    changed between the first posting and the last."""
+    """Each date with a repeated (date, id): its ids posted more than once, how many of them
+    changed between the first posting and the last, and the ids themselves (``names``), so a
+    report can say which postings the rule dropped."""
     rows = key.loc[repeated]
     out = []
     for day, group in rows.groupby("date", sort=True):
         firsts = group.groupby("id", sort=False)["value"].first()
         lasts = group.groupby("id", sort=False)["value"].last()
         changed = ~((firsts == lasts) | (firsts.isna() & lasts.isna()))
-        out.append({"date": str(day.date()), "ids": len(firsts), "changed": int(changed.sum())})
+        out.append(
+            {
+                "date": str(day.date()),
+                "ids": len(firsts),
+                "changed": int(changed.sum()),
+                "names": [str(name) for name in firsts.index],
+            }
+        )
     return out

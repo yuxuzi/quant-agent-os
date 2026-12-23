@@ -2,6 +2,6 @@ contract = 1
 id = "quant-data"
 name = "Quant-Agent-OS data quality"
 description = "A data-quality project for a firm's own files: ingest each delivery as a read-only original, fix it into versions, check it against saved rules, and report what was found."
-version = "1.0.1"
+version = "1.0.2"
 categories = ["quant"]
 keywords = ["data", "quality", "cleaning", "checks", "vendor", "versions", "reports"]

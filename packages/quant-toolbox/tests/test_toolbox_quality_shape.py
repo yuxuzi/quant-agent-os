@@ -203,6 +203,17 @@ def test_a_repeated_date_and_id_is_refused_naming_the_first_three() -> None:
     assert "duplicates='last'" in message
 
 
+def test_a_restatement_names_the_ids_whose_first_posting_was_dropped() -> None:
+    # BA-13 of the first customer round: the count of restated ids did not say which were lost.
+    pd = pandas()
+    frame = long_of(pd, wide_frame(pd, rows=3))
+    restated = frame.iloc[[0]].copy()  # type: ignore[attr-defined]
+    restated["price"] = 9.5
+    frame = pd.concat([frame, restated], ignore_index=True)  # type: ignore[attr-defined]
+    kept_last = qf.to_wide(frame, value="price", duplicates="last")
+    assert [item["names"] for item in kept_last.attrs["restated"]] == [["A"]]  # type: ignore[attr-defined]
+
+
 def test_duplicates_last_keeps_the_restatement() -> None:
     pd = pandas()
     frame = long_of(pd, wide_frame(pd, rows=3))
