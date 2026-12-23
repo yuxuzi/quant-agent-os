@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`assert_strategy_contract` accepts a rule that returns `None` to keep its drifted book** (finding BA-31 of
+  the first customer round, `examples/mock-funds/brackwater/adoption`). 1.1.0 let a rule return `None`
+  for no trade, and `walk_forward` records no decision at such a bar, but the contract still asked for weights at
+  every bar after the warmup, so a rule that holds its book in a tracking-error band could never pass it. A `None`
+  bar is now a kept book. The rule must still give weights at its first bar after the warmup (it has no book to
+  keep before), every weight it returns is still checked for shape and finiteness, and every other check is
+  unchanged. A rule that returns weights at every bar is checked exactly as before. The deprecated copy in
+  `quant_toolbox.testing` is unchanged: its protocol predates `None`.
+
 - **The App Factory names the docs' placeholder author instead of writing it silently** (BA-02 of the first
   customer round, `examples/mock-funds/brackwater/adoption`). A `factory.toml` identity of `Ada Lovelace` (or `Your
   Name`) reached every generated `pyproject.toml` with no word. The plan's reasons and the create report now say so,
