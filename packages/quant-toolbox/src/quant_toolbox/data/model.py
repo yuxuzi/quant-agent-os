@@ -2,15 +2,18 @@
 
 Every table is long: one row per key. `TABLES` describes each one, `validate` names every problem
 in a column-oriented ``dict[str, list]``, `as_of` picks the vintage a row list stands for, and
-`to_wide` pivots a long table to the wide `Table` the tools read. Pure Python and numpy.
+`to_wide` pivots a long table to the wide `Table` the tools read; `load_long` reads a long CSV file
+straight to that `Table`. Pure Python and numpy.
 """
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -279,6 +282,81 @@ def to_wide(
     table_names = list(result.columns[1:])
     values = [[row[i] for i in range(1, len(row))] for row in result.rows]
     return Table(days, table_names, _matrix(values, len(days), len(table_names)))
+
+
+def load_long(
+    path: Path,
+    *,
+    date: str = "date",
+    names: str = "entity",
+    value: str = "value",
+    where: Mapping[str, object] | None = None,
+    date_format: str | None = None,
+) -> Table:
+    """Read a long CSV file (one row per date, name, and value) to a wide `Table`.
+
+    A vendor delivery is usually long: a header such as ``date,instrument,source,close`` and one
+    row per close. ``date``, ``names``, and ``value`` name the date column, the column whose values
+    become the table's columns, and the numbers. ``where`` keeps only the rows whose columns equal
+    the given values (compared as text, as a CSV holds them), so one file gives one table per source
+    or field: ``where={"source": "vendor_a"}``. A blank value is missing (NaN), and a name with no
+    row on a date is NaN, never 0. Dates are ISO, or read by ``date_format`` (a
+    `datetime.strptime` pattern); a date that does not match it is refused with its line.
+
+    Two kept rows for the same date and name are refused, naming both lines, because a pivot would
+    overwrite one; for restated vintages take `as_of` first, or filter with ``where``. The pivot is
+    `to_wide`'s, so the table is the one `to_wide` gives on the same columns. Source precedence,
+    corrections, and calendars are a firm's own rules and are not applied here.
+    """
+    if not path.is_file():
+        raise TableError(f"No file at {path}.")
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = [row for row in csv.reader(handle) if any(cell.strip() for cell in row)]
+    if len(rows) < 2:
+        raise TableError(f"{path} needs a header and at least one row.")
+    header = [cell.strip() for cell in rows[0]]
+    wanted = {name: str(expected) for name, expected in (where or {}).items()}
+    for needed in (date, names, value, *wanted):
+        if needed not in header:
+            raise TableError(f"{path}: no column {needed!r}; the file has {', '.join(header)}.")
+    position = {name: index for index, name in enumerate(header)}
+    columns: dict[str, list[Any]] = {date: [], names: [], value: []}
+    first_line: dict[tuple[dt.date, str], int] = {}
+    for line, row in enumerate(rows[1:], 2):
+        if len(row) != len(header):
+            raise TableError(f"{path}, line {line}: expected {len(header)} cells, got {len(row)}.")
+        if any(row[position[name]].strip() != expected for name, expected in wanted.items()):
+            continue
+        text = row[position[date]].strip()
+        try:
+            day = (
+                dt.datetime.strptime(text, date_format).date()
+                if date_format is not None
+                else parse_date(text)
+            )
+        except (TableError, ValueError) as error:
+            raise TableError(f"{path}, line {line}: {text!r} is not a date ({error}).") from None
+        name = row[position[names]].strip()
+        if (day, name) in first_line:
+            raise TableError(
+                f"{path}: lines {first_line[(day, name)]} and {line} are both {day.isoformat()} "
+                f"for {name!r}; a pivot would overwrite one. If the file keeps restated vintages, "
+                "take as_of() first; otherwise filter with where=."
+            )
+        first_line[(day, name)] = line
+        cell = row[position[value]].strip()
+        try:
+            number = float(cell) if cell else None
+        except ValueError:
+            raise TableError(
+                f"{path}, line {line}: {cell!r} in {value!r} is not a number."
+            ) from None
+        columns[date].append(day)
+        columns[names].append(name)
+        columns[value].append(number)
+    if not columns[date]:
+        raise TableError(f"{path}: no rows match {dict(wanted)}, so there is no table to build.")
+    return to_wide(columns, names=names, value=value, date=date)
 
 
 def _spec(table_name: str) -> TableSpec:

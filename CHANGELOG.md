@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Quant Toolbox: `data.model.load_long` reads a long CSV file to a wide table** (finding BA-23 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`). Vendor deliveries are long (one row per date, name, and value);
+  `load_csv` reads only wide files, and `to_wide` pivots only columns already in memory. `load_long(path, *, date,
+  names, value, where, date_format)` reads the file and gives `to_wide`'s table: `where` picks one source or field
+  (compared as text), a blank or absent value is NaN, never 0, and two rows for one date and name are refused naming
+  both lines. Source precedence, corrections, and calendars stay a firm's rules. A new name only (a patch may add
+  Quant Toolbox names, decision 0035); nothing else changes.
+
 ### Fixed
 
 - **`assert_strategy_contract` accepts a rule that returns `None` to keep its drifted book** (finding BA-31 of
