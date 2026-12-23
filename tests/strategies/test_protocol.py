@@ -469,8 +469,12 @@ def test_the_strategy_result_carries_its_dates_and_cost_so_net_rebuilds_at_any_r
     assert result.dates == tuple(dates)
     assert len(result.backtest.gross) == len(dates) + 1  # row 0 is the start
     assert result.cost_bps == 10.0
+    # At its own rate net is exactly gross less costs; at another rate the rebuild is first order,
+    # since costs paid from the book move its later trades a little (BA-40; measured 1e-7 a bar).
+    own = result.backtest.gross - result.backtest.turnover * 10.0 / 10_000
+    np.testing.assert_allclose(own, result.backtest.net, rtol=0.0, atol=1e-15)
     rebuilt = result.backtest.gross - result.backtest.turnover * 20.0 / 10_000
-    np.testing.assert_allclose(rebuilt, doubled.backtest.net, atol=1e-12)
+    np.testing.assert_allclose(rebuilt, doubled.backtest.net, rtol=0.0, atol=1e-6)
     assert walk_forward(strategy, returns).dates is None
 
 

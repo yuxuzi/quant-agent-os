@@ -3,7 +3,9 @@
 The report reads the run store a call is recorded in. It counts every backtest or signal call
 tagged with the study, and every untagged one on the study's signals and returns, as trials; it
 rebuilds each candidate's net returns from the per-bar series the ledger keeps, at the contract's
-costs and at a multiple of them; and it applies the contract's gate, a conjunction of named
+costs and at a multiple of them (gross less turnover times the rate: exact at the rate the run used,
+and first order at another, since costs paid from the book move its later trades a little); and it
+applies the contract's gate, a conjunction of named
 checks. A ranking only chooses among the candidates that pass.
 
 Assumptions, each a check the gate names:

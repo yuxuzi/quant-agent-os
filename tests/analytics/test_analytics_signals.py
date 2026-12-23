@@ -250,7 +250,15 @@ def test_a_long_only_book_of_one_asset_earns_its_returns_less_one_cost(tmp_path:
 
     # The signal of the first date is held from the third (one bar to trade, one to hold).
     held = [row[0] for row in returns[2:]]
-    net = [held[0] - 0.5 * 20 / 10_000, *held[1:]]  # one-way turnover of the first buy is 0.5
+    # The book is rebalanced to one every bar. The first buy (one-way turnover 0.5) is paid from the
+    # book, so it then holds a little more than one, and each later rebalance trims the drift back
+    # (BA-40: the book drifts by its net return).
+    net, turnover, drifted = [], [], 0.0
+    for value in held:
+        traded = abs(1.0 - drifted) / 2.0
+        turnover.append(traded)
+        net.append(value - traded * 20 / 10_000)
+        drifted = (1.0 + value) / (1.0 + net[-1])
     growth = math.prod(1 + value for value in net)
     summary = output["summary"]
     assert summary["first_date"] == days[2].isoformat()
@@ -260,8 +268,8 @@ def test_a_long_only_book_of_one_asset_earns_its_returns_less_one_cost(tmp_path:
         statistics.mean(net) / statistics.stdev(net) * math.sqrt(252)
     )
     assert summary["hit_rate"] == pytest.approx(sum(v > 0 for v in net) / len(net))
-    assert summary["annual_turnover"] == pytest.approx(0.5 / 58 * 252)
-    assert summary["cost_drag"] == pytest.approx(0.5 * 20 / 10_000 / 58 * 252)
+    assert summary["annual_turnover"] == pytest.approx(sum(turnover) / 58 * 252)
+    assert summary["cost_drag"] == pytest.approx(sum(turnover) * 20 / 10_000 / 58 * 252)
     assert output["book"]["mean_gross_exposure"] == pytest.approx(1.0)
     assert "not a forecast" in output["conventions"]["simulation"]
 
@@ -281,8 +289,15 @@ def test_a_dollar_neutral_pair_earns_half_the_spread_and_pays_its_rebalancing(
 
     b = [row[1] for row in returns[2:]]
     gross = [0.5 * value for value in b]
-    # Rebalancing back to -0.5 / +0.5 after B moves r trades 0.25 |r| / (1 + 0.5 r), one-way.
-    turnover = [0.5] + [0.25 * abs(r) / (1 + 0.5 * r) for r in b[:-1]]
+    # Each bar trades back to -0.5 / +0.5 from the book drifted by its net return (BA-40): after B
+    # moves r and the bar's cost c is paid, A is -0.5 / (1 + n) and B 0.5 (1 + r) / (1 + n),
+    # with n = 0.5 r - c.
+    turnover, drifted = [], (0.0, 0.0)
+    for r in b:
+        traded = (abs(-0.5 - drifted[0]) + abs(0.5 - drifted[1])) / 2.0
+        turnover.append(traded)
+        growth = 1.0 + 0.5 * r - traded * 10 / 10_000
+        drifted = (-0.5 / growth, 0.5 * (1.0 + r) / growth)
     costs = output["costs"]
     assert costs["gross_return"] == pytest.approx(statistics.mean(gross) * 252)
     assert costs["annual_turnover"] == pytest.approx(statistics.mean(turnover) * 252)

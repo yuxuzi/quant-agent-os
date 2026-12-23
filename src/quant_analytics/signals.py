@@ -91,7 +91,8 @@ BACKTEST_CONVENTIONS = {
     "annualized_return": "geometric, of net returns",
     "cost_drag": "annualised arithmetic mean of gross minus net returns; gross_return and "
     "net_return in costs are arithmetic too",
-    "break_even_bps": "the one cost rate per unit of turnover at which the mean net return is 0",
+    "break_even_bps": "the cost rate per unit of turnover at which the mean net return is 0, "
+    "to first order",
 }
 
 
