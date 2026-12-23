@@ -8,6 +8,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`period_ends(..., "W")` counts a Friday last session as a week end** (BA-20 of the first customer round,
+  `examples/mock-funds/brackwater/adoption`): Saturday shares the Friday's ISO week, so a series ending on a Friday
+  dropped its last week. When the calendar never opens on a weekend, that week is now complete. A calendar that trades
+  on weekends, or whose last session is before Friday, is unchanged.
+
 - **`align_to_calendar(fill="each")` refuses a column with no value on the first session** (BA-24 of the first customer
   round, `examples/mock-funds/brackwater/adoption`): such a NaN had no earlier value to carry over and came out NaN with
   no message. It now raises `TableError` naming the column and the session. A table that starts on a session where every

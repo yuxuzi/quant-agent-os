@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Quant Toolbox's weekly period ends keep a series' last week when it ends on a Friday** (BA-20 of the first customer
+  round, `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
+
 - **`align_to_calendar(fill="each")` refuses a first session with no value** instead of leaving a silent NaN (BA-24 of
   the first customer round, `examples/mock-funds/brackwater/adoption`). See `packages/quant-toolbox/CHANGELOG.md`.
 
