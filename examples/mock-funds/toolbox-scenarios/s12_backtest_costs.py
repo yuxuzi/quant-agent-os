@@ -75,18 +75,24 @@ def np_weights(signal: FloatArray, quantiles: int) -> FloatArray:
 
 
 def hand_book(prices: FloatArray, targets: FloatArray, cost_bps: float) -> tuple[FloatArray, ...]:
-    """Daily rebalance by hand: a target set at close s is held over bar s + 2, drifting after."""
+    """Daily rebalance by hand: a target set at close s is held over bar s + 2, drifting after.
+
+    The book drifts by its net return: a bar's cost is paid from the book, so the positions, worth
+    held x (1 + r) of the book's start, are weighed against the book's value after that cost.
+    """
     t_count, n = prices.shape
     ret = prices[1:] / prices[:-1] - 1.0
     gross = np.zeros(t_count)
     turn = np.zeros(t_count)
+    costs = np.zeros(t_count)
     start = np.zeros(n)
     for t in range(1, t_count):
         held = targets[t - 1 - TRADE_LAG] if t - 1 - TRADE_LAG >= 0 else np.zeros(n)
         turn[t] = 0.5 * np.abs(held - start).sum()
         gross[t] = held @ ret[t - 1]
-        start = held * (1.0 + ret[t - 1]) / (1.0 + gross[t])
-    costs = cost_bps / 1e4 * turn
+        costs[t] = cost_bps / 1e4 * turn[t]
+        net_t = gross[t] - costs[t]
+        start = held * (1.0 + ret[t - 1]) / (1.0 + net_t)
     return gross, turn, gross - costs
 
 

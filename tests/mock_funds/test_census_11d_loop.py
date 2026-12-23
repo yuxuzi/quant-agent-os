@@ -28,22 +28,22 @@ HABITS = {"reverse_split", "ticker_chain", "ticker_overlap", "holiday_zeros", "r
 # Measured. Planted Sharpe as built, and with this round's habits removed (polperro also without
 # its fat finger, which refuses the whole study; see test_polperro_fat_finger_...).
 SHARPE_AS_BUILT = {
-    "aldwincle": 22.7556,  # 21.3033 before C-8: ALD022's blank last row was charged -30%
-    "fotheringhay": 26.1925,
-    "kersey": 27.9492,
-    "polperro": 17.9546,
-    "wendens": 6.0042,
-    "alfriston": 9.5281,
-    "buckden": 20.4977,
+    "aldwincle": 22.7546,  # 21.3033 before C-8: ALD022's blank last row was charged -30%
+    "fotheringhay": 26.1914,
+    "kersey": 27.9487,
+    "polperro": 17.9545,
+    "wendens": 6.0041,
+    "alfriston": 9.5280,
+    "buckden": 20.4966,
 }
 SHARPE_NO_HABITS = {
-    "aldwincle": 24.3220,  # 23.2087 before C-8
-    "fotheringhay": 26.2752,
-    "kersey": 28.1402,
-    "polperro": 19.1088,
-    "wendens": 26.8728,
-    "alfriston": 9.5281,
-    "buckden": 18.8877,
+    "aldwincle": 24.3210,  # 23.2087 before C-8
+    "fotheringhay": 26.2741,
+    "kersey": 28.1396,
+    "polperro": 19.1087,
+    "wendens": 26.8724,
+    "alfriston": 9.5280,
+    "buckden": 18.8868,
 }
 
 
@@ -242,7 +242,7 @@ def test_aldwincle_ticker_chain_reads_as_two_delistings_and_moves_the_sharpe_tod
     assert no_delisting.status == "ok", no_delisting.error
     assert no_delisting.series is not None
     shifted = _planted_sharpe_of(probe, no_delisting)
-    assert shifted == pytest.approx(24.1346, abs=0.0001)
+    assert shifted == pytest.approx(24.1336, abs=0.0001)
     assert shifted / SHARPE_AS_BUILT["aldwincle"] - 1 == pytest.approx(0.0606, abs=0.001)
 
 
@@ -265,11 +265,11 @@ def test_ticker_overlap_moves_buckdens_sharpe_by_eight_percent_with_no_verdict_c
 ) -> None:
     as_built = _planted_sharpe(studies["buckden"].bench).sharpe_ratio
     clean_sharpe = _planted_sharpe(stripped["buckden"].bench).sharpe_ratio
-    assert as_built / clean_sharpe - 1 == pytest.approx(0.0853, abs=0.001)
+    assert as_built / clean_sharpe - 1 == pytest.approx(0.0852, abs=0.001)
     assert studies["buckden"].bench.report().gate == stripped["buckden"].bench.report().gate
     assert _planted_sharpe(studies["fotheringhay"].bench).sharpe_ratio / SHARPE_NO_HABITS[
         "fotheringhay"
-    ] - 1 == pytest.approx(-0.0032, abs=0.0005)
+    ] - 1 == pytest.approx(-0.0031, abs=0.0005)
 
 
 def test_holiday_zeros_at_kersey_are_true_zeros_and_are_not_named_today(

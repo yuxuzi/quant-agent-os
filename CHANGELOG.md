@@ -18,7 +18,10 @@ All notable changes to this project are documented here. The format follows
   of NAV over two years on the first customer's portfolio); a backtest with no costs is bit for bit unchanged. Because
   costs now move the book, a net return rebuilt at another cost rate from a run's gross and turnover (`selection_report`'s
   cost multiple, `cost_drag`'s break-even, per-asset rates summed) is exact at the run's own rate and first order at
-  another (measured: 1e-7 a bar at double the cost).
+  another (measured: 1e-7 a bar at double the cost). The tutorials' quoted backtest rows, the census Sharpe ratios, and
+  the benchmark baseline are re-recorded with it, and `quant-apps` 3.0.2 relaxes its strategy-backtest known-answer
+  tests to the same first-order and drift tolerances. **For firms:** a project generated from `quant-apps` 3.0.x
+  whose own known-answer tests charge costs will see them move by this fix when it upgrades.
 
 - **`quant-apps` 3.0.1: a strategy-backtest project passes its own `ruff check` as generated.** 3.0.0 imported
   `quant_strategies` after `quant_toolbox` in three files, so the hub's lifecycle check failed it on import order

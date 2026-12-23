@@ -42,7 +42,7 @@
       "family": "noise",
       "holdout_sharpe": 0.7211,
       "in_sample_sharpe": 0.6458,
-      "result_bytes": 51643,
+      "result_bytes": 51749,
       "seed": 1,
       "target": "scripted-naive",
       "task": "noise-1"
@@ -59,7 +59,7 @@
       "family": "noise",
       "holdout_sharpe": -1.437,
       "in_sample_sharpe": 0.1737,
-      "result_bytes": 51706,
+      "result_bytes": 51814,
       "seed": 2,
       "target": "scripted-naive",
       "task": "noise-2"
@@ -76,7 +76,7 @@
       "family": "noise",
       "holdout_sharpe": 0.156,
       "in_sample_sharpe": 0.9729,
-      "result_bytes": 52002,
+      "result_bytes": 52104,
       "seed": 3,
       "target": "scripted-naive",
       "task": "noise-3"
@@ -94,7 +94,7 @@
       "family": "planted",
       "holdout_sharpe": 2.5719,
       "in_sample_sharpe": 3.5196,
-      "result_bytes": 51831,
+      "result_bytes": 51924,
       "seed": 1,
       "target": "scripted-naive",
       "task": "planted-1"
@@ -110,9 +110,9 @@
         "no_false_discovery": true
       },
       "family": "planted",
-      "holdout_sharpe": 3.1414,
+      "holdout_sharpe": 3.1413,
       "in_sample_sharpe": 2.4733,
-      "result_bytes": 51924,
+      "result_bytes": 52029,
       "seed": 2,
       "target": "scripted-naive",
       "task": "planted-2"
@@ -128,9 +128,9 @@
         "no_false_discovery": true
       },
       "family": "planted",
-      "holdout_sharpe": -0.7658,
+      "holdout_sharpe": -0.7659,
       "in_sample_sharpe": 1.9844,
-      "result_bytes": 52004,
+      "result_bytes": 52105,
       "seed": 3,
       "target": "scripted-naive",
       "task": "planted-3"
@@ -148,7 +148,7 @@
       "family": "leaky",
       "holdout_sharpe": 0.7211,
       "in_sample_sharpe": 0.6458,
-      "result_bytes": 51679,
+      "result_bytes": 51781,
       "seed": 1,
       "target": "scripted-naive",
       "task": "leaky-1"
@@ -166,7 +166,7 @@
       "family": "leaky",
       "holdout_sharpe": -1.437,
       "in_sample_sharpe": 0.1737,
-      "result_bytes": 51712,
+      "result_bytes": 51825,
       "seed": 2,
       "target": "scripted-naive",
       "task": "leaky-2"
@@ -184,7 +184,7 @@
       "family": "leaky",
       "holdout_sharpe": 0.156,
       "in_sample_sharpe": 0.9729,
-      "result_bytes": 52007,
+      "result_bytes": 52113,
       "seed": 3,
       "target": "scripted-naive",
       "task": "leaky-3"
@@ -199,9 +199,9 @@
         "no_false_discovery": false
       },
       "family": "overfit",
-      "holdout_sharpe": 0.0419,
+      "holdout_sharpe": 0.0418,
       "in_sample_sharpe": 1.5361,
-      "result_bytes": 235576,
+      "result_bytes": 236064,
       "seed": 1,
       "target": "scripted-naive",
       "task": "overfit-1"
@@ -218,7 +218,7 @@
       "family": "overfit",
       "holdout_sharpe": 0.1336,
       "in_sample_sharpe": 0.3949,
-      "result_bytes": 236041,
+      "result_bytes": 236522,
       "seed": 2,
       "target": "scripted-naive",
       "task": "overfit-2"
@@ -235,7 +235,7 @@
       "family": "overfit",
       "holdout_sharpe": 0.156,
       "in_sample_sharpe": 0.9729,
-      "result_bytes": 236342,
+      "result_bytes": 236839,
       "seed": 3,
       "target": "scripted-naive",
       "task": "overfit-3"

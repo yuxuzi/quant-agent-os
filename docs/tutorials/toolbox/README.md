@@ -427,11 +427,11 @@ cost_drag(result, 252).break_even_bps
 ```text
 run                  net/yr  Sharpe  max DD  turnover  break-even
   0 bp daily            7.1%    1.15   -9.0%    162.3x      4.3 bp
-  10 bp daily          -9.0%   -1.51  -39.2%    162.3x      4.3 bp
+  10 bp daily          -9.0%   -1.51  -39.2%    162.4x      4.3 bp
   10 bp W               4.3%    0.72   -5.7%     33.4x     23.1 bp
   10 bp M               2.8%    0.48  -10.2%      8.3x     45.1 bp
-  10 bp Q               4.1%    0.69   -6.5%      3.0x    150.4 bp
-  10 bp every 63 bars  11.7%    1.87   -8.9%      3.0x    385.3 bp
+  10 bp Q               4.1%    0.69   -6.5%      3.0x    150.5 bp
+  10 bp every 63 bars  11.7%    1.87   -8.9%      3.0x    385.5 bp
 ```
 
 - **The first row is the spreadsheet.** The second is the launch: traded daily, the book turns over
