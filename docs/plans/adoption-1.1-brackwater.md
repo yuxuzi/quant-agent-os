@@ -44,13 +44,20 @@ multi-asset-platform/             uv workspace; qaos 1.1.0 pinned once at the ro
   warehouse/                      seeded generator for the mocked vendor files and configuration
   data/  mapping.toml             qaos standard tables through a mapping
   msp-data/                       qaos app new data-quality: rules for each vendor delivery
-  msp-analytics/                  firm calculations on Quant Toolbox: conventions, covariance, attribution
+  msp-core/                       the firm's shared code: data access, conventions, signal helpers, covariance, attribution
   msp-strategies/                 qaos app new strategy-store: the reviewed sleeve strategies
   msp-sim/                        the sleeves and the nested total on walk_forward; the pipeline
   msp-reports/                    performance-report and risk-monitor generated, configured per audience
   msp-server/                     agent-tool/firm-server: lists the strategies app and the analytics app
   FINDINGS.md                     BA-NN, each measured or inferred, generic or the firm's own
 ```
+
+Strategies share code, so `msp-core` is the one shared library. `msp-strategies`, `msp-sim`, `msp-reports`,
+and `msp-server` import it; it imports only Quant Toolbox, Quant Strategies, numpy, and pandas, never one of
+them (the rule qaos keeps between its core and its products). A strategy module holds its rule, parameters,
+and limits, and calls `msp-core` for the arithmetic, so a change to a shared helper reaches every strategy
+and each strategy's contract test catches a changed result. What is generic is taken from Quant Toolbox, not
+copied into `msp-core`; a generic helper the toolbox lacks is a finding.
 
 ## Phases
 
@@ -62,7 +69,7 @@ tested against it.
 | 0. Grow the legacy oracle | (4) | Extend `brackwater_msp` toward the real model's scope: a TOML portfolio specification with strategy *expressions* (the `eval` a rebuild removes), nested portfolios, AM/PM fixing, trading lag, positioning and turnover fees on traded notional, expected carry, an Excel report, and a trading worksheet. Save reference runs | The legacy model runs end to end from configuration in under a minute; reference outputs saved with their seed and configuration hash |
 | 1. Install as a customer | 1 | `uv tool install` the tag; `uv init` the workspace; generate each project with `qaos app new`, defaults first, and record every question and every hand edit. Generate one project a second way, from its hub listing (`pytemplate-uv create -h yuxuzi/<pack>@<tag>`), and compare the two | Each generated project's own tests pass untouched; the two ways give the same files; time from an empty folder to green recorded |
 | 2. Mocked data | 4 | The warehouse writes vendor-shaped files: prices with one market's holidays and late corrections, FX fixings at two times of day, cash rates, instrument metadata, fees. Map them to the standard tables; write data-quality rules for each delivery | `validate` and the quality rules pass on the clean seed and catch each planted defect (stale close, missing holiday fill, wrong currency, revised history) |
-| 3. Firm code | 2 | `msp-analytics`: the 52 and 252 / 5 conventions, the blended and shrunk covariance, Euler and Carino-linked attribution, look-through. `msp-strategies`: FX carry, commodity trend with a tracking-error band (`History.drifted`), equity momentum, each a `Strategy` in the `Store`. `msp-sim`: sleeves with cash, financing, and holding costs; the nested total; the pipeline as plain firm code | Every legacy `eval` expression has a reviewed, versioned `Strategy`; firm lines counted per gap they work around |
+| 3. Firm code | 2 | `msp-core`: the 52 and 252 / 5 conventions, the blended and shrunk covariance, Euler and Carino-linked attribution, look-through. `msp-strategies`: FX carry, commodity trend with a tracking-error band (`History.drifted`), equity momentum, each a `Strategy` in the `Store`. `msp-sim`: sleeves with cash, financing, and holding costs; the nested total; the pipeline as plain firm code | Every legacy `eval` expression has a reviewed, versioned `Strategy`; firm lines counted per gap they work around |
 | 4. Tests | 3 | Known-answer tests for each convention and metric; contract tests (`assert_strategy_contract`); parity tests against `reference/` per step; a look-ahead test on every strategy; `check_app` on each served app | `uv run pytest`, ruff, and strict mypy clean in every project |
 | 5. Backtest, analysis, and risk | 5 | Run the sleeves, the total, attribution, and risk through the generated reports and the served tools; compare each with the legacy run | A parity table for every step, matched within tolerance or explained; a session in Claude Code that answers three desk questions through `msp-server` only |
 | 6. Report | | FINDINGS.md, the work-around lines, and a ranked list for 1.1.x and 1.2 | Owner review |
