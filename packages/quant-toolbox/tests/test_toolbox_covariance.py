@@ -1,5 +1,8 @@
 """Known answers for the covariance estimators to combine (1.1 plan, B4): sample, shrink, blend."""
 
+import warnings
+from typing import get_type_hints
+
 import numpy as np
 import pytest
 
@@ -117,3 +120,43 @@ def test_blending_refuses_mismatched_or_unnormalised_inputs() -> None:
         blend_covariance([], [])
     with pytest.raises(ValueError, match="finite"):
         blend_covariance([matrix, matrix], [np.nan, 1.0])
+
+
+def test_periods_per_year_is_typed_as_a_number_so_five_day_annualising_checks() -> None:
+    # BA-27 of the first customer round: 252 / 5 = 50.4 bars a year is a valid annualisation, so a
+    # static check must accept it without a type-ignore, as the runtime does.
+    hints = get_type_hints(sample_covariance)
+    ewma_hints = get_type_hints(ewma_covariance)
+    periods = 252 / 5
+    returns = np.array([[1.0, 2.0], [2.0, 4.0], [3.0, 7.0]])
+
+    assert hints["periods_per_year"] is float
+    assert ewma_hints["periods_per_year"] is float
+    expected = 50.4 * np.cov(returns, rowvar=False)
+    np.testing.assert_allclose(sample_covariance(returns, periods), expected, rtol=1e-12)
+
+
+def test_ewma_names_the_missing_returns_it_reads_as_zero() -> None:
+    # BA-21 of the first customer round: a NaN return was read as a zero, so a missing day became a
+    # flat day in the EWMA half of a blend, with no message. The documented convention stays (a
+    # missing return counts as 0), and a warning now says how many were so read.
+    returns = np.array([[0.1, 0.2], [np.nan, 0.1], [0.3, -0.1]])
+    filled = np.array([[0.1, 0.2], [0.0, 0.1], [0.3, -0.1]])
+
+    with pytest.warns(UserWarning, match=r"read 1 missing or infinite return\(s\) as 0"):
+        got = ewma_covariance(returns, 252, decay=0.94)
+    np.testing.assert_array_equal(got, ewma_covariance(filled, 252, decay=0.94))
+    with pytest.warns(UserWarning, match="read 1 missing"):
+        ewma_covariance(np.array([0.1, np.inf, 0.2]), 252, decay=0.94)
+
+
+def test_ewma_of_complete_returns_gives_no_warning_and_the_same_result() -> None:
+    returns = np.array([[0.1, 0.2], [0.0, 0.1], [0.3, -0.1]])
+    weights = 0.94 ** np.array([2.0, 1.0, 0.0])
+    weights /= weights.sum()
+
+    expected = 252 * (returns * weights[:, None]).T @ returns
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = ewma_covariance(returns, 252)
+    np.testing.assert_allclose(got, expected, rtol=1e-12)

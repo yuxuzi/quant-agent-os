@@ -313,3 +313,29 @@ def test_sessions_from_counts_forward_from_a_day() -> None:
     ]
     with pytest.raises(CalendarError, match="run past"):
         _nyse().sessions_from("2024-12-30", 3)
+
+
+def test_a_friday_last_session_ends_its_week_when_the_weekend_does_not_trade() -> None:
+    # BA-20 of the first customer round: Saturday shares the Friday's ISO week, so a series ending
+    # on a Friday dropped its last week. The weekend never trades here, so that week is complete.
+    weekdays = as_calendar(None, dt.date(2025, 1, 6), dt.date(2025, 1, 24))
+
+    assert weekdays.period_ends(dt.date(2025, 1, 6), dt.date(2025, 1, 24), "W") == [
+        dt.date(2025, 1, 10),
+        dt.date(2025, 1, 17),
+        dt.date(2025, 1, 24),
+    ]
+
+
+def test_a_week_is_incomplete_before_friday_or_when_a_weekend_trades() -> None:
+    thursday_last = as_calendar(None, dt.date(2025, 1, 6), dt.date(2025, 1, 23))
+    assert thursday_last.period_ends(dt.date(2025, 1, 6), dt.date(2025, 1, 23), "W") == [
+        dt.date(2025, 1, 10),
+        dt.date(2025, 1, 17),
+    ]
+    # Saturday trades, so the Friday is not the week's last session the calendar can see.
+    weekends = as_calendar(None, dt.date(2025, 1, 6), dt.date(2025, 1, 24), weekmask="1111111")
+    assert weekends.period_ends(dt.date(2025, 1, 6), dt.date(2025, 1, 24), "W") == [
+        dt.date(2025, 1, 12),
+        dt.date(2025, 1, 19),
+    ]
