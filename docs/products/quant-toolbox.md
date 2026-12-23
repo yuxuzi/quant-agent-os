@@ -11,7 +11,7 @@ one tag releases both ([decision 0039](../decisions/0039-tool-versions-follow-th
 guided tour, see [Quant Toolbox in ten chapters](../tutorials/toolbox/README.md). For how the code works inside, see [Quant Toolbox internals](quant-toolbox-internals.md). To install it:
 
 ```bash
-uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.1.0#subdirectory=packages/quant-toolbox"
+uv add "quant-toolbox[charts] @ git+https://github.com/yuxuzi/quant-agent-os@v1.1.2#subdirectory=packages/quant-toolbox"
 ```
 
 The platform's `toolbox` extra installs the same package, so `quant-agent-os[toolbox]` still works.

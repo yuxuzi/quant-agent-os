@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-23
+
 ### Added
 
 - **`data.model.load_long` reads a long CSV file to a wide table** (finding BA-23 of the first customer round,

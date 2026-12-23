@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-23
+
+### For firms
+
+1.1.2 fixes what the first customer round found
+([examples/mock-funds/brackwater/adoption](examples/mock-funds/brackwater/adoption/README.md)). Before you upgrade from
+1.1.0:
+
+- **Backtests with costs give slightly different numbers.** The book now drifts by its net return, so costs are paid
+  from it (BA-40). Expect differences of about 1e-4 of cost-bearing sums, and a fully invested book a little above
+  one after a costly bar. A project's own known-answer tests that charge costs move by the same amount; nothing with
+  no costs changes. Net returns rebuilt at another cost rate from a run's gross and turnover are now first order.
+- **A strategy that keeps its book passes the contract** (BA-31): if you marked such a strategy's contract test as an
+  expected failure, remove the mark.
+- **New:** `quant_toolbox.data.model.load_long` reads a long vendor file to a wide table (BA-23), the one new name.
+- **Warnings, not refusals:** `ewma_covariance` names the missing returns it reads as zero (BA-21), and the App Factory
+  names a placeholder author from `factory.toml` (BA-02). Set yours with `qaos app settings set identity.author "NAME"`.
+- **Templates:** agent-tool 2.0.1, quant-apps 3.0.2, quant-baseline 5.0.1, quant-data 1.0.2, and quant-strategies 2.0.1
+  install 1.1.2 by default, and a bare `uv run mypy` checks each generated project. A project you already generated can
+  add `files = ["<package>", "tests"]` under `[tool.mypy]`. On the hub, a strategy store is served only with `-c serve`.
+- **Upgrade:** bump the `rev` of `quant-agent-os` and `quant-toolbox` to `v1.1.2` in each project, `uv lock`, and run
+  each project's tests.
+
 ### Added
 
 - **Quant Toolbox: `data.model.load_long` reads a long CSV file to a wide table** (finding BA-23 of the first customer round,
