@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows
   the source. Quant Toolbox now reads a named id as the id (`qf.to_wide`, `qf.shape`); the automatic reading is unchanged.
 - **A generated data-quality project's bare `uv run mypy` checks the project** (BA-19 of the first customer round, `examples/mock-funds/brackwater/adoption`):
   the project names its targets (`files`), so `uv run mypy` no longer refuses with "Missing target" (quant-data pack 1.0.2).
+- **A generated strategy store's bare `uv run mypy` checks the store** (BA-35 of the first customer round, `examples/mock-funds/brackwater/adoption`):
+  the project names its mypy targets (`files`), so a bare run no longer checks nothing (quant-strategies pack 2.0.1).
 
 ## [1.1.0] - 2026-12-22
 
