@@ -1,0 +1,23 @@
+"""An example family: one strategy, with its rule in `rule.py` and its contract test in the tests.
+
+Copy this folder for a new strategy, rename it, and list its `STRATEGY` in `store.py`.
+"""
+
+from quant_strategies import Limits, Strategy
+
+from .rule import LOOKBACK, positive_trend
+
+STRATEGY = Strategy(
+    name="example",
+    version="1.0.0",
+    rule=positive_trend,
+    params={"lookback": LOOKBACK},
+    limits=Limits(long_only=True, gross=1.0),
+    convention=(
+        "Equal weight on the assets whose compounded return over the last 12 bars is positive; "
+        "fully invested when any is; traded one bar after the close."
+    ),
+    warmup=LOOKBACK,
+)
+
+__all__ = ["STRATEGY"]

@@ -1,0 +1,52 @@
+# {{ project_name }}: instructions for coding assistants
+
+This is a firm's quant hub: one uv workspace, one repository, organised by layer. Each layer is a project with its
+own package, and the workspace pins them together in one `uv.lock`. The platform is Quant-Agent-OS, pinned in the
+root `pyproject.toml`.
+
+| Project | Package | What it holds | Who changes it |
+| --- | --- | --- | --- |
+| `{{ hub_prefix }}-core` | `{{ hub_prefix }}_core` | code every strategy shares: reading the warehouse, return conventions, covariance, risk | quant developers, reviewed by the desk heads |
+| `{{ hub_prefix }}-strategies` | `{{ hub_prefix }}_strategies` | every strategy, one folder per family, and the store that lists them (`store.py`) | the desk that owns the family |
+| `{{ hub_prefix }}-sim` | `{{ hub_prefix }}_sim` | running strategies forward over returns from the core | quant developers |
+| `{{ hub_prefix }}-server` | `{{ hub_prefix }}_server` | the one server that lets Claude read the store (`APPS`, `EXAMPLES`) | quant developers |
+
+## The one import rule
+
+Imports go one way:
+
+```
+{{ hub_prefix }}_core  <--  {{ hub_prefix }}_strategies  <--  {{ hub_prefix }}_sim
+                       <--  {{ hub_prefix }}_strategies  <--  {{ hub_prefix }}_server
+```
+
+- `{{ hub_prefix }}_core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
+- A strategies family imports the core, never another family.
+- Nothing imports `{{ hub_prefix }}_sim` or `{{ hub_prefix }}_server`.
+
+Each project's tests check this rule (`tests/test_import_rules.py`). A rule that breaks fails a test; do not work
+around the test.
+
+## Rules
+
+- Keep the firm's content here (its strategies, its simulation, its served list) and the platform's behaviour in
+  quant-agent-os. Do not copy platform code into the hub to change it.
+- Take data by reference: tools read a dataset id, never prices or paths. Read the warehouse only through
+  `{{ hub_prefix }}_core.warehouse`, with its URL from the environment (`{{ hub_prefix | upper }}_WAREHOUSE_URL`).
+- Never write a warehouse URL, a password, or a token into a file. `.env` is never committed.
+- Serve a strategy by adding it to `{{ hub_prefix }}_strategies/store.py`; nothing is discovered.
+- Never widen a permission in the server, and never approve one in code or defaults.
+- Never start a program with `subprocess` from a tool.
+
+## Commands
+
+Run from the hub's root:
+
+```bash
+uv sync --all-packages        # one environment for all four projects, one uv.lock
+uv run ruff check . && uv run ruff format --check .
+uv run mypy                   # the four packages, strictly
+uv run pytest                 # every project's tests, including the import rules
+```
+
+To serve the store, from `{{ hub_prefix }}-server`: `uv run {{ hub_prefix }}-server`.
