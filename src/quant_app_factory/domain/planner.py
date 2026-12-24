@@ -114,9 +114,9 @@ class ArchitecturePlanner:
                 )
             if profile == "firm-hub":
                 reasons.append(
-                    "A firm-hub project is one uv workspace: a shared core, the strategy store and its "
-                    "families, a simulation, and one server, with one lock file and an import rule each "
-                    "project tests."
+                    "A firm-hub project is one uv workspace: a shared core, the strategy store and "
+                    "its families, a simulation, and one server, with one lock file and an import "
+                    "rule each project tests."
                 )
         elif template in {"quant-baseline", "quant-apps"}:
             if template == "quant-baseline":

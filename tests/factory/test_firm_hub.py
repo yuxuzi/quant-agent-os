@@ -1,8 +1,8 @@
 """The agent-tool pack's firm-hub profile: one uv workspace for a firm's quant hub, checked offline.
 
-The hub's tests run here with the four projects on the path, in this environment, where quant-agent-os
-and its extras are installed. Its locked install (one uv.lock, `uv sync --all-packages`) is in the opt-in
-smoke test, `test_factory_smoke`.
+The hub's tests run here with its four projects on the path, in this environment, where
+quant-agent-os and its extras are installed. Its locked install (one uv.lock, from
+`uv sync --all-packages`) is in the opt-in smoke test, `test_factory_smoke`.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ import pytest
 from typer.testing import CliRunner
 
 from quant_app_factory import AppFactory, AppSpec, PytemplateUvScaffolder
-from quant_app_factory.domain.ports import ScaffoldRequestError
 from quant_app_factory import cli as factory_cli
+from quant_app_factory.domain.ports import ScaffoldRequestError
 
 PREFIX = "qh"
 PROJECTS = ("core", "strategies", "sim", "server")
@@ -41,7 +41,8 @@ def _spec(tmp_path: Path, **fields: Any) -> AppSpec:
 
 
 def _render(tmp_path: Path, **fields: Any) -> Path:
-    report = AppFactory(PytemplateUvScaffolder()).create(_spec(tmp_path, **fields), run_checks=False)
+    spec = _spec(tmp_path, **fields)
+    report = AppFactory(PytemplateUvScaffolder()).create(spec, run_checks=False)
     return Path(report.project_path)
 
 
@@ -87,7 +88,9 @@ def test_the_profile_plans_one_workspace_and_its_files(tmp_path: Path) -> None:
 def test_the_prefix_must_be_a_short_lowercase_identifier(tmp_path: Path) -> None:
     for bad in ("Qh", "q-h", "1qh", "averyveryverylongprefix"):
         with pytest.raises(ScaffoldRequestError, match="prefix"):
-            AppFactory(PytemplateUvScaffolder()).preview(_spec(tmp_path, answers={"hub_prefix": bad}))
+            AppFactory(PytemplateUvScaffolder()).preview(
+                _spec(tmp_path, answers={"hub_prefix": bad})
+            )
 
 
 def test_the_workspace_lists_the_four_projects_and_one_lock_file_is_made_by_sync(
@@ -99,7 +102,8 @@ def test_the_workspace_lists_the_four_projects_and_one_lock_file_is_made_by_sync
     for name in PROJECTS:
         assert f'"{PREFIX}-{name}"' in text, name
     assert "[tool.uv.workspace]" in text
-    assert list(project.rglob("uv.lock")) == []  # shipped with no lock: `uv sync` writes the one at the root
+    # No lock is shipped: `uv sync` writes the one at the root.
+    assert list(project.rglob("uv.lock")) == []
     for name in PROJECTS:
         assert (project / f"{PREFIX}-{name}" / "pyproject.toml").is_file(), name
         assert not (project / f"{PREFIX}-{name}" / "uv.lock").exists(), name
