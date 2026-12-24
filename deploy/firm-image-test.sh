@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the firm's image from examples/firm-tools and prove it serves the firm's tool with the
+# Build the firm's image from tests/fixtures/firm_tools and prove it serves the firm's tool with the
 # platform's restrictions. CI runs this after deploy/smoke-test.sh; so can you.
 #   deploy/firm-image-test.sh
 # It uses its own container, port, and volumes, and removes them when it finishes.
@@ -24,7 +24,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 docker image inspect quant-agent-os:local >/dev/null 2>&1 \
   || docker compose -f deploy/compose.yaml build server
-docker build -t "$image" examples/firm-tools
+docker build -t "$image" tests/fixtures/firm_tools
 
 echo "== issue a key"
 key="$(docker run --rm -v "$keys:/keys" --entrypoint qaos "$image" keys new --principal smoke \

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- **`examples/firm-tools` is removed.** A firm's code lives in its own repository: generate its server with
+  `qaos app new agent-tool/firm-server NAME` (or its whole hub with `agent-tool/firm-hub`, from 1.2.0). The
+  deployment guide, section 8, says how. What the example proved is kept as a test fixture in
+  `tests/fixtures/firm_tools`, not an example to copy.
+
 ## [1.1.2] - 2026-12-23
 
 ### For firms

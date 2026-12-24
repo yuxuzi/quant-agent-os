@@ -180,7 +180,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "packages/quant-toolbox/tests"]
-pythonpath = ["examples/firm-tools", "examples/portfolio-intelligence", "examples/portfolio-research", "examples/pilot-fund/facility", "examples/pilot-fund/facility/gateway", "examples/pilot-fund/facility/warehouse", "scripts"]
+pythonpath = ["tests/fixtures/firm_tools", "examples/portfolio-intelligence", "examples/portfolio-research", "examples/pilot-fund/facility", "examples/pilot-fund/facility/gateway", "examples/pilot-fund/facility/warehouse", "scripts"]
 filterwarnings = [
     "error::ResourceWarning",
     "error::pytest.PytestUnraisableExceptionWarning",

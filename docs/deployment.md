@@ -158,7 +158,11 @@ when a store refuses to open.
 ## 8. Add your own tools
 
 To serve your firm's own Python functions, write a small server of your own, in your repository,
-that names them. [examples/firm-tools](../examples/firm-tools/README.md) is a complete one:
+that names them. Generate one rather than writing it from scratch: `qaos app new agent-tool/firm-server NAME`
+makes a server, and `qaos app new agent-tool/firm-hub NAME` makes a whole hub (available from 1.2.0). The
+generated server names each app it serves in its `server.py`, and the project's own code stays in its
+repository. A complete example of the pattern, with a function, data, and a server, is the test fixture
+in `tests/fixtures/firm_tools`, which is not an example to copy:
 
 ```python
 from firm_risk.var import desk_var  # your code, unchanged
@@ -516,8 +520,9 @@ qaos serve --http --access access.toml    # or set QUANT_AGENT_OS_ACCESS_FILE
 **The firm's own entitlement system.** Implement `allows(caller, action, resource)`, which is
 `AccessPolicy`, and pass it to `compose(access=...)` in your server. If it raises, the call is refused.
 Your tools read `current_caller()` for rights the file cannot express, such as one portfolio or account.
-Give your tools a `GuardedDatasetStore`, as the [example](../examples/firm-tools/firm_server.py) does,
-because a tool holding the unguarded store can read anything in it.
+Give your tools a `GuardedDatasetStore`: in the firm-server profile's generated `server.py`, wrap the
+`DATASETS` store it passes to `serve_apps` before the tools read it, because a tool holding the unguarded
+store can read anything in it. The test fixture's `firm_server.py` shows the wrapping.
 
 **What this does not do:**
 - **The corpus is all or nothing.** A caller who may call a research tool can search the whole corpus,
