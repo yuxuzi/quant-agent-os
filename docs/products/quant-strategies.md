@@ -24,6 +24,9 @@ fix to it reaches every store with an upgrade.
   `history.series`, cut at its bar. The contract moves the series after each cut as it moves the prices,
   so a look-ahead through a series is refused. With a series the contract skips its random-walk edge check,
   because a firm's series cannot be matched to random prices.
+  `Store.check(strategy)` refuses a strategy the store holds under its name with another version or other
+  parameters (`UnregisteredStrategyError`, naming each difference), and `walk_forward(..., store=STORE)` runs
+  that check first, so a firm's own simulation cannot run settings the served store does not (BA-58).
 - **The served app.** `strategy_store(store)` returns a `FirmApp` with `list_strategies`, `strategy_weights`,
   and `strategy_backtest`. The strategy is named by a string, so the tools' schemas are the same for every
   firm, and the `quant-strategy` skill names them. A backtest is noted for the ledger, so a study counts it as

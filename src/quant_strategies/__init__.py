@@ -31,6 +31,7 @@ from quant_strategies._store import (
     Store,
     StrategyListing,
     UnknownStrategyError,
+    UnregisteredStrategyError,
     WeightsSummary,
     read_returns,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "StrategyListing",
     "StrategyResult",
     "UnknownStrategyError",
+    "UnregisteredStrategyError",
     "WeightsSummary",
     "read_returns",
     "strategy_store",

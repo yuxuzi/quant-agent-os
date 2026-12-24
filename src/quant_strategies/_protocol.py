@@ -534,6 +534,7 @@ def walk_forward(
     financing_spread: float = 0.0,
     holding_bps: float | FloatArray | None = None,
     periods_per_year: int | None = None,
+    store: Any = None,
 ) -> StrategyResult:
     """Call the rule at each rebalance bar, hold its weights until the next, and run the backtest.
 
@@ -551,7 +552,13 @@ def walk_forward(
     ``periods_per_year`` the bars a year, required with ``holding_bps``. With ``cash_return`` the
     drifted book includes cash, as the backtest does, and it drifts by the net return: the trade
     and holding costs are paid from the book before its weights are taken.
+
+    ``store``, a `Store`, is checked first (`Store.check`): a strategy the store holds under its
+    name with another version or other parameters is refused, so a simulation cannot run settings
+    the store does not serve.
     """
+    if store is not None:
+        store.check(strategy)
     values = _as_returns(returns)
     bars, columns = values.shape
     names = _names(assets, columns)

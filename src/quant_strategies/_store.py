@@ -69,6 +69,13 @@ class UnknownStrategyError(ValueError):
     """A name the store does not hold; the message lists the names it does."""
 
 
+_MISSING = object()
+
+
+class UnregisteredStrategyError(ValueError):
+    """A strategy run under a name the store holds, with another version or other parameters."""
+
+
 class RebalanceCodeError(ValueError):
     """A rebalance code that is not D, W, M, or Q."""
 
@@ -223,6 +230,33 @@ class Store:
                 f"No strategy {name!r} in the store. It holds: {', '.join(self.names)}."
             )
         return strategy
+
+    def check(self, strategy: Strategy) -> None:
+        """Refuse ``strategy`` if the store holds its name with another spec (finding BA-58).
+
+        A strategy's identity is its spec hash (name, version, parameters). A firm that runs
+        ``dataclasses.replace(strategy, params=...)`` through `walk_forward` would simulate
+        settings the store does not serve; this raises `UnregisteredStrategyError` naming the
+        version or the parameters that differ. A name the store does not hold passes: nothing is
+        registered for it to disagree with.
+        """
+        held = self._by_name.get(strategy.name)
+        if held is None or held.spec_hash == strategy.spec_hash:
+            return
+        differences = []
+        if held.version != strategy.version:
+            differences.append(f"version {strategy.version!r} (registered {held.version!r})")
+        ours, theirs = dict(held.params), dict(strategy.params)
+        for key in sorted(set(ours) | set(theirs)):
+            if ours.get(key, _MISSING) != theirs.get(key, _MISSING):
+                given = theirs.get(key, "absent")
+                registered = ours.get(key, "absent")
+                differences.append(f"{key}={given!r} (registered {registered!r})")
+        raise UnregisteredStrategyError(
+            f"strategy {strategy.name!r} is run with settings the store does not serve: "
+            f"{'; '.join(differences)}. Run the registered strategy (store.find(name)), or "
+            "register the new settings under a new version."
+        )
 
     def listing(self) -> list[StrategyListing]:
         """Each strategy's name, version, convention, spec hash, and warmup, in order."""

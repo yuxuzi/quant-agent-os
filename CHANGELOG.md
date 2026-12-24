@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
   receives the prices, the dates, the assets, and the store's `series` (named panels aligned to the price rows, such as
   a cash rate), and a rule reads them through `history.series`. Builders that take the prices alone are unchanged. The
   contract moves the series after each cut, so a look-ahead through one is refused.
+- **A simulation cannot run settings its store does not serve (BA-58)**: `Store.check(strategy)` raises
+  `UnregisteredStrategyError` when the store holds the strategy's name with another version or other parameters,
+  naming each difference, and `walk_forward(..., store=STORE)` checks first. Nothing changes unless a store is passed.
+  Firms that walk strategies themselves add `store=STORE`.
 
 ## [1.1.2] - 2026-12-23
 
