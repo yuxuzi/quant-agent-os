@@ -1170,6 +1170,8 @@ call.**
 | Start an application | `uv run qaos app new risk-monitor NAME --defaults` (or `performance-report`, `strategy-backtest`, `alpha-research`) |
 | Add a dataset | `uv run qaos data add file.csv --id name` |
 | Issue a key | `uv run qaos keys new --principal NAME --scope tools:list --scope tools:call --group GROUP` |
+| List keys (ids and status, never the key) | `uv run qaos keys list` |
+| Revoke a key | `uv run qaos keys revoke ID --reason TEXT` |
 | Serve with an access file | `QUANT_AGENT_OS_ACCESS_FILE=access.toml`, then `serve_apps` or `qaos serve --http` |
 | Draft tools from existing code | `uv run qaos legacy scan PATH --write legacy.toml`, then `uv run qaos legacy wrap legacy.toml --out legacy_tools` |
 | See recorded runs | `uv run qaos runs` |

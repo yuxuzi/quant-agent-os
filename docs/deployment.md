@@ -65,8 +65,13 @@ docker compose -f deploy/compose.yaml run --rm -T keys new --principal alice \
     access to the corpus.
 - **Expiry:** `qaos keys new --expires-in-days 90` sets an `expires` time on the key. You can also
   add one by hand, with a UTC offset: `expires = 2027-01-31T00:00:00Z`.
-- **Revoking:** remove the key's entry, or add `disabled = true` under it, in
-  `/keys/api-keys.toml`.
+- **Listing:** `qaos keys list` shows each key's id, status, principal, scopes, groups, expiry, and creation
+  time, never the key itself. Add `--all` to show disabled keys too. In the compose stack, run it with
+  `docker compose -f deploy/compose.yaml run --rm -T keys list`.
+- **Revoking:** `qaos keys revoke ID --reason "left the firm"` disables the key, where `ID` is the id
+  `keys list` shows. The entry stays in `/keys/api-keys.toml`, disabled, and the audit log beside it
+  (`api-keys.audit.jsonl`) records the revocation, who ran it, and why. Editing the file by hand, removing
+  the entry or adding `disabled = true`, also works.
 - **No restart:** the server re-reads the keys file when it changes, so new, revoked, and edited
   keys apply on the next request. If the file is missing or invalid, the server logs the error and
   **accepts no key** until the file is fixed, so a mistyped revocation can't leave a key working.

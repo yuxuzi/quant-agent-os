@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`qaos keys list` and `qaos keys revoke ID --reason TEXT`** (BA-59). List shows each key's id (the first 12
+  characters of its hash), status, principal, scopes, groups, expiry, and creation time; disabled keys need `--all`,
+  and key material is never shown. Revoke disables one key, keeps its entry, and records when and why; a running
+  server stops accepting it at its next request. Each new key and each revocation appends a line to
+  `api-keys.audit.jsonl` beside the keys file. New entries record `created`; older ones list as "unknown".
+
 ### Removed
 
 - **`examples/firm-tools` is removed.** A firm's code lives in its own repository: generate its server with

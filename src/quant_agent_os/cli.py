@@ -13,7 +13,15 @@ from rich.markup import escape
 from rich.table import Table
 from typer.core import TyperGroup
 
-from quant_agent_os.api.keys import SCOPES, ApiKeyError, Scope, add_key
+from quant_agent_os.api.keys import (
+    SCOPES,
+    ApiKey,
+    ApiKeyError,
+    Scope,
+    add_key,
+    load_keys,
+    revoke_key,
+)
 from quant_agent_os.config import get_settings
 from quant_agent_os.data import DatasetError, DirectoryDatasetStore
 from quant_agent_os.runs import (
@@ -113,6 +121,77 @@ def key_new(
         "It is shown once; store it now. A running server accepts it at once."
     )
     typer.echo(key)
+
+
+@keys_app.command("list")
+def key_list(
+    keys: Annotated[
+        Path | None,
+        typer.Option(
+            help="Keys file (default: QUANT_AGENT_OS_API_KEYS_FILE, or api-keys.toml in the home)."
+        ),
+    ] = None,
+    show_all: Annotated[
+        bool, typer.Option("--all", help="Also show disabled keys (revoked ones).")
+    ] = False,
+) -> None:
+    """List keys by id, status, and scope. Key material is never shown."""
+    path = keys or get_settings().api_keys_file
+    try:
+        found = load_keys(path)
+    except ApiKeyError as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+    shown = [key for key in found if show_all or key.status != "disabled"]
+    if not shown:
+        hint = "" if show_all else " Use --all to see disabled keys."
+        typer.echo(f"No keys in {path}.{hint}")
+        return
+    rows = [_key_row(key) for key in shown]
+    header = ["ID", "STATUS", "PRINCIPAL", "TENANT", "SCOPES", "GROUPS", "EXPIRES", "CREATED"]
+    widths = [max(len(row[column]) for row in [header, *rows]) for column in range(len(header))]
+    for row in [header, *rows]:
+        typer.echo(
+            "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        )
+
+
+def _key_row(key: ApiKey) -> list[str]:
+    """Return one key's cells for `keys list`, with the empty ones written out."""
+    return [
+        key.id,
+        key.status,
+        key.principal,
+        key.tenant,
+        ",".join(sorted(key.scopes)),
+        ",".join(sorted(key.groups)) or "-",
+        key.expires.strftime("%Y-%m-%d %H:%M") if key.expires else "never",
+        key.created.strftime("%Y-%m-%d %H:%M") if key.created else "unknown",
+    ]
+
+
+@keys_app.command("revoke")
+def key_revoke(
+    identifier: Annotated[str, typer.Argument(help="The key's id, as `keys list` shows it.")],
+    reason: Annotated[str, typer.Option(help="Why the key is revoked; recorded in the audit log.")],
+    keys: Annotated[
+        Path | None,
+        typer.Option(
+            help="Keys file (default: QUANT_AGENT_OS_API_KEYS_FILE, or api-keys.toml in the home)."
+        ),
+    ] = None,
+) -> None:
+    """Disable one key. A running server stops accepting it at its next request."""
+    path = keys or get_settings().api_keys_file
+    try:
+        revoked = revoke_key(path, identifier, reason)
+    except ApiKeyError as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+    errors.print(
+        f"Revoked key {identifier} for {revoked.principal}. The entry stays in {path}, disabled; "
+        f"the audit log beside it records this."
+    )
 
 
 def _datasets_dir(directory: Path | None, tenant: str | None) -> Path:
