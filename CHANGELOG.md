@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format follows
   `UnregisteredStrategyError` when the store holds the strategy's name with another version or other parameters,
   naming each difference, and `walk_forward(..., store=STORE)` checks first. Nothing changes unless a store is passed.
   Firms that walk strategies themselves add `store=STORE`.
+- **A store's series bind only the strategies that read them (BA-110)**: a strategy whose builder takes the prices
+  alone runs on returns of any length in a store that holds series; families on different calendars use a store each.
+- **`quant_toolbox.research.zscore_by_group`**: a z-score within each group in a bar, such as an asset class (BA-93).
 
 ## [1.1.2] - 2026-12-23
 

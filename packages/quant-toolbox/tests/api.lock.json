@@ -370,7 +370,8 @@
     "volatility_scale": "def(returns: 'FloatArray', target: 'float', periods_per_year: 'int', window: 'int', *, cap: 'float' = 2.0) -> 'FloatArray'",
     "walk_forward_splits": "def(n_bars: 'int', train: 'int', test: 'int', step: 'int | None' = None, start: 'int' = 0, *, purge: 'int' = 0, embargo: 'int' = 0) -> 'list[tuple[range, range]]'",
     "winsorize": "def(signal: 'FloatArray', lower: 'float' = 0.01, upper: 'float' = 0.99) -> 'FloatArray'",
-    "zscore": "def(signal: 'FloatArray') -> 'FloatArray'"
+    "zscore": "def(signal: 'FloatArray') -> 'FloatArray'",
+    "zscore_by_group": "def(signal: 'FloatArray', groups: 'Sequence[str]') -> 'FloatArray'"
   },
   "quant_toolbox.risk": {
     "BASIS_POINT": "constant: float = 0.0001",

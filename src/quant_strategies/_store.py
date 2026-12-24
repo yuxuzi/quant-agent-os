@@ -174,7 +174,9 @@ class Store:
     ``series`` are the firm's named panels aligned to the price rows (one row per return row, plus
     the start row), such as a cash rate or a roll yield, which a builder declared with a
     `BuilderInput` parameter receives and each rule reads as ``history.series``, cut at its bar. A
-    panel whose rows do not match the returns is refused, naming it.
+    panel whose rows do not match the returns is refused, naming it. Only the strategies whose
+    builder takes a `BuilderInput` receive the series and are held to their rows; the others run on
+    returns of any length. Families whose series are on different calendars use one store each.
     """
 
     def __init__(
@@ -280,7 +282,7 @@ class Store:
             values,
             assets=[str(column) for column in returns.columns],
             extra=self._prepared(strategy, returns),
-            series=self._series or None,
+            series=self._series_for(strategy),
         )
         return WeightsSummary(
             strategy=strategy.name,
@@ -316,7 +318,7 @@ class Store:
             rebalance=flags,
             cost_bps=cost_bps,
             extra=self._prepared(strategy, returns),
-            series=self._series or None,
+            series=self._series_for(strategy),
         )
         warnings = [
             *_calendar_warning(returns.index, rebalance, len(result.decisions)),
@@ -352,6 +354,16 @@ class Store:
             warnings=result.warnings,
         )
 
+    def _series_for(self, strategy: Strategy) -> dict[str, Any] | None:
+        """The store's series if ``strategy``'s builder takes a `BuilderInput`, else None.
+
+        Only a strategy that reads the series is held to their rows, so a store's other strategies
+        run on returns of any length (finding BA-110 of the second Brackwater round).
+        """
+        if not self._series or not self._takes_input.get(strategy.name, False):
+            return None
+        return self._series
+
     def _prepared(
         self, strategy: Strategy, returns: pd.DataFrame
     ) -> dict[str, NDArray[np.float64]] | None:
@@ -368,8 +380,8 @@ class Store:
             return None
         values = returns.to_numpy(dtype=np.float64)
         prices = prices_from_returns(values)
-        series = _cut_series(self._series, prices.shape[0])
         if self._takes_input[strategy.name]:
+            series = _cut_series(self._series, prices.shape[0])
             built = builder(
                 BuilderInput(
                     prices=prices,

@@ -209,3 +209,24 @@ def test_target_weights_gives_the_rule_its_series_cut_at_the_last_bar() -> None:
     )
 
     assert seen == {"rows": returns.shape[0] + 1, "returns": returns.shape[0]}
+
+
+def test_a_strategy_without_a_series_builder_runs_on_returns_of_any_length() -> None:
+    """BA-110: the store's series bind only the strategies whose builder reads them."""
+    returns = _frame(np.random.default_rng(5).normal(0.0, 0.01, size=(120, 4)))
+    plain = Strategy(
+        name="desk.plain",
+        version="1.0.0",
+        rule=_carry_rule_free,
+        params={},
+        limits=Limits(),
+        convention="equal weight",
+    )
+    store = Store([plain], series={"cash_rate": np.zeros((301, 1))})
+    assert store.weights("desk.plain", returns).weights
+    assert store.run("desk.plain", returns, rebalance="D").decisions
+
+
+def _carry_rule_free(history: History) -> FloatArray:
+    columns = history.returns.shape[1]
+    return np.full(columns, 1.0 / columns)

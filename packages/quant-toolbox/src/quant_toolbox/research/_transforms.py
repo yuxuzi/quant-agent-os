@@ -9,7 +9,8 @@ Conventions:
 - `winsorize` clips each bar to its own ``lower`` and ``upper`` quantiles, interpolated
   linearly (numpy's default), so its effect is the same at any signal scale.
 - `demean_by_group` subtracts each group's mean in the bar, such as a sector's, so the signal
-  ranks assets within their group.
+  ranks assets within their group; `zscore_by_group` also divides by the group's standard
+  deviation (``ddof=0``), and a group with fewer than two values in a bar, or all equal, is NaN.
 - `neutralize` keeps the residual of a per-bar least-squares fit of the signal on the
   exposures, with an intercept, so the result has zero mean and no linear exposure to them.
   A bar with no more valid assets than coefficients is NaN.
@@ -69,6 +70,25 @@ def demean_by_group(signal: FloatArray, groups: Sequence[str]) -> FloatArray:
     with np.errstate(invalid="ignore", divide="ignore"):
         means = (np.where(valid, values, 0.0) @ members) / (valid.astype(np.float64) @ members)
     result: FloatArray = np.where(valid, values - means[:, index], np.nan)
+    return result
+
+
+def zscore_by_group(signal: FloatArray, groups: Sequence[str]) -> FloatArray:
+    """Each bar's signal standardised within its group in that bar; ``groups`` labels each asset.
+
+    The z-score of `zscore`, taken over the assets of one group at a time, such as the markets of
+    one asset class (finding BA-93 of the second Brackwater round).
+    """
+    values = np.asarray(signal, dtype=np.float64)
+    if len(groups) != values.shape[1]:
+        raise ValueError(
+            f"groups needs one label per asset: {len(groups)} labels for {values.shape[1]} assets."
+        )
+    labels = np.asarray(groups, dtype=str)
+    result: FloatArray = np.full(values.shape, np.nan)
+    for label in np.unique(labels):
+        members = labels == label
+        result[:, members] = zscore(values[:, members])
     return result
 
 
