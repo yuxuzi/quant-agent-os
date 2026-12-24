@@ -34,6 +34,7 @@ _COMPONENTS: dict[tuple[str, str], frozenset[str]] = {
     **{("quant-apps", profile): frozenset() for profile in QUANT_APP_EXTRAS},
     ("agent-tool", "agent-tool"): frozenset(),
     ("agent-tool", "firm-server"): frozenset(),
+    ("agent-tool", "firm-hub"): frozenset(),
     ("bundled", "python"): frozenset({"container", "devcontainer", "mcp", "release"}),
     ("bundled", "library"): frozenset({"devcontainer", "mcp", "release"}),
     ("bundled", "fastapi"): frozenset(
@@ -110,6 +111,12 @@ class ArchitecturePlanner:
                 reasons.append(
                     "A firm-server project lists the apps the firm serves in one server.py, with "
                     "its datasets, a Dockerfile, and a smoke test that serves them offline."
+                )
+            if profile == "firm-hub":
+                reasons.append(
+                    "A firm-hub project is one uv workspace: a shared core, the strategy store and its "
+                    "families, a simulation, and one server, with one lock file and an import rule each "
+                    "project tests."
                 )
         elif template in {"quant-baseline", "quant-apps"}:
             if template == "quant-baseline":

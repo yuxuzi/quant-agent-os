@@ -9,6 +9,7 @@ profile:
   choices:
     - agent-tool
     - firm-server
+    - firm-hub
 
 project_name:
   type: str
@@ -16,6 +17,17 @@ project_name:
   validator: >-
     {% if not (project_name | regex_search('^[a-z][a-z0-9]*(-[a-z0-9]+)*$')) %}
     Use a lowercase slug beginning with a letter.
+    {% endif %}
+
+# The short prefix of a firm hub's packages: <prefix>_core, <prefix>_strategies, <prefix>_sim, <prefix>_server.
+# Asked by firm-hub only. The default is the initials of the project's words, or its first two letters.
+hub_prefix:
+  type: str
+  help: Short prefix for the hub's packages, such as qh (qh_core, qh_strategies, qh_sim, qh_server)
+  default: "{% if '-' in project_name %}{{ project_name.split('-') | map('first') | join }}{% else %}{{ project_name[:2] }}{% endif %}"
+  validator: >-
+    {% if not (hub_prefix | regex_search('^[a-z][a-z0-9]{0,11}$')) %}
+    Use a lowercase prefix of at most 12 letters or digits, beginning with a letter.
     {% endif %}
 
 package_name:
