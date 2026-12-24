@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`qaos app new agent-tool/firm-hub <name>`** generates a firm's quant hub as one uv workspace: a shared core that
+  reads the warehouse, the strategy store with one example family, a simulation, and one server. It has one lock file,
+  an import rule each project tests, and a Dockerfile for the server (agent-tool 2.1.0).
+
 ## [1.1.2] - 2026-12-23
 
 ### For firms
