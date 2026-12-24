@@ -11,15 +11,19 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 import numpy as np
 
 from quant_strategies._protocol import (
+    BuilderInput,
     FloatArray,
     LimitError,
     Strategy,
     StrategyError,
     StrategyResult,
+    _cut_series,
+    builder_takes_input,
     walk_forward,
 )
 from quant_toolbox.data import random_walk_panel
@@ -45,15 +49,21 @@ def _returns_of(prices: FloatArray) -> FloatArray:
     return returns
 
 
-Builder = Callable[[FloatArray], Mapping[str, FloatArray]]
+Builder = Callable[..., Mapping[str, FloatArray]]
+"""A builder of prepared panels: prices, or a `BuilderInput` if its one parameter says so."""
 
 
 @dataclass(frozen=True)
 class _Run:
-    """What a contract run is given: the builder of prepared panels, and the asset names, if any."""
+    """What a contract run is given: the builder, the asset names, and the named series, if any.
+
+    ``series`` are panels aligned to the price rows. The contract moves them after each cut, as it
+    moves the prices, so a builder or rule that reads a later row is refused.
+    """
 
     extra: Builder | None
     assets: tuple[str, ...] | None
+    series: Mapping[str, Any] | None = None
 
 
 def _names_of(
@@ -80,6 +90,7 @@ def assert_strategy_contract(
     *,
     extra: Builder | None = None,
     assets: Sequence[str] | None = None,
+    series: Mapping[str, Any] | None = None,
 ) -> None:
     """A strategy passes the bias checks and keeps the protocol's promises, or says what failed.
 
@@ -111,7 +122,7 @@ def assert_strategy_contract(
     """
     try:
         names = _names_of(strategy, assets, prices)
-        _run_strategy_contract(strategy, prices, _Run(extra, names))
+        _run_strategy_contract(strategy, prices, _Run(extra, names, series))
     except (StrategyError, LimitError) as error:
         raise AssertionError(f"Strategy {strategy.name!r} breaks the protocol: {error}") from error
 
@@ -129,6 +140,9 @@ def _run_strategy_contract(
         raise ValueError(
             f"assets names {len(run.assets)} assets, but the prices have {data.shape[1]} columns."
         )
+    if run.series is not None:
+        # Refused, naming the series, when a panel's rows are not the price rows.
+        run = replace(run, series=_cut_series(run.series, data.shape[0]))
     # Determinism comes first: a rule that gives other weights on the same prices is named so, and
     # never reported as a look-ahead by the checks below.
     base = _assert_deterministic(strategy, data, run)
@@ -137,8 +151,13 @@ def _run_strategy_contract(
     assert_costs_only_cost(lambda cost: _net(replace(strategy, cost_bps=cost), data, run))
     # At zero cost: a strategy that loses to its costs is not an edge, so it is not refused here.
     zero_cost = replace(strategy, cost_bps=0.0)
-    edge_assets = 20 if run.assets is None else len(run.assets)
-    assert_no_edge_on_random_walks(lambda panel: _net(zero_cost, panel, run), assets=edge_assets)
+    # The edge check runs on random walks of its own size, which a firm's named series cannot be
+    # matched to, so it is skipped when series are given (the other checks still move them).
+    if run.series is None:
+        edge_assets = 20 if run.assets is None else len(run.assets)
+        assert_no_edge_on_random_walks(
+            lambda panel: _net(zero_cost, panel, run), assets=edge_assets
+        )
 
     bars = data.shape[0] - 1
     assert strategy.warmup < bars, (
@@ -206,7 +225,19 @@ def _walk(strategy: StrategyDefinition, prices: FloatArray, run: _Run) -> Strate
     returns = _returns_of(prices)
     panels: dict[str, FloatArray] | None = None
     if run.extra is not None:
-        panels = dict(run.extra(prices))
+        if builder_takes_input(run.extra):
+            names = run.assets or tuple(f"asset{column}" for column in range(returns.shape[1]))
+            built = run.extra(
+                BuilderInput(
+                    prices=prices,
+                    dates=None,
+                    assets=names,
+                    series=_cut_series(run.series, prices.shape[0]),
+                )
+            )
+        else:
+            built = run.extra(prices)
+        panels = dict(built)
         for name, panel in panels.items():
             if np.shape(panel)[:1] != (returns.shape[0],):
                 raise AssertionError(
@@ -214,7 +245,8 @@ def _walk(strategy: StrategyDefinition, prices: FloatArray, run: _Run) -> Strate
                     f"row per bar ({returns.shape[0]}), where row b is the value at the close of "
                     "bar b."
                 )
-    return walk_forward(strategy, returns, assets=run.assets, extra=panels)
+    series = None if run.series is None else _cut_series(run.series, prices.shape[0])
+    return walk_forward(strategy, returns, assets=run.assets, extra=panels, series=series)
 
 
 def _net(strategy: StrategyDefinition, prices: FloatArray, run: _Run) -> FloatArray:
@@ -239,6 +271,13 @@ def _decisions(
 ) -> dict[int, FloatArray]:
     """The weights the runner decides on ``prices``, or an AssertionError naming the refusal."""
     return _checked(strategy, prices, what, run).decisions
+
+
+def _moved_after(panel: Any, start: int) -> FloatArray:
+    """A copy of a series with its rows from ``start`` on moved, as the prices are moved."""
+    moved: FloatArray = np.array(panel, dtype=np.float64)
+    moved[start:] = moved[start:] * 1.5 + 1.0
+    return moved
 
 
 def _re_decision_bars(base: dict[int, FloatArray], limit: int = 5) -> list[int]:
@@ -279,7 +318,18 @@ def _assert_decisions_ignore_the_later_closes(
     for cut in sorted(cuts):
         changed = data.copy()
         changed[cut + 2 :] *= slope
-        moved = _decisions(strategy, changed, f"the prices after bar {cut}", run)
+        # The named series move after the same cut, so a read of a later series row is caught too.
+        moved_series = (
+            None
+            if run.series is None
+            else {name: _moved_after(panel, cut + 2) for name, panel in run.series.items()}
+        )
+        moved = _decisions(
+            strategy,
+            changed,
+            f"the prices after bar {cut}",
+            replace(run, series=moved_series),
+        )
         for bar in range(cut + 1):
             if bar not in base:
                 continue

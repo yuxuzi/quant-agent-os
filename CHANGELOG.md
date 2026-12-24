@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Quant Toolbox signal building blocks, for the trend, carry, positioning, and hedged-equity families**: a new
+  `quant_toolbox.signals` subpackage (exponential means and kernels, a crossover signal in analytic standard errors,
+  an exponentially weighted z-score, a bounded response, stochastic ranges, hysteresis bands, a hold state machine with
+  a minimum hold, and one bar of drift); in `quant_toolbox.risk`, inverse-volatility weights, volatility-target scales,
+  ex-ante volatility caps, historical VaR with caps (also per group), and option payoffs. Each is numpy only and states
+  its convention and its NaN handling. See `packages/quant-toolbox/CHANGELOG.md`.
+- **Strategy builders may read named series (BA-30)**: a builder whose one parameter is annotated `BuilderInput`
+  receives the prices, the dates, the assets, and the store's `series` (named panels aligned to the price rows, such as
+  a cash rate), and a rule reads them through `history.series`. Builders that take the prices alone are unchanged. The
+  contract moves the series after each cut, so a look-ahead through one is refused.
+
 ## [1.1.2] - 2026-12-23
 
 ### For firms

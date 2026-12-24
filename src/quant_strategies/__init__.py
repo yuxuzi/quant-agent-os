@@ -14,6 +14,7 @@ are the firm's. Decision 0044 draws that line.
 """
 
 from quant_strategies._protocol import (
+    BuilderInput,
     History,
     LimitError,
     Limits,
@@ -38,6 +39,7 @@ from quant_strategies.strategy_store import strategy_store
 __all__ = [
     "REBALANCE_CODES",
     "BacktestSummary",
+    "BuilderInput",
     "History",
     "LimitError",
     "Limits",
