@@ -4,14 +4,15 @@ Quant Analytics, the App Factory's template packs, and the applications they gen
 it, so a formula, a table reader, or a report renderer exists once. It is MIT licensed, and it
 imports nothing of the platform.
 
-Eleven subpackages, in layers (a layer imports only the ones before it):
+Twelve subpackages, in layers (a layer imports only the ones before it):
 
 1. `quant_toolbox.data`: tables, price panels, configuration files, data checks, synthetic data;
    `quant_toolbox.notify`: notices and the channels that send them.
 2. `quant_toolbox.performance`: return metrics, horizons, and drawdowns; `quant_toolbox.quality`:
    data-quality checks and their reports.
-3. `quant_toolbox.risk` and `quant_toolbox.research`: risk measures and decomposition; signal
-   evaluation, portfolio weights, and the backtest engine.
+3. `quant_toolbox.risk`, `quant_toolbox.research`, and `quant_toolbox.signals`: risk measures and
+   decomposition; signal evaluation, portfolio weights, and the backtest engine; signal building
+   blocks.
 4. `quant_toolbox.report`, `quant_toolbox.audit`, and `quant_toolbox.strategies`: report documents,
    charts, and renderers; provenance and run folders; rules from
    history to weights, run walk-forward.
@@ -43,6 +44,7 @@ SUBPACKAGES = (
     "quality",
     "risk",
     "research",
+    "signals",
     "report",
     "audit",
     "strategies",
@@ -63,6 +65,7 @@ __all__ = [
     "report",
     "research",
     "risk",
+    "signals",
     "strategies",
     "testing",
 ]
@@ -78,6 +81,7 @@ if TYPE_CHECKING:
         report,
         research,
         risk,
+        signals,
         strategies,
         testing,
     )

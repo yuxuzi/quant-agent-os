@@ -28,6 +28,7 @@ LAYERS = {
     "quality": 2,
     "risk": 3,
     "research": 3,
+    "signals": 3,
     "report": 4,
     "audit": 4,
     "strategies": 4,

@@ -6,6 +6,21 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`quant_toolbox.signals`: signal building blocks (new subpackage, layer 3)**, numpy only, each with its convention
+  and NaN handling stated and known-answer tests: `ewm_kernel` and `ewm_mean` (a finite window of `length` rows with
+  an e-folding length in bars); `crossover_signal` (the fast minus the slow mean of a cumulative log-return level, in
+  analytic standard errors, not a crossover on raw prices); `ewm_zscore` (statistics up to and including the bar);
+  `bounded_response` (odd, peaks at 1 at sqrt(2), clipped); `stochastic` (position in the trailing range);
+  `hysteresis` (entry and exit bands); `hold_state` (long, short, or flat with a minimum hold and a block on entries);
+  `drift_weights` (one bar of buy-and-hold drift).
+- **`risk` sizing and caps**: `inverse_vol_weights`; `vol_target_scale` (a scale per bar, with the estimator lag stated
+  apart from any trading lag); `ex_ante_vol` and `cap_ex_ante_vol`; `historical_var`; `cap_var` and
+  `cap_var_by_group`, which scale down only.
+- **`risk` option payoffs**: `OptionLeg` (right, strike, expiry, signed quantity, multiplier), `option_payoff` at
+  expiry, and `leg_coverage` (the signed notional a leg protects while in the money).
+
 ## [1.1.2] - 2026-12-23
 
 ### Added
