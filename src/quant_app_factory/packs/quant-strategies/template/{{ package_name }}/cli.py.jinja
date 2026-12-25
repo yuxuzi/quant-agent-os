@@ -3,7 +3,9 @@
 List the store's strategies, check them, write their card, and backtest one.
 
 Exit codes: 0 clean, 1 a strategy fails its contract check, 2 refused (an unknown strategy, a
-returns file that cannot be read, or a rebalance code that does not exist).
+returns file that cannot be read, or a rebalance code that does not exist), 3 level 2 of the
+contract could not run because a declared input is unavailable (nothing failed, and nothing passed
+at level 2).
 """
 
 from __future__ import annotations
@@ -12,11 +14,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from quant_strategies import read_returns
-from quant_strategies.testing import assert_strategy_contract
+from quant_strategies import InputUnavailableError, read_returns
 
 from . import card
-from .store import BUILDERS, STORE
+from .store import STORE
 
 app = typer.Typer(help=__doc__, no_args_is_help=True)
 strategies_app = typer.Typer(help="The firm's strategy store.", no_args_is_help=True)
@@ -43,17 +44,25 @@ def write_card(
 
 @strategies_app.command("check")
 def check() -> None:
-    """Run the contract check on every strategy in the store; exit 1 on any failure."""
-    failed = 0
+    """Run the contract on every strategy in the store (levels 1 and 2, never the economics).
+
+    Level 1 is the mechanics on generated data, and level 2 the look-ahead, determinism, limits,
+    and warm-up checks on the series the store declares. Level 3 is your own known-answer tests.
+    Exit 1 on any failure, 3 if no strategy failed but a declared input was unavailable.
+    """
+    failed = unavailable = 0
     for strategy in STORE:
         try:
-            assert_strategy_contract(strategy, extra=BUILDERS.get(strategy.name))
+            result = STORE.contract(strategy.name)
         except AssertionError as error:
             failed += 1
             typer.echo(f"FAIL {strategy.name}: {error}", err=True)
+        except InputUnavailableError as error:
+            unavailable += 1
+            typer.echo(f"NOT RUN {strategy.name}: {error}", err=True)
         else:
-            typer.echo(f"ok {strategy.name}")
-    raise typer.Exit(1 if failed else 0)
+            typer.echo(f"ok {strategy.name} (levels {', '.join(str(n) for n in result.levels)})")
+    raise typer.Exit(1 if failed else 3 if unavailable else 0)
 
 
 @strategies_app.command("backtest")

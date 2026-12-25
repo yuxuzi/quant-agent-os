@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from numpy.typing import NDArray
 
+from quant_strategies._contract import ContractResult, InputUnavailableError
 from quant_strategies._protocol import (
     BuilderInput,
     Limits,
@@ -176,7 +177,9 @@ class Store:
     `BuilderInput` parameter receives and each rule reads as ``history.series``, cut at its bar. A
     panel whose rows do not match the returns is refused, naming it. Only the strategies whose
     builder takes a `BuilderInput` receive the series and are held to their rows; the others run on
-    returns of any length. Families whose series are on different calendars use one store each.
+    returns of any length. Families whose series are on different calendars use one store each. A
+    series may also be a function of no arguments that builds the panel when it is first needed (a
+    warehouse read); `contract` reports one that raises as an unavailable input.
     """
 
     def __init__(
@@ -282,7 +285,7 @@ class Store:
             values,
             assets=[str(column) for column in returns.columns],
             extra=self._prepared(strategy, returns),
-            series=self._series_for(strategy),
+            series=_resolved(self._series_for(strategy)),
         )
         return WeightsSummary(
             strategy=strategy.name,
@@ -318,7 +321,7 @@ class Store:
             rebalance=flags,
             cost_bps=cost_bps,
             extra=self._prepared(strategy, returns),
-            series=self._series_for(strategy),
+            series=_resolved(self._series_for(strategy)),
         )
         warnings = [
             *_calendar_warning(returns.index, rebalance, len(result.decisions)),
@@ -354,6 +357,71 @@ class Store:
             warnings=result.warnings,
         )
 
+    def contract(self, name: str) -> ContractResult:
+        """The contract of ``name``, at levels 1 and 2, or an AssertionError naming what failed.
+
+        Level 1 is the mechanics on generated data (`assert_strategy_contract`). Level 2 runs level
+        1's look-ahead, determinism, limits, and warm-up checks on the exact series the store
+        declares for the strategy, so a strategy that reads series is checked on them, not on a
+        stand-in. A strategy that declares no series has no inputs beyond level 1's, and the result
+        says so (levels ``(1,)``). Neither level is level 3, the firm's own economics tests, which
+        nothing here establishes. A declared series that cannot be built (a function that raises)
+        is `InputUnavailableError`: level 2 not run, never a pass and never a silent skip. Refuses
+        an unknown name.
+        """
+        from quant_strategies.testing import assert_strategy_contract, contract_on_declared_inputs
+
+        strategy = self.find(name)
+        builder = self._builders.get(name)
+        declared = self._declared_series(strategy)
+        one = assert_strategy_contract(strategy, extra=builder, series=declared)
+        if declared is None:
+            return ContractResult(
+                strategy=name,
+                levels=(1,),
+                message=(
+                    f"{one.message} Level 2 had no inputs to check: {name!r} declares no series "
+                    "in the store."
+                ),
+            )
+        try:
+            notes = contract_on_declared_inputs(
+                strategy, extra=builder, assets=None, series=declared
+            )
+        except InputUnavailableError as error:
+            error.level_one = one
+            raise
+        return ContractResult(
+            strategy=name,
+            levels=(1, 2),
+            message=(
+                f"Strategy {name!r} passes level 1 (mechanics, on generated data) and level 2 "
+                "(look-ahead, determinism, limits, and warm-up on the store's declared series: "
+                f"{', '.join(sorted(declared))}). Level 3, the economics, is the firm's own "
+                "known-answer tests and is not established here." + "".join(f" {n}" for n in notes)
+            ),
+        )
+
+    def _declared_series(self, strategy: Strategy) -> dict[str, Any] | None:
+        """The series ``strategy`` reads, built, or None; one that cannot be built is named."""
+        names = self._series_for(strategy)
+        if names is None:
+            return None
+        built: dict[str, Any] = {}
+        for key, value in names.items():
+            try:
+                built[key] = value() if callable(value) else value
+            except InputUnavailableError:
+                raise
+            except Exception as error:
+                raise InputUnavailableError(
+                    strategy.name,
+                    key,
+                    f"{type(error).__name__}: {error}; level 1 was not run either, because the "
+                    "strategy's builder reads it",
+                ) from error
+        return built
+
     def _series_for(self, strategy: Strategy) -> dict[str, Any] | None:
         """The store's series if ``strategy``'s builder takes a `BuilderInput`, else None.
 
@@ -381,7 +449,7 @@ class Store:
         values = returns.to_numpy(dtype=np.float64)
         prices = prices_from_returns(values)
         if self._takes_input[strategy.name]:
-            series = _cut_series(self._series, prices.shape[0])
+            series = _cut_series(_resolved(self._series), prices.shape[0])
             built = builder(
                 BuilderInput(
                     prices=prices,
@@ -393,6 +461,13 @@ class Store:
         else:
             built = builder(prices)
         return {name: np.asarray(panel, dtype=np.float64) for name, panel in built.items()}
+
+
+def _resolved(series: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The series with each function of no arguments called: a panel is built when first needed."""
+    if series is None:
+        return None
+    return {name: value() if callable(value) else value for name, value in series.items()}
 
 
 def read_returns(path: Path) -> pd.DataFrame:

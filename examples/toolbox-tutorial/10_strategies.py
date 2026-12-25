@@ -77,10 +77,12 @@ TREND = Strategy(
 print(f"strategy: {TREND.name} {TREND.version}, spec hash {TREND.spec_hash[:12]}")
 
 # %%
-# The contract check. A project runs this in its tests, one line per strategy. It runs the bias
-# checks, then checks that the rule is deterministic, gives one finite weight per asset after its
-# warmup, meets its limits on random walks, and holds a delisted asset at 0. It raises
-# AssertionError, naming what failed, and says nothing when the strategy passes.
+# The contract check. A project runs this in its tests, one line per strategy. It establishes level
+# 1, the mechanics, on generated data: the bias checks, a deterministic rule, one finite weight per
+# asset after its warmup, its limits met, its first weighted bar equal to the declared warmup, a
+# delisted asset held at 0, and a closed bar held through. A store's `contract(name)` adds level 2,
+# the same checks on the series the store declares. Level 3, the economics, is your own
+# known-answer tests. A failure raises AssertionError, starting `level N (name), property:`.
 assert_strategy_contract(TREND)
 print("contract: passed")
 

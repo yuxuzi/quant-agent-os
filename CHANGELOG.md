@@ -16,6 +16,16 @@ All notable changes to this project are documented here. The format follows
   defaults strict and a NaN return on a listed, open bar is refused, naming the bar and asset. A closed bar's return
   is 0 or NaN (both are 0), as in `run_backtest`, and `prices_from_returns(closed=)` carries its price forward
   (Quant Toolbox).
+- **The contract's three levels, and `Store.contract(name)` (1.3.0, decision 0046):** `assert_strategy_contract`
+  claims only what it checks and returns a `ContractResult` saying so. Level 1 (mechanics, on generated data) runs on
+  a walk of `warmup + 252` rows (a 1,008-bar warm-up is now checked, BA-85) with declared closed bars and one
+  delisting, and checks structure, determinism, look-ahead, costs only cost, limits, the warm-up, the delisting rule
+  against `listed`, and a closed bar held through (not exited). The edge check runs with named series too, resampled
+  by blocks of 21 bars, and its failure says what it cannot prove (BA-112). Level 2: `Store.contract(name)` runs
+  look-ahead, determinism, limits, and warm-up on the exact series the store declares (BA-96); a series may be a
+  function of no arguments, and one that raises is `InputUnavailableError` ("level 2 not run: input X unavailable"),
+  never a pass. The pack's `strategies check` uses it, with exit code 3 for an unavailable input. Every failure
+  starts `level N (<name>), <property>:`. Level 3, economics, is the firm's own known-answer tests.
 - **`quant_strategies.run_portfolio`, `PortfolioTree`, `PortfolioLeaf`, `PortfolioParent`, `PortfolioRun`, and
   `PortfolioLeafRecord` (1.3.0, decision 0045):** a portfolio as data, run through a store: each leaf is walked with
   `walk_forward(store=)`, parents hold children at weights of their NAV, and every node's targets, books, valuation,
@@ -29,6 +39,11 @@ All notable changes to this project are documented here. The format follows
   standalone, as does no flag). Both files are written atomically; nothing else in them changes.
 
 ### Changed
+
+- **The contract refuses a wrong declared warm-up (1.3.0):** the first bar with a nonzero weight must equal the
+  strategy's `warmup`; a rule that gives zeros until it has more history than it declared is refused, naming the
+  first weighted bar. A strategy that passed before still passes unless its warm-up was wrong. Failure messages now
+  start with the level and property, and the contract's look-ahead cuts fall after the warm-up.
 
 - The census has a machine-readable expected outcome for every call (`examples/mock-funds/census/expected.toml`) and an
   evaluator, `census_eval.py`, that fails on any refusal or figure difference it does not classify, over one seed or

@@ -13,6 +13,7 @@ examples (`quant_strategies.examples`) are here too, and `quant_strategies.testi
 are the firm's. Decision 0044 draws that line.
 """
 
+from quant_strategies._contract import ContractResult, InputUnavailableError
 from quant_strategies._portfolio import (
     PortfolioLeaf,
     PortfolioLeafRecord,
@@ -49,7 +50,9 @@ __all__ = [
     "REBALANCE_CODES",
     "BacktestSummary",
     "BuilderInput",
+    "ContractResult",
     "History",
+    "InputUnavailableError",
     "LimitError",
     "Limits",
     "PortfolioLeaf",

@@ -373,6 +373,9 @@ delisting_return=-0.3)` works on bars-by-assets arrays:
    that falls due there waits for the next open close, where the target then in force applies. A
    closed row's asset returns are declared zero (NaN is read as zero; any other value is refused,
    naming the row and asset). Cash, financing, and holding costs accrue on a closed row.
+   `prices_from_returns(returns, closed=)` (1.3.0) applies the same rule to the returns, one flag
+   per bar or per bar and asset, and carries a closed bar's price forward, so a NaN price then
+   means "not listed" only; a closed bar before an asset's first return stays NaN.
 
 **A portfolio of books** (`research.account_leaf`, `account_parent`; 1.3.0). Given a leaf's
 `BacktestResult` and its assets' returns, `account_leaf` returns a `NodeAccount`: its targets,
