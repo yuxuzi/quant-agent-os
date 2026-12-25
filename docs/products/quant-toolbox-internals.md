@@ -386,9 +386,14 @@ charged in no session). `account_parent` holds accounts at policy weights of its
 for the rest, and a rebalance that waits while a child it would change is closed. A node's NAV
 is a unit price, so a parent's flows never change a child. The specification and its worked
 example are [decision 0045](../decisions/0045-a-portfolio-of-strategies.md#5-the-worked-example-the-first-slices-known-answer);
-`packages/quant-toolbox/tests/test_toolbox_portfolio.py` reproduces every figure in it. The first
-slice has one calendar, no fixing convention, no standard `fx` table, no optimiser, and no
-intraday execution.
+`packages/quant-toolbox/tests/test_toolbox_portfolio.py` reproduces every figure in it. The second
+slice adds `dates` to a leaf (`account_parent` then runs on the union of its children's, carrying
+a child's NAV with only its cash on a session it lacks, and waiting to rebalance it),
+`local_returns` and `fx_returns` (the price source splits into `price` and `fx`), and any
+asset names. Its hand-computed second worked example, with two calendars, is reproduced in
+`packages/quant-toolbox/tests/test_toolbox_portfolio_calendars.py`; the numbers are in
+[the Quant Strategies page](quant-strategies.md#a-portfolio-of-strategies-130). There is still
+no standard `fx` table, no optimiser, and no intraday execution.
 
 The result is a `BacktestResult`. `cost_drag` summarizes what costs took, and
 `walk_forward_splits` and `purged_kfold_splits` give train and test ranges with purge and

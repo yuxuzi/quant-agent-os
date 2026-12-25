@@ -3,8 +3,8 @@
 Decision 0045 draws the line: the mechanics (P&L by source, books, events) are
 `quant_toolbox.research.account_leaf` and `account_parent`, which take arrays. This module binds
 them to a store: each leaf is walked forward with `walk_forward(store=)`, so the served settings are
-the simulated ones, and its arrays go to the mechanics. First slice: one calendar, every leaf's
-inputs on it, no missing returns, no fixing convention.
+the simulated ones, and its arrays go to the mechanics. A leaf may run on its own dates and a
+parent takes the union; a leaf may carry the firm's local and fx returns for the P&L split.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ __all__ = [
 _LEAF_KEYS = {
     "strategy", "returns", "assets", "dates", "lag", "rebalance", "cost_bps", "extra", "series",
     "cash_return", "funded", "financing_spread", "holding_bps", "periods_per_year", "closed",
+    "local_returns", "fx_returns",
 }  # fmt: skip
 _PARENT_KEYS = {"children", "rebalance_on", "cash_return", "financing_spread", "cost_bps"}
 
@@ -44,6 +45,10 @@ class PortfolioLeaf:
 
     ``returns`` has one row per bar; ``rebalance`` and ``closed`` one flag per bar. ``cost_bps``
     None means the strategy's own. ``lag`` is the bars between a decision and its trade.
+    ``dates`` are the leaf's own sessions (its market's), so a parent can take the union of its
+    children's. ``local_returns`` and ``fx_returns`` (the shape of ``returns``, both or neither)
+    are the firm's fixing: ``returns`` are USD, ``(1 + local) * (1 + fx) - 1``, and the account
+    splits price from fx.
     """
 
     name: str
@@ -62,6 +67,8 @@ class PortfolioLeaf:
     holding_bps: Any = None
     periods_per_year: int | None = None
     closed: Any = None
+    local_returns: Any = None
+    fx_returns: Any = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -238,6 +245,8 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
         "funded": leaf.funded,
         "cost_bps": leaf.cost_bps,
         "holding_bps": leaf.holding_bps,
+        "local_returns": leaf.local_returns,
+        "fx_returns": leaf.fx_returns,
     }
     for group, panels in (("extra", leaf.extra), ("series", leaf.series)):
         for key, panel in (panels or {}).items():
@@ -273,6 +282,18 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> NodeAccount:
         values = zero_closed_returns(values, flags, first_row=1)
         shut = np.r_[False, flags]
     rows: FloatArray = np.vstack([np.zeros((1, columns)), values])
+    local: FloatArray | None = None
+    fixing: FloatArray | None = None
+    if leaf.local_returns is not None and leaf.fx_returns is not None:
+        pieces = []
+        for given in (leaf.local_returns, leaf.fx_returns):
+            piece = np.array(given, dtype=np.float64)
+            if leaf.closed is not None:
+                piece = zero_closed_returns(piece, np.asarray(leaf.closed, dtype=bool), first_row=1)
+            pieces.append(np.vstack([np.zeros((1, columns)), piece]))
+        local, fixing = pieces
+    elif leaf.local_returns is not None or leaf.fx_returns is not None:
+        raise ValueError(f"leaf {leaf.name!r}: give local_returns and fx_returns together.")
     names = leaf.assets if leaf.assets is not None else tuple(f"asset{i}" for i in range(columns))
     cash: Any = leaf.cash_return
     if cash is not None and np.ndim(cash) == 1:
@@ -291,6 +312,9 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> NodeAccount:
         financing_spread=leaf.financing_spread,
         holding_bps=leaf.holding_bps,
         periods_per_year=leaf.periods_per_year,
+        dates=leaf.dates,
+        local_returns=local,
+        fx_returns=fixing,
     )
 
 

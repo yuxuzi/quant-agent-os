@@ -8,6 +8,12 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`account_leaf(dates=, local_returns=, fx_returns=)`, and `account_parent` on a union calendar (1.3.0, decision
+  0045, second slice):** a leaf may have its own `dates`; a parent whose children's dates differ runs on their union,
+  carries a child's NAV on a session it lacks (price return 0, its cash accruing by its own convention), and waits
+  to rebalance a child that has no session. `NodeAccount` gains `dates`, `carried`, `cash_rate`, `balance`, and
+  `financing_spread`. With `local_returns` and `fx_returns`, the price source splits into `price` and `fx`. Children on
+  one calendar give the same results as before.
 - **`research.prices_from_returns(closed=)` (1.3.0, decision 0046):** `closed` (one flag per bar, or per bar and
   asset) marks the bars a market is closed. A closed bar's return must be 0 or NaN (any other value is refused, as
   in `run_backtest`), and its price is the last close carried forward, so a NaN price then means "not listed"

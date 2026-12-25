@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
+from typing import Any
 
 import numpy as np
 
@@ -86,6 +88,13 @@ class NodeAccount:
     parent's children. ``assets`` names the instruments of the look-through. ``targets`` maps the
     close of each decision to its weights: a leaf's decisions, or a parent's policy at each
     scheduled rebalance.
+
+    ``dates`` (None when the node has none) names the sessions after the start, one per row after
+    row 0, sorted and unique. ``carried`` maps a child's name to the rows of this parent's
+    calendar where the child had no session and its NAV was carried (second slice). ``cash_rate``,
+    ``balance``, and ``financing_spread`` are the node's cash convention (the rate per row, the
+    unfunded balance per row, and the spread): a parent on a wider calendar carries a child's cash
+    with them.
     """
 
     name: str
@@ -95,6 +104,11 @@ class NodeAccount:
     books: NodeBooks
     valuation: NodeValuation
     events: tuple[PortfolioEvent, ...] = field(default_factory=tuple)
+    dates: tuple[Any, ...] | None = None
+    carried: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
+    cash_rate: FloatArray | None = None
+    balance: FloatArray | None = None
+    financing_spread: float = 0.0
 
 
 def _sources_sum(sources: Mapping[str, FloatArray], returns: FloatArray, name: str) -> None:
@@ -142,6 +156,9 @@ def account_leaf(
     financing_spread: float = 0.0,
     holding_bps: float | FloatArray | None = None,
     periods_per_year: int | None = None,
+    dates: Sequence[Any] | None = None,
+    local_returns: FloatArray | None = None,
+    fx_returns: FloatArray | None = None,
 ) -> NodeAccount:
     """A leaf's account from its `BacktestResult`: P&L by source, books, and events.
 
@@ -153,6 +170,12 @@ def account_leaf(
     Events are the backtest's trades (the book before is the drifted book); the trade at the last
     close, which the backtest has no row for, is derived from the decision that made it and is
     charged in no session. Raises ValueError if the sources do not add up to the net return.
+
+    ``dates`` are the leaf's own sessions (one per row after row 0, sorted and unique), for a
+    parent whose children are on different calendars. ``local_returns`` and ``fx_returns`` (the
+    shape of ``returns``, both or neither) split the price source: USD return is
+    ``(1 + local) * (1 + fx) - 1``, checked to 1e-12, and the ``fx`` source is
+    ``held * (fx + local * fx)`` with ``price`` the rest.
     """
     held = np.asarray(backtest.held, dtype=np.float64)
     rows, columns = held.shape
@@ -174,6 +197,29 @@ def account_leaf(
     shut = np.zeros(rows, dtype=bool) if closed is None else np.asarray(closed, dtype=bool)
     if shut.shape != (rows,):
         raise ValueError(f"node {name!r}: closed needs one flag per row ({rows}).")
+    own_dates = _check_dates(name, dates, rows)
+    fx_part: FloatArray | None = None
+    if (local_returns is None) != (fx_returns is None):
+        raise ValueError(f"node {name!r}: give local_returns and fx_returns together, or neither.")
+    local: FloatArray | None = None
+    if local_returns is not None and fx_returns is not None:
+        local = np.asarray(local_returns, dtype=np.float64)
+        fixing = np.asarray(fx_returns, dtype=np.float64)
+        if local.shape != values.shape or fixing.shape != values.shape:
+            raise ValueError(
+                f"node {name!r}: local_returns and fx_returns need the shape of returns "
+                f"{values.shape}; got {local.shape} and {fixing.shape}."
+            )
+        if not (np.isfinite(local).all() and np.isfinite(fixing).all()):
+            raise ValueError(f"node {name!r}: local_returns and fx_returns must be finite.")
+        gap = float(np.max(np.abs((1.0 + local) * (1.0 + fixing) - 1.0 - values)))
+        if gap > _TOLERANCE:
+            raise ValueError(
+                f"node {name!r}: (1 + local) * (1 + fx) - 1 differs from the USD returns by "
+                f"{gap:.3g} (limit {_TOLERANCE:g}): give the fixing the returns were made with."
+            )
+        fx_part = np.sum(held * (fixing + local * fixing), axis=1)
+        fx_part[0] = 0.0
     mask = np.ones(columns, dtype=bool) if funded is None else np.asarray(funded, dtype=bool)
     # Cash and financing: b is the unfunded balance; cash is b * c, financing min(b, 0) * spread.
     balance = 1.0 - held[:, mask].sum(axis=1)
@@ -206,6 +252,12 @@ def account_leaf(
         "holding": holding,
         "trading": trading,
     }
+    if fx_part is not None:
+        sources = {
+            "price": price - fx_part,
+            "fx": fx_part,
+            **{k: v for k, v in sources.items() if k != "price"},
+        }
     net = np.asarray(backtest.net, dtype=np.float64)
     _sources_sum(sources, net, name)
     growth = 1.0 + net
@@ -252,7 +304,96 @@ def account_leaf(
         books=NodeBooks(weights=held.copy(), look=held.copy(), closed=shut.copy()),
         valuation=NodeValuation(nav=_nav(net), returns=net.copy(), sources=sources),
         events=tuple(events),
+        dates=own_dates,
+        cash_rate=rate.copy() if cash_return is not None else None,
+        balance=balance.copy(),
+        financing_spread=financing_spread if cash_return is not None else 0.0,
     )
+
+
+def _date_key(value: Any) -> Any:
+    try:
+        return np.datetime64(value, "ns")
+    except (ValueError, TypeError):
+        return value
+
+
+def _check_dates(name: str, dates: Sequence[Any] | None, rows: int) -> tuple[Any, ...] | None:
+    if dates is None:
+        return None
+    keys = tuple(_date_key(value) for value in dates)
+    if len(keys) != rows - 1:
+        raise ValueError(
+            f"node {name!r}: dates need one value per session after the start ({rows - 1}); "
+            f"got {len(keys)}."
+        )
+    for before, after in pairwise(keys):
+        if not after > before:
+            raise ValueError(
+                f"node {name!r}: dates must be sorted and unique; {after!r} follows {before!r}."
+            )
+    return keys
+
+
+def _align(child: NodeAccount, union: Sequence[Any]) -> tuple[NodeAccount, tuple[int, ...]]:
+    """The child's account on the union calendar: its NAV carried where its market has no session.
+
+    A carried session has price return 0 (and no holding cost or trade): only the child's cash
+    accrues, on its last book's balance at its last own rate. Its book is its last book and it
+    counts as closed. Returns the aligned account and the carried rows.
+    """
+    assert child.dates is not None
+    rows = len(union) + 1
+    own = {key: at + 1 for at, key in enumerate(child.dates)}
+    source = np.array([0] + [own.get(key, -1) for key in union])
+    carried = tuple(int(at) for at in np.flatnonzero(source < 0))
+    weights = np.zeros((rows, child.books.weights.shape[1]))
+    look = np.zeros((rows, child.books.look.shape[1]))
+    shut = np.zeros(rows, dtype=bool)
+    returns = np.zeros(rows)
+    sources = {key: np.zeros(rows) for key in child.valuation.sources}
+    rate = np.zeros(rows)
+    balance = np.ones(rows)
+    last = 0  # the child's last own row
+    first_rate = 0.0
+    if child.cash_rate is not None and child.cash_rate.size > 1:
+        first_rate = float(child.cash_rate[1])
+    for at in range(rows):
+        if source[at] >= 0:
+            last = int(source[at])
+            weights[at], look[at], shut[at] = (
+                child.books.weights[last],
+                child.books.look[last],
+                child.books.closed[last],
+            )
+            returns[at] = child.valuation.returns[last]
+            for key, values in child.valuation.sources.items():
+                sources[key][at] = values[last]
+            if child.balance is not None:
+                balance[at] = child.balance[last]
+            if child.cash_rate is not None:
+                rate[at] = child.cash_rate[last]
+            continue
+        weights[at], look[at], shut[at] = weights[at - 1], look[at - 1], True
+        balance[at] = child.balance[last] if child.balance is not None else 1.0
+        if child.cash_rate is not None:
+            rate[at] = child.cash_rate[last] if last >= 1 else first_rate
+            cash = balance[at] * rate[at]
+            financing = min(balance[at], 0.0) * child.financing_spread
+            sources["cash"][at] = cash
+            sources["financing"][at] = financing
+            returns[at] = cash + financing
+    aligned = NodeAccount(
+        name=child.name,
+        members=child.members,
+        assets=child.assets,
+        targets={},
+        books=NodeBooks(weights=weights, look=look, closed=shut),
+        valuation=NodeValuation(nav=_nav(returns), returns=returns, sources=sources),
+        dates=tuple(union),
+    )
+    _sources_sum(sources, returns, child.name)
+    return aligned, carried
 
 
 def account_parent(
@@ -273,7 +414,10 @@ def account_parent(
     ``cost_bps`` is a rate per unit of one-way turnover across children, charged in the session
     after the rebalance (in no session at the last close). A rebalance due at a close where a
     child it would change is closed waits, and is recorded as a "wait" event, for the next close
-    where every such child is open. A parent is closed on a session when every child it holds is.
+    where every such child is open. Children whose ``dates`` differ are put on the union of their
+    calendars (the second slice): a child's NAV is carried on a session where its market has none,
+    its cash alone accruing, and a rebalance that would change it waits (``carried`` records the
+    rows). A parent is closed on a session when every child it holds is.
     The sources are its children's weighted by the book, plus its own cash, financing, and fee;
     they add up to its return to 1e-12.
     """
@@ -294,11 +438,33 @@ def account_parent(
             f"node {name!r}: policy weights must be finite and not negative (a short child is "
             "the child's own strategy); got " + str(dict(policy)) + "."
         )
+    given = [child.dates is not None for child in children]
+    union: tuple[Any, ...] | None = None
+    carried: dict[str, tuple[int, ...]] = {}
+    if any(given) and not all(given):
+        raise ValueError(
+            f"node {name!r}: some children have dates and some do not "
+            f"({[c.name for c in children if c.dates is None]}): give every child its dates, "
+            "or none."
+        )
+    if all(given):
+        calendars = [child.dates for child in children if child.dates is not None]
+        union = tuple(sorted(set().union(*calendars)))
+        if any(calendar != union for calendar in calendars):
+            aligned = []
+            for child in children:
+                moved, rows_carried = _align(child, union)
+                aligned.append(moved)
+                if rows_carried:
+                    carried[child.name] = rows_carried
+            children = aligned
+        else:
+            union = calendars[0]
     rows = {child.valuation.nav.size for child in children}
     if len(rows) != 1:
         raise ValueError(
             f"node {name!r}: its children have different numbers of sessions "
-            f"({sorted(rows)}): the first slice has one calendar."
+            f"({sorted(rows)}): give their dates, or put them on one calendar."
         )
     count = rows.pop()
     child_returns = np.vstack([child.valuation.returns for child in children])  # K x T
@@ -386,4 +552,9 @@ def account_parent(
         books=NodeBooks(weights=weights, look=look, closed=np.asarray(closed_now, dtype=bool)),
         valuation=NodeValuation(nav=_nav(returns), returns=returns, sources=sources),
         events=tuple(events),
+        dates=union,
+        carried=carried,
+        cash_rate=rate.copy() if cash_return is not None else None,
+        balance=1.0 - weights.sum(axis=1),
+        financing_spread=financing_spread if cash_return is not None else 0.0,
     )

@@ -115,8 +115,32 @@ close.
 The worked example of decision 0045 section 5 is the known answer: its events, each leaf source per session, and the
 parent's holdings in currency are reproduced in `packages/quant-toolbox/tests/test_toolbox_portfolio.py`.
 
-The first slice does not do: a leaf on another calendar or a fixing convention (the second slice), a standard `fx`
-table, an optimiser, or intraday execution.
+**The second slice (1.3.0)** adds a calendar per leaf, P&L by source with FX, and assets that are not instruments:
+
+- A leaf may carry its market's own `dates`. A parent runs on the union of its children's dates. On a session where a
+  child has none, the child's NAV is carried: its price return is 0, and only its cash accrues, on its last book's
+  balance at its own last rate (no holding cost, no trade). Its look-through is its last book, it counts as closed
+  for the parent's rebalance, and a rebalance that would change it waits (a "wait" event) for the next session
+  where every such child has one. The parent's `rebalance_on` and `cash_return` are per session of the union, and
+  its account records the carried sessions per child (`carried`). Children on one calendar give the first slice's
+  numbers bit for bit.
+- A leaf may carry `local_returns` and `fx_returns`, the firm's own fixing (in 1.3.0 a fixing comes from the firm, not
+  a standard `fx` table). `returns` are USD, `(1 + local) * (1 + fx) - 1`, checked to 1e-12. The `price` source then
+  splits into `price` (held times local) and `fx` (held times `fx + local * fx`), and the sources still add up.
+- A leaf with no `cash_return` holds no cash income. Its assets may be any names, such as pairs or spreads; a parent's
+  look-through is the union of its children's names.
+
+The second worked example is a hand-computed known answer in exact fractions, reproduced in
+`packages/quant-toolbox/tests/test_toolbox_portfolio_calendars.py`: leaf A (held 0.6, cash 2 bp) has sessions 1, 2, 3,
+and 5 of the parent's five, and leaf B (held 0.9, cash 1 bp) has 1, 3, 4, and 5. The parent holds A at 0.5, B at 0.4,
+and the rest in cash at 3 bp, and rebalances at closes 0, 2, and 5. Its returns by session are -0.000526,
+-0.005965401561, 0.011758776851, 0.003674, and -0.000241163724. Close 2 waits, because B has no session, and the
+rebalance happens at close 3 (from 0.4989651861 and 0.4014619900); the last, at close 5, is from 0.4998646127 and
+0.4004176047. From 1,000,000, the parent's NAV is 999,474.00, 993,511.74, 1,005,194.22, 1,008,887.30, and
+1,008,643.9956 at closes 1 to 5, and after the rebalance at close 5 it holds 504,322.00 in A, 403,457.60 in B, and
+100,864.40 in cash.
+
+The second slice still has no standard `fx` table, no optimiser, and no intraday execution.
 
 **Before 1.1.0** the protocol was in Quant Toolbox. `quant_toolbox.strategies` and
 `quant_toolbox.testing.assert_strategy_contract` remain as a frozen, deprecated copy so a 1.0.9 project runs

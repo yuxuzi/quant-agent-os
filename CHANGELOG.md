@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A portfolio's second slice (1.3.0, decision 0045):** a leaf may carry its market's `dates` and a parent runs on
+  the union of its children's, carrying a child's NAV (only its cash accrues) on a session it lacks and waiting to
+  rebalance it. A leaf may carry the firm's `local_returns` and `fx_returns`, so its price source splits into `price`
+  and `fx`. A leaf's assets may be pairs or spreads. `PortfolioLeaf` gains `local_returns` and `fx_returns`.
 - **`History.closed`, `History.listed`, `History.tradable`, and `walk_forward(closed=, listed=)` (1.3.0, decision
   0046):** two facts a firm declares and the platform never infers from a missing value. `closed` (bars by assets):
   the asset cannot trade at this close but exists (a holiday, a halt). `listed`: the instrument exists; a delisting
