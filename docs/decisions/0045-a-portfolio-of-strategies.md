@@ -1,7 +1,6 @@
 # 0045: A portfolio of strategies: its accounting, its calendar, and where it lives
 
-- Status: proposed on 2026-12-25 as gate G1 of [the 1.3 plan](../plans/release-1.3.md); no code for item 1 merges
-  before the owner accepts it. Builds on [0026](0026-quant-toolbox.md), [0035](0035-what-1.0-promises.md),
+- Status: accepted by the owner on 2026-12-25, as gate G1 of [the 1.3 plan](../plans/release-1.3.md). Builds on [0026](0026-quant-toolbox.md), [0035](0035-what-1.0-promises.md),
   [0043](0043-a-strategy-protocol.md), and [0044](0044-what-a-firm-owns.md)
 - Date: 2026-12-25
 
