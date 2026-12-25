@@ -1,4 +1,4 @@
-"""The agent-tool pack's firm-hub profile: a firm's quant hub, one package and its server, checked offline.
+"""The agent-tool pack's firm-hub profile: a firm's quant hub, one package and its server, offline.
 
 The hub's tests run here with its package and its server on the path, in this environment, where
 quant-agent-os and its extras are installed. Its locked install (one uv.lock, from a plain
