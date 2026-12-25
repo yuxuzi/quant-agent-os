@@ -66,6 +66,10 @@ wrong.
 
 ## 3. Parity as a tool, not a test file per family
 
+**Shipped in 1.2.0** (moved by the owner on 2026-12-24, after the adoption review): `quant_toolbox.testing.assert_parity`,
+`parity_report`, `Tolerance`, and `assert_same_events`, as proposed below. What is left for 1.3 is moving Brackwater's
+1,031 lines of parity tests onto it and counting what is deleted.
+
 **Problem.** Every family wrote the same parity tests, 1,031 lines in all: compare signal, target, applied weights,
 and P&L in that order, with the same missing cells and one tolerance. Both rounds found the same two traps. An absolute
 tolerance cannot hold on dollar values near 1e8 (BA-101). And `qf.compare` reports that 84% of cells differ without
@@ -120,6 +124,10 @@ The warehouse tests then need no driver options and raise no warnings.
 
 ## 6. A hub that upgrades in one place
 
+**Partly shipped in 1.2.0:** the owner moved `firm-hub` to one package plus the server as its only member, pinned once
+at the root, with plain `uv sync` installing everything. What is left for 1.3 is `qaos app new` inside a hub offering
+to join the workspace and drop its own pin.
+
 **Problem.** Each member still pins qaos itself, so an upgrade edits a pin in every `pyproject.toml`, and the pins must
 agree (BA-60; in Brackwater, 10 lines across 7 files). Projects added later with `qaos app new` are not members until
 they are hand-edited in.
@@ -146,7 +154,7 @@ a hub, adds a data-quality project to it, and upgrades the pin in one line.
 | Release | Items | Why |
 | --- | --- | --- |
 | 1.2.1 (patch) | 5, BA-81, BA-108, the packs test | fixes and toolbox additions, which decision 0035 lets a patch make |
-| 1.3.0 (minor) | 3, 2, 6, then 1 | parity first, because items 1 and 2 are checked with it; the hub before the portfolio, so Brackwater adopts the portfolio as a member |
+| 1.3.0 (minor) | 2, the rest of 6, then 1 | parity shipped in 1.2.0 and checks items 1 and 2; the hub before the portfolio, so Brackwater adopts the portfolio inside the hub's package |
 | later | 4 (after its decision record), BA-115 | contract decisions |
 
 Each item lands with known-answer tests, the API locks, a changelog entry, and Brackwater's code moved onto it, with
