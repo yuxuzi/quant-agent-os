@@ -66,7 +66,9 @@ the real results.
 
 CI's test matrix runs a pull request on Ubuntu with Python 3.12 only; the PostgreSQL and Docker
 jobs run as usual. Label the final pull request of a larger piece of work `full-ci` to run the
-matrix on every OS and Python version, as each push to main does.
+matrix on every OS and Python version, as each push to main does. The mock funds (`tests/mock_funds`)
+run as their own job beside the main tests, on the same matrix, and a newer push to the same pull
+request or branch cancels the run it replaces.
 
 ## Layout and layering
 
