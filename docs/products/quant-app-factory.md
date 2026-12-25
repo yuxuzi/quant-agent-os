@@ -104,8 +104,18 @@ The hub's code is one package, `<prefix>`, and the root `pyproject.toml` holds t
 The import rule is in `AGENTS.md`: `<prefix>.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and
 the standard library; a strategies family imports the core and no other family; nothing imports the simulation
 (outside it) or the server. One test, `tests/test_import_rules.py`, checks all of it. To add a data or report
-project, put its code under `<prefix>/` (preferred), or generate a project with `qaos app new`, add it to the
-workspace `members`, and delete its own quant-agent-os source line, since the root's is the only pin.
+project, put its code under `<prefix>/` (preferred), or generate a project with `qaos app new` inside the
+hub and let it join (below).
+**Joining the hub.** Run `qaos app new` with the hub (or a folder inside it) as the parent directory, and the new
+project can join: its path is added to the workspace `members`, and its own `quant-agent-os` source is removed, so the
+root's is the only pin. Joining is opt-in. At a terminal, `qaos app new` shows the exact change to both
+`pyproject.toml` files and asks `Join the hub? [y/N]` (the default is No). In a script it never asks: pass
+`--join-hub` to join, or `--no-join-hub` to stay standalone, which is also what happens without either flag (a note
+says how to join). `--join-hub` outside a hub is an error. Every other setting, source, member, and comment is kept
+(a project's own `quant-toolbox` source, which the platform's pin does not replace, stays too), and the files are
+written by temp file and replace, the project first and the hub last. If the hub's write fails, the project's change is
+put back, so both files stay as they were. Joining a project already in the hub changes nothing.
+
 `config/portfolios/` holds portfolio specifications, and `.env.example` names the warehouse URL variable; a URL is
 never written to a file. The tests run offline on SQLite.
 
