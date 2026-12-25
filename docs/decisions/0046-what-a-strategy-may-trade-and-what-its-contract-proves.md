@@ -1,7 +1,7 @@
 # 0046: What a strategy may trade, and what its contract proves
 
-- Status: proposed on 2026-12-25 as gate G2 of [the 1.3 plan](../plans/release-1.3.md); no code for item 2 merges
-  before the owner accepts it. Builds on [0043](0043-a-strategy-protocol.md) and
+- Status: accepted by the owner on 2026-12-25, as gate G2 of [the 1.3 plan](../plans/release-1.3.md), after two
+  reviews. Builds on [0043](0043-a-strategy-protocol.md) and
   [0045](0045-a-portfolio-of-strategies.md)
 - Date: 2026-12-25
 
