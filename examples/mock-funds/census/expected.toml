@@ -1,0 +1,1783 @@
+# The census's expected outcomes (schema 1).
+#
+# What the platform must do at every census fund, call by call, on any seed of census_build.py. The
+# evaluator (census_eval.py) reads this file and FAILS on any outcome it does not classify.
+#
+# Default, for every fund and call not listed in an [[outcome]]: status ok, and every figure that
+# census_run.compare reports is exact (relative error at most `exact_tolerance`), as listed in
+# [exact_figures]. A call is listed only when it is refused or a figure is allowed to differ.
+#
+# An [[outcome]] says:
+#   status           "ok" or "refused" (an error status on the call)
+#   error_contains   for a refusal: text the error must contain, so a refusal for another reason fails
+#   disposition      refused_by_design | known_limitation | expected_difference (a defect is never
+#                    listed here, see below)
+#   habit            the planted habit (funds.toml `quirks`, census_build.py) that explains it
+#   reason, citation why, and where the census recorded it (paths are under this folder)
+#   seed_sensitive   true when it occurs on some seeds only; seed_note says why. A seed-sensitive
+#                    refusal may succeed; a seed-sensitive difference may be absent.
+#   observed         how often it occurred over the 101 seeds measured (the default seed 2026 and
+#                    20261225 to 20261324), informational
+# An [[outcome.difference]] with max_relative bounds the figure's relative error (the largest measured
+# over seeds 20261225-20261324, in measured_max, times 1.5, rounded up to two significant figures); a
+# larger error fails. It allows one figure to differ from the known answer; `explained_by =
+# "warned_weight"` also requires the gross exposure shortfall to equal the weights the tool warned
+# it left out.
+#
+# Dispositions:
+#   refused_by_design  a planted habit the platform must refuse or name
+#   known_limitation   a documented accepted limitation: the tool names the habit (or says it cannot)
+#                      and uses the data as given
+#   expected_difference  the known answer and the tool use different documented conventions
+#   defect             a calculation the platform gets wrong. A [[defect]] table lists each with its
+#                      reproduction; the evaluator FAILS while any is listed and observed (defect = true),
+#                      so a defect is never silently accepted. None is open at the time of writing.
+
+schema = 1
+exact_tolerance = 1e-9
+
+[exact_figures]
+analyze_performance = ["annualized_return", "annualized_volatility", "max_drawdown"]
+analyze_risk = ["volatility", "gross_exposure"]
+
+# Measured 2026-12-25 over seeds 20261225 to 20261324 x 125 funds: 57,000 calls, 5,521 refusals and
+# 6,341 figure differences above 1e-9, every one classified below (the default seed adds a few more of
+# the same kinds); no defect found. 138 distinct (fund, call, figure-or-refusal) cases appear: 111 on
+# every seed, 27 on some seeds only (marked seed_sensitive).
+
+[[outcome]]
+fund = "brackenridge"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "kittering"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "fat_tails"
+reason = "Generator artifact: a fat-tailed asset's random draw fell below -100%, which no real fund files; the tools refuse a return of -100% or lower and name the asset (R-13)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 9 of 101 seeds"
+
+[[outcome]]
+fund = "kittering"
+call = "analyze_signal"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "fat_tails"
+reason = "Generator artifact: a fat-tailed asset's random draw fell below -100%, which no real fund files; the tools refuse a return of -100% or lower and name the asset (R-13)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 9 of 101 seeds"
+
+[[outcome]]
+fund = "kittering"
+call = "run_backtest"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "fat_tails"
+reason = "Generator artifact: a fat-tailed asset's random draw fell below -100%, which no real fund files; the tools refuse a return of -100% or lower and name the asset (R-13)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 9 of 101 seeds"
+
+[[outcome]]
+fund = "oakhanger"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "rosscarbery"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "ulverston"
+call = "analyze_performance"
+status = "ok"
+
+[[outcome.difference]]
+figure = "annualized_return"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
+citation = "findings-11b/released.md R-15, R-16"
+max_relative = 920
+measured_max = 610.082
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "annualized_volatility"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
+citation = "findings-11b/released.md R-15, R-16"
+max_relative = 150
+measured_max = 99
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "max_drawdown"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
+citation = "findings-11b/released.md R-15, R-16"
+max_relative = 86
+measured_max = 56.7933
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "yarrowby"
+call = "analyze_performance"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "repeated_date"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "yarrowby"
+call = "tear_sheet"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "repeated_date"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "dovercourt"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 25 of 101 seeds"
+
+[[outcome]]
+fund = "dovercourt"
+call = "analyze_signal"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 25 of 101 seeds"
+
+[[outcome]]
+fund = "dovercourt"
+call = "run_backtest"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 25 of 101 seeds"
+
+[[outcome]]
+fund = "elmstead"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "fenwick"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "hartsdown"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 11 of 101 seeds"
+
+[[outcome]]
+fund = "hartsdown"
+call = "analyze_signal"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 11 of 101 seeds"
+
+[[outcome]]
+fund = "hartsdown"
+call = "run_backtest"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 11 of 101 seeds"
+
+[[outcome]]
+fund = "inglewood"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "kelsall"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "delisting"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-11, R-12, R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "langridge"
+call = "analyze_risk"
+status = "refused"
+error_contains = "needs a unique, non-empty name per column"
+disposition = "refused_by_design"
+habit = "duplicate_column"
+reason = "A duplicated asset column is refused (the dataset is also hidden from list_datasets), never served silently."
+citation = "findings-11b/released.md R-14"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "moorcroft"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "delisting"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-11, R-12, R-19; findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "penhallow"
+call = "analyze_performance"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "Monthly returns filed in percent units go below -100% as fractions; the tools refuse them, and the message says the series looks like percentages (R-16)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random monthly draw: the percent-unit series reaches -100% on most seeds, and not on this one"
+observed = "refused on 93 of 101 seeds"
+
+[[outcome.difference]]
+figure = "annualized_return"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
+citation = "findings-11b/released.md R-15, R-16"
+max_relative = 430
+measured_max = 284.424
+seeds = "20261225-20261324"
+observed = "8 of 8 successful seeds"
+
+[[outcome.difference]]
+figure = "annualized_volatility"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
+citation = "findings-11b/released.md R-15, R-16"
+max_relative = 150
+measured_max = 99
+seeds = "20261225-20261324"
+observed = "8 of 8 successful seeds"
+
+[[outcome.difference]]
+figure = "max_drawdown"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
+citation = "findings-11b/released.md R-15, R-16"
+max_relative = 130
+measured_max = 81.2676
+seeds = "20261225-20261324"
+observed = "8 of 8 successful seeds"
+
+[[outcome]]
+fund = "penhallow"
+call = "tear_sheet"
+status = "refused"
+error_contains = "a simple return cannot be below -100%"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "Monthly returns filed in percent units go below -100% as fractions; the tear sheet refuses them and names the percent hint."
+citation = "findings-11b/released.md R-16, R-17"
+seed_sensitive = true
+seed_note = "the random monthly draw: the percent-unit series reaches -100% on most seeds, and not on this one"
+observed = "refused on 95 of 101 seeds"
+
+[[outcome]]
+fund = "redhill"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 19 of 101 seeds"
+
+[[outcome]]
+fund = "redhill"
+call = "analyze_signal"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 28 of 101 seeds"
+
+[[outcome]]
+fund = "redhill"
+call = "run_backtest"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 28 of 101 seeds"
+
+[[outcome]]
+fund = "upwood"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "fat_tails"
+reason = "Generator artifact: a fat-tailed asset's random draw fell below -100%, which no real fund files; the tools refuse a return of -100% or lower and name the asset (R-13)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 5 of 101 seeds"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "96 of 96 successful seeds"
+
+[[outcome]]
+fund = "vellacott"
+call = "analyze_performance"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "repeated_date"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "vellacott"
+call = "tear_sheet"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "repeated_date"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "zetland"
+call = "analyze_risk"
+status = "refused"
+error_contains = "needs a unique, non-empty name per column"
+disposition = "refused_by_design"
+habit = "duplicate_column"
+reason = "A duplicated asset column is refused (the dataset is also hidden from list_datasets), never served silently."
+citation = "findings-11b/released.md R-14"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "ambleforth"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.01
+measured_max = 0.00660746
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "brantwick"
+call = "analyze_performance"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "brantwick"
+call = "tear_sheet"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "carrowmore"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.019
+measured_max = 0.0120652
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "deverell"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "split_unadjusted"
+reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
+citation = "findings-11c/released.md R-12, R-13"
+max_relative = 0.0052
+measured_max = 0.00345587
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "edgecote"
+call = "analyze_performance"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "edgecote"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "fat_tails"
+reason = "Generator artifact: a fat-tailed asset's random draw fell below -100%, which no real fund files; the tools refuse a return of -100% or lower and name the asset (R-13)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 1 of 101 seeds"
+
+[[outcome]]
+fund = "edgecote"
+call = "tear_sheet"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "fallowfield"
+call = "analyze_performance"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "fallowfield"
+call = "tear_sheet"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "glenmorris"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "zero_for_missing"
+reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
+citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.037
+measured_max = 0.0242219
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "hollinsclough"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.015
+measured_max = 0.009865
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "ickworth"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_change"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11c/released.md R-15"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "split_unadjusted"
+reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
+citation = "findings-11c/released.md R-12, R-13; findings-11c/released.md R-15"
+habits = ["split_unadjusted", "ticker_change"]
+max_relative = 0.016
+measured_max = 0.0104807
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "lindridge"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "zero_for_missing"
+reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
+citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.14
+measured_max = 0.0905883
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "merriott"
+call = "analyze_performance"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "merriott"
+call = "tear_sheet"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "norbury"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "zero_for_missing"
+reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
+citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.052
+measured_max = 0.0346551
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "ottercombe"
+call = "analyze_performance"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "ottercombe"
+call = "tear_sheet"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "pennard"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "split_unadjusted"
+reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
+citation = "findings-11c/released.md R-12, R-13"
+max_relative = 0.15
+measured_max = 0.0985318
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "rushmere"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_change"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11c/released.md R-15"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "ticker_change"
+reason = "The weight's new id is left out of risk (named, with its weight) and its old id is not joined, so the book is not the known one."
+citation = "findings-11c/released.md R-15"
+max_relative = 0.12
+measured_max = 0.0761739
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "stainmore"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_change"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11c/released.md R-15"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7; findings-11c/released.md R-15"
+habits = ["stale_run", "ticker_change"]
+max_relative = 0.088
+measured_max = 0.0585865
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "treborough"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7; findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+habits = ["stale_run", "zero_for_missing"]
+max_relative = 0.037
+measured_max = 0.0244777
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "undercliffe"
+call = "analyze_performance"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "undercliffe"
+call = "tear_sheet"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "wolvercote"
+call = "analyze_performance"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "wolvercote"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "split_unadjusted"
+reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
+citation = "findings-11c/released.md R-12, R-13"
+max_relative = 0.04
+measured_max = 0.0265801
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "wolvercote"
+call = "tear_sheet"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "yarcombe"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19; findings-11c/released.md R-15"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "zeals"
+call = "analyze_performance"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "zeals"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.041
+measured_max = 0.0268641
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "zeals"
+call = "tear_sheet"
+status = "refused"
+error_contains = "has 'Total' among its dates"
+disposition = "refused_by_design"
+habit = "summary_row"
+reason = "A summary row ('Total') among the dates is refused by name; counted as a period it would inflate the figures (R-5)."
+citation = "findings-11c/released.md R-3, R-4, R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "abbotsbury"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "zero_for_missing"
+reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
+citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.021
+measured_max = 0.0136136
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "beckhampton"
+call = "analyze_performance"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "beckhampton"
+call = "tear_sheet"
+status = "refused"
+error_contains = "it is percent text"
+disposition = "refused_by_design"
+habit = "percent_text"
+reason = "Percent text ('1.2454%') is refused and the message names the percent sign and the fraction fix."
+citation = "findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "cotterstock"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_change"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11c/released.md R-15"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7; findings-11c/released.md R-12, R-13; findings-11c/released.md R-15"
+habits = ["stale_run", "split_unadjusted", "ticker_change"]
+max_relative = 0.064
+measured_max = 0.0424217
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "aldwincle"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "gaps"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19; findings-11d/released.md R-8"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "barnack"
+call = "analyze_performance"
+status = "ok"
+
+[[outcome.difference]]
+figure = "annualized_return"
+disposition = "known_limitation"
+habit = "nav_levels"
+reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
+citation = "findings-11d/released.md R-1"
+max_relative = 6.1e+26
+measured_max = 4.0059e+26
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "annualized_volatility"
+disposition = "known_limitation"
+habit = "nav_levels"
+reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
+citation = "findings-11d/released.md R-1"
+max_relative = 7300
+measured_max = 4820.68
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "max_drawdown"
+disposition = "known_limitation"
+habit = "nav_levels"
+reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
+citation = "findings-11d/released.md R-1"
+max_relative = 1.5
+measured_max = 1
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "chedworth"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "reverse_split"
+reason = "A reverse-split bar (+900%) is named as an outlier, not as a split; the figure uses the returns as given."
+citation = "findings-11d/released.md R-6"
+max_relative = 1.2
+measured_max = 0.793686
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "dunsford"
+call = "analyze_performance"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "dunsford"
+call = "tear_sheet"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "eyam"
+call = "analyze_performance"
+status = "refused"
+error_contains = "Excel serial numbers"
+disposition = "refused_by_design"
+habit = "excel_serial_dates"
+reason = "Excel serial-number dates are refused by name instead of being read as dates or nanoseconds."
+citation = "findings-11d/released.md R-3"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "eyam"
+call = "tear_sheet"
+status = "refused"
+error_contains = "Excel serial numbers"
+disposition = "refused_by_design"
+habit = "excel_serial_dates"
+reason = "Excel serial-number dates are refused by name instead of being read as dates or nanoseconds."
+citation = "findings-11d/released.md R-3"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "fotheringhay"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_overlap"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11d/released.md R-8"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "zero_for_missing"
+reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
+citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12; findings-11d/released.md R-8"
+habits = ["zero_for_missing", "ticker_overlap"]
+max_relative = 0.08
+measured_max = 0.0530284
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "grinton"
+call = "analyze_performance"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "grinton"
+call = "tear_sheet"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "hartington"
+call = "analyze_performance"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "restated_row"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "hartington"
+call = "tear_sheet"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "restated_row"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "ilmington"
+call = "analyze_performance"
+status = "ok"
+
+[[outcome.difference]]
+figure = "annualized_return"
+disposition = "known_limitation"
+habit = "nav_levels"
+reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
+citation = "findings-11d/released.md R-1"
+max_relative = 1.6e+10
+measured_max = 1.04104e+10
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "annualized_volatility"
+disposition = "known_limitation"
+habit = "nav_levels"
+reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
+citation = "findings-11d/released.md R-1"
+max_relative = 3200
+measured_max = 2069.66
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "max_drawdown"
+disposition = "known_limitation"
+habit = "nav_levels"
+reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
+citation = "findings-11d/released.md R-1"
+max_relative = 1.5
+measured_max = 1
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "ilmington"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "kersey"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_change"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11c/released.md R-15"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "ticker_change"
+reason = "The weight's new id is left out of risk (named, with its weight) and its old id is not joined, so the book is not the known one."
+citation = "findings-11c/released.md R-15"
+max_relative = 0.051
+measured_max = 0.0334528
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "lavenham"
+call = "analyze_performance"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "lavenham"
+call = "tear_sheet"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "minstead"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "split_unadjusted"
+reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
+citation = "findings-11c/released.md R-12, R-13; findings-11d/released.md R-6"
+habits = ["split_unadjusted", "reverse_split"]
+max_relative = 1.4
+measured_max = 0.875618
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "nunney"
+call = "analyze_performance"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "repeated_date"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "nunney"
+call = "tear_sheet"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "repeated_date"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "orford"
+call = "analyze_performance"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "orford"
+call = "tear_sheet"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "polperro"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 40 of 101 seeds"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_chain"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11d/released.md R-8"
+observed = "61 of 61 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "ticker_chain"
+reason = "The weight's newest id is left out of risk (named, with its weight); the old ids are not joined."
+citation = "findings-11d/released.md R-8; findings-11b/released.md R-9, R-10; findings-11d/released.md R-10"
+habits = ["ticker_chain", "outlier"]
+max_relative = 0.11
+measured_max = 0.0712296
+seeds = "20261225-20261324"
+observed = "61 of 61 successful seeds"
+
+[[outcome]]
+fund = "polperro"
+call = "analyze_signal"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 41 of 101 seeds"
+
+[[outcome]]
+fund = "polperro"
+call = "run_backtest"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "outlier"
+reason = "The planted outlier (one cell 100 times too large) is below -100% when the original draw is negative: a return that low is not a simple return, so the tools refuse the book and name the asset (R-7, R-8). Outlier cells that stay above -100% pass, as the differences below show."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 41 of 101 seeds"
+
+[[outcome]]
+fund = "quenington"
+call = "analyze_performance"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "quenington"
+call = "tear_sheet"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "ravenglass"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "delisting"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-11, R-12, R-19; findings-11d/released.md R-8"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "shilstone"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "stale_run"
+reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
+citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.0072
+measured_max = 0.00474117
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "tideswell"
+call = "analyze_performance"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "tideswell"
+call = "tear_sheet"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "uffington"
+call = "analyze_performance"
+status = "refused"
+error_contains = "Excel serial numbers"
+disposition = "refused_by_design"
+habit = "excel_serial_dates"
+reason = "Excel serial-number dates are refused by name instead of being read as dates or nanoseconds."
+citation = "findings-11d/released.md R-3"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "uffington"
+call = "tear_sheet"
+status = "refused"
+error_contains = "Excel serial numbers"
+disposition = "refused_by_design"
+habit = "excel_serial_dates"
+reason = "Excel serial-number dates are refused by name instead of being read as dates or nanoseconds."
+citation = "findings-11d/released.md R-3"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "wendens"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_change"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11c/released.md R-15"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "reverse_split"
+reason = "A reverse-split bar (+900%) is named as an outlier, not as a split; the figure uses the returns as given."
+citation = "findings-11d/released.md R-6; findings-11c/released.md R-15"
+habits = ["reverse_split", "ticker_change"]
+max_relative = 0.67
+measured_max = 0.443681
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "yoxford"
+call = "analyze_performance"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "yoxford"
+call = "tear_sheet"
+status = "refused"
+error_contains = "is not a number or a missing value"
+disposition = "refused_by_design"
+habit = "paren_negatives"
+reason = "The first filed return is percent text or, for a negative, in accounting parentheses (which one depends on the first draw's sign); the NAV is refused by name with the fix, never misread."
+citation = "findings-11d/released.md R-2, R-13; findings-11c/released.md R-1"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "zelston"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "ticker_chain"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11d/released.md R-8"
+observed = "101 of 101 successful seeds"
+
+[[outcome.difference]]
+figure = "volatility"
+disposition = "known_limitation"
+habit = "zero_for_missing"
+reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
+citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12; findings-11d/released.md R-8"
+habits = ["zero_for_missing", "ticker_chain"]
+max_relative = 0.088
+measured_max = 0.0583493
+seeds = "20261225-20261324"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "alfriston"
+call = "analyze_performance"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "alfriston"
+call = "tear_sheet"
+status = "refused"
+error_contains = "looks like a title above the header"
+disposition = "refused_by_design"
+habit = "header_notes"
+reason = "Title lines above the header are refused at the title line; the user removes them."
+citation = "findings-11d/released.md R-4"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "buckden"
+call = "analyze_performance"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "restated_row"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "buckden"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19; findings-11d/released.md R-8"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "buckden"
+call = "tear_sheet"
+status = "refused"
+error_contains = "repeats index values"
+disposition = "refused_by_design"
+habit = "restated_row"
+reason = "A date repeated in the NAV file is refused: one row per date is required, and the message names the repeated date and lines where it can."
+citation = "findings-11b/released.md R-23; findings-11d/released.md R-5"
+observed = "refused on 101 of 101 seeds"
+
+[[outcome]]
+fund = "easthorpe"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "gatcombe"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "ilkley"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "pickering"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "riddlesden"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "fat_tails"
+reason = "Generator artifact: a fat-tailed asset's random draw fell below -100%, which no real fund files; the tools refuse a return of -100% or lower and name the asset (R-13)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 3 of 101 seeds"
+
+[[outcome]]
+fund = "sawley"
+call = "analyze_risk"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "fat_tails"
+reason = "Generator artifact: a fat-tailed asset's random draw fell below -100%, which no real fund files; the tools refuse a return of -100% or lower and name the asset (R-13)."
+citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
+seed_sensitive = true
+seed_note = "the random draw: the outlier (100 times a draw) or the fat-tailed value is below -100% on some seeds only"
+observed = "refused on 2 of 101 seeds"
+
+[[outcome]]
+fund = "vobster"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "zouch"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "late_asset"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"
+
+[[outcome]]
+fund = "ashwell"
+call = "analyze_risk"
+status = "ok"
+
+[[outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "early_end"
+explained_by = "warned_weight"
+reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
+citation = "findings-11b/released.md R-19"
+observed = "101 of 101 successful seeds"

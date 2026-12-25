@@ -15,6 +15,8 @@ Every name and number is fictional and generated.
 | [`census_run.py`](census_run.py) | The adoption. It serves each fund's folder through a `DirectoryDatasetStore` and calls `list_datasets`, `analyze_performance`, `analyze_risk`, `analyze_signal`, and `run_backtest` by reference, as a client would. Then it writes the fund's tear sheet with Quant Toolbox, branded from `report.toml` |
 | [`census_research.py`](census_research.py) | The funds' research files for 1.1's studies: a planted edge, noise, and a look-ahead leak per fund, with what each is. It imports nothing of the platform |
 | [`census_study.py`](census_study.py) | `StudyBench`: one fund's study as a client and its user run it (register, search, `selection_report`, the holdout), recorded in a run store. The tests `tests/mock_funds/test_census_11_*.py` drive it, one scenario per fund |
+| [`expected.toml`](expected.toml) | The expected outcome of every census call (schema 1): which refusals are by design, which figures differ from the known answer and why, each with the habit, the reason, and the finding that records it. Anything not listed must be served and exact. Defects get their own `[[defect]]` table and are never accepted |
+| [`census_eval.py`](census_eval.py) | The evaluator: runs the census for the given seeds, compares every observation with `expected.toml`, and fails on any unclassified outcome. Prints a summary by disposition and habit, then the first mismatch per fund; `--out` writes a run manifest (seeds, funds, git commit, package versions, input hashes, a verdict per call) |
 | [`FINDINGS.md`](FINDINGS.md) | What the census measured, what changed because of it, and what is left |
 | [`findings-current-1.0.9.md`](findings-current-1.0.9.md) | Current-version sweep across all 125 funds (2026-12-18): outcomes, inconsistencies, UX gaps, and Quant Toolbox candidates |
 | [`findings-11b/`](findings-11b/) | Round 1.1b at 50 funds: the released tools, Quant Toolbox's `qf`, the generated applications, and loop 2, each finding tagged for 1.0.5 or 1.1 |
@@ -28,7 +30,13 @@ Every name and number is fictional and generated.
 ```bash
 uv run python examples/mock-funds/census/census_run.py /tmp/census   # build, run, print the table
 uv run pytest tests/mock_funds/test_census.py
+uv run python examples/mock-funds/census/census_eval.py                          # default seed
+uv run python examples/mock-funds/census/census_eval.py --seeds 20261225-20261324  # 100 seeds, opt-in
 ```
+
+An outcome is `refused_by_design`, a `known_limitation`, an `expected_difference`, or a `defect`; some
+occur on some seeds only (a random draw decides, for example, whether a planted outlier is below -100%).
+The header of `expected.toml` defines them.
 
 | Quirk | Funds |
 | --- | --- |
