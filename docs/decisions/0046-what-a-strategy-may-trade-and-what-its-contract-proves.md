@@ -30,22 +30,34 @@ contract claims.
 Two facts, declared by the firm and never inferred from a missing value:
 
 - **`closed`** (bars × assets, bool): the asset cannot trade at this bar's close, but it still exists. This covers
-  its market's holiday, a trading halt, and a suspension. A closed bar's return is a declared 0. A calendar fact is
-  known in advance, so a rule may see it for every bar up to and including `t`.
+  its market's holiday, a trading halt, and a suspension. Row `t` is what is known at bar `t`'s close: a market that
+  did not open, or is halted at its close, is known by then. `History.closed` holds rows up to and including `t`, and
+  never a later one. A holiday may be known ahead and a halt may not, so the platform shows neither ahead of time. A
+  firm that wants announced holidays ahead builds them as its own `extra` panel, under the contract's look-ahead
+  check like any panel. A suspension the firm learns only after bar `t`'s close is declared from the first bar at
+  whose close it was known. Before that bar, execution treats the asset as tradable, as the firm then believed.
 - **`listed`** (bars × assets, bool): the instrument exists. It is listed from its first bar to its last. A
   delisting is known at the first bar after the last one, never earlier, so `History.listed` at bar `t` reflects
   only what is known at `t`. A bar where `listed` is False has a NaN return, as today.
 
 `History` gains `closed` and `listed` (rows up to and including `t`) and one property, `tradable = listed & ~closed`.
-`walk_forward(..., closed=None, listed=None)` takes them. Each defaults to today's reading:
-- `closed` None means nothing is closed;
-- `listed` None means listed wherever the return is not NaN.
+`walk_forward(..., closed=None, listed=None)` takes them. There are two modes, and nothing in between:
 
-**Strict when declared.** Once a firm passes either mask, a NaN return on a bar that is listed and not closed is
-refused, with the bar and asset named and the two ways to declare it. So a missing value never silently means
-"closed" or "gone". Without the masks, behaviour is today's bit for bit.
+- **Neither mask passed: today's behaviour, bit for bit.** NaN is read as it is today.
+- **Either mask passed: explicit mode.** The mask not passed defaults to the strict reading, never to an inference
+  from NaN:
+  - `listed` not passed means every asset is listed at every bar;
+  - `closed` not passed means no bar is closed.
 
-**Prices.** `prices_from_returns(returns, closed=None)` carries a closed bar's price forward. Its NaN then means
+  In explicit mode, a NaN return on a bar that is listed and not closed is refused, with the bar and asset named and
+  the two ways to declare it. So a missing value never silently means "closed" or "gone".
+
+**A closed bar's return.** It must be exactly 0 or NaN (vendors often deliver NaN on a holiday). `walk_forward`,
+`run_backtest`, and `prices_from_returns` all apply the same rule, through one shared function: both values
+normalise to exactly 0, and any other value is refused with the bar and asset named.
+
+**Prices.** `prices_from_returns(returns, closed=None)` carries a closed bar's price forward, after the same
+normalisation. Its NaN then means
 "not listed" only, which fixes BA-92 at its source.
 
 **The delisting rule.** From the first decision at which `listed` is False for an asset, the rule's weight for it
@@ -78,8 +90,17 @@ reports "level 2 not run: input X unavailable" and exits with a distinct code. I
 skip.
 
 **Level 3, economics, the firm's own.** Known-answer tests in the firm's repository, which no generated data can
-replace. The contract's documentation says so. `assert_strategy_contract` passing means levels 1 and 2 passed, and
-its docstring and messages never say more.
+replace. The contract's documentation says so.
+
+**What a pass proves, by path.**
+
+| Path | Establishes |
+| --- | --- |
+| `Store.contract(name)` and `qaos strategies check` | levels 1 and 2: mechanics on generated data, and the checks on the inputs the store declares |
+| `assert_strategy_contract(...)` called directly | level 1 only: there is no store, so the prices or builder given are the caller's choice, not declared inputs |
+| either | never level 3 |
+
+Each path's docstring, its pass message, and its failure messages say which levels it established, and no more.
 
 ### 3. Compatibility
 
