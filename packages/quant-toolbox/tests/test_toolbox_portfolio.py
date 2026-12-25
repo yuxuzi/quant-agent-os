@@ -160,13 +160,25 @@ def test_with_no_closed_bars_the_leaf_returns_equal_the_backtests() -> None:
     flags = np.zeros(81, dtype=bool)
     flags[1::10] = True
     result = run_backtest(
-        prices, weights, cost_bps=5.0, lag=1, rebalance_on=flags, cash_return=1e-4,
+        prices,
+        weights,
+        cost_bps=5.0,
+        lag=1,
+        rebalance_on=flags,
+        cash_return=1e-4,
         financing_spread=2e-4,
     )
     decisions = {row: weights[row] for row in range(0, 81, 10)}
     account = account_leaf(
-        "A", result, returns, assets=["a", "b", "c"], decisions=decisions, lag=1, cost_bps=5.0,
-        cash_return=1e-4, financing_spread=2e-4,
+        "A",
+        result,
+        returns,
+        assets=["a", "b", "c"],
+        decisions=decisions,
+        lag=1,
+        cost_bps=5.0,
+        cash_return=1e-4,
+        financing_spread=2e-4,
     )
     assert np.max(np.abs(account.valuation.returns - result.net)) < 1e-12
     assert np.all(account.books.weights == result.held)
@@ -185,8 +197,13 @@ def test_a_parent_summing_to_one_with_no_cost_equals_run_backtest_over_the_child
         result = run_backtest(prices, weights, cost_bps=5.0, lag=1, rebalance_on=flags)
         kids.append(
             account_leaf(
-                label, result, returns, assets=[f"{label}1", f"{label}2"],
-                decisions={0: weights[0]}, lag=1, cost_bps=5.0,
+                label,
+                result,
+                returns,
+                assets=[f"{label}1", f"{label}2"],
+                decisions={0: weights[0]},
+                lag=1,
+                cost_bps=5.0,
             )
         )
     schedule = np.zeros(61, dtype=bool)
@@ -221,7 +238,11 @@ def test_parent_cash_earns_below_one_and_financing_costs_above_one() -> None:
     assert below.valuation.sources["cash"][1] == pytest.approx(0.4 * 1e-3, abs=1e-15)
     assert below.valuation.returns[1] == pytest.approx(0.4 * 1e-3, abs=1e-15)
     above = account_parent(
-        "P", [leaf], {"L": 1.2}, rebalance_on=np.zeros(3, bool), cash_return=1e-3,
+        "P",
+        [leaf],
+        {"L": 1.2},
+        rebalance_on=np.zeros(3, bool),
+        cash_return=1e-3,
         financing_spread=5e-4,
     )
     assert above.valuation.sources["cash"][1] == pytest.approx(-0.2 * 1e-3, abs=1e-15)
@@ -257,9 +278,14 @@ def test_refusals_name_the_problem() -> None:
         account_leaf(
             "Q",
             run_backtest(
-                prices_from_returns(np.zeros((3, 1))), np.zeros((4, 1)), cost_bps=0.0,
+                prices_from_returns(np.zeros((3, 1))),
+                np.zeros((4, 1)),
+                cost_bps=0.0,
                 rebalance_on=np.zeros(4, bool),
             ),
             np.array([[0.0], [np.nan], [0.0], [0.0]]),
-            assets=["X"], decisions={}, lag=1, cost_bps=0.0,
+            assets=["X"],
+            decisions={},
+            lag=1,
+            cost_bps=0.0,
         )

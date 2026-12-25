@@ -644,7 +644,7 @@ def test_a_one_bar_leak_is_caught_by_the_decisions_check() -> None:
 
 
 def test_a_trade_due_on_a_closed_bar_waits_and_the_rule_sees_the_waiting_book() -> None:
-    """The decision of bar 3 is due at bar 3's close, which is closed: it trades at bar 4's close."""
+    """The decision of bar 3 is due at its closed close and trades at bar 4's close."""
     seen: dict[int, float] = {}
 
     def rule(history: History) -> FloatArray | None:

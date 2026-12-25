@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`quant_strategies.run_portfolio`, `PortfolioTree`, `PortfolioLeaf`, `PortfolioParent`, `PortfolioRun`, and
+  `PortfolioLeafRecord` (1.3.0, decision 0045):** a portfolio as data, run through a store: each leaf is walked with
+  `walk_forward(store=)`, parents hold children at weights of their NAV, and every node's targets, books, valuation,
+  and events are kept apart. `walk_forward(closed=)` marks closed bars: a trade due there waits for the next open
+  close. Defaults keep every result.
+
 - **A project made inside a hub can join it (1.3.0).** `qaos app new` inside a firm-hub offers to add the new project
   to the hub's workspace `members` and drop its own `quant-agent-os` and `quant-toolbox` pins, so the hub's one pin applies. The firm-hub root now carries a
   `quant-toolbox` source from the same release (a hub made earlier gets it when a project joins). It is opt-in:

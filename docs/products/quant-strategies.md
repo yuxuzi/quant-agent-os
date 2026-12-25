@@ -46,6 +46,25 @@ app = strategy_store(STORE)
 The firm's server lists that `app` beside its others ([firm-server](quant-app-factory.md)). Results are
 research, not orders: `target_weights` proposes, and the firm's own systems trade.
 
+## A portfolio of strategies (1.3.0)
+
+A portfolio allocates capital and keeps accounts, so it is not a strategy
+([decision 0045](../decisions/0045-a-portfolio-of-strategies.md)). Its mechanics are in Quant Toolbox
+(`account_leaf`, `account_parent`); this package binds them to a store. A tree is data
+(`PortfolioTree.from_mapping`, as a TOML file reads): leaves, each a store strategy with its inputs as
+`walk_forward` takes them, and parents that hold children at weights of their NAV. `run_portfolio(tree, store)`
+walks each leaf with `walk_forward(store=)`, so the served settings are the simulated ones, then composes the
+parents. The `PortfolioRun` maps each node name to its `NodeAccount` (targets, books, valuation, and events,
+kept apart) and records, per leaf, the store's candidate identity of the strategy and a fingerprint of its
+inputs. `walk_forward(closed=)` marks the bars whose market is closed: a trade due there waits for the next open
+close.
+
+The worked example of decision 0045 section 5 is the known answer: its events, each leaf source per session, and the
+parent's holdings in currency are reproduced in `packages/quant-toolbox/tests/test_toolbox_portfolio.py`.
+
+The first slice does not do: a leaf on another calendar or a fixing convention (the second slice), a standard `fx`
+table, an optimiser, intraday execution, or `History.tradable`.
+
 **Before 1.1.0** the protocol was in Quant Toolbox. `quant_toolbox.strategies` and
 `quant_toolbox.testing.assert_strategy_contract` remain as a frozen, deprecated copy so a 1.0.9 project runs
 unchanged, and a `Store` takes a deprecated `Strategy` with a warning. Both are removed in 2.0; move the

@@ -250,7 +250,9 @@ def run_backtest(
     )
 
 
-def zero_closed_returns(returns: FloatArray, closed: BoolArray, *, first_row: int = 0) -> FloatArray:
+def zero_closed_returns(
+    returns: FloatArray, closed: BoolArray, *, first_row: int = 0
+) -> FloatArray:
     """A copy of ``returns`` with the closed rows' NaN set to exactly 0; any other value is refused.
 
     A closed row's asset returns are declared zero, and a vendor delivers NaN on a holiday, so

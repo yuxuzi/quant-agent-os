@@ -331,10 +331,7 @@ def account_parent(
             financing[close] = min(balance, 0.0) * financing_spread
             fees[close] = -fee_due
             returns[close] = (
-                float(book @ child_returns[:, close])
-                + cash[close]
-                + financing[close]
-                + fees[close]
+                float(book @ child_returns[:, close]) + cash[close] + financing[close] + fees[close]
             )
             growth = 1.0 + returns[close]
             book = book * (1.0 + child_returns[:, close]) / growth if growth > 0.0 else book * 0.0
@@ -347,9 +344,7 @@ def account_parent(
             continue
         if bool((changes & child_closed[:, close]).any()):
             pending = True
-            events.append(
-                PortfolioEvent("wait", name, close, np.zeros(0), np.zeros(0), 0.0, None)
-            )
+            events.append(PortfolioEvent("wait", name, close, np.zeros(0), np.zeros(0), 0.0, None))
             continue
         pending = False
         fee = float(np.abs(target - book).sum()) / 2.0 * cost_bps / 10_000.0
@@ -381,9 +376,7 @@ def account_parent(
     for column, child in enumerate(children):
         where = [instruments.index(asset) for asset in child.assets]
         look[:, where] += weights[:, column : column + 1] * child.books.look
-    closed_now = (
-        (child_closed[holds].all(axis=0)) if holds.any() else np.zeros(count, dtype=bool)
-    )
+    closed_now = (child_closed[holds].all(axis=0)) if holds.any() else np.zeros(count, dtype=bool)
     scheduled_closes = [c for c in range(count) if scheduled[c] or c == 0]
     return NodeAccount(
         name=name,

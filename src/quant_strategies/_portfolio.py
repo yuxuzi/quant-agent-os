@@ -88,7 +88,8 @@ class PortfolioTree:
     root: str
 
     def __post_init__(self) -> None:
-        names = [node.name for node in (*self.leaves, *self.parents)]
+        nodes: list[PortfolioLeaf | PortfolioParent] = [*self.leaves, *self.parents]
+        names = [node.name for node in nodes]
         if len(set(names)) != len(names):
             raise ValueError(f"node names in a tree must be unique; got {names}.")
         defined = set(names)
@@ -134,15 +135,14 @@ class PortfolioTree:
             done.append(node)
 
         visit(self.root)
-        unreached = {node.name for node in (*self.leaves, *self.parents)} - set(done)
+        nodes: list[PortfolioLeaf | PortfolioParent] = [*self.leaves, *self.parents]
+        unreached = {node.name for node in nodes} - set(done)
         if unreached:
             raise ValueError(f"nodes {sorted(unreached)} are not under the root {self.root!r}.")
         return done
 
     @classmethod
-    def from_mapping(
-        cls, mapping: Mapping[str, Any], store: Store | None = None
-    ) -> PortfolioTree:
+    def from_mapping(cls, mapping: Mapping[str, Any], store: Store | None = None) -> PortfolioTree:
         """Build a tree from plain data, as a TOML file reads: ``leaves`` and ``parents`` tables.
 
         Each leaf is a table with ``strategy`` and ``returns`` and the other `PortfolioLeaf`
@@ -179,7 +179,7 @@ class PortfolioTree:
             fields["children"] = {str(k): float(v) for k, v in dict(fields["children"]).items()}
             parents.append(PortfolioParent(name=str(name), **fields))
         held = {child for parent in parents for child in parent.children}
-        every = [node.name for node in (*leaves, *parents)]
+        every = [*(leaf.name for leaf in leaves), *(parent.name for parent in parents)]
         root = mapping.get("root")
         if root is None:
             free = [name for name in every if name not in held]
@@ -195,7 +195,7 @@ class PortfolioTree:
 
 @dataclass(frozen=True)
 class PortfolioLeafRecord:
-    """What a leaf ran: the store's candidate identity of its strategy and its inputs' fingerprint."""
+    """What a leaf ran: its strategy's identity in the store, and a fingerprint of inputs."""
 
     strategy: str
     version: str
@@ -266,7 +266,7 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> NodeAccount:
         closed=leaf.closed,
     )
     values = np.array(leaf.returns, dtype=np.float64)
-    bars, columns = values.shape
+    columns = values.shape[1]
     shut: BoolArray | None = None
     if leaf.closed is not None:
         flags = np.asarray(leaf.closed, dtype=bool)

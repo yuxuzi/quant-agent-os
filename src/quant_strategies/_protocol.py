@@ -35,13 +35,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from quant_toolbox.performance import bar_returns
-from quant_toolbox.research._backtest import zero_closed_returns
 from quant_toolbox.research import (
     TRADE_LAG,
     BacktestResult,
     prices_from_returns,
     run_backtest,
 )
+from quant_toolbox.research._backtest import zero_closed_returns
 
 FloatArray = NDArray[np.float64]
 BoolArray = NDArray[np.bool_]

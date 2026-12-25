@@ -101,7 +101,7 @@ def test_a_strategy_the_store_does_not_hold_is_refused() -> None:
 
 
 def test_run_portfolio_equals_calling_the_mechanics_by_hand() -> None:
-    store, mapping, returns = _fixture()
+    store, mapping, _ = _fixture()
     run = run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
     kids = []
     for name, leaf in mapping["leaves"].items():
@@ -170,8 +170,8 @@ def test_the_run_records_each_leafs_identity_and_a_fingerprint_of_its_inputs() -
 
 
 def test_a_malformed_tree_is_refused() -> None:
-    store, mapping, _ = _fixture()
-    with pytest.raises(ValueError, match="not define|does not define"):
+    _, mapping, _ = _fixture()
+    with pytest.raises(ValueError, match=r"not define|does not define"):
         PortfolioTree.from_mapping(
             {
                 **mapping,
@@ -189,7 +189,7 @@ def test_a_malformed_tree_is_refused() -> None:
             "b": {"children": {"a": 1.0}, "rebalance_on": [True]},
         },
     }
-    with pytest.raises(ValueError, match="name the root|one root|cycle"):
+    with pytest.raises(ValueError, match=r"name the root|one root|cycle"):
         PortfolioTree.from_mapping(cyc)
     with pytest.raises(ValueError, match="unknown keys"):
         PortfolioTree.from_mapping({"leaves": {"x": {"strategy": "s", "returns": [[0.0]], "q": 1}}})
