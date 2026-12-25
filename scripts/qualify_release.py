@@ -253,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     projects = manifest["projects"]
     assert isinstance(projects, list)
     failed = [project["target"] for project in projects if not project["ok"]]
-    print(f"qaos {manifest['qaos_version'] or '(install failed)'}; manifest: {args.manifest}")
+    print(f"{manifest['qaos_version'] or 'qaos (install failed)'}; manifest: {args.manifest}")
     if not manifest["install_ok"]:
         print("FAIL the install did not work")
         return 1
