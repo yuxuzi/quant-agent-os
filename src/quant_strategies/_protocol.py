@@ -535,6 +535,7 @@ def walk_forward(
     holding_bps: float | FloatArray | None = None,
     periods_per_year: int | None = None,
     store: Any = None,
+    closed: BoolArray | None = None,
 ) -> StrategyResult:
     """Call the rule at each rebalance bar, hold its weights until the next, and run the backtest.
 
@@ -556,6 +557,12 @@ def walk_forward(
     ``store``, a `Store`, is checked first (`Store.check`): a strategy the store holds under its
     name with another version or other parameters is refused, so a simulation cannot run settings
     the store does not serve.
+
+    ``closed``, one flag per returns bar, marks the bars whose market is closed: the bar's returns
+    must be 0 (a nonzero one is refused), nothing trades at its close, and a trade that falls due
+    there waits for the next open close, where the target then in force applies. `History.drifted`
+    is the book that was held, so the rule never sees a trade that did not happen. Cash, financing,
+    and holding costs accrue on a closed bar. Without ``closed`` every bar is open.
     """
     if store is not None:
         store.check(strategy)
@@ -573,6 +580,12 @@ def walk_forward(
             raise ValueError(f"rebalance needs one flag per bar ({bars}), got shape {flags.shape}.")
     if lag < 0:
         raise ValueError("lag must be zero or more bars.")
+    shut_rows: BoolArray = np.zeros(bars + 1, dtype=bool)  # per panel row; row 0 is the start
+    if closed is not None:
+        shut = np.asarray(closed, dtype=bool)
+        if shut.shape != (bars,):
+            raise ValueError(f"closed needs one flag per returns bar ({bars}), got {shut.shape}.")
+        shut_rows[1:] = shut
     rate = _cost_rates(strategy.cost_bps if cost_bps is None else cost_bps, "cost_bps")
     frozen = values
     frozen.setflags(write=False)
@@ -605,9 +618,15 @@ def walk_forward(
     held: FloatArray = np.zeros(columns)
     current: FloatArray = np.zeros(columns)
     drifted: FloatArray = np.zeros(columns)  # the book at close t, after drift, before its trade
+    waiting = False  # a trade fell due at a closed close and waits for the next open one
     for t in range(bars):
         # The trade at close t is the decision of bar t - 1 - lag, if the rule returned weights.
         decided_before = decisions.get(t - 1 - lag)
+        if closed is not None:
+            due = decided_before is not None or waiting
+            waiting = due and bool(shut_rows[t])
+            # the target in force: what the run_backtest weights hold at this close
+            decided_before = weights[t - lag] if due and not waiting else None
         book = drifted if decided_before is None else np.where(priced[t], decided_before, drifted)
         ahead = bar_return[t + 1]  # the return of bar t, which the book held over bar t earns
         gross = float(book @ ahead)
@@ -655,6 +674,7 @@ def walk_forward(
         financing_spread=financing_spread,
         holding_bps=holding_bps,
         periods_per_year=periods_per_year,
+        closed=None if closed is None else shut_rows,
     )
     warnings: list[str] = []
     if not calls:

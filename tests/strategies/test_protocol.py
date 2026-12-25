@@ -641,3 +641,42 @@ def test_a_one_bar_leak_is_caught_by_the_decisions_check() -> None:
     )
     with pytest.raises(AssertionError, match="closes after bar"):
         assert_strategy_contract(leaky, extra=_ahead(1))
+
+
+def test_a_trade_due_on_a_closed_bar_waits_and_the_rule_sees_the_waiting_book() -> None:
+    """The decision of bar 3 is due at bar 3's close, which is closed: it trades at bar 4's close."""
+    seen: dict[int, float] = {}
+
+    def rule(history: History) -> FloatArray | None:
+        bar = history.returns.shape[0] - 1
+        seen[bar] = float(history.drifted[0])
+        return {0: np.array([0.5]), 3: np.array([0.9])}.get(bar)
+
+    strategy = Strategy(
+        name="waits", version="1", rule=rule, params={}, limits=Limits(), convention="test"
+    )
+    returns = np.array([[0.01], [0.02], [0.0], [0.0], [-0.01], [0.005]])
+    closed = np.array([False, False, False, True, False, False])
+    rates = 20.0  # bps per unit of one-way turnover
+    run = walk_forward(strategy, returns, lag=0, cost_bps=rates, closed=closed)
+    waiting_view = dict(seen)
+    plain = walk_forward(strategy, returns, lag=0, cost_bps=rates)
+    held, net = run.backtest.held[:, 0], run.backtest.net
+    assert plain.backtest.held[5, 0] == 0.9  # open: the trade happens at bar 3's close
+    # Closed: bar 3's close (session 4) holds the book, which only drifts by that session.
+    assert held[5] == pytest.approx(held[4] / (1.0 + net[4]), abs=1e-15)
+    assert run.backtest.turnover[5] == 0.0
+    # Bar 4's close is open: the target in force, 0.9, is traded from the drifted book.
+    drift5 = held[5] * (1.0 - 0.01) / (1.0 + net[5])
+    assert held[6] == 0.9
+    assert waiting_view[4] == pytest.approx(drift5, abs=1e-15)  # the rule saw the book it held
+    assert run.backtest.costs[6] == pytest.approx(abs(0.9 - drift5) / 2.0 * rates / 1e4, abs=1e-15)
+
+
+def test_closed_bars_refuse_a_nonzero_return_and_a_wrong_length() -> None:
+    returns = np.array([[0.01], [0.02], [0.0]])
+    strategy = fixed([1.0])
+    with pytest.raises(ValueError, match=r"row 2 is closed"):
+        walk_forward(strategy, returns, closed=np.array([False, True, False]))
+    with pytest.raises(ValueError, match="one flag per returns bar"):
+        walk_forward(strategy, returns, closed=np.array([False, True]))
