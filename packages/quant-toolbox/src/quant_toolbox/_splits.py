@@ -21,3 +21,10 @@ def split_factor(growth: float, tolerance: float) -> tuple[int, bool] | None:
         if abs(growth - ratio) <= tolerance * ratio:
             return ratio, True
     return None
+
+
+# A bar of a split's size is named from this many robust standard deviations, below the 40 that an
+# unusual return needs: an unadjusted 2-for-1 split on an asset whose daily noise is 1.25% is a
+# -50% bar, 39 to 40 robust standard deviations out, so the higher bar missed it on 5 of 100 census
+# seeds. The split ratio, within the tolerance, is the other half of the evidence.
+SPLIT_MADS = 35.0
