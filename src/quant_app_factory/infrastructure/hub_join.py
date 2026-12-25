@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PIN = "quant-agent-os"
+TOOLBOX = "quant-toolbox"
+SUBDIR = "packages/quant-toolbox"
 
 
 class HubJoinError(Exception):
@@ -133,6 +135,35 @@ def _add_member(text: str, member: str) -> str:
     return text[:start] + new_body + text[end:]
 
 
+def _toolbox_line(hub_data: dict[str, object]) -> str:
+    """The hub root's quant-toolbox source, derived from its quant-agent-os source."""
+    sources = _uv(hub_data).get("sources")
+    pin = sources.get(PIN) if isinstance(sources, dict) else None
+    if isinstance(pin, dict) and set(pin) <= {"git", "rev", "tag", "branch"} and "git" in pin:
+        parts = [f'{key} = "{value}"' for key, value in pin.items()]
+        return f'{TOOLBOX} = {{ {", ".join(parts)}, subdirectory = "{SUBDIR}" }}'
+    if isinstance(pin, dict) and set(pin) <= {"path", "editable"} and "path" in pin:
+        editable = ", editable = true" if pin.get("editable") else ""
+        return f'{TOOLBOX} = {{ path = "{str(pin["path"]).rstrip("/")}/{SUBDIR}"{editable} }}'
+    raise HubJoinError(
+        "The hub's quant-agent-os source is not a git or path source, so a quant-toolbox source "
+        "cannot be derived from it. Add a quant-toolbox source to the hub's [tool.uv.sources] "
+        "yourself, then join again."
+    )
+
+
+def _add_toolbox(text: str, line: str) -> str:
+    span = _section(text, "tool.uv.sources")
+    if span is None:
+        raise HubJoinError("The hub's pyproject.toml has no [tool.uv.sources] table.")
+    start, end = span
+    body = text[start:end]
+    found = re.search(rf"^{re.escape(PIN)}[ \t]*=.*$", body, re.MULTILINE)
+    if found is None:
+        raise HubJoinError("Cannot find the hub's quant-agent-os source line; add one by hand.")
+    return text[: start + found.end()] + "\n" + line + text[start + found.end() :]
+
+
 def _remove_pin(text: str) -> str:
     span = _section(text, "tool.uv.sources")
     if span is None:
@@ -140,7 +171,11 @@ def _remove_pin(text: str) -> str:
     start, end = span
     body = text[start:end]
     lines = body.splitlines(keepends=True)
-    kept = [line for line in lines if not re.match(rf"{re.escape(PIN)}[ \t]*=", line)]
+    kept = [
+        line
+        for line in lines
+        if not re.match(rf"({re.escape(PIN)}|{re.escape(TOOLBOX)})[ \t]*=", line)
+    ]
     return text[:start] + "".join(kept) + text[end:]
 
 
@@ -192,6 +227,10 @@ def plan_join(hub_root: Path, project: Path) -> JoinPlan:
                 f"{other.relative_to(hub_root).as_posix()}; rename this project or its member."
             )
     hub_new = hub_old if project in _members(hub_root, hub_data) else _add_member(hub_old, member)
+    hub_sources = _uv(hub_data).get("sources")
+    added_toolbox = isinstance(hub_sources, dict) and TOOLBOX not in hub_sources
+    if added_toolbox:
+        hub_new = _add_toolbox(hub_new, _toolbox_line(hub_data))
     project_new = _remove_pin(project_old)
     new_hub, new_project = _parse(hub_new), _parse(project_new)
     if new_hub is None or new_project is None:
@@ -199,11 +238,18 @@ def plan_join(hub_root: Path, project: Path) -> JoinPlan:
     if project not in _members(hub_root, new_hub):
         raise HubJoinError("Could not add the project to the hub's members; add it by hand.")
     expect_hub, expect_project = copy.deepcopy(hub_data), copy.deepcopy(project_data)
-    if hub_new != hub_old:
+    if project not in _members(hub_root, hub_data):
         _members_list(expect_hub).append(member)
+    if added_toolbox:
+        expect_sources = _uv(expect_hub)["sources"]
+        assert isinstance(expect_sources, dict)
+        derived = _parse(f"[s]\n{_toolbox_line(hub_data)}\n")
+        assert derived is not None
+        expect_sources[TOOLBOX] = derived["s"][TOOLBOX]  # type: ignore[index]
     sources = _uv(expect_project).get("sources")
     if isinstance(sources, dict):
         sources.pop(PIN, None)
+        sources.pop(TOOLBOX, None)
     if new_hub != expect_hub or new_project != expect_project:
         raise HubJoinError("Editing would change more than the join; join it by hand.")
     return JoinPlan(hub_file, project_file, member, hub_old, hub_new, project_old, project_new)

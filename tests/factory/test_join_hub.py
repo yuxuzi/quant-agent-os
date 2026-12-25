@@ -14,6 +14,7 @@ from quant_app_factory import cli as factory_cli
 from quant_app_factory.infrastructure import hub_join
 
 PIN = "quant-agent-os"
+TOOLBOX = "quant-toolbox"
 
 
 def _render(tmp_path: Path, name: str, template: str, profile: str, **answers: str) -> Path:
@@ -82,6 +83,7 @@ def test_join_adds_the_member_drops_the_pin_and_keeps_the_rest(tmp_path: Path) -
     hub_before["tool"]["uv"]["workspace"]["members"].append("dq")
     assert hub_after == hub_before
     del project_before["tool"]["uv"]["sources"][PIN]
+    del project_before["tool"]["uv"]["sources"][TOOLBOX]
     assert project_after == project_before
 
 
@@ -98,7 +100,9 @@ def test_the_upgrade_is_one_line_in_the_hub(tmp_path: Path) -> None:
     )
     assert _toml(hub)["tool"]["uv"]["sources"][PIN]["rev"] == "v9"
     for member in (project, other):
-        assert PIN not in _toml(member).get("tool", {}).get("uv", {}).get("sources", {})
+        sources = _toml(member).get("tool", {}).get("uv", {}).get("sources", {})
+        assert PIN not in sources and TOOLBOX not in sources
+    assert _toml(hub)["tool"]["uv"]["sources"][TOOLBOX]["subdirectory"] == "packages/quant-toolbox"
 
 
 def test_a_repeat_run_changes_nothing(tmp_path: Path) -> None:
@@ -243,13 +247,55 @@ def test_join_hub_outside_a_hub_is_refused(
     assert not (tmp_path / "dq").exists()
 
 
-def test_a_data_quality_project_joins_and_keeps_its_own_toolbox_source(tmp_path: Path) -> None:
+def test_a_data_quality_project_joins_and_drops_its_toolbox_source(tmp_path: Path) -> None:
     hub = _hub(tmp_path)
     project = _render(hub, "dq", "quant-data", "data-quality")
-    before = _toml(project)
-    assert PIN not in before["tool"]["uv"]["sources"]  # it carries only a toolbox source
+    assert TOOLBOX in _toml(project)["tool"]["uv"]["sources"]
 
     hub_join.apply_join(hub_join.plan_join(hub, project))
 
-    assert _toml(project) == before
+    assert TOOLBOX not in _toml(project)["tool"]["uv"].get("sources", {})
     assert _toml(hub)["tool"]["uv"]["workspace"]["members"] == ["server", "dq"]
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_a_hub_without_a_toolbox_source_gets_one_derived_from_its_pin(
+    tmp_path: Path, local: bool
+) -> None:
+    hub = _hub(tmp_path)
+    file = hub / "pyproject.toml"
+    lines = file.read_text("utf-8").splitlines(keepends=True)
+    file.write_text("".join(line for line in lines if not line.startswith(TOOLBOX)))
+    if local:
+        pin = next(line for line in lines if line.startswith(PIN))
+        file.write_text(
+            file.read_text("utf-8").replace(pin, f'{PIN} = {{ path = "../os", editable = true }}\n')
+        )
+    project = _render(hub, "dq", "quant-data", "data-quality")
+
+    plan = hub_join.plan_join(hub, project)
+    assert f"+{TOOLBOX} = " in plan.diff()
+    hub_join.apply_join(plan)
+
+    derived = _toml(hub)["tool"]["uv"]["sources"][TOOLBOX]
+    if local:
+        assert derived == {"path": "../os/packages/quant-toolbox", "editable": True}
+    else:
+        assert derived["subdirectory"] == "packages/quant-toolbox" and "git" in derived
+
+
+def test_an_underivable_hub_pin_is_refused(tmp_path: Path) -> None:
+    hub = _hub(tmp_path)
+    file = hub / "pyproject.toml"
+    lines = file.read_text("utf-8").splitlines(keepends=True)
+    file.write_text(
+        "".join(
+            f'{PIN} = {{ url = "https://example.com/x.zip" }}\n' if line.startswith(PIN) else line
+            for line in lines
+            if not line.startswith(TOOLBOX)
+        )
+    )
+    project = _render(hub, "dq", "quant-data", "data-quality")
+
+    with pytest.raises(hub_join.HubJoinError, match="cannot be derived"):
+        hub_join.plan_join(hub, project)

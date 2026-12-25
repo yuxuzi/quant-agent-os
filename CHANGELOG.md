@@ -9,7 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **A project made inside a hub can join it (1.3.0).** `qaos app new` inside a firm-hub offers to add the new project
-  to the hub's workspace `members` and drop its own `quant-agent-os` pin, so the hub's one pin applies. It is opt-in:
+  to the hub's workspace `members` and drop its own `quant-agent-os` and `quant-toolbox` pins, so the hub's one pin applies. The firm-hub root now carries a
+  `quant-toolbox` source from the same release (a hub made earlier gets it when a project joins). It is opt-in:
   a terminal sees the exact change and is asked (default No); scripts pass `--join-hub` (`--no-join-hub` stays
   standalone, as does no flag). Both files are written atomically; nothing else in them changes.
 
