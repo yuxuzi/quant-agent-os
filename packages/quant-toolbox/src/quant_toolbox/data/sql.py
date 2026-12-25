@@ -30,6 +30,7 @@ Conventions:
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import math
 import re
@@ -297,10 +298,11 @@ def fetch_rows(engine: Engine, sql: str, params: Mapping[str, object] | None = N
     dates = _date_bind(sa)
     binds = []
     for name, value in values.items():
-        many = isinstance(value, list | tuple | set | frozenset)
-        has_date = any(isinstance(v, date) for v in value) if many else isinstance(value, date)  # type: ignore[attr-defined]
-        if many or has_date:
-            binds.append(sa.bindparam(name, expanding=many, type_=dates() if has_date else None))
+        if isinstance(value, list | tuple | set | frozenset):
+            has_date = any(isinstance(v, date) for v in value)
+            binds.append(sa.bindparam(name, expanding=True, type_=dates() if has_date else None))
+        elif isinstance(value, date):
+            binds.append(sa.bindparam(name, type_=dates()))
     if binds:
         statement = statement.bindparams(*binds)
         values = {k: sorted(v) if isinstance(v, set | frozenset) else v for k, v in values.items()}
@@ -317,6 +319,7 @@ def fetch_rows(engine: Engine, sql: str, params: Mapping[str, object] | None = N
     return Rows(names, _normalised(tuple(tuple(row) for row in raw_rows), len(names)))
 
 
+@functools.cache
 def _date_bind(sa: Any) -> Any:
     """Return the bind type for a `date` or `datetime` value (built here: SQLAlchemy is optional).
 
