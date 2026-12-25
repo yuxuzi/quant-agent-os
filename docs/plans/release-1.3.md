@@ -39,8 +39,8 @@ no code for the item merges before the owner accepts its record.
 
 | Gate | Decides | Gates |
 | --- | --- | --- |
-| G1, the portfolio | the accounting identity, calendars, cash, costs, lag, result types, and where the code lives | item 1 |
-| G2, the contract's inputs | what `tradable` means and what each contract check establishes | item 2 |
+| G1, the portfolio | the accounting identity, calendars, cash, costs, lag, result types, and where the code lives; accepted as [decision 0045](../decisions/0045-a-portfolio-of-strategies.md) | item 1 |
+| G2, the contract's inputs | what `tradable` means and what each contract check establishes; accepted as [decision 0046](../decisions/0046-what-a-strategy-may-trade-and-what-its-contract-proves.md) | item 2 |
 | G3, vintages and keys | natural keys, vintage selection, publication time, and the migration of stores and mappings | item 4 |
 
 ## 1. A portfolio of strategies (the largest gap)
@@ -246,7 +246,25 @@ From 1.2.0's release, kept apart from the customer-facing items:
 | Long project names | a generated project with a long name fails its own lint (line length, and `firm-server`'s 32-character package name). The packs wrap or shorten what they generate, and the factory tests render one name at the limit | correction, in the packs |
 | The server image | quant-hub's upgrade did not build `server/Dockerfile`. The factory's firm-hub test builds the image when Docker is present (as `deploy/smoke-test.sh` does), and the Brackwater round builds it | guard |
 
-## Order
+## 8. The census's expected outcomes (release quality)
+
+**Problem.** An external reviewer ran 25 seeds over 120 funds (the first 119 census funds and Brackwater, recorded in
+[the adoption review](adoption-1.1-brackwater-review.md)). Brackwater's USD returns matched its legacy model on every
+seed. The census made 13,600 calls with 1,372 refusals and 1,511 figures above 1e-9 relative. The counts barely move
+between seeds, so they are systematic, but nothing machine-readable says which are planted habits the platform must
+refuse, which are known limitations, and which are defects. The dispositions live in prose, and the exact-answer
+tests leave habit funds out.
+
+**Proposal.**
+- `examples/mock-funds/census/expected.toml` gives every fund and call an expected status and, for each refusal or
+  difference, a disposition (refused by design, known limitation, expected convention difference, or defect) with
+  its citation.
+- `census_eval.py` runs any seeds over all 125 funds. It fails on an unclassified outcome, summarises by root cause
+  first, and writes a run manifest (seeds, funds, commit, versions, input hashes, verdict per call).
+
+**Gate.** 1.3.0 is not tagged while the manifest lists a defect.
+
+
 
 Dependencies, not a queue. An arrow means "needs".
 
@@ -264,5 +282,7 @@ BA-115: a decision record, later
 | 1.2.1 (patch) | the first line above | corrections and guards only, with no signature change, as decision 0035 lets a patch make |
 | 1.3.0 (minor) | G1, G2; then 2, 5's other two, 6, item 7 but BA-115, and item 1's two slices | the gate: the second slice reproduces Brackwater's multi-asset NAV and runs BA-118's trend portfolio, or item 1 waits whole |
 | later | G3 and 4, BA-115 | contract decisions |
+
+Item 8 runs beside the others, and its defects are fixed before the tag.
 
 Each item lands with known-answer tests, the API locks, a changelog entry, and the evidence above.
