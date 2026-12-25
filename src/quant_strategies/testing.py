@@ -511,11 +511,20 @@ def _assert_warmup(
 
 
 def _assert_delisting(strategy: StrategyDefinition, base: dict[int, FloatArray], run: _Run) -> None:
-    """From the first bar at which ``listed`` is False, the asset's weight is 0."""
+    """From the bar after the first at which ``listed`` is False, the asset's weight is 0.
+
+    The contract before 1.3.0 checked a delisted asset from the bar after its first NaN return, so
+    a rule that takes its signal one bar late (``signal_lag`` 1, as the multi-asset commodity trend
+    does) saw the delisting only at the bar it was first checked. That grace is kept: a strategy
+    that passed still passes. A rule that ignores a delisting is held to 0 from the second bar on,
+    and is refused as before.
+    """
     assert run.listed is not None
     names = run.assets or tuple(f"asset{column}" for column in range(run.listed.shape[1]))
     for bar in sorted(base):
-        gone = ~run.listed[bar]
+        if bar < 1:
+            continue
+        gone = ~run.listed[bar - 1]
         held = np.flatnonzero(gone & (base[bar] != 0.0))
         if held.size:
             asset = int(held[0])

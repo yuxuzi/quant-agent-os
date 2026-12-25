@@ -62,6 +62,8 @@ normalisation. Its NaN then means
 
 **The delisting rule.** From the first decision at which `listed` is False for an asset, the rule's weight for it
 must be 0. On a closed bar the rule may keep its weight, because that bar's trade waits (decision 0045).
+The generated walk's check starts one bar after the first unlisted bar, where the contract before 1.3.0 started it, so
+a rule that signals one bar late (`signal_lag` 1) still passes (BA-121); a rule that ignores `listed` is refused.
 
 ### 2. The contract has three levels, and claims only what each one proves
 

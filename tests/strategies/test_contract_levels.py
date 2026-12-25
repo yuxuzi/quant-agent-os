@@ -225,3 +225,15 @@ def test_level_two_warmup_is_checked_on_the_declared_series_length() -> None:
     store = Store((held,), builders={"carry": builder}, series={"rate": short})
     with pytest.raises(AssertionError, match=r"level 2 \(declared inputs\), warm-up:"):
         store.contract("carry")
+
+
+def test_a_rule_one_bar_late_in_seeing_a_delisting_still_passes_ba121() -> None:
+    """BA-121: a rule with a one-bar signal lag reads returns[-2], so at the first bar whose return
+    is NaN it still holds the asset. The contract before 1.3.0 first checked the next bar; that
+    grace is kept, and the rule that ignores delistings is still refused (test above)."""
+
+    def late(history: History) -> FloatArray:
+        weights = np.isfinite(history.returns[-2]).astype(np.float64)
+        return weights / max(weights.sum(), 1.0)
+
+    assert_strategy_contract(strategy(late, warmup=1))
