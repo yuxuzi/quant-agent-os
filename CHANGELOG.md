@@ -30,6 +30,9 @@ All notable changes to this project are documented here. The format follows
 - **A store's series bind only the strategies that read them (BA-110)**: a strategy whose builder takes the prices
   alone runs on returns of any length in a store that holds series; families on different calendars use a store each.
 - **`quant_toolbox.research.zscore_by_group`**: a z-score within each group in a bar, such as an asset class (BA-93).
+- **`qaos app new agent-tool/firm-hub <name>`** generates a firm's quant hub as one uv workspace: a shared core that
+  reads the warehouse, the strategy store with one example family, a simulation, and one server. It has one lock file,
+  an import rule each project tests, and a Dockerfile for the server (agent-tool 2.1.0).
 
 ### Removed
 

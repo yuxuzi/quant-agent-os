@@ -93,6 +93,7 @@ docs/_build/
 .env
 .env.*
 !.env.example
+!.env.example.jinja
 
 # Claude Code worktrees
 .claude/worktrees/

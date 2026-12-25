@@ -252,5 +252,8 @@ def test_every_template_names_its_mypy_targets() -> None:
     assert len(templates) >= 10
     for template in templates:
         text = template.read_text("utf-8")
-        if "[tool.mypy]" in text:
+        if "[tool.uv.workspace]" in text:
+            # A workspace root (agent-tool/firm-hub) names each member's package and tests.
+            assert "{{ hub_prefix }}_core" in text and "-core/tests" in text, template
+        elif "[tool.mypy]" in text:
             assert 'files = ["{{ package_name }}", "tests"]' in text, template

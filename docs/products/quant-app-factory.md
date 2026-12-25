@@ -83,6 +83,32 @@ A quant-lab project has bias tests (no look-ahead, a real trade lag, costs that 
 read-only, with a `check-connection` command), and `agent-tools`. A spec can name a connection saved in
 `factory.toml` (`connection = "research-pg"`).
 
+## Start a firm's hub
+
+One command creates a firm's quant hub: one repository, one uv workspace, and one lock file, organised by layer.
+
+```bash
+uv run qaos app new agent-tool/firm-hub quanthub --defaults   # the hub's prefix defaults to the project's initials
+```
+
+The hub has four projects, each with its own package, and the root `pyproject.toml` pins them together:
+
+| Project | Package | What it holds |
+| --- | --- | --- |
+| `<prefix>-core` | `<prefix>_core` | shared code: the warehouse reader (`warehouse.read_returns`, through Quant Toolbox), with its URL from `<PREFIX>_WAREHOUSE_URL` |
+| `<prefix>-strategies` | `<prefix>_strategies` | the strategy store (`store.py`) and one example family, `example/`, with its contract test |
+| `<prefix>-sim` | `<prefix>_sim` | `run.walk_store` walks each strategy forward over a returns table, and `run.walk_query` reads one from the warehouse |
+| `<prefix>-server` | `<prefix>_server` | the one server, serving the store through `strategy_store`; its Dockerfile builds from the hub's root |
+
+The import rule is the same in every project's `AGENTS.md`: the core imports only Quant Toolbox, Quant Strategies,
+numpy, pandas, and the standard library; a strategies family imports the core and no other family; nothing imports
+the simulation or the server. Each project tests its rule. `config/portfolios/` holds portfolio specifications, and
+`.env.example` names the warehouse URL variable; a URL is never written to a file. The tests run offline on SQLite.
+
+The hub's lifecycle is `uv sync --all-packages`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`,
+and `uv run pytest`, from the root. It is the firm's code from its first commit, as every generated project is
+([decision 0044](../decisions/0044-what-a-firm-owns.md)). The profile is experimental.
+
 ## A data-quality project and a strategy store
 
 Two packs make one project each, beside the stage applications. Both are experimental and pin the Quant Toolbox

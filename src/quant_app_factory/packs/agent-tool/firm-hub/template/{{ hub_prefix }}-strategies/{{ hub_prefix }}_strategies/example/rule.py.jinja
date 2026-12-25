@@ -1,0 +1,23 @@
+"""The example rule: equal weight on the assets whose trailing return is positive."""
+
+from __future__ import annotations
+
+import numpy as np
+from quant_strategies import History
+
+LOOKBACK = 12
+
+
+def positive_trend(history: History, *, lookback: int = LOOKBACK) -> np.ndarray:
+    """Equal weights on the assets with a positive compounded return over ``lookback`` bars.
+
+    An asset with a missing return in the window is not chosen, so its weight is 0. If no asset is
+    chosen, every weight is 0.
+    """
+    window = history.returns[-lookback:]
+    trend = np.prod(1.0 + window, axis=0) - 1.0
+    chosen = np.isfinite(trend) & (trend > 0.0)
+    weights: np.ndarray = np.zeros(trend.shape)
+    if chosen.any():
+        weights[chosen] = 1.0 / float(chosen.sum())
+    return weights

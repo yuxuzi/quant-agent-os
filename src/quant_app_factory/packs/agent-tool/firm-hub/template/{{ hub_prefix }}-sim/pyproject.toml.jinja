@@ -1,0 +1,20 @@
+[project]
+name = "{{ hub_prefix }}-sim"
+version = "0.1.0"
+description = "The hub's simulation: running the store's strategies forward over returns from the core."
+requires-python = ">={{ python_version }}"
+license = "{{ license }}"
+authors = [{ name = "{{ author }}", email = "{{ email }}" }]
+dependencies = ["{{ hub_prefix }}-core", "{{ hub_prefix }}-strategies", "quant-agent-os[analytics,sql]"]
+
+[tool.uv.sources]
+{{ hub_prefix }}-core = { workspace = true }
+{{ hub_prefix }}-strategies = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "{{ hub_prefix }}_sim"
+module-root = ""

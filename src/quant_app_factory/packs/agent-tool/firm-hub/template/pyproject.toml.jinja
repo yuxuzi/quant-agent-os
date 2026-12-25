@@ -1,0 +1,72 @@
+[project]
+name = "{{ project_name }}"
+version = "0.1.0"
+description = "{{ description }}"
+requires-python = ">={{ python_version }}"
+license = "{{ license }}"
+authors = [{ name = "{{ author }}", email = "{{ email }}" }]
+dependencies = []
+
+# The hub is one uv workspace: `uv sync --all-packages` installs its four projects into one environment
+# and writes one lock file, uv.lock, here. The root itself is not a package and has no code of its own.
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+    "{{ hub_prefix }}-core",
+    "{{ hub_prefix }}-strategies",
+    "{{ hub_prefix }}-sim",
+    "{{ hub_prefix }}-server",
+]
+
+# The platform, for every member. Quant Toolbox comes with it, at the version the platform pins.
+[tool.uv.sources]
+{%- if quant_agent_os_source.startswith('git+') %}
+{%- set pin = quant_agent_os_source[4:].rpartition('@') %}
+{%- if pin[1] and '/' not in pin[2] %}
+quant-agent-os = { git = "{{ pin[0] }}", rev = "{{ pin[2] }}" }
+{%- else %}
+quant-agent-os = { git = "{{ quant_agent_os_source[4:] }}" }
+{%- endif %}
+{%- else %}
+quant-agent-os = { path = "{{ quant_agent_os_source }}", editable = true }
+{%- endif %}
+
+[dependency-groups]
+dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["{{ hub_prefix }}_core", "{{ hub_prefix }}_strategies", "{{ hub_prefix }}_sim", "{{ hub_prefix }}_server"]
+
+# `uv run mypy` checks each member's package, strictly, and nothing else.
+[tool.mypy]
+files = [
+    "{{ hub_prefix }}-core/{{ hub_prefix }}_core",
+    "{{ hub_prefix }}-strategies/{{ hub_prefix }}_strategies",
+    "{{ hub_prefix }}-sim/{{ hub_prefix }}_sim",
+    "{{ hub_prefix }}-server/{{ hub_prefix }}_server",
+]
+mypy_path = ["{{ hub_prefix }}-core", "{{ hub_prefix }}-strategies", "{{ hub_prefix }}-sim", "{{ hub_prefix }}-server"]
+strict = true
+
+# The toolbox and pandas ship no stubs here; their types are taken as given.
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*"]
+ignore_missing_imports = true
+
+# Tests of every member run from here. Each member's tests are imported by path, so their names may repeat.
+[tool.pytest.ini_options]
+testpaths = [
+    "{{ hub_prefix }}-core/tests",
+    "{{ hub_prefix }}-strategies/tests",
+    "{{ hub_prefix }}-sim/tests",
+    "{{ hub_prefix }}-server/tests",
+]
+addopts = ["--import-mode=importlib"]

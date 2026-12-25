@@ -1,0 +1,17 @@
+[project]
+name = "{{ hub_prefix }}-core"
+version = "0.1.0"
+description = "The hub's shared code: the warehouse, return conventions, and risk."
+requires-python = ">={{ python_version }}"
+license = "{{ license }}"
+authors = [{ name = "{{ author }}", email = "{{ email }}" }]
+# The core imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
+dependencies = ["quant-agent-os[analytics,sql]"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "{{ hub_prefix }}_core"
+module-root = ""
