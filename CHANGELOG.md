@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Date binds on SQL (BA-73, in part):** `quant_toolbox.data.sql.fetch_rows` binds a `date` or `datetime` (alone or in a
+  list) as a typed bind, so SQLite no longer goes through sqlite3's deprecated default adapters (no
+  `DeprecationWarning`) and Oracle gets a DATE or TIMESTAMP, not text. Results are unchanged: SQLite gets the text the
+  old adapters made. The stored text still decides comparisons: bind a `date` for `YYYY-MM-DD` columns and a
+  `datetime` for `YYYY-MM-DD HH:MM:SS` columns. Choosing per column is 1.3's `dates=` work.
+- **Parity text:** `assert_parity` and `parity_report` call what a difference fits a *candidate pattern*, with the share
+  of the column's cells it explains, not a cause; when several fit they say none is established, and when none fits
+  they say no candidate pattern explains it. Wording only; `StageParity.causes` keeps its name and type.
+
 ## [1.2.0] - 2026-12-24
 
 ### For firms
