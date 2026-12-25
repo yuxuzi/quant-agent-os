@@ -20,8 +20,16 @@ from {{ package_name }}.dashboard import (
     rebuild_if_changed,
 )
 from {{ package_name }}.firm.panels import PANELS
-from {{ package_name }}.panels import BUILT_IN, available, flags
-from {{ package_name }}.settings import Settings, SettingsError, load_settings
+from {{ package_name }}.panels import (
+    BUILT_IN,
+    available,
+    flags,
+)
+from {{ package_name }}.settings import (
+    Settings,
+    SettingsError,
+    load_settings,
+)
 
 runner = CliRunner()
 DAYS = business_days(30, dt.date(2024, 1, 2))

@@ -8,7 +8,10 @@ from quant_agent_os.testing import check_app, check_tool
 from quant_agent_os.tools import READ_ONLY, ToolSpec
 
 from {{ package_name }}.firm.checks import CHECKS
-from {{ package_name }}.server import CONFIG_VARIABLE, app
+from {{ package_name }}.server import (
+    CONFIG_VARIABLE,
+    app,
+)
 
 
 def _spec(name: str) -> ToolSpec[Any, Any]:

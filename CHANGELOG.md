@@ -16,6 +16,14 @@ All notable changes to this project are documented here. The format follows
 - **Parity text:** `assert_parity` and `parity_report` call what a difference fits a *candidate pattern*, with the share
   of the column's cells it explains, not a cause; when several fit they say none is established, and when none fits
   they say no candidate pattern explains it. Wording only; `StageParity.causes` keeps its name and type.
+- Projects generated with long names pass their own `ruff check` and `ruff format --check`: imports, docstrings, and
+  calls that embed the name wrap (agent-tool 32-character names; the other packs tested to 56). A firm-hub's default
+  prefix is cut to its 12-character limit.
+
+### Added
+
+- Opt-in test `QAOS_FIRM_HUB_DOCKER=1` builds `agent-tool/firm-hub`'s `server/Dockerfile`; a contract test checks that no
+  pack file is ignored by git.
 
 ## [1.2.0] - 2026-12-24
 

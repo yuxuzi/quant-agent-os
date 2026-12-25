@@ -8,7 +8,10 @@ from pathlib import Path
 import pytest
 from quant_toolbox.quality import frame as qf
 
-from {{ package_name }}.config import Config, load_config
+from {{ package_name }}.config import (
+    Config,
+    load_config,
+)
 from {{ package_name }}.rules import rules_path
 
 PROJECT = Path(__file__).resolve().parents[1]

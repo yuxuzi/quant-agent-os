@@ -8,7 +8,10 @@ import numpy as np
 from quant_toolbox.data import business_days, random_walk_panel
 
 from {{ package_name }}.data import Panel
-from {{ package_name }}.parameters import Parameters, load_parameters
+from {{ package_name }}.parameters import (
+    Parameters,
+    load_parameters,
+)
 from {{ package_name }}.results import (
     code_version,
     latest_run,

@@ -15,7 +15,10 @@ from {{ package_name }}.config import TRADE_LAG
 from {{ package_name }}.firm.signals import SIGNALS
 from {{ package_name }}.parameters import Parameters
 from {{ package_name }}.signals import compute
-from {{ package_name }}.study import cleaned, run_study
+from {{ package_name }}.study import (
+    cleaned,
+    run_study,
+)
 
 
 def _planted(delay: int, strength: float = 0.3) -> Panel:

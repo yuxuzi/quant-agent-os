@@ -11,7 +11,11 @@ from quant_platform import build_server_app, compose
 from starlette.testclient import TestClient
 
 from {{ package_name }}.example import desk_var
-from {{ package_name }}.server import APPS, DATASETS, EXAMPLES
+from {{ package_name }}.server import (
+    APPS,
+    DATASETS,
+    EXAMPLES,
+)
 
 
 def test_every_listed_app_has_its_example_calls() -> None:

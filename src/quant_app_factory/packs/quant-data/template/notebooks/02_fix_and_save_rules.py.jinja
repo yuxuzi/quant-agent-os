@@ -73,8 +73,10 @@ print("same frame as the fixes above:", run.fixed is not None and run.frame.equa
 # %% [markdown]
 # ## Check a version from the command line
 #
-# The nightly job is `uv run {{ project_name }} run`, and a single source is checked with
-# `uv run {{ project_name }} check {{ source_name }}`. The pipeline reads the same rules file:
+# The nightly job is `uv run {{ project_name }} run`.
+# A single source is checked with
+# `uv run {{ project_name }} check {{ source_name }}`.
+# The pipeline reads the same rules file:
 
 # %%
 found = pipeline.check_source(config, source, delivery=delivery, number=0)

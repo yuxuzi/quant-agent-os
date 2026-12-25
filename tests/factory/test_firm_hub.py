@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -187,3 +188,63 @@ def test_the_profile_is_listed_and_new_creates_it(
     assert "agent-tool/firm-hub" in listed.output, listed.output
     assert (tmp_path / "my-hub.toml").is_file(), created.output
     assert 'profile = "firm-hub"' in (tmp_path / "my-hub.toml").read_text()
+
+
+def _docker_problem() -> str | None:
+    """Why the image build cannot run here, or None when it can."""
+    if os.environ.get("QAOS_FIRM_HUB_DOCKER") != "1":
+        return "set QAOS_FIRM_HUB_DOCKER=1 to run (it builds images and needs network access)"
+    docker = shutil.which("docker")
+    if docker is None:
+        return "the docker program is not on PATH"
+    try:
+        answered = subprocess.run(
+            [docker, "info"], capture_output=True, timeout=60, check=False
+        ).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return "the docker daemon does not answer"
+    return None if answered == 0 else "the docker daemon does not answer (`docker info` failed)"
+
+
+def test_the_hub_server_image_builds_from_the_rendered_project(tmp_path: Path) -> None:
+    """`server/Dockerfile` builds from the hub's root, on a platform image from this checkout."""
+    problem = _docker_problem()
+    if problem:
+        pytest.skip(problem)
+    project = _render(tmp_path)
+    checkout = Path(__file__).resolve().parents[2]
+    platform_tag = "quant-agent-os:hub-image-test"
+    hub_tag = "quant-hub-image-test:1"
+    try:
+        platform = subprocess.run(
+            ["docker", "build", "-f", "deploy/Dockerfile", "-t", platform_tag, "."],
+            cwd=checkout,
+            capture_output=True,
+            text=True,
+            timeout=1800,
+            check=False,
+        )
+        assert platform.returncode == 0, platform.stdout[-2000:] + platform.stderr[-4000:]
+        built = subprocess.run(
+            [
+                "docker",
+                "build",
+                "-f",
+                "server/Dockerfile",
+                "--build-arg",
+                f"PLATFORM_IMAGE={platform_tag}",
+                "-t",
+                hub_tag,
+                ".",
+            ],
+            cwd=project,
+            capture_output=True,
+            text=True,
+            timeout=1800,
+            check=False,
+        )
+        assert built.returncode == 0, built.stdout[-2000:] + built.stderr[-4000:]
+    finally:
+        subprocess.run(
+            ["docker", "rmi", "-f", hub_tag, platform_tag], capture_output=True, check=False
+        )

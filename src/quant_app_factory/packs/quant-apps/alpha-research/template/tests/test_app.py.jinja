@@ -17,7 +17,11 @@ from quant_toolbox.quality import Subject, run_checks
 from typer.testing import CliRunner
 
 from {{ package_name }}.cli import app
-from {{ package_name }}.data import Panel, aligned, open_panel
+from {{ package_name }}.data import (
+    Panel,
+    aligned,
+    open_panel,
+)
 from {{ package_name }}.firm.signals import SIGNALS
 from {{ package_name }}.signals import look_ahead_bars
 

@@ -14,8 +14,14 @@ from quant_toolbox.quality import frame as qf
 
 from {{ package_name }} import store
 from {{ package_name }}.config import Config
-from {{ package_name }}.pipeline import check_source, explore_source, fix_source
-from {{ package_name }}.reports import write_check_report
+from {{ package_name }}.pipeline import (
+    check_source,
+    explore_source,
+    fix_source,
+)
+from {{ package_name }}.reports import (
+    write_check_report,
+)
 from {{ package_name }}.rules import init_rules
 from {{ package_name }}.sample import sample_rows
 from {{ package_name }}.sources import frame_of
