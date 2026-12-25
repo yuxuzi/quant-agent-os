@@ -1,0 +1,46 @@
+"""The hub's one reader of the warehouse: a SQL query to a returns table.
+
+The reading goes through Quant Toolbox. The URL comes from the environment variable
+`{{ hub_prefix | upper }}_WAREHOUSE_URL`, never from a file. The driver is the firm's own
+install; the tests use SQLite, which needs no driver.
+"""
+
+from __future__ import annotations
+
+import os
+
+import pandas as pd
+from quant_toolbox.data import sql
+
+URL_VARIABLE = "{{ hub_prefix | upper }}_WAREHOUSE_URL"
+
+
+class WarehouseError(ValueError):
+    """Raised when the warehouse is not configured to be read."""
+
+
+def warehouse_url() -> str:
+    """Return the warehouse URL from the environment; raise `WarehouseError` if it is not set."""
+    url = os.environ.get(URL_VARIABLE, "").strip()
+    if not url:
+        raise WarehouseError(
+            f"Set {URL_VARIABLE} to the warehouse URL (see .env.example). It is read from the "
+            "environment and is never written to a file."
+        )
+    return url
+
+
+def read_returns(query: str, *, url: str | None = None) -> pd.DataFrame:
+    """Run ``query``, which selects ``date``, ``asset``, and ``ret``; return the returns wide.
+
+    The result has one row per date (the index) and one column per asset, as floats.
+    ``url`` defaults to the environment's warehouse URL.
+    """
+    engine = sql.connect(url if url is not None else warehouse_url())
+    try:
+        rows = sql.fetch_rows(engine, query)
+    finally:
+        engine.dispose()
+    wide = sql.pivot_long(rows, index="date", column="asset", value="ret")
+    frame = pd.DataFrame(list(wide.rows), columns=list(wide.columns))
+    return frame.set_index("date").astype(float)

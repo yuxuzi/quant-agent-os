@@ -156,7 +156,8 @@ def test_the_file_stays_private_and_is_replaced_not_rewritten(tmp_path: Path) ->
     revoke_key(path, _key_id(key), "gone")
 
     assert path.stat().st_ino != inode_before
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows has no POSIX file modes
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert not [item for item in tmp_path.iterdir() if item.name.endswith(".tmp")]
 
 
@@ -195,7 +196,8 @@ def test_the_audit_log_gets_one_line_per_new_key_and_revocation(tmp_path: Path) 
     assert all(isinstance(line["time"], str) for line in lines)
     text = (tmp_path / AUDIT_FILE).read_text("utf-8")
     assert alice not in text and hash_key(alice) not in text
-    assert stat.S_IMODE((tmp_path / AUDIT_FILE).stat().st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE((tmp_path / AUDIT_FILE).stat().st_mode) == 0o600
 
 
 def test_a_new_entry_records_when_it_was_created(tmp_path: Path) -> None:

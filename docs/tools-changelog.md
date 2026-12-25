@@ -32,6 +32,13 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.2.0
+
+Every served tool takes 1.2.0 in lockstep with the release
+([decision 0039](decisions/0039-tool-versions-follow-the-release.md)). No schema changes: no tool is new, removed, or
+renamed, and no input or output changes. The strategy store's tools serve the store as before; a store whose builders
+read series gives them only to the strategies that read them.
+
 ## 1.1.2
 
 Every served tool takes 1.1.2 in lockstep with the release

@@ -1,0 +1,55 @@
+"""The warehouse reader, offline: a SQLite file stands in for the firm's warehouse."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from {{ hub_prefix }}.core.warehouse import (
+    URL_VARIABLE,
+    WarehouseError,
+    read_returns,
+    warehouse_url,
+)
+
+QUERY = "SELECT date, asset, ret FROM returns ORDER BY date, asset"
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> str:
+    path = tmp_path / "warehouse.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE returns (date TEXT, asset TEXT, ret REAL)")
+        connection.executemany(
+            "INSERT INTO returns VALUES (?, ?, ?)",
+            [
+                ("2026-01-02", "A", 0.01),
+                ("2026-01-02", "B", -0.02),
+                ("2026-01-05", "A", 0.03),
+                ("2026-01-05", "B", 0.00),
+            ],
+        )
+    return f"sqlite:///{path}"
+
+
+def test_the_returns_come_back_wide_by_date(database: str) -> None:
+    frame = read_returns(QUERY, url=database)
+
+    assert list(frame.columns) == ["A", "B"]
+    assert frame.loc["2026-01-05", "A"] == pytest.approx(0.03)
+    assert frame.loc["2026-01-02", "B"] == pytest.approx(-0.02)
+
+
+def test_the_url_comes_from_the_environment(database: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(URL_VARIABLE, database)
+
+    assert read_returns(QUERY).shape == (2, 2)
+
+
+def test_a_missing_url_is_refused_with_the_variable_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(URL_VARIABLE, raising=False)
+
+    with pytest.raises(WarehouseError, match=URL_VARIABLE):
+        warehouse_url()

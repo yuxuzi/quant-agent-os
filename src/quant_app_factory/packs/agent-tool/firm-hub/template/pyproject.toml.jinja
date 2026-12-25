@@ -1,0 +1,65 @@
+[project]
+name = "{{ project_name }}"
+version = "0.1.0"
+description = "{{ description }}"
+requires-python = ">={{ python_version }}"
+license = "{{ license }}"
+authors = [{ name = "{{ author }}", email = "{{ email }}" }]
+# The hub imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
+dependencies = ["quant-agent-os[analytics,sql]"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+# The hub's code is one package, `{{ hub_prefix }}`, at the root. Its server is the only other project: a
+# workspace member in `server/`, deployed on its own. Plain `uv sync` installs both into one environment
+# and writes one lock file, uv.lock, here (the server is in the dev group below).
+[tool.uv.build-backend]
+module-name = "{{ hub_prefix }}"
+module-root = ""
+
+[tool.uv.workspace]
+members = ["server"]
+
+# The platform, for the hub and every member: this is the only pin. Quant Toolbox comes with it, at the
+# version the platform pins.
+[tool.uv.sources]
+{%- if quant_agent_os_source.startswith('git+') %}
+{%- set pin = quant_agent_os_source[4:].rpartition('@') %}
+{%- if pin[1] and '/' not in pin[2] %}
+quant-agent-os = { git = "{{ pin[0] }}", rev = "{{ pin[2] }}" }
+{%- else %}
+quant-agent-os = { git = "{{ quant_agent_os_source[4:] }}" }
+{%- endif %}
+{%- else %}
+quant-agent-os = { path = "{{ quant_agent_os_source }}", editable = true }
+{%- endif %}
+{{ hub_prefix }}-server = { workspace = true }
+
+[dependency-groups]
+dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6", "{{ hub_prefix }}-server"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["{{ hub_prefix }}", "{{ hub_prefix }}_server"]
+
+# `uv run mypy` checks the hub's package and the server's, strictly, and nothing else.
+[tool.mypy]
+files = ["{{ hub_prefix }}", "server/{{ hub_prefix }}_server"]
+strict = true
+
+# The toolbox and pandas ship no stubs here; their types are taken as given.
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*"]
+ignore_missing_imports = true
+
+# The hub's tests and the server's run from here. Each folder's tests are imported by path.
+[tool.pytest.ini_options]
+testpaths = ["tests", "server/tests"]
+addopts = ["--import-mode=importlib"]

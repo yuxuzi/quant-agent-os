@@ -6,6 +6,38 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+### Added
+
+- **`testing.assert_parity`, `testing.parity_report`, `testing.Tolerance`, `testing.Parity`, `testing.StageParity`,
+  and `testing.assert_same_events`:** a rebuild compared with a reference run stage by stage. Each stage is compared by
+  `abs(result - reference) <= atol + rtol * abs(reference)` (defaults 1e-12 each), with its own `Tolerance` and
+  missing-value policy when it needs one. A failure names the first differing stage, row, and column with both values,
+  the largest absolute and relative gaps, the neighbouring rows, and any constant scale, sign, lag, or offset that
+  explains it (the causes `quality.frame.compare` names). Events compare as multisets (findings BA-44, BA-101).
+  They live in `quality`, beside the causes they use, which exports them too.
+
+- **`research.zscore_by_group`** standardises each bar's signal within its group (such as an asset class), as
+  `zscore` does across all assets (finding BA-114 of the second Brackwater round).
+- **`quant_toolbox.signals`: signal building blocks (new subpackage, layer 3)**, numpy only, each with its convention
+  and NaN handling stated and known-answer tests: `ewm_kernel` and `ewm_mean` (a finite window of `length` rows with
+  an e-folding length in bars); `crossover_signal` (the fast minus the slow mean of a cumulative log-return level, in
+  analytic standard errors, not a crossover on raw prices); `ewm_zscore` (statistics up to and including the bar);
+  `bounded_response` (odd, peaks at 1 at sqrt(2), clipped); `stochastic` (position in the trailing range);
+  `hysteresis` (entry and exit bands); `hold_state` (long, short, or flat with a minimum hold and a block on entries);
+  `drift_weights` (one bar of buy-and-hold drift).
+- **`risk` sizing and caps**: `inverse_vol_weights`; `vol_target_scale` (a scale per bar, with the estimator lag stated
+  apart from any trading lag); `ex_ante_vol` and `cap_ex_ante_vol`; `historical_var`; `cap_var` and
+  `cap_var_by_group`, which scale down only.
+- **`risk` option payoffs**: `OptionLeg` (right, strike, expiry, signed quantity, multiplier), `option_payoff` at
+  expiry, and `leg_coverage` (the signed notional a leg protects while in the money).
+- **Reading a firm's Oracle database** (findings BA-74, BA-76, BA-77 of the second Brackwater round, whose data
+  lives in Oracle): `data.sql.connect(..., session_sql=[...])` runs statements on every new connection (Oracle's
+  `ALTER SESSION SET CURRENT_SCHEMA` and `NLS_DATE_FORMAT`, PostgreSQL's `search_path`);
+  `data.sql.read_sql_datasets(path)` reads `[datasets.ID]` tables of a TOML file into `SqlDataset`s, refusing an
+  unknown key; and `pivot_long`'s refusal of a repeated pair names the result rows that repeat it.
+
 ## [1.1.2] - 2026-12-23
 
 ### Added

@@ -1,0 +1,33 @@
+"""Walk each strategy of the store forward over one returns table.
+
+The table can come from the warehouse, through the core.
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+from quant_strategies import Store, StrategyResult, walk_forward
+
+from {{ hub_prefix }}.core.warehouse import read_returns
+from {{ hub_prefix }}.strategies.store import STORE
+
+
+def walk_store(store: Store, returns: pd.DataFrame) -> dict[str, StrategyResult]:
+    """Walk every strategy of ``store`` forward over ``returns``.
+
+    ``returns`` has one row per bar and one column per asset. The result is keyed by
+    strategy name. Each walk follows the protocol: the rule sees the history up to each
+    bar, and its weights are traded after the lag the protocol sets.
+    """
+    dates = list(returns.index)
+    assets = [str(column) for column in returns.columns]
+    values = returns.to_numpy(dtype=float)
+    return {
+        strategy.name: walk_forward(strategy, values, dates=dates, assets=assets)
+        for strategy in store.strategies
+    }
+
+
+def walk_query(query: str, *, store: Store = STORE) -> dict[str, StrategyResult]:
+    """Read the returns with ``query`` from the warehouse, then walk ``store`` over them."""
+    return walk_store(store, read_returns(query))

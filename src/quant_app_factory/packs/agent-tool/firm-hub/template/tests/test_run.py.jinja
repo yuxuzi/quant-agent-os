@@ -1,0 +1,25 @@
+"""The simulation walks every strategy of the store, over returns it is given, offline."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from {{ hub_prefix }}.sim.run import walk_store
+from {{ hub_prefix }}.strategies.store import STORE
+
+
+def test_every_strategy_of_the_store_is_walked_over_the_returns() -> None:
+    rng = np.random.default_rng(20261224)
+    returns = pd.DataFrame(
+        rng.normal(0.0005, 0.01, size=(120, 4)),
+        index=pd.bdate_range("2026-01-01", periods=120).strftime("%Y-%m-%d"),
+        columns=["A", "B", "C", "D"],
+    )
+
+    results = walk_store(STORE, returns)
+
+    assert set(results) == set(STORE.names)
+    for name, result in results.items():
+        assert result.name == name
+        assert result.spec_hash

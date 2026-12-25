@@ -83,6 +83,37 @@ A quant-lab project has bias tests (no look-ahead, a real trade lag, costs that 
 read-only, with a `check-connection` command), and `agent-tools`. A spec can name a connection saved in
 `factory.toml` (`connection = "research-pg"`).
 
+## Start a firm's hub
+
+One command creates a firm's quant hub: one repository, one package for its code, one lock file, and the server as
+the only separate project (it is deployed on its own, with its own image).
+
+```bash
+uv run qaos app new agent-tool/firm-hub quant-hub --defaults   # the hub's prefix defaults to the project's initials, qh
+```
+
+The hub's code is one package, `<prefix>`, and the root `pyproject.toml` holds the one quant-agent-os pin:
+
+| Path | Package | What it holds |
+| --- | --- | --- |
+| `<prefix>/core/` | `<prefix>.core` | shared code: the warehouse reader (`warehouse.read_returns`, through Quant Toolbox), with its URL from `<PREFIX>_WAREHOUSE_URL` |
+| `<prefix>/strategies/` | `<prefix>.strategies` | the strategy store (`store.py`) and one example family, `example/`, with its contract test |
+| `<prefix>/sim/` | `<prefix>.sim` | `run.walk_store` walks each strategy forward over a returns table, and `run.walk_query` reads one from the warehouse |
+| `server/` | `<prefix>_server` | the one server, serving the store through `strategy_store`; its own project, and its Dockerfile builds from the hub's root |
+
+The import rule is in `AGENTS.md`: `<prefix>.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and
+the standard library; a strategies family imports the core and no other family; nothing imports the simulation
+(outside it) or the server. One test, `tests/test_import_rules.py`, checks all of it. To add a data or report
+project, put its code under `<prefix>/` (preferred), or generate a project with `qaos app new`, add it to the
+workspace `members`, and delete its own quant-agent-os source line, since the root's is the only pin.
+`config/portfolios/` holds portfolio specifications, and `.env.example` names the warehouse URL variable; a URL is
+never written to a file. The tests run offline on SQLite.
+
+The hub's lifecycle is `uv sync` (it installs the hub, the server, and the dev tools), `uv run ruff check .`,
+`uv run ruff format --check .`, `uv run mypy`, and `uv run pytest`, from the root. It is the firm's code from its
+first commit, as every generated project is ([decision 0044](../decisions/0044-what-a-firm-owns.md)). The profile is
+experimental.
+
 ## A data-quality project and a strategy store
 
 Two packs make one project each, beside the stage applications. Both are experimental and pin the Quant Toolbox
@@ -122,7 +153,7 @@ from [Quant Toolbox](quant-toolbox.md), the library Quant Analytics uses too
 
 ```toml
 [tool.uv.sources]
-quant-toolbox = { git = "https://github.com/yuxuzi/quant-agent-os", rev = "v1.1.2", subdirectory = "packages/quant-toolbox" }
+quant-toolbox = { git = "https://github.com/yuxuzi/quant-agent-os", rev = "v1.2.0", subdirectory = "packages/quant-toolbox" }
 ```
 
 So its numbers change only when you move that tag. To take a later fix to a formula or a report, edit `rev`,
@@ -168,7 +199,7 @@ installing from its own mirror, or testing a candidate, passes `--source` (the s
 
 ```bash
 uv run qaos app new performance-report my-report --defaults --source ../quant-agent-os
-uv run qaos app new performance-report my-report --defaults --source git+https://mirror.example.com/fund/quant-agent-os@v1.1.2
+uv run qaos app new performance-report my-report --defaults --source git+https://mirror.example.com/fund/quant-agent-os@v1.2.0
 ```
 
 A template that installs no quant-agent-os refuses `--source`, rather than ignoring it.

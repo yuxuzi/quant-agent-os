@@ -141,7 +141,7 @@ def test_a_missing_column_names_the_ones_there_are(engine: Any) -> None:
 def test_a_pivot_refuses_a_call_and_a_distribution_on_one_day(engine: Any) -> None:
     rows = fetch_rows(engine, "SELECT day, fund, amount FROM flows")
 
-    with pytest.raises(SqlError, match=r"\(2024-03-29, FUND_I\) x2"):
+    with pytest.raises(SqlError, match=r"\(2024-03-29, FUND_I\) at rows 2, 3"):
         pivot_long(rows, "day", "fund", "amount")
 
 
@@ -281,3 +281,61 @@ def test_index_name_renames_the_index_column_of_any_shape() -> None:
         shape_rows(SqlDataset("a", "SELECT 1", shape="table", index_name="d"), rows).columns[0]
         == "d"
     )
+
+
+def test_session_sql_runs_on_every_connection(warehouse: Path) -> None:
+    """BA-76: the session state a database keeps per connection is set before any query."""
+    engine = sql.connect(f"sqlite:///{warehouse}", session_sql=["PRAGMA cache_size = -1234"])
+    for _ in range(2):
+        engine.dispose()
+        assert fetch_rows(engine, "PRAGMA cache_size").rows == ((-1234,),)
+    engine.dispose()
+
+
+def test_session_sql_takes_one_statement_as_text(warehouse: Path) -> None:
+    engine = sql.connect(f"sqlite:///{warehouse}", session_sql="PRAGMA cache_size = -77")
+    assert fetch_rows(engine, "PRAGMA cache_size").rows == ((-77,),)
+    engine.dispose()
+
+
+def test_read_sql_datasets_reads_each_table_by_id(tmp_path: Path) -> None:
+    """BA-77: SqlDataset declarations live in a TOML file, not in code."""
+    path = tmp_path / "datasets.toml"
+    path.write_text(
+        """
+[datasets.prices]
+sql = \"\"\"
+SELECT PRICE_DATE, INSTRUMENT_ID, PX_CLOSE FROM BW_MKT_PRICES WHERE PRICE_DATE <= :run_date
+\"\"\"
+params = { run_date = 2026-12-22 }
+index = "price_date"
+column = "instrument_id"
+value = "px_close"
+
+[datasets.instruments]
+sql = "SELECT * FROM BW_MKT_INSTRUMENTS"
+shape = "table"
+"""
+    )
+    datasets = sql.read_sql_datasets(path)
+    assert sorted(datasets) == ["instruments", "prices"]
+    prices = datasets["prices"]
+    assert prices.id == "prices" and prices.value == "px_close"
+    assert str(prices.params["run_date"]) == "2026-12-22"
+    assert datasets["instruments"].shape == "table"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("[datasets.a]\nsql = 'SELECT 1'\nshap = 'wide'\n", "unknown keys shap"),
+        ("[datasets.a]\nshape = 'wide'\n", "has no sql"),
+        ("[other]\nx = 1\n", r"no \[datasets.ID\]"),
+        ("[datasets.a\n", "cannot read"),
+    ],
+)
+def test_read_sql_datasets_refuses_a_bad_file(tmp_path: Path, text: str, message: str) -> None:
+    path = tmp_path / "datasets.toml"
+    path.write_text(text)
+    with pytest.raises(SqlError, match=message):
+        sql.read_sql_datasets(path)

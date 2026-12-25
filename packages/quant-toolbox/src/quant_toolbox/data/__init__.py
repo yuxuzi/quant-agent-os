@@ -99,6 +99,7 @@ from quant_toolbox.data.sql import (
     SqlError,
     fetch_rows,
     pivot_long,
+    read_sql_datasets,
     rows_to_csv,
     shape_rows,
 )
@@ -158,6 +159,7 @@ __all__ = [
     "pivot_long",
     "random_walk_panel",
     "read_meta",
+    "read_sql_datasets",
     "read_toml",
     "return_notes",
     "rows_to_csv",

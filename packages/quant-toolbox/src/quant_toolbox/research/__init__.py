@@ -6,7 +6,7 @@ describes what a backtest of the same signal can earn. A delisted asset earns
 ``delisting_return`` (`DELISTING_RETURN`, -30%) once in both.
 
 - Signals: 12-1 momentum and reversal, and cross-sectional hygiene (`zscore`, `winsorize`,
-  `demean_by_group`, `neutralize`), each per bar, so none looks ahead.
+  `demean_by_group`, `zscore_by_group`, `neutralize`), each per bar, so none looks ahead.
 - Evaluation: information coefficients and their HAC t-statistics, IC decay and IR, quantile
   returns and spreads, and signal autocorrelation.
 - Portfolios and backtests: dollar-neutral, beta-neutral, long-only, and long-short quantile
@@ -42,7 +42,13 @@ from quant_toolbox.research._evaluation import (
 )
 from quant_toolbox.research._signals import look_ahead_bars, momentum, reversal
 from quant_toolbox.research._stats import MIN_PAIRS, information_coefficient, ranks
-from quant_toolbox.research._transforms import demean_by_group, neutralize, winsorize, zscore
+from quant_toolbox.research._transforms import (
+    demean_by_group,
+    neutralize,
+    winsorize,
+    zscore,
+    zscore_by_group,
+)
 from quant_toolbox.research._universe import has_history, screen, top_n_universe
 from quant_toolbox.research._weights import (
     beta_neutral_weights,
@@ -99,4 +105,5 @@ __all__ = [
     "walk_forward_splits",
     "winsorize",
     "zscore",
+    "zscore_by_group",
 ]

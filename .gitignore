@@ -93,6 +93,7 @@ docs/_build/
 .env
 .env.*
 !.env.example
+!.env.example.jinja
 
 # Claude Code worktrees
 .claude/worktrees/
@@ -104,3 +105,4 @@ docs/[Bb]usiness_[Pp]lan.md
 website/node_modules/
 website/dist/
 website/.vite/
+qualify-manifest.json

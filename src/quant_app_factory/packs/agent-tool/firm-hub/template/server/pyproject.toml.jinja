@@ -1,0 +1,23 @@
+[project]
+name = "{{ hub_prefix }}-server"
+version = "0.1.0"
+description = "The hub's one server: the strategy store, served to AI clients under the platform's controls."
+requires-python = ">={{ python_version }}"
+license = "{{ license }}"
+authors = [{ name = "{{ author }}", email = "{{ email }}" }]
+# The hub is the root project. The platform's pin is the root's: uv applies it to every member.
+dependencies = ["{{ project_name }}", "quant-agent-os[analytics,server]"]
+
+[project.scripts]
+{{ hub_prefix }}-server = "{{ hub_prefix }}_server.server:main"
+
+[tool.uv.sources]
+{{ project_name }} = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "{{ hub_prefix }}_server"
+module-root = ""

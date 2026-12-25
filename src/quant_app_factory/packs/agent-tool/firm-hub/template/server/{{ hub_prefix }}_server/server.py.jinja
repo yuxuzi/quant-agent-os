@@ -1,0 +1,53 @@
+"""The hub's server: the strategy store, served as the apps listed here.
+
+Registration is explicit (decisions 0020 and 0044): this file names every app the hub
+serves, and nothing is discovered or loaded from a setting. Run it with
+``uv run {{ hub_prefix }}-server``. Keys, the run store, the permission policy, and the
+access file come from the usual settings. ``FIRM_HOST`` sets the address it listens on
+(loopback by default), and ``FIRM_DATA`` the folder of the hub's dataset files, one
+``<id>.csv`` each.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+from quant_agent_os.api.server import DEFAULT_HOST
+from quant_agent_os.data import DatasetStore, DirectoryDatasetStore
+from quant_agent_os.registration import FirmApp
+from quant_platform import serve_apps
+from quant_strategies import strategy_store
+
+from {{ hub_prefix }}.strategies.store import STORE
+
+# Every app the hub serves. Keep the list short and reviewed: it is the server's whole surface.
+APPS: list[FirmApp] = [strategy_store(STORE, name="strategies")]
+
+# One good call for each tool of each app, which the tests make and check.
+EXAMPLES: dict[str, dict[str, dict[str, Any]]] = {
+    "strategies": {
+        "list_strategies": {},
+        "strategy_weights": {"strategy": "example", "returns": {"dataset": "returns"}},
+        "strategy_backtest": {
+            "strategy": "example",
+            "returns": {"dataset": "returns"},
+            "rebalance": "M",
+        },
+    },
+}
+
+# The hub's datasets: one ``<id>.csv`` file per dataset in a folder. The example data is fictional.
+DATASETS: DatasetStore = DirectoryDatasetStore(
+    Path(os.environ.get("FIRM_DATA", Path(__file__).resolve().parents[1] / "data"))
+)
+
+
+def main() -> None:
+    """Serve the apps until interrupted."""
+    serve_apps(APPS, datasets=DATASETS, host=os.environ.get("FIRM_HOST", DEFAULT_HOST))
+
+
+if __name__ == "__main__":
+    main()

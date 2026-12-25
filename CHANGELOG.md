@@ -6,13 +6,78 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+### For firms
+
+1.2.0 adds what the second Brackwater round needed: its data in Oracle, and three more strategy families (a multi-speed
+trend book, a positioning commodity trend in tiers, and hedged equity books replayed from holdings). It only adds; no
+result changes. Before you upgrade from 1.1.2:
+
+- **Your hub can be generated:** `qaos app new agent-tool/firm-hub NAME` creates a firm's whole hub: one package
+  (`core`, `strategies`, `sim`) plus its server as the only other project, with the import rule as one test. Plain
+  `uv sync` installs it all, and there is one quant-agent-os pin. An existing hub keeps working as it is.
+- **`examples/firm-tools` is gone.** If you copied it, nothing changes for you; new firms generate `agent-tool/firm-server`
+  or `agent-tool/firm-hub` instead.
+- **Reading Oracle:** `quant_toolbox.data.sql.connect(url, session_sql=[...])` sets the session (schema, NLS formats) on
+  every connection, and `read_sql_datasets` reads your `[datasets.ID]` TOML. A repeated pair now names its rows.
+- **Strategies with non-price inputs:** give the inputs to `Store(..., series=...)` and declare the builder with a
+  `BuilderInput` parameter; the contract test then perturbs the inputs too. Only strategies whose builder reads series are
+  held to their rows; families on different calendars use a store each. Add `store=STORE` to your own `walk_forward`
+  calls so a simulation cannot run settings the store does not serve (`UnregisteredStrategyError`).
+- **New Quant Toolbox names** (`quant_toolbox.signals`, the risk caps, option payoffs, `research.zscore_by_group`) can
+  replace firm code; nothing existing changed.
+- **Parity:** replace your own stage-by-stage comparison with `quant_toolbox.testing.assert_parity`; a failure now
+  says where the first difference is and whether it is a scale, sign, lag, or offset.
+- **Keys:** `qaos keys list` and `qaos keys revoke ID --reason TEXT` replace hand edits of the keys file.
+- **Templates:** agent-tool 2.1.0 (new `firm-hub` profile), quant-apps 3.0.3, quant-baseline 5.0.2, quant-data 1.0.3,
+  and quant-strategies 2.0.2 install 1.2.0 by default.
+
 ### Added
 
+- **Parity diagnostics for a firm moving a model:** `quant_toolbox.testing.assert_parity(stages, reference)` compares
+  a rebuild with the legacy model's saved run stage by stage (signal, target, weights, P&L), with a relative tolerance
+  by default and a `Tolerance` per stage when one needs its own. When a stage differs it names the first differing row
+  and column with both values, the largest absolute and relative gaps, the rows around it, and what the difference
+  looks like (a constant scale, a sign flip, a lag of one row, an offset), as `qf.compare` diagnoses it.
+  `parity_report` gives the same without raising, and `assert_same_events` compares trades as sets (findings BA-44 and
+  BA-101; the adoption review's request for diagnostic parity).
+- **`scripts/qualify_release.py`:** before a tag, installs the release in a clean home and uv cache as a firm does,
+  generates every built-in profile (the firm hub included) and the bundled library with `qaos app new --defaults`,
+  runs each project's own checks untouched, checks that every quant-agent-os pin names the release, and writes a
+  manifest (version, Python, OS, packs, pins, lock hashes, times). The first Brackwater round's BA-01, a released pack
+  whose project failed its own checks, is what it catches. Opt-in: it needs the network.
 - **`qaos keys list` and `qaos keys revoke ID --reason TEXT`** (BA-59). List shows each key's id (the first 12
   characters of its hash), status, principal, scopes, groups, expiry, and creation time; disabled keys need `--all`,
   and key material is never shown. Revoke disables one key, keeps its entry, and records when and why; a running
   server stops accepting it at its next request. Each new key and each revocation appends a line to
   `api-keys.audit.jsonl` beside the keys file. New entries record `created`; older ones list as "unknown".
+- **Quant Toolbox signal building blocks, for the trend, carry, positioning, and hedged-equity families**: a new
+  `quant_toolbox.signals` subpackage (exponential means and kernels, a crossover signal in analytic standard errors,
+  an exponentially weighted z-score, a bounded response, stochastic ranges, hysteresis bands, a hold state machine with
+  a minimum hold, and one bar of drift); in `quant_toolbox.risk`, inverse-volatility weights, volatility-target scales,
+  ex-ante volatility caps, historical VaR with caps (also per group), and option payoffs. Each is numpy only and states
+  its convention and its NaN handling. See `packages/quant-toolbox/CHANGELOG.md`.
+- **Strategy builders may read named series (BA-30)**: a builder whose one parameter is annotated `BuilderInput`
+  receives the prices, the dates, the assets, and the store's `series` (named panels aligned to the price rows, such as
+  a cash rate), and a rule reads them through `history.series`. Builders that take the prices alone are unchanged. The
+  contract moves the series after each cut, so a look-ahead through one is refused.
+- **A simulation cannot run settings its store does not serve (BA-58)**: `Store.check(strategy)` raises
+  `UnregisteredStrategyError` when the store holds the strategy's name with another version or other parameters,
+  naming each difference, and `walk_forward(..., store=STORE)` checks first. Nothing changes unless a store is passed.
+  Firms that walk strategies themselves add `store=STORE`.
+- **A store's series bind only the strategies that read them (BA-110)**: a strategy whose builder takes the prices
+  alone runs on returns of any length in a store that holds series; families on different calendars use a store each.
+- **`quant_toolbox.research.zscore_by_group`**: a z-score within each group in a bar, such as an asset class (BA-114).
+- **`qaos app new agent-tool/firm-hub <name>`** generates a firm's quant hub as one package (`<prefix>.core` reads the
+  warehouse, `<prefix>.strategies` holds the strategy store with one example family, `<prefix>.sim` is a simulation)
+  and the server as the only other project, a workspace member. It has one lock file, one quant-agent-os pin, plain
+  `uv sync` (no `--all-packages`), one import-rule test, and a Dockerfile for the server (agent-tool 2.1.0).
+- **Reading a firm's Oracle database** (findings BA-74, BA-76, BA-77 of the second Brackwater round, whose data
+  lives in Oracle): `data.sql.connect(..., session_sql=[...])` runs statements on every new connection (Oracle's
+  `ALTER SESSION SET CURRENT_SCHEMA` and `NLS_DATE_FORMAT`, PostgreSQL's `search_path`);
+  `data.sql.read_sql_datasets(path)` reads `[datasets.ID]` tables of a TOML file into `SqlDataset`s, refusing an
+  unknown key; and `pivot_long`'s refusal of a repeated pair names the result rows that repeat it.
 
 ### Removed
 

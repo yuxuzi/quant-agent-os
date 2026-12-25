@@ -146,7 +146,7 @@ def test_a_call_and_a_distribution_on_one_day_are_refused_not_netted(
 ) -> None:
     store = SqlDatasetStore(sources, declared(lake))
 
-    with pytest.raises(SqlError, match=r"Dataset 'flows'.*\(2024-02-29, I\) x2"):
+    with pytest.raises(SqlError, match=r"Dataset 'flows'.*\(2024-02-29, I\) at rows \d+, \d+"):
         store.get("flows")
     assert store.get("flows-gross").column("I")[1] == pytest.approx(80.33)
 

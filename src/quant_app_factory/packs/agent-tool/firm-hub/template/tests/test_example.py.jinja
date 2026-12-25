@@ -1,0 +1,26 @@
+"""The example rule, with one known answer: the assets with a positive trend share the book."""
+
+from types import SimpleNamespace
+
+import numpy as np
+
+from {{ hub_prefix }}.strategies.example.rule import LOOKBACK, positive_trend
+
+
+def test_the_positive_assets_share_the_book_equally() -> None:
+    bars = np.zeros((LOOKBACK, 3))
+    bars[:, 0] = 0.01  # rising
+    bars[:, 1] = -0.01  # falling
+    bars[:, 2] = np.nan  # missing: not chosen
+
+    weights = positive_trend(SimpleNamespace(returns=bars))  # type: ignore[arg-type]
+
+    assert weights.tolist() == [1.0, 0.0, 0.0]
+
+
+def test_no_positive_asset_means_no_weight() -> None:
+    bars = np.full((LOOKBACK, 2), -0.001)
+
+    weights = positive_trend(SimpleNamespace(returns=bars))  # type: ignore[arg-type]
+
+    assert weights.tolist() == [0.0, 0.0]
