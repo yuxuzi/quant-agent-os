@@ -22,6 +22,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   `cap_var_by_group`, which scale down only.
 - **`risk` option payoffs**: `OptionLeg` (right, strike, expiry, signed quantity, multiplier), `option_payoff` at
   expiry, and `leg_coverage` (the signed notional a leg protects while in the money).
+- **Reading a firm's Oracle database** (findings BA-74, BA-76, BA-77 of the second Brackwater round, whose data
+  lives in Oracle): `data.sql.connect(..., session_sql=[...])` runs statements on every new connection (Oracle's
+  `ALTER SESSION SET CURRENT_SCHEMA` and `NLS_DATE_FORMAT`, PostgreSQL's `search_path`);
+  `data.sql.read_sql_datasets(path)` reads `[datasets.ID]` tables of a TOML file into `SqlDataset`s, refusing an
+  unknown key; and `pivot_long`'s refusal of a repeated pair names the result rows that repeat it.
 
 ## [1.1.2] - 2026-12-23
 

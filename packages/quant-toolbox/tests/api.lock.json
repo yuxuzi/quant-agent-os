@@ -90,6 +90,7 @@
     "pivot_long": "def(rows: 'Rows', index: 'str', column: 'str', value: 'str', *, duplicates: 'Duplicates' = 'error', fill: 'float | None' = None, index_values: 'Sequence[object] | None' = None) -> 'Rows'",
     "random_walk_panel": "def(n_bars: 'int' = 750, n_assets: 'int' = 30, *, seed: 'int' = 7, signal_strength: 'float' = 0.0, volatility: 'float' = 0.01, delay: 'int' = 0) -> 'tuple[FloatArray, FloatArray]'",
     "read_meta": "def(path: 'Path') -> 'dict[str, Any]'",
+    "read_sql_datasets": "def(path: 'str | Path') -> 'dict[str, SqlDataset]'",
     "read_toml": "def(path: 'Path', error: 'type[ValueError]' = <class 'quant_toolbox.data._config.ConfigError'>) -> 'dict[str, Any]'",
     "return_notes": "def(table: 'Table', outlier: 'float' = 0.5, *, calendar: 'object' = None) -> 'list[str]'",
     "rows_to_csv": "def(rows: 'Rows') -> 'str'",
@@ -116,9 +117,10 @@
     "validate": "def(table_name: 'str', columns: 'Mapping[str, Sequence[Any]]') -> 'list[str]'"
   },
   "quant_toolbox.data.sql": {
-    "connect": "def(url: 'str | URL', *, credential: 'Credential | None' = None, read_only: 'bool' = True, **engine_kwargs: 'Any') -> 'Engine'",
+    "connect": "def(url: 'str | URL', *, credential: 'Credential | None' = None, read_only: 'bool' = True, session_sql: 'Sequence[str]' = (), **engine_kwargs: 'Any') -> 'Engine'",
     "fetch_rows": "def(engine: 'Engine', sql: 'str', params: 'Mapping[str, object] | None' = None) -> 'Rows'",
     "pivot_long": "def(rows: 'Rows', index: 'str', column: 'str', value: 'str', *, duplicates: 'Duplicates' = 'error', fill: 'float | None' = None, index_values: 'Sequence[object] | None' = None) -> 'Rows'",
+    "read_sql_datasets": "def(path: 'str | Path') -> 'dict[str, SqlDataset]'",
     "rows_to_csv": "def(rows: 'Rows') -> 'str'",
     "shape_rows": "def(dataset: 'SqlDataset', rows: 'Rows', calendar: 'Rows | None' = None) -> 'Rows'"
   },

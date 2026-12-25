@@ -26,11 +26,13 @@ import csv
 import io
 import math
 import re
+import tomllib
 import warnings
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime, time
 from decimal import Decimal
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -127,6 +129,39 @@ class SqlDataset:
         return {name: value for name, value in self.params.items() if name in wanted}
 
 
+def read_sql_datasets(path: str | Path) -> dict[str, SqlDataset]:
+    """Read the `SqlDataset` declarations of a TOML file, by id.
+
+    Each ``[datasets.ID]`` table is one dataset, its keys `SqlDataset`'s fields (``sql`` as a
+    multi-line string, ``params`` as a table; a TOML date binds as a date). The id is the table's
+    name. An unknown key, a missing ``sql``, or a file with no ``[datasets]`` raises `SqlError`
+    naming the file and the dataset, so a typo is not a silently ignored setting.
+    """
+    source = Path(path)
+    try:
+        document = tomllib.loads(source.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise SqlError(f"{source}: cannot read the dataset file ({error}).") from None
+    tables = document.get("datasets")
+    if not isinstance(tables, dict) or not tables:
+        raise SqlError(f"{source}: no [datasets.ID] tables.")
+    known = {item.name for item in fields(SqlDataset)} - {"id"}
+    datasets: dict[str, SqlDataset] = {}
+    for dataset_id, table in tables.items():
+        if not isinstance(table, dict):
+            raise SqlError(f"{source}: datasets.{dataset_id} is not a table.")
+        unknown = sorted(set(table) - known)
+        if unknown:
+            raise SqlError(
+                f"{source}: datasets.{dataset_id} has unknown keys {', '.join(unknown)}; "
+                f"the keys are {', '.join(sorted(known))}."
+            )
+        if "sql" not in table:
+            raise SqlError(f"{source}: datasets.{dataset_id} has no sql.")
+        datasets[dataset_id] = SqlDataset(id=dataset_id, **table)
+    return datasets
+
+
 # ---- connection ------------------------------------------------------------------------------
 
 
@@ -135,6 +170,7 @@ def connect(
     *,
     credential: Credential | None = None,
     read_only: bool = True,
+    session_sql: Sequence[str] = (),
     **engine_kwargs: Any,
 ) -> Engine:
     """Return a SQLAlchemy engine for ``url``, with a credential called for every connection.
@@ -149,7 +185,14 @@ def connect(
     ``query_only``; PostgreSQL (psycopg, psycopg2) sets ``default_transaction_read_only``; a
     DuckDB file opens read-only. Any other dialect gets a `UserWarning`, because nothing here
     limits it: give the login only the grants it needs. ``engine_kwargs`` go to
-    ``sqlalchemy.create_engine``; its ``connect_args`` are merged with what read-only adds.
+    ``sqlalchemy.create_engine``; its ``connect_args`` are merged with what read-only adds, and
+    are the driver's own (``detect_types`` is sqlite3's, ``options`` psycopg's).
+
+    ``session_sql`` runs on every new connection, in order, before any query: the session state a
+    database keeps per connection, such as Oracle's
+    ``ALTER SESSION SET CURRENT_SCHEMA = BW_MKT`` and ``ALTER SESSION SET NLS_DATE_FORMAT =
+    'YYYY-MM-DD'``, or PostgreSQL's ``SET search_path TO market``. A pooled connection keeps it, so
+    it is set once per connection, not per query.
     """
     sa = require("sqlalchemy", extra="sql", purpose=_PURPOSE)
     require("sqlalchemy.event", extra="sql", purpose=_PURPOSE)
@@ -161,9 +204,24 @@ def connect(
     engine: Engine = sa.create_engine(parsed, connect_args=connect_args, **engine_kwargs)
     if credential is not None:
         sa.event.listen(engine, "do_connect", _with_credential(credential))
+    statements = [session_sql] if isinstance(session_sql, str) else list(session_sql)
+    if statements:
+        on_connect.append(_session(statements))
     for hook in on_connect:
         sa.event.listen(engine, "connect", _listener(hook))
     return engine
+
+
+def _session(statements: list[str]) -> Callable[[Any], None]:
+    def run(connection: Any) -> None:
+        cursor = connection.cursor()
+        try:
+            for statement in statements:
+                cursor.execute(statement)
+        finally:
+            cursor.close()
+
+    return run
 
 
 def _with_credential(credential: Credential) -> Callable[..., None]:
@@ -301,9 +359,11 @@ def pivot_long(
     no row is ``fill`` (NaN when None), and a NULL value stays NaN. ``index_values`` fixes the
     index (rows for other values are dropped), so a series with gaps still has every day.
 
-    Two rows for one ``(index, column)`` pair raise `SqlError` naming the pairs, because a pivot
-    would net or overwrite them: ``duplicates="sum"`` adds them (a NULL adds nothing) and
-    ``"last"`` keeps the last row in the result's order, for when the data means that.
+    Two rows for one ``(index, column)`` pair raise `SqlError` naming the pairs and their rows
+    in the result (from 1, in the query's order, so an ``ORDER BY`` makes them findable),
+    because a pivot would net or overwrite them: ``duplicates="sum"`` adds them (a NULL adds
+    nothing) and ``"last"`` keeps the last row in the result's order, for when the data means
+    that.
     """
     at = (rows.position(index), rows.position(column), rows.position(value))
     cells = [(row[at[0]], str(row[at[1]]), row[at[2]]) for row in rows.rows]
@@ -315,21 +375,27 @@ def pivot_long(
     day_at, name_at = {day: i for i, day in enumerate(days)}, {n: i for i, n in enumerate(names)}
     grid = np.full((len(days), len(names)), np.nan)
     seen = np.zeros(grid.shape, dtype=bool)
-    repeated: dict[tuple[object, str], int] = {}
-    for day, name, cell in cells:
+    first: dict[tuple[int, int], int] = {}
+    repeated: dict[tuple[object, str], list[int]] = {}
+    for line, (day, name, cell) in enumerate(cells, start=1):
         if day not in day_at:
             continue
         i, j = day_at[day], name_at[name]
         number = math.nan if cell is None else float(cell)  # type: ignore[arg-type]
-        if seen[i, j]:
-            repeated[(day, name)] = repeated.get((day, name), 1) + 1
+        if not seen[i, j]:
+            first[(i, j)] = line
+        else:
+            repeated.setdefault((day, name), [first[(i, j)]]).append(line)
             if duplicates == "sum":
                 number = _plus(grid[i, j], number)
             elif duplicates == "error":
                 continue
         seen[i, j], grid[i, j] = True, number
     if repeated and duplicates == "error":
-        shown = ", ".join(f"({d}, {n}) x{c}" for (d, n), c in list(repeated.items())[:5])
+        shown = ", ".join(
+            f"({d}, {n}) at rows {', '.join(map(str, lines))}"
+            for (d, n), lines in list(repeated.items())[:5]
+        )
         raise SqlError(
             f"{len(repeated)} (index, column) pairs have more than one row, such as {shown}; a "
             "pivot would net or overwrite them. Aggregate in the SQL, or pass duplicates='sum' "
