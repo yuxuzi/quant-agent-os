@@ -9,7 +9,7 @@ Brackwater (fictional) has run two adoption rounds on qaos:
 [round 2](../../examples/mock-funds/brackwater/adoption/round-2.md) moved Oracle data and three more strategy families.
 Together the rounds hold 102 findings. 1.1.2 and 1.2.0 closed the generic ones that each needed one function. Every
 gap left open needs a design, because firms keep rebuilding it themselves. This plan ranks those gaps by what each one
-costs the firm, measured in Brackwater's hub (`quanthub`) on 2026-12-25:
+costs the firm, measured in Brackwater's hub (`quant-hub`) on 2026-12-25:
 
 | Firm code today | Lines | Findings |
 | --- | --- | --- |

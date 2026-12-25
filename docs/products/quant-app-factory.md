@@ -88,7 +88,7 @@ read-only, with a `check-connection` command), and `agent-tools`. A spec can nam
 One command creates a firm's quant hub: one repository, one uv workspace, and one lock file, organised by layer.
 
 ```bash
-uv run qaos app new agent-tool/firm-hub quanthub --defaults   # the hub's prefix defaults to the project's initials
+uv run qaos app new agent-tool/firm-hub quant-hub --defaults  # the prefix defaults to the initials of the name: qh
 ```
 
 The hub has four projects, each with its own package, and the root `pyproject.toml` pins them together:
