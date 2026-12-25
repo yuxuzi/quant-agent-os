@@ -20,7 +20,7 @@ from quant_agent_os.registration import FirmApp
 from quant_platform import serve_apps
 from quant_strategies import strategy_store
 
-from {{ hub_prefix }}_strategies.store import STORE
+from {{ hub_prefix }}.strategies.store import STORE
 
 # Every app the hub serves. Keep the list short and reviewed: it is the server's whole surface.
 APPS: list[FirmApp] = [strategy_store(STORE, name="strategies")]

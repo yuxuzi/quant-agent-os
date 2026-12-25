@@ -164,7 +164,7 @@ when a store refuses to open.
 
 To serve your firm's own Python functions, write a small server of your own, in your repository,
 that names them. Generate one rather than writing it from scratch: `qaos app new agent-tool/firm-server NAME`
-makes a server, and `qaos app new agent-tool/firm-hub NAME` makes a whole hub (available from 1.2.0). The
+makes a server, and `qaos app new agent-tool/firm-hub NAME` makes a whole hub, one package plus its server (available from 1.2.0). The
 generated server names each app it serves in its `server.py`, and the project's own code stays in its
 repository. A complete example of the pattern, with a function, data, and a server, is the test fixture
 in `tests/fixtures/firm_tools`, which is not an example to copy:

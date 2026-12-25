@@ -85,29 +85,34 @@ read-only, with a `check-connection` command), and `agent-tools`. A spec can nam
 
 ## Start a firm's hub
 
-One command creates a firm's quant hub: one repository, one uv workspace, and one lock file, organised by layer.
+One command creates a firm's quant hub: one repository, one package for its code, one lock file, and the server as
+the only separate project (it is deployed on its own, with its own image).
 
 ```bash
-uv run qaos app new agent-tool/firm-hub quant-hub --defaults  # the prefix defaults to the initials of the name: qh
+uv run qaos app new agent-tool/firm-hub quant-hub --defaults   # the hub's prefix defaults to the project's initials, qh
 ```
 
-The hub has four projects, each with its own package, and the root `pyproject.toml` pins them together:
+The hub's code is one package, `<prefix>`, and the root `pyproject.toml` holds the one quant-agent-os pin:
 
-| Project | Package | What it holds |
+| Path | Package | What it holds |
 | --- | --- | --- |
-| `<prefix>-core` | `<prefix>_core` | shared code: the warehouse reader (`warehouse.read_returns`, through Quant Toolbox), with its URL from `<PREFIX>_WAREHOUSE_URL` |
-| `<prefix>-strategies` | `<prefix>_strategies` | the strategy store (`store.py`) and one example family, `example/`, with its contract test |
-| `<prefix>-sim` | `<prefix>_sim` | `run.walk_store` walks each strategy forward over a returns table, and `run.walk_query` reads one from the warehouse |
-| `<prefix>-server` | `<prefix>_server` | the one server, serving the store through `strategy_store`; its Dockerfile builds from the hub's root |
+| `<prefix>/core/` | `<prefix>.core` | shared code: the warehouse reader (`warehouse.read_returns`, through Quant Toolbox), with its URL from `<PREFIX>_WAREHOUSE_URL` |
+| `<prefix>/strategies/` | `<prefix>.strategies` | the strategy store (`store.py`) and one example family, `example/`, with its contract test |
+| `<prefix>/sim/` | `<prefix>.sim` | `run.walk_store` walks each strategy forward over a returns table, and `run.walk_query` reads one from the warehouse |
+| `server/` | `<prefix>_server` | the one server, serving the store through `strategy_store`; its own project, and its Dockerfile builds from the hub's root |
 
-The import rule is the same in every project's `AGENTS.md`: the core imports only Quant Toolbox, Quant Strategies,
-numpy, pandas, and the standard library; a strategies family imports the core and no other family; nothing imports
-the simulation or the server. Each project tests its rule. `config/portfolios/` holds portfolio specifications, and
-`.env.example` names the warehouse URL variable; a URL is never written to a file. The tests run offline on SQLite.
+The import rule is in `AGENTS.md`: `<prefix>.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and
+the standard library; a strategies family imports the core and no other family; nothing imports the simulation
+(outside it) or the server. One test, `tests/test_import_rules.py`, checks all of it. To add a data or report
+project, put its code under `<prefix>/` (preferred), or generate a project with `qaos app new`, add it to the
+workspace `members`, and delete its own quant-agent-os source line, since the root's is the only pin.
+`config/portfolios/` holds portfolio specifications, and `.env.example` names the warehouse URL variable; a URL is
+never written to a file. The tests run offline on SQLite.
 
-The hub's lifecycle is `uv sync --all-packages`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`,
-and `uv run pytest`, from the root. It is the firm's code from its first commit, as every generated project is
-([decision 0044](../decisions/0044-what-a-firm-owns.md)). The profile is experimental.
+The hub's lifecycle is `uv sync` (it installs the hub, the server, and the dev tools), `uv run ruff check .`,
+`uv run ruff format --check .`, `uv run mypy`, and `uv run pytest`, from the root. It is the firm's code from its
+first commit, as every generated project is ([decision 0044](../decisions/0044-what-a-firm-owns.md)). The profile is
+experimental.
 
 ## A data-quality project and a strategy store
 

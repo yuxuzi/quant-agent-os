@@ -1,7 +1,7 @@
-# The hub's server image: the platform's image, with the hub's four projects installed into its environment
-# (/opt/venv). Build from the hub's root, so the context holds every project:
+# The hub's server image: the platform's image, with the hub's package and its server installed into its
+# environment (/opt/venv). Build from the hub's root, so the context holds both:
 #
-#   docker build -f {{ hub_prefix }}-server/Dockerfile --build-arg PLATFORM_IMAGE=quant-agent-os:<release> -t {{ project_name }}:1 .
+#   docker build -f server/Dockerfile --build-arg PLATFORM_IMAGE=quant-agent-os:<release> -t {{ project_name }}:1 .
 #
 # <release> is the release that pyproject.toml pins quant-agent-os to. The installs use --no-deps: the
 # dependencies are the platform's, so a firm's database driver goes in its own requirements file first.
@@ -21,7 +21,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /src
 COPY . .
 RUN uv pip install --no-cache --no-deps --python /opt/venv/bin/python \
-    ./{{ hub_prefix }}-core ./{{ hub_prefix }}-strategies ./{{ hub_prefix }}-sim ./{{ hub_prefix }}-server
+    . ./server
 
 FROM ${PLATFORM_IMAGE}
 COPY --from=hub-server /opt/venv /opt/venv

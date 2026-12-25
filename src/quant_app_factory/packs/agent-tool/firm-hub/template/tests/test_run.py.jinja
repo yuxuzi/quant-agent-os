@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from {{ hub_prefix }}_sim.run import walk_store
-from {{ hub_prefix }}_strategies.store import STORE
+from {{ hub_prefix }}.sim.run import walk_store
+from {{ hub_prefix }}.strategies.store import STORE
 
 
 def test_every_strategy_of_the_store_is_walked_over_the_returns() -> None:

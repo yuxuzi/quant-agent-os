@@ -59,6 +59,11 @@ sdists to the GitHub release. If PyPI publishing is enabled, it uploads both dis
    `uv run python scripts/pack_lifecycle.py --source git+https://github.com/yuxuzi/quant-agent-os@BRANCH`
    renders each profile with its defaults and once with each optional component, and runs its lifecycle.
    `BRANCH` must have no `/` (uv reads the rest as part of the repository's address); a commit hash works.
+   Then run the customer's path on the same commit:
+   `uv run python scripts/qualify_release.py --source git+https://github.com/yuxuzi/quant-agent-os@COMMIT`
+   installs the release in a clean home and uv cache, generates every built-in profile and the bundled
+   library with `qaos app new --defaults`, runs each project's own checks untouched, and writes
+   `qualify-manifest.json`. Any failure stops the release; attach the manifest to the release pull request.
    After the tag, publish each changed pack's mirror at that version, built from the tagged commit (a
    commit whose default names the tag), and list it in one pytemplate-hub pull request.
 4. **Changelogs.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`
