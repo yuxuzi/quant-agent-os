@@ -120,3 +120,14 @@ def test_fx_returns_need_a_named_fixing_and_the_record_carries_it() -> None:
     del mapping["leaves"]["eq"]["fixing"]
     with pytest.raises(ValueError, match="no fixing"):
         run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
+
+
+def test_a_leafs_walk_forward_warnings_are_in_its_record() -> None:
+    store, mapping = _tree()
+    run = run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
+    assert run.leaves["eq"].warnings == ()
+    quiet = np.zeros(len(mapping["leaves"]["eq"]["returns"]), dtype=bool)
+    mapping["leaves"]["eq"]["rebalance"] = quiet  # the rule is never called
+    run = run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
+    assert any("never called" in warning for warning in run.leaves["eq"].warnings)
+    assert run.leaves["spreads"].warnings == ()

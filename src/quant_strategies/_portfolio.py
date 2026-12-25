@@ -204,13 +204,18 @@ class PortfolioTree:
 
 @dataclass(frozen=True)
 class PortfolioLeafRecord:
-    """What a leaf ran: its strategy's identity in the store, and a fingerprint of inputs."""
+    """What a leaf ran: its strategy's identity in the store, and a fingerprint of inputs.
+
+    ``warnings`` are the leaf's `walk_forward` warnings (a rule that never traded, for example),
+    so a portfolio run never hides them.
+    """
 
     strategy: str
     version: str
     spec_hash: str
     fingerprint: str
     fixing: str | None = None
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -258,7 +263,7 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
     return arrays
 
 
-def _run_leaf(leaf: PortfolioLeaf, store: Store) -> NodeAccount:
+def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str, ...]]:
     strategy = store.find(leaf.strategy)
     result = walk_forward(
         strategy,
@@ -307,7 +312,7 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> NodeAccount:
     cash: Any = leaf.cash_return
     if cash is not None and np.ndim(cash) == 1:
         cash = np.r_[0.0, np.asarray(cash, dtype=np.float64)]
-    return account_leaf(
+    account = account_leaf(
         leaf.name,
         result.backtest,
         rows,
@@ -325,6 +330,7 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> NodeAccount:
         local_returns=local,
         fx_returns=fixing,
     )
+    return account, tuple(result.warnings)
 
 
 def run_portfolio(tree: PortfolioTree, store: Store) -> PortfolioRun:
@@ -343,10 +349,11 @@ def run_portfolio(tree: PortfolioTree, store: Store) -> PortfolioRun:
     for name in tree.order():
         if name in leaves:
             leaf = leaves[name]
-            accounts[name] = _run_leaf(leaf, store)
+            accounts[name], warned = _run_leaf(leaf, store)
             held = store.find(leaf.strategy)
             records[name] = PortfolioLeafRecord(
-                held.name, held.version, held.spec_hash, _fingerprint(_inputs(leaf)), leaf.fixing
+                held.name, held.version, held.spec_hash, _fingerprint(_inputs(leaf)),
+                leaf.fixing, warned,
             )
         else:
             parent = parents[name]
