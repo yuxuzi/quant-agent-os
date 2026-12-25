@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`History.closed`, `History.listed`, `History.tradable`, and `walk_forward(closed=, listed=)` (1.3.0, decision
+  0046):** two facts a firm declares and the platform never infers from a missing value. `closed` (bars by assets):
+  the asset cannot trade at this close but exists (a holiday, a halt). `listed`: the instrument exists; a delisting
+  shows at the first bar after the last listed one. A rule sees both, cut at its bar, and `tradable` is
+  `listed & ~closed`. Passing neither mask keeps every result. Passing either is explicit mode, where the other
+  defaults strict and a NaN return on a listed, open bar is refused, naming the bar and asset. A closed bar's return
+  is 0 or NaN (both are 0), as in `run_backtest`, and `prices_from_returns(closed=)` carries its price forward
+  (Quant Toolbox).
 - **`quant_strategies.run_portfolio`, `PortfolioTree`, `PortfolioLeaf`, `PortfolioParent`, `PortfolioRun`, and
   `PortfolioLeafRecord` (1.3.0, decision 0045):** a portfolio as data, run through a store: each leaf is walked with
   `walk_forward(store=)`, parents hold children at weights of their NAV, and every node's targets, books, valuation,

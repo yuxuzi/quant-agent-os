@@ -143,6 +143,13 @@ class History:
     panels, each with one row per bar and cut at ``t``. Every array is a read-only copy of those
     bars: it owns its data, so ``.base`` of it is None and never the run, and a rule cannot reach a
     bar after ``t`` from it.
+
+    ``closed`` and ``listed`` (bars by assets, bool, rows up to and including ``t``, never a later
+    one) are the facts the firm declared: ``closed`` says the asset cannot trade at that close but
+    still exists (a holiday, a halt), and ``listed`` says the instrument exists. A delisting shows
+    at the first bar after the last listed one. ``tradable`` is ``listed & ~closed``. When
+    `walk_forward` is given neither mask, ``closed`` is False everywhere and ``listed`` reads a
+    missing price as not listed, as that run always has.
     """
 
     returns: FloatArray
@@ -153,6 +160,8 @@ class History:
     extra: Mapping[str, FloatArray] = field(default_factory=lambda: MappingProxyType({}))
     drifted: FloatArray | None = None
     series: Mapping[str, FloatArray] = field(default_factory=lambda: MappingProxyType({}))
+    closed: BoolArray | None = None
+    listed: BoolArray | None = None
 
     def __post_init__(self) -> None:
         returns = _read_only(self.returns, "returns")
@@ -197,11 +206,31 @@ class History:
                     f"drifted needs one weight per asset ({returns.shape[1]}), got {drifted.shape}."
                 )
         object.__setattr__(self, "drifted", drifted)
+        for flag, default in (
+            ("closed", np.zeros(returns.shape, dtype=bool)),
+            ("listed", np.isfinite(prices)),
+        ):
+            given = getattr(self, flag)
+            mask: BoolArray = np.array(default if given is None else given, dtype=bool)
+            if mask.shape != returns.shape:
+                raise ValueError(
+                    f"{flag} needs one flag per bar and asset {returns.shape}, got {mask.shape}."
+                )
+            mask.setflags(write=False)
+            object.__setattr__(self, flag, mask)
         if self.series:
             cut = _cut_series(self.series, returns.shape[0] + 1)
             object.__setattr__(self, "series", MappingProxyType(cut))
         else:
             object.__setattr__(self, "series", MappingProxyType({}))
+
+    @property
+    def tradable(self) -> BoolArray:
+        """``listed & ~closed``: the assets that exist and can trade at each bar's close."""
+        assert self.listed is not None and self.closed is not None
+        tradable: BoolArray = self.listed & ~self.closed
+        tradable.setflags(write=False)
+        return tradable
 
 
 @dataclass(frozen=True)
@@ -537,6 +566,7 @@ def walk_forward(
     periods_per_year: int | None = None,
     store: Any = None,
     closed: BoolArray | None = None,
+    listed: BoolArray | None = None,
 ) -> StrategyResult:
     """Call the rule at each rebalance bar, hold its weights until the next, and run the backtest.
 
@@ -559,11 +589,21 @@ def walk_forward(
     name with another version or other parameters is refused, so a simulation cannot run settings
     the store does not serve.
 
-    ``closed``, one flag per returns bar, marks the bars whose market is closed: the bar's returns
-    must be 0 (a nonzero one is refused), nothing trades at its close, and a trade that falls due
-    there waits for the next open close, where the target then in force applies. `History.drifted`
-    is the book that was held, so the rule never sees a trade that did not happen. Cash, financing,
-    and holding costs accrue on a closed bar. Without ``closed`` every bar is open.
+    ``closed``, one flag per returns bar or one per bar and asset, marks the bars whose market is
+    closed (the asset exists but cannot trade at that close): the bar's returns must be 0 or NaN
+    (any other value is refused), and both are 0. Nothing trades at a bar closed for every asset,
+    and a trade that falls due there waits for the next open close, where the target then in force
+    applies; a bar closed for some assets only declares their returns zero and shows the rule
+    their flags, and trades as usual (a trade per asset waits in a later release).
+    `History.drifted` is the book that was held, so the rule never sees a trade that did not
+    happen. Cash, financing, and holding costs accrue on a closed bar.
+
+    ``listed`` (bars by assets) says the instrument exists at each bar. A bar not listed has a NaN
+    return. The rule sees both masks as `History.closed` and `History.listed`, cut at its bar.
+    Passing neither mask keeps the run as it always was, NaN read as it was. Passing either is
+    explicit mode: the other defaults to the strict reading (listed everywhere, closed nowhere),
+    and a NaN return on a bar that is listed and not closed is refused, naming the bar and asset,
+    so a missing value never silently means "closed" or "gone".
     """
     if store is not None:
         store.check(strategy)
@@ -581,17 +621,52 @@ def walk_forward(
             raise ValueError(f"rebalance needs one flag per bar ({bars}), got shape {flags.shape}.")
     if lag < 0:
         raise ValueError("lag must be zero or more bars.")
+    explicit = closed is not None or listed is not None
     shut_rows: BoolArray = np.zeros(bars + 1, dtype=bool)  # per panel row; row 0 is the start
+    shut_cells: BoolArray = np.zeros((bars, columns), dtype=bool)
+    exec_closed = False  # whether the backtest gets a closed mask
     if closed is not None:
         shut = np.asarray(closed, dtype=bool)
-        if shut.shape != (bars,):
-            raise ValueError(f"closed needs one flag per returns bar ({bars}), got {shut.shape}.")
-        shut_rows[1:] = shut
-        values = zero_closed_returns(values, shut, first_row=1)  # NaN on a closed bar is 0
+        if shut.shape not in ((bars,), (bars, columns)):
+            raise ValueError(
+                f"closed needs one flag per returns bar ({bars}) or one per bar and asset "
+                f"{(bars, columns)}, got {shut.shape}."
+            )
+        shut_cells = np.broadcast_to(shut[:, None] if shut.ndim == 1 else shut, (bars, columns))
+        shut_rows[1:] = shut_cells.all(axis=1)
+        exec_closed = True
+    if listed is None:
+        listed_cells: BoolArray = np.ones((bars, columns), dtype=bool)
+    else:
+        listed_cells = np.asarray(listed, dtype=bool)
+        if listed_cells.shape != (bars, columns):
+            raise ValueError(
+                f"listed needs one flag per bar and asset {(bars, columns)}, "
+                f"got {listed_cells.shape}."
+            )
+    raw = values
+    if explicit:
+        unexplained = np.argwhere(np.isnan(raw) & listed_cells & ~shut_cells)
+        if unexplained.size:
+            bar, asset = (int(at) for at in unexplained[0])
+            raise ValueError(
+                f"the return of asset {names[asset]!r} at bar {bar} is missing, but the asset is "
+                "listed and open there: a missing value is never read as closed or gone. Declare "
+                "the bar closed (closed=) if the market did not trade, or not listed (listed=) "
+                "if the instrument does not exist."
+            )
+        # A closed bar's return is declared zero where the asset still exists; an unlisted bar
+        # keeps its NaN.
+        in_force = shut_cells & listed_cells
+        values = zero_closed_returns(values, in_force, first_row=1)
+    else:
+        listed_cells = np.isfinite(values)
+        in_force = shut_cells
     rate = _cost_rates(strategy.cost_bps if cost_bps is None else cost_bps, "cost_bps")
     frozen = values
     frozen.setflags(write=False)
-    panel = prices_from_returns(frozen)  # bars + 1 rows; the decision at bar t is kept in row t + 1
+    # bars + 1 rows; the decision at bar t is kept in row t + 1. A closed bar carries its price.
+    panel = prices_from_returns(raw if explicit else frozen, in_force if explicit else None)
     bar_prices = panel[1:]  # one row per bar: the close of each bar
     panels = _cut_extra(extra, bars)
     series_panels = _cut_series(series, bars + 1)
@@ -624,7 +699,7 @@ def walk_forward(
     for t in range(bars):
         # The trade at close t is the decision of bar t - 1 - lag, if the rule returned weights.
         decided_before = decisions.get(t - 1 - lag)
-        if closed is not None:
+        if exec_closed:
             due = decided_before is not None or waiting
             waiting = due and bool(shut_rows[t])
             # the target in force: what the run_backtest weights hold at this close
@@ -654,6 +729,8 @@ def walk_forward(
                 extra={name: array[: t + 1] for name, array in panels.items()},
                 drifted=drifted,
                 series={name: array[: t + 2] for name, array in series_panels.items()},
+                closed=shut_cells[: t + 1],
+                listed=listed_cells[: t + 1],
             )
             calls += 1
             decided = _decide(strategy, history, t, first=not decisions)
@@ -676,7 +753,7 @@ def walk_forward(
         financing_spread=financing_spread,
         holding_bps=holding_bps,
         periods_per_year=periods_per_year,
-        closed=None if closed is None else shut_rows,
+        closed=shut_rows if exec_closed else None,
     )
     warnings: list[str] = []
     if not calls:

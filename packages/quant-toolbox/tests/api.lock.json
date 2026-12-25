@@ -367,7 +367,7 @@
     "momentum": "def(prices: 'FloatArray', lookback: 'int', skip: 'int') -> 'FloatArray'",
     "neutralize": "def(signal: 'FloatArray', exposures: 'FloatArray') -> 'FloatArray'",
     "newey_west_lags": "def(n: 'int') -> 'int'",
-    "prices_from_returns": "def(returns: 'FloatArray') -> 'FloatArray'",
+    "prices_from_returns": "def(returns: 'FloatArray', closed: 'BoolArray | None' = None) -> 'FloatArray'",
     "purged_kfold_splits": "def(n_bars: 'int', folds: 'int', *, purge: 'int' = 0, embargo: 'int' = 0) -> 'list[tuple[IntArray, range]]'",
     "quantile_returns": "def(signal: 'FloatArray', prices: 'FloatArray', quantiles: 'int' = 5, lag: 'int' = 1, delisting_return: 'float' = -0.3) -> 'FloatArray'",
     "quantile_spread": "def(signal: 'FloatArray', prices: 'FloatArray', quantiles: 'int' = 5, lag: 'int' = 1, delisting_return: 'float' = -0.3) -> 'FloatArray'",

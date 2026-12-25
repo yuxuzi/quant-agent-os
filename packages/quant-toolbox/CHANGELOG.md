@@ -8,6 +8,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`research.prices_from_returns(closed=)` (1.3.0, decision 0046):** `closed` (one flag per bar, or per bar and
+  asset) marks the bars a market is closed. A closed bar's return must be 0 or NaN (any other value is refused, as
+  in `run_backtest`), and its price is the last close carried forward, so a NaN price then means "not listed"
+  only. Without it, results are unchanged.
 - **`research.account_leaf`, `account_parent`, `NodeAccount`, `NodeBooks`, `NodeValuation`, and `PortfolioEvent`
   (1.3.0):** a node's targets, books, valuation (NAV and P&L by source, adding up to the return to 1e-12), and events,
   for a leaf from its `BacktestResult` and for a parent holding children at weights of its NAV, with cash, a
