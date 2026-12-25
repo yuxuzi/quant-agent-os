@@ -1,6 +1,6 @@
 # The second Brackwater round: Oracle data and three more families (1.2.0)
 
-The same fictional firm, Brackwater, brought the rest of its quant work to its hub (`quanthub`, local and never
+The same fictional firm, Brackwater, brought the rest of its quant work to its hub (`quant-hub`, renamed from `quanthub`; local and never
 pushed): its market data in an Oracle database instead of files, and three more families of strategy beside the
 multi-asset book of [the first round](README.md). This time qaos changed during the round, as the owner asked:
 each gap that every firm would hit went into [release 1.2.0](../../../../docs/plans/release-1.2.md), and the firm's

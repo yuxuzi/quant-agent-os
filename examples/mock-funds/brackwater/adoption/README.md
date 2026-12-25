@@ -2,7 +2,7 @@
 
 A fictional firm, Brackwater Multi-Asset, adopted qaos 1.1.0 the way a customer would, following
 [the adoption plan](../../../../docs/plans/adoption-1.1-brackwater.md): it installed only the `v1.1.0` tag,
-generated its projects with `qaos app new`, kept its code in its own repository (`quanthub`, local and never
+generated its projects with `qaos app new`, kept its code in its own repository (`quanthub`, now `quant-hub`; local and never
 pushed), and rebuilt its legacy multi-asset model step by step against that model's saved runs. qaos did not
 change during the round. Each gap became a finding, worked around in the firm's code and counted. All 47
 findings are in [FINDINGS.md](FINDINGS.md), BA-01 to BA-60 (the numbering skips between phases). The second
