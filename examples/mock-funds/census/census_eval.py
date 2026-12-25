@@ -172,6 +172,13 @@ def evaluate_fund(
             ):
                 detail = "the shortfall is not the weight the tool warned it left out"
                 add(item, figure, "unclassified", listed[figure], detail=detail, context=context)
+            elif relative > float(listed[figure].get("max_relative", float("inf"))):
+                bound = listed[figure]["max_relative"]
+                detail = (
+                    f"{item.fund} {item.call} {figure}: measured {relative:.4g} "
+                    f"exceeds the bound {bound:.4g}"
+                )
+                add(item, figure, "unclassified", listed[figure], detail=detail, context=context)
             else:
                 add(item, figure, "classified", listed[figure])
         if not errors:

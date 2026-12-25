@@ -350,3 +350,20 @@ def test_a_listed_defect_is_never_accepted(
     ]
     verdicts = _judge(estate, {"ulverston": results["ulverston"]}, manifest)
     assert [v.figure for v in verdicts if v.verdict == "defect"] == ["annualized_return"]
+
+
+def test_an_inflated_known_difference_fails_its_bound(
+    results: dict[str, dict[str, Observation]], estate: Path
+) -> None:
+    clean = results["ulverston"]["analyze_performance"]
+    inflated = Observation(
+        **{**clean.__dict__, "figures": {**clean.figures, "annualized_return": 1e6}}
+    )
+    verdicts = census_eval.evaluate_fund(
+        census_build.DEFAULT_SEED,
+        [inflated],
+        _known(estate, "ulverston"),
+        census_eval.load_manifest(),
+    )
+    (bad,) = [v for v in verdicts if v.verdict == "unclassified"]
+    assert bad.figure == "annualized_return" and "exceeds the bound" in bad.detail

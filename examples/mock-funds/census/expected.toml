@@ -18,7 +18,9 @@
 #                    refusal may succeed; a seed-sensitive difference may be absent.
 #   observed         how often it occurred over the 101 seeds measured (the default seed 2026 and
 #                    20261225 to 20261324), informational
-# An [[outcome.difference]] allows one figure to differ from the known answer; `explained_by =
+# An [[outcome.difference]] with max_relative bounds the figure's relative error (the largest measured
+# over seeds 20261225-20261324, in measured_max, times 1.5, rounded up to two significant figures); a
+# larger error fails. It allows one figure to differ from the known answer; `explained_by =
 # "warned_weight"` also requires the gross exposure shortfall to equal the weights the tool warned
 # it left out.
 #
@@ -135,6 +137,9 @@ disposition = "known_limitation"
 habit = "percent_units"
 reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
 citation = "findings-11b/released.md R-15, R-16"
+max_relative = 920
+measured_max = 610.082
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome.difference]]
@@ -143,6 +148,9 @@ disposition = "known_limitation"
 habit = "percent_units"
 reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
 citation = "findings-11b/released.md R-15, R-16"
+max_relative = 150
+measured_max = 99
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome.difference]]
@@ -151,6 +159,9 @@ disposition = "known_limitation"
 habit = "percent_units"
 reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
 citation = "findings-11b/released.md R-15, R-16"
+max_relative = 86
+measured_max = 56.7933
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -353,6 +364,9 @@ disposition = "known_limitation"
 habit = "percent_units"
 reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
 citation = "findings-11b/released.md R-15, R-16"
+max_relative = 430
+measured_max = 284.424
+seeds = "20261225-20261324"
 observed = "8 of 8 successful seeds"
 
 [[outcome.difference]]
@@ -361,6 +375,9 @@ disposition = "known_limitation"
 habit = "percent_units"
 reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
 citation = "findings-11b/released.md R-15, R-16"
+max_relative = 150
+measured_max = 99
+seeds = "20261225-20261324"
 observed = "8 of 8 successful seeds"
 
 [[outcome.difference]]
@@ -369,6 +386,9 @@ disposition = "known_limitation"
 habit = "percent_units"
 reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
 citation = "findings-11b/released.md R-15, R-16"
+max_relative = 130
+measured_max = 81.2676
+seeds = "20261225-20261324"
 observed = "8 of 8 successful seeds"
 
 [[outcome]]
@@ -489,6 +509,9 @@ disposition = "known_limitation"
 habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.01
+measured_max = 0.00660746
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -524,6 +547,9 @@ disposition = "known_limitation"
 habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.019
+measured_max = 0.0120652
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -537,6 +563,9 @@ disposition = "known_limitation"
 habit = "split_unadjusted"
 reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
 citation = "findings-11c/released.md R-12, R-13"
+max_relative = 0.0052
+measured_max = 0.00345587
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -607,6 +636,9 @@ disposition = "known_limitation"
 habit = "zero_for_missing"
 reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
 citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.037
+measured_max = 0.0242219
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -620,6 +652,9 @@ disposition = "known_limitation"
 habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.015
+measured_max = 0.009865
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -643,6 +678,9 @@ habit = "split_unadjusted"
 reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
 citation = "findings-11c/released.md R-12, R-13; findings-11c/released.md R-15"
 habits = ["split_unadjusted", "ticker_change"]
+max_relative = 0.016
+measured_max = 0.0104807
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -665,6 +703,9 @@ disposition = "known_limitation"
 habit = "zero_for_missing"
 reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
 citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.14
+measured_max = 0.0905883
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -700,6 +741,9 @@ disposition = "known_limitation"
 habit = "zero_for_missing"
 reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
 citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.052
+measured_max = 0.0346551
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -735,6 +779,9 @@ disposition = "known_limitation"
 habit = "split_unadjusted"
 reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
 citation = "findings-11c/released.md R-12, R-13"
+max_relative = 0.15
+measured_max = 0.0985318
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -757,6 +804,9 @@ disposition = "known_limitation"
 habit = "ticker_change"
 reason = "The weight's new id is left out of risk (named, with its weight) and its old id is not joined, so the book is not the known one."
 citation = "findings-11c/released.md R-15"
+max_relative = 0.12
+measured_max = 0.0761739
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -780,6 +830,9 @@ habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7; findings-11c/released.md R-15"
 habits = ["stale_run", "ticker_change"]
+max_relative = 0.088
+measured_max = 0.0585865
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -794,6 +847,9 @@ habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7; findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
 habits = ["stale_run", "zero_for_missing"]
+max_relative = 0.037
+measured_max = 0.0244777
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -840,6 +896,9 @@ disposition = "known_limitation"
 habit = "split_unadjusted"
 reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
 citation = "findings-11c/released.md R-12, R-13"
+max_relative = 0.04
+measured_max = 0.0265801
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -889,6 +948,9 @@ disposition = "known_limitation"
 habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.041
+measured_max = 0.0268641
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -913,6 +975,9 @@ disposition = "known_limitation"
 habit = "zero_for_missing"
 reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
 citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12"
+max_relative = 0.021
+measured_max = 0.0136136
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -958,6 +1023,9 @@ habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7; findings-11c/released.md R-12, R-13; findings-11c/released.md R-15"
 habits = ["stale_run", "split_unadjusted", "ticker_change"]
+max_relative = 0.064
+measured_max = 0.0424217
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -985,6 +1053,9 @@ disposition = "known_limitation"
 habit = "nav_levels"
 reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
 citation = "findings-11d/released.md R-1"
+max_relative = 6.1e+26
+measured_max = 4.0059e+26
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome.difference]]
@@ -993,6 +1064,9 @@ disposition = "known_limitation"
 habit = "nav_levels"
 reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
 citation = "findings-11d/released.md R-1"
+max_relative = 7300
+measured_max = 4820.68
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome.difference]]
@@ -1001,6 +1075,9 @@ disposition = "known_limitation"
 habit = "nav_levels"
 reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
 citation = "findings-11d/released.md R-1"
+max_relative = 1.5
+measured_max = 1
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1014,6 +1091,9 @@ disposition = "known_limitation"
 habit = "reverse_split"
 reason = "A reverse-split bar (+900%) is named as an outlier, not as a split; the figure uses the returns as given."
 citation = "findings-11d/released.md R-6"
+max_relative = 1.2
+measured_max = 0.793686
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1081,6 +1161,9 @@ habit = "zero_for_missing"
 reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
 citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12; findings-11d/released.md R-8"
 habits = ["zero_for_missing", "ticker_overlap"]
+max_relative = 0.08
+measured_max = 0.0530284
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1138,6 +1221,9 @@ disposition = "known_limitation"
 habit = "nav_levels"
 reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
 citation = "findings-11d/released.md R-1"
+max_relative = 1.6e+10
+measured_max = 1.04104e+10
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome.difference]]
@@ -1146,6 +1232,9 @@ disposition = "known_limitation"
 habit = "nav_levels"
 reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
 citation = "findings-11d/released.md R-1"
+max_relative = 3200
+measured_max = 2069.66
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome.difference]]
@@ -1154,6 +1243,9 @@ disposition = "known_limitation"
 habit = "nav_levels"
 reason = "A NAV file of levels is warned ('look like levels, not returns'), yet the figures are returned as read, so they are absurd against the known answer."
 citation = "findings-11d/released.md R-1"
+max_relative = 1.5
+measured_max = 1
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1190,6 +1282,9 @@ disposition = "known_limitation"
 habit = "ticker_change"
 reason = "The weight's new id is left out of risk (named, with its weight) and its old id is not joined, so the book is not the known one."
 citation = "findings-11c/released.md R-15"
+max_relative = 0.051
+measured_max = 0.0334528
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1226,6 +1321,9 @@ habit = "split_unadjusted"
 reason = "An unadjusted split bar is named only as an outlier when it is extreme enough (and not at all otherwise); the figure uses the returns as given."
 citation = "findings-11c/released.md R-12, R-13; findings-11d/released.md R-6"
 habits = ["split_unadjusted", "reverse_split"]
+max_relative = 1.4
+measured_max = 0.875618
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1301,6 +1399,9 @@ habit = "ticker_chain"
 reason = "The weight's newest id is left out of risk (named, with its weight); the old ids are not joined."
 citation = "findings-11d/released.md R-8; findings-11b/released.md R-9, R-10; findings-11d/released.md R-10"
 habits = ["ticker_chain", "outlier"]
+max_relative = 0.11
+measured_max = 0.0712296
+seeds = "20261225-20261324"
 observed = "61 of 61 successful seeds"
 
 [[outcome]]
@@ -1376,6 +1477,9 @@ disposition = "known_limitation"
 habit = "stale_run"
 reason = "A run of exact zeros in an asset is named in the risk warning ('carried-forward prices ... The figures use the returns as given'); the known answer uses the true returns."
 citation = "findings-11c/released.md R-7; findings-11d/released.md R-7"
+max_relative = 0.0072
+measured_max = 0.00474117
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1443,6 +1547,9 @@ habit = "reverse_split"
 reason = "A reverse-split bar (+900%) is named as an outlier, not as a split; the figure uses the returns as given."
 citation = "findings-11d/released.md R-6; findings-11c/released.md R-15"
 habits = ["reverse_split", "ticker_change"]
+max_relative = 0.67
+measured_max = 0.443681
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
@@ -1488,6 +1595,9 @@ habit = "zero_for_missing"
 reason = "Zeros filed for missing returns are named as scattered exact zeros; the figures use the returns as given, the known answer the true returns."
 citation = "findings-11c/released.md R-8 to R-11; findings-11d/released.md R-12; findings-11d/released.md R-8"
 habits = ["zero_for_missing", "ticker_chain"]
+max_relative = 0.088
+measured_max = 0.0583493
+seeds = "20261225-20261324"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
