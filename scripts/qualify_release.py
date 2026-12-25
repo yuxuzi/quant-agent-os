@@ -9,7 +9,7 @@ own checks, and the repository's tests could not see it, because they import the
    getting-started guide teaches;
 3. ``qaos app new TARGET NAME --defaults --yes --source SOURCE`` for every profile of every built-in
    pack, plus pytemplate-uv's bundled library, each running its own checks untouched (a hub
-   workspace runs ``uv sync --all-packages`` and its checks at the root);
+   runs ``uv sync`` and its checks at the root);
 4. a manifest: the version printed, Python and the OS, each project's pack, pack version, and
    profile, the quant-agent-os pins in its ``pyproject.toml`` files (which must all name SOURCE),
    the hash of its lock file, how long it took, and the end of its log when it failed.

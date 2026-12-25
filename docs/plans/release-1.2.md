@@ -14,8 +14,9 @@ this round:
 
 1. **No firm tools folder.** A firm's code lives in its own hub repository, not beside qaos. The example a firm
    copied (`examples/firm-tools`) is removed; what it showed moves to the generated hub and to test fixtures.
-2. **The hub is generated.** `qaos app new agent-tool/firm-hub NAME` creates the whole hub (a uv workspace of
-   core, strategies, simulation, and server, with the import rule as tests) in one command. Today it takes
+2. **The hub is generated.** `qaos app new agent-tool/firm-hub NAME` creates the whole hub (one package of
+   core, strategies, and simulation, plus the server as the only other project, with the import rule as a test)
+   in one command. Today it takes
    seven commands and hand edits (Brackwater's adoption log).
 3. **Data comes from the firm's database.** Brackwater's market data is in Oracle. The round mocks it with an
    Oracle-shaped SQLite file read through Quant Toolbox's SQL connection, so only the URL changes for the real
@@ -33,7 +34,7 @@ this round:
 | BA-30: builders that receive more than prices (`BuilderInput`, `series=`) | Quant Strategies | no |
 | BA-58: `Store.check` and `walk_forward(..., store=)` | Quant Strategies | no unless used |
 | BA-59: `qaos keys list` and `qaos keys revoke` | Core | no |
-| `agent-tool/firm-hub` (agent-tool 2.1.0) | App Factory | no |
+| `agent-tool/firm-hub` (agent-tool 2.1.0): one package plus the server | App Factory | no |
 | `examples/firm-tools` removed | examples, docs, tests | no |
 | Fixes from the Oracle mock (BA-70+) | Quant Toolbox SQL | per finding |
 | Parity diagnostics: `testing.assert_parity`, `parity_report`, `Tolerance`, `assert_same_events` | Quant Toolbox | no (additions) |

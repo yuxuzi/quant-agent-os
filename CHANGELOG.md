@@ -14,8 +14,9 @@ All notable changes to this project are documented here. The format follows
 trend book, a positioning commodity trend in tiers, and hedged equity books replayed from holdings). It only adds; no
 result changes. Before you upgrade from 1.1.2:
 
-- **Your hub can be generated:** `qaos app new agent-tool/firm-hub NAME` creates a firm's whole hub (core, strategies,
-  simulation, server) as one uv workspace with the import rule as tests. An existing hub keeps working as it is.
+- **Your hub can be generated:** `qaos app new agent-tool/firm-hub NAME` creates a firm's whole hub: one package
+  (`core`, `strategies`, `sim`) plus its server as the only other project, with the import rule as one test. Plain
+  `uv sync` installs it all, and there is one quant-agent-os pin. An existing hub keeps working as it is.
 - **`examples/firm-tools` is gone.** If you copied it, nothing changes for you; new firms generate `agent-tool/firm-server`
   or `agent-tool/firm-hub` instead.
 - **Reading Oracle:** `quant_toolbox.data.sql.connect(url, session_sql=[...])` sets the session (schema, NLS formats) on
@@ -68,9 +69,10 @@ result changes. Before you upgrade from 1.1.2:
 - **A store's series bind only the strategies that read them (BA-110)**: a strategy whose builder takes the prices
   alone runs on returns of any length in a store that holds series; families on different calendars use a store each.
 - **`quant_toolbox.research.zscore_by_group`**: a z-score within each group in a bar, such as an asset class (BA-114).
-- **`qaos app new agent-tool/firm-hub <name>`** generates a firm's quant hub as one uv workspace: a shared core that
-  reads the warehouse, the strategy store with one example family, a simulation, and one server. It has one lock file,
-  an import rule each project tests, and a Dockerfile for the server (agent-tool 2.1.0).
+- **`qaos app new agent-tool/firm-hub <name>`** generates a firm's quant hub as one package (`<prefix>.core` reads the
+  warehouse, `<prefix>.strategies` holds the strategy store with one example family, `<prefix>.sim` is a simulation)
+  and the server as the only other project, a workspace member. It has one lock file, one quant-agent-os pin, plain
+  `uv sync` (no `--all-packages`), one import-rule test, and a Dockerfile for the server (agent-tool 2.1.0).
 - **Reading a firm's Oracle database** (findings BA-74, BA-76, BA-77 of the second Brackwater round, whose data
   lives in Oracle): `data.sql.connect(..., session_sql=[...])` runs statements on every new connection (Oracle's
   `ALTER SESSION SET CURRENT_SCHEMA` and `NLS_DATE_FORMAT`, PostgreSQL's `search_path`);
