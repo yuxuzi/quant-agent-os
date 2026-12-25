@@ -16,6 +16,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   missing-value policy when it needs one. A failure names the first differing stage, row, and column with both values,
   the largest absolute and relative gaps, the neighbouring rows, and any constant scale, sign, lag, or offset that
   explains it (the causes `quality.frame.compare` names). Events compare as multisets (findings BA-44, BA-101).
+  They live in `quality`, beside the causes they use, which exports them too.
 
 - **`research.zscore_by_group`** standardises each bar's signal within its group (such as an asset class), as
   `zscore` does across all assets (finding BA-114 of the second Brackwater round).

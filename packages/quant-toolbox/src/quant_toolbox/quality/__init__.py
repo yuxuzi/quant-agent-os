@@ -9,6 +9,10 @@ changes the data. `check_model` checks a long table's schema against `data.model
 report into a `notify.Notice` whose key changes only when the problems do, so a scheduled job
 alerts once per new problem.
 
+`parity_report` and `assert_parity` compare a rebuild with a reference run stage by stage and say
+where the first difference is and whether a scale, sign, lag, or offset explains it, with the
+causes `quality.frame.compare` names; `quant_toolbox.testing` re-exports them for tests.
+
 `quant_toolbox.quality.scenarios` holds seeded datasets with one planted problem each and the
 findings they must produce.
 """
@@ -26,6 +30,14 @@ from quant_toolbox.quality._model import (
     Run,
     Subject,
 )
+from quant_toolbox.quality._parity import (
+    Parity,
+    StageParity,
+    Tolerance,
+    assert_parity,
+    assert_same_events,
+    parity_report,
+)
 
 __all__ = [
     "CHECKS",
@@ -33,12 +45,18 @@ __all__ = [
     "Check",
     "Finding",
     "Kind",
+    "Parity",
     "QualityConfig",
     "QualityError",
     "QualityReport",
     "Run",
+    "StageParity",
     "Subject",
+    "Tolerance",
+    "assert_parity",
+    "assert_same_events",
     "check_model",
     "check_restatements",
+    "parity_report",
     "run_checks",
 ]

@@ -31,10 +31,7 @@ import numpy as np
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data import random_walk_panel
 from quant_toolbox.notify import Channel, Notice, Notifier, Severity
-from quant_toolbox.research import look_ahead_bars
-from quant_toolbox.strategies import LimitError, StrategyError, StrategyResult, walk_forward
-from quant_toolbox.strategies import Strategy as StrategyDefinition
-from quant_toolbox.testing._parity import (
+from quant_toolbox.quality import (
     Parity,
     StageParity,
     Tolerance,
@@ -42,6 +39,9 @@ from quant_toolbox.testing._parity import (
     assert_same_events,
     parity_report,
 )
+from quant_toolbox.research import look_ahead_bars
+from quant_toolbox.strategies import LimitError, StrategyError, StrategyResult, walk_forward
+from quant_toolbox.strategies import Strategy as StrategyDefinition
 
 Signal = Callable[[FloatArray], FloatArray]
 Strategy = Callable[[FloatArray], FloatArray]  # prices (bars by assets) to returns per bar
