@@ -34,6 +34,38 @@ total, attribution, worksheet), each passing its result to later tasks by name.
   own commands.
 - Tests: `tests/mock_funds/test_brackwater.py` (23 tests, under 1 s, offline).
 
+## What holds on any seed
+
+The tests build the fund from `DEFAULT_SEED`. `QAOS_BRACKWATER_SEEDS=20261225-20261324` (a range, a
+list, or both) runs every parity check on each seed; all 100 seeds pass.
+
+**Exact on every seed** (as tested): the closes, the USD returns, the blended covariance, the Euler
+volatility, the legacy `tasks_run`, the cash and positioning-fee sums, the number of rebalance
+decisions, the nested total (1e-12), and the final NAV of each sleeve (1e-4 relative; measured to
+about 1e-15).
+
+**Bounded, not equal.** Since 1.1.2 (BA-40) the toolbox's book drifts by its net return, as the
+legacy one does, but a bare run (no cash, no fees) drifts by less, so its book differs from the
+legacy one by a small gap `dh[t] = held_ours[t] - held_legacy[t]`. Two comparisons depend on it:
+
+- Gross return. The legacy `price + fx` is exactly `held_legacy . usd`, so per bar
+  `gross - price - fx = dh[t] . usd[t]` (checked to 1e-12; the largest on 100 seeds is 1.6e-5) and
+  `|gross - price - fx| <= sum_j |dh[t, j]| |usd[t, j]|`.
+- Turnover fee at twice the one-way rate. Both models charge `rate . |target - book before the
+  trade|` on the same target, where the book before the trade is `held[t-1] (1 + usd[t-1]) /
+  (1 + net[t-1])` (the legacy net is the sum of its five P&L sources). By `||a| - |b|| <= |a - b|`
+  a bar's cost differs from the legacy fee by at most `sum_j rate_j |before_ours - before_legacy|_j`
+  (one-way rate, per bar), and the ratio of the sums differs from 1 by at most the sum of those
+  bounds over the legacy fee. Over 100 seeds the largest per-bar measured / bound is 1.0 (the bound
+  is reached when the gaps' signs agree), and the ratio's largest deviation is 0.0040 for `fx_carry`
+  (0.056 of its bound) and 0.00016 for `eq_rp` (0.013 of its bound).
+
+**Fixtures of the default seed** (asserted only there): `fx_carry` cash sum 0.0984, `cmdty_trend`
+positioning fee 0.0028, 285 `cmdty_trend` decisions, and a legacy NAV more than 0.10 above the bare
+`fx_carry` one. On any seed the tests assert what they stand for: the decisions equal the legacy
+count, and the legacy NAV exceeds the bare one by the sleeve's net financing (cash less fees)
+times the bare NAV, to within 0 to 12% (measured, not derived: 1.04 to 1.07 on 100 seeds).
+
 ```bash
 uv run python examples/mock-funds/brackwater/facility/warehouse/build_brackwater.py /tmp/brackwater
 uv run pytest tests/mock_funds/test_brackwater.py

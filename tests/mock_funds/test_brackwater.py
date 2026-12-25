@@ -6,6 +6,7 @@ Each test measures one finding in the fund's FINDINGS.md against the legacy mode
 import dataclasses
 import datetime as dt
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -35,16 +36,36 @@ from quant_toolbox.research import prices_from_returns, run_backtest  # noqa: E4
 from quant_toolbox.risk import euler_contributions  # noqa: E402
 
 PLATFORM = re.compile(r"^\s*(from|import)\s+(quant_agent_os|quant_platform|quant_toolbox)\b", re.M)
+
+
+def _seeds() -> list[int]:
+    """QAOS_BRACKWATER_SEEDS: a range ``20261225-20261324``, a list ``1,2,3``, or both mixed."""
+    text = os.environ.get("QAOS_BRACKWATER_SEEDS", "").strip()
+    if not text:
+        return [DEFAULT_SEED]
+    seeds: list[int] = []
+    for part in text.split(","):
+        low, _, high = part.strip().partition("-")
+        seeds.extend(range(int(low), int(high or low) + 1))
+    return seeds
+
+
+SEEDS = _seeds()
 PERIODIC = (
     "fx_carry",
     "eq_rp",
 )  # weekly and monthly sleeves; cmdty_trend uses a tracking-error band
 
 
+@pytest.fixture(scope="module", params=SEEDS, ids=[f"seed{s}" for s in SEEDS])
+def seed(request: pytest.FixtureRequest) -> int:
+    return int(request.param)
+
+
 @pytest.fixture(scope="module")
-def estate(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def estate(tmp_path_factory: pytest.TempPathFactory, seed: int) -> Path:
     path = tmp_path_factory.mktemp("brackwater") / "estate"
-    build(path, DEFAULT_SEED)
+    build(path, seed)
     return path
 
 
@@ -150,7 +171,15 @@ def test_a_periodic_sleeve_holds_the_same_book_up_to_drift(
     ref = legacy["sleeves"][sleeve]
     result = rb.run_sleeve(ours, sleeve, usd, cost_bps=0.0, financed=False)
     assert np.abs(result.backtest.held[1:] - ref["held"][1:]).max() < 1e-3
-    assert np.abs(result.backtest.gross - ref["pnl"]["price"] - ref["pnl"]["fx"]).max() < 1e-5
+    # The legacy price + fx is exactly held . usd, so a bar's gross differs from it by the books'
+    # difference dotted with the bar's USD return: no tolerance is needed, only that identity.
+    # The books differ by what the legacy book drifts by and the bare run's does not (cash, fees).
+    cols = ref["cols"]
+    gap = result.backtest.gross - ref["pnl"]["price"] - ref["pnl"]["fx"]
+    book_gap = result.backtest.held - ref["held"]
+    assert np.abs(gap - (book_gap * usd[:, cols]).sum(axis=1)).max() < 1e-12
+    bound = (np.abs(book_gap) * np.abs(usd[:, cols])).sum(axis=1)
+    assert (np.abs(gap) <= bound + 1e-15).all()
 
 
 @pytest.mark.parametrize("sleeve", PERIODIC)
@@ -165,7 +194,21 @@ def test_the_turnover_fee_at_twice_the_one_way_rate_matches_the_legacy_fee(
     one_way = np.array([ours.config["fees"]["turnover_bps"][c] for c in classes])
     legacy_fee = -legacy["sleeves"][sleeve]["pnl"]["turnover_fee"].sum()
     doubled = rb.run_sleeve(ours, sleeve, usd, cost_bps=2.0 * one_way, financed=False)
-    assert doubled.backtest.costs.sum() / legacy_fee == pytest.approx(1.0, abs=0.002)
+    # A bar's cost is rate . |target - book before the trade|, in both models, with the same
+    # target. The books before the trade differ by their drift (the legacy book drifts by its net
+    # return, which carries cash and fees; the bare run's by its own), so by |a| - |b| <= |a - b|
+    # the bar's cost differs from the legacy fee by at most rate . |book gap before the trade|.
+    ref = legacy["sleeves"][sleeve]
+    pnl = ref["pnl"]
+    total = sum(pnl[name] for name in pnl)
+    bars = usd[:, cols]
+    book = doubled.backtest
+    before_ours = book.held[:-1] * (1 + bars[:-1]) / (1 + book.net[:-1, None])
+    before_legacy = ref["held"][:-1] * (1 + bars[:-1]) / (1 + total[:-1, None])
+    bound = np.zeros(book.costs.shape[0])
+    bound[1:] = ((one_way / 1e4) * np.abs(before_ours - before_legacy)).sum(axis=1)
+    assert (np.abs(book.costs + pnl["turnover_fee"]) <= bound * (1 + 1e-9) + 1e-15).all()
+    assert abs(book.costs.sum() / legacy_fee - 1.0) <= bound.sum() / legacy_fee * (1 + 1e-9)
     assert "twice this rate" in doubled.conventions["trade"]
     assert "one-way turnover" in doubled.conventions["trade"]
 
@@ -194,15 +237,25 @@ def test_walk_forward_takes_a_rate_per_asset_and_charges_what_run_backtest_charg
 
 
 def test_cash_on_an_unfunded_sleeve_is_earned_by_walk_forward(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, seed: int
 ) -> None:
     ref = legacy["sleeves"]["fx_carry"]
     book = rb.run_sleeve(ours, "fx_carry", usd).backtest
-    assert ref["pnl"]["cash"].sum() == pytest.approx(0.0984, abs=1e-4)
+    if seed == DEFAULT_SEED:  # a fixture of the default seed, not a property of the model
+        assert ref["pnl"]["cash"].sum() == pytest.approx(0.0984, abs=1e-4)
     assert book.cash.sum() == pytest.approx(ref["pnl"]["cash"].sum(), abs=1e-9)
     # the bare run leaves cash out: the keywords are off unless asked for
     bare = rb.nav(rb.run_sleeve(ours, "fx_carry", usd, financed=False).backtest)[-1]
-    assert ref["nav"][-1] - bare > 0.10
+    # Financing is what the bare run leaves out. Its net sum (cash less fees) is earned on a book
+    # that has itself grown to the bare NAV, so the legacy NAV exceeds the bare one by about that
+    # sum times the bare NAV. Measured, not derived: 1.04 to 1.07 of it on 100 seeds (1.0 to 1.12
+    # is asserted); the default seed's literal below is a fixture of that seed.
+    pnl = ref["pnl"]
+    net_financing = pnl["cash"].sum() + pnl["positioning_fee"].sum() + pnl["turnover_fee"].sum()
+    assert net_financing > 0.0
+    assert 1.0 < (ref["nav"][-1] - bare) / (net_financing * bare) < 1.12
+    if seed == DEFAULT_SEED:
+        assert ref["nav"][-1] - bare > 0.10
 
 
 @pytest.mark.parametrize("sleeve", PERIODIC)
@@ -214,7 +267,7 @@ def test_cash_financing_and_fees_meet_the_legacy_nav_for_a_periodic_sleeve(
 
 
 def test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, seed: int
 ) -> None:
     ref = legacy["sleeves"]["cmdty_trend"]
     spec = ours.config["sleeve"]["cmdty_trend"]
@@ -233,16 +286,18 @@ def test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9(
     )
     fee = -ref["pnl"]["positioning_fee"].sum()
     assert result.holding_costs.sum() == pytest.approx(fee, abs=1e-9)
-    assert result.holding_costs.sum() == pytest.approx(0.0028, abs=5e-5)
+    if seed == DEFAULT_SEED:
+        assert result.holding_costs.sum() == pytest.approx(0.0028, abs=5e-5)
 
 
 def test_a_tracking_error_band_holds_the_drifted_book_and_meets_the_legacy_nav(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, seed: int
 ) -> None:
     ref = legacy["sleeves"]["cmdty_trend"]
     result = rb.run_sleeve(ours, "cmdty_trend", usd)
-    assert ref["rebalances"] == 285
-    assert len(result.decisions) == 285  # a rule that returns None is not recorded
+    if seed == DEFAULT_SEED:
+        assert ref["rebalances"] == 285
+    assert len(result.decisions) == ref["rebalances"]  # a rule that returns None is not recorded
     assert abs(rb.nav(result.backtest)[-1] / ref["nav"][-1] - 1.0) < 1e-4
 
 
