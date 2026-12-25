@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Date binds on SQL (BA-73, in part):** `quant_toolbox.data.sql.fetch_rows` binds a `date` or `datetime` (alone or in a
+  list) as a typed bind, so SQLite no longer goes through sqlite3's deprecated default adapters (no
+  `DeprecationWarning`) and Oracle gets a DATE or TIMESTAMP, not text. Results are unchanged: SQLite gets the text the
+  old adapters made. The stored text still decides comparisons: bind a `date` for `YYYY-MM-DD` columns and a
+  `datetime` for `YYYY-MM-DD HH:MM:SS` columns. Choosing per column is 1.3's `dates=` work.
+- **Parity text:** `assert_parity` and `parity_report` call what a difference fits a *candidate pattern*, with the share
+  of the column's cells it explains, not a cause; when several fit they say none is established, and when none fits
+  they say no candidate pattern explains it. Wording only; `StageParity.causes` keeps its name and type.
 - Projects generated with long names pass their own `ruff check` and `ruff format --check`: imports, docstrings, and
   calls that embed the name wrap (agent-tool 32-character names; the other packs tested to 56). A firm-hub's default
   prefix is cut to its 12-character limit.
