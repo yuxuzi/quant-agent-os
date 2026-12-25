@@ -19,7 +19,7 @@ code moved onto it. Findings BA-70 to BA-118 continue the first round's numberin
 
 | Finding | In 1.2.0 |
 | --- | --- |
-| The common maths of the families was firm code in every hub | `quant_toolbox.signals` (crossover in analytic standard errors, bounded response, weighted z-score, stochastic, hysteresis, hold state, drift); risk caps (inverse-vol weights, vol targeting, ex-ante vol, historical VaR, per group); option payoffs; `research.zscore_by_group` (BA-93) |
+| The common maths of the families was firm code in every hub | `quant_toolbox.signals` (crossover in analytic standard errors, bounded response, weighted z-score, stochastic, hysteresis, hold state, drift); risk caps (inverse-vol weights, vol targeting, ex-ante vol, historical VaR, per group); option payoffs; `research.zscore_by_group` (BA-114) |
 | Builders saw only prices, so inputs were read outside the contract (BA-30, BA-86) | `BuilderInput` and `Store(series=...)`: the contract perturbs the inputs after each cut |
 | A store's series bound every strategy in it to their rows (BA-110) | only strategies whose builder reads series are held to them |
 | A simulation could run settings the store does not serve (BA-58 of the first round) | `Store.check` and `walk_forward(..., store=)` |

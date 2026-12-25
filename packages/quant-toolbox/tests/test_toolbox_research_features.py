@@ -218,7 +218,7 @@ def test_hygiene_never_looks_ahead() -> None:
 
 
 def test_zscore_by_group_standardises_each_group_on_its_own() -> None:
-    """BA-93: a group's z-scores use only its own members' mean and deviation."""
+    """BA-114: a group's z-scores use only its own members' mean and deviation."""
     from quant_toolbox.research import zscore_by_group
 
     signal = np.array([[1.0, 3.0, 10.0, 20.0, 30.0], [5.0, 5.0, 1.0, np.nan, 3.0]])

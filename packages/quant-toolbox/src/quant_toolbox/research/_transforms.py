@@ -77,7 +77,7 @@ def zscore_by_group(signal: FloatArray, groups: Sequence[str]) -> FloatArray:
     """Each bar's signal standardised within its group in that bar; ``groups`` labels each asset.
 
     The z-score of `zscore`, taken over the assets of one group at a time, such as the markets of
-    one asset class (finding BA-93 of the second Brackwater round).
+    one asset class (finding BA-114 of the second Brackwater round).
     """
     values = np.asarray(signal, dtype=np.float64)
     if len(groups) != values.shape[1]:

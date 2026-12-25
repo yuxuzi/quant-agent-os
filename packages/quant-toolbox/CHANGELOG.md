@@ -11,7 +11,7 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 ### Added
 
 - **`research.zscore_by_group`** standardises each bar's signal within its group (such as an asset class), as
-  `zscore` does across all assets (finding BA-93 of the second Brackwater round).
+  `zscore` does across all assets (finding BA-114 of the second Brackwater round).
 - **`quant_toolbox.signals`: signal building blocks (new subpackage, layer 3)**, numpy only, each with its convention
   and NaN handling stated and known-answer tests: `ewm_kernel` and `ewm_mean` (a finite window of `length` rows with
   an e-folding length in bars); `crossover_signal` (the fast minus the slow mean of a cumulative log-return level, in
