@@ -245,9 +245,43 @@ def test_parent_cash_earns_below_one_and_financing_costs_above_one() -> None:
         cash_return=1e-3,
         financing_spread=5e-4,
     )
-    assert above.valuation.sources["cash"][1] == pytest.approx(-0.2 * 1e-3, abs=1e-15)
-    assert above.valuation.sources["financing"][1] == pytest.approx(-0.2 * 5e-4, abs=1e-15)
+    assert above.valuation.sources["cash"][1] == 0.0
+    assert above.valuation.sources["financing"][1] == pytest.approx(-0.2 * 1.5e-3, abs=1e-15)
     assert above.valuation.returns[1] == pytest.approx(-0.2 * (1e-3 + 5e-4), abs=1e-15)
+
+
+def test_a_leveraged_leafs_base_rate_is_financing_not_cash() -> None:
+    """Decision 0045: b = 1 - 1.5 = -0.5, c = 1e-3, s = 4e-4. Cash is max(b, 0) c = 0 and
+    financing is min(b, 0) (c + s) = -0.5 * 1.4e-3 = -7e-4 (by hand), then 0.2 of cash at b = 0.8."""
+    returns = np.vstack([np.zeros((1, 1)), np.full((3, 1), 0.01)])
+    prices = prices_from_returns(returns[1:])
+    flags = np.array([False, True, False, False])
+    for weight, cash, financing in ((1.5, 0.0, -7e-4), (0.8, 0.2e-3, 0.0)):
+        weights = np.full((4, 1), weight)
+        result = run_backtest(
+            prices,
+            weights,
+            cost_bps=0.0,
+            lag=1,
+            rebalance_on=flags,
+            cash_return=1e-3,
+            financing_spread=4e-4,
+        )
+        account = account_leaf(
+            "L",
+            result,
+            returns,
+            assets=["X"],
+            decisions={0: weights[0]},
+            lag=1,
+            cost_bps=0.0,
+            cash_return=1e-3,
+            financing_spread=4e-4,
+        )
+        sources = account.valuation.sources
+        assert sources["cash"][2] == pytest.approx(cash, abs=1e-15)
+        assert sources["financing"][2] == pytest.approx(financing, abs=1e-15)
+        assert np.max(np.abs(sum(sources.values()) - result.net)) < 1e-12
 
 
 def test_a_parents_rebalance_cost_is_charged_in_the_next_session() -> None:

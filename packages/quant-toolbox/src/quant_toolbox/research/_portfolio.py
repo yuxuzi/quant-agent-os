@@ -221,11 +221,12 @@ def account_leaf(
         fx_part = np.sum(held * (fixing + local * fixing), axis=1)
         fx_part[0] = 0.0
     mask = np.ones(columns, dtype=bool) if funded is None else np.asarray(funded, dtype=bool)
-    # Cash and financing: b is the unfunded balance; cash is b * c, financing min(b, 0) * spread.
+    # Cash and financing (0045): b is the unfunded balance; cash is max(b, 0) * c and financing
+    # is min(b, 0) * (c + spread), so a borrowed balance's base rate is financing, not cash.
     balance = 1.0 - held[:, mask].sum(axis=1)
     rate = _rate_path(cash_return, rows, "cash_return")
-    cash = balance * rate if cash_return is not None else np.zeros(rows)
-    financing = np.where(balance < 0.0, balance * financing_spread, 0.0)
+    cash = np.maximum(balance, 0.0) * rate if cash_return is not None else np.zeros(rows)
+    financing = np.minimum(balance, 0.0) * (rate + financing_spread)
     if cash_return is None:
         financing = np.zeros(rows)
     cash[0] = financing[0] = 0.0
@@ -378,8 +379,8 @@ def _align(child: NodeAccount, union: Sequence[Any]) -> tuple[NodeAccount, tuple
         balance[at] = child.balance[last] if child.balance is not None else 1.0
         if child.cash_rate is not None:
             rate[at] = child.cash_rate[last] if last >= 1 else first_rate
-            cash = balance[at] * rate[at]
-            financing = min(balance[at], 0.0) * child.financing_spread
+            cash = max(balance[at], 0.0) * rate[at]
+            financing = min(balance[at], 0.0) * (rate[at] + child.financing_spread)
             sources["cash"][at] = cash
             sources["financing"][at] = financing
             returns[at] = cash + financing
@@ -493,8 +494,8 @@ def account_parent(
         if close > 0:
             weights[close] = book
             balance = 1.0 - float(book.sum())
-            cash[close] = balance * rate[close]
-            financing[close] = min(balance, 0.0) * financing_spread
+            cash[close] = max(balance, 0.0) * rate[close]
+            financing[close] = min(balance, 0.0) * (rate[close] + financing_spread)
             fees[close] = -fee_due
             returns[close] = (
                 float(book @ child_returns[:, close]) + cash[close] + financing[close] + fees[close]

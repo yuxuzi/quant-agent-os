@@ -24,7 +24,8 @@ All notable changes to this project are documented here. The format follows
   claims only what it checks and returns a `ContractResult` saying so. Level 1 (mechanics, on generated data) runs on
   a walk of `warmup + 252` rows (a 1,008-bar warm-up is now checked, BA-85) with declared closed bars and one
   delisting, and checks structure, determinism, look-ahead, costs only cost, limits, the warm-up, the delisting rule
-  against `listed`, and a closed bar held through (not exited). The edge check runs with named series too, resampled
+  against `listed` (from the bar after the first unlisted one, as the contract before checked, so a rule with a one-bar
+  signal lag still passes), and a closed bar held through (not exited). The edge check runs with named series too, resampled
   by blocks of 21 bars, and its failure says what it cannot prove (BA-112). Level 2: `Store.contract(name)` runs
   look-ahead, determinism, limits, and warm-up on the exact series the store declares (BA-96); a series may be a
   function of no arguments, and one that raises is `InputUnavailableError` ("level 2 not run: input X unavailable"),
