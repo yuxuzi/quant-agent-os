@@ -10,7 +10,7 @@ import numpy as np
 
 from quant_toolbox._ids import ID_GAP, SAME_VALUE, id_pairs
 from quant_toolbox._levels import looks_like_levels
-from quant_toolbox._splits import split_factor
+from quant_toolbox._splits import SPLIT_MADS, split_factor
 from quant_toolbox._types import FloatArray
 from quant_toolbox.data._calendar import (
     CalendarError,
@@ -133,17 +133,20 @@ def unusual_returns(
         score = np.zeros_like(series)
         score[rest] = np.abs(series[rest] - centre) / spread
         far = np.flatnonzero(score > mads)
-        if far.size:
-            worst = int(far[np.argmax(score[far])])
+        # A split's size is named from a lower bar than an unusual return (`SPLIT_MADS`).
+        split = [
+            (int(row), found)
+            for row in np.flatnonzero(score > min(mads, SPLIT_MADS))
+            if (found := split_factor(1.0 + float(series[row]), SPLIT_TOLERANCE)) is not None
+        ]
+        if far.size or split:
+            worst = int(far[np.argmax(score[far])]) if far.size else 0
             count = (
                 f"{name} has {far.size} return(s) more than {mads:g} robust standard deviations "
                 "from its median"
+                if far.size
+                else f"{name} has a return the size of a split"
             )
-            split = [
-                (int(row), found)
-                for row in far
-                if (found := split_factor(1.0 + float(series[row]), SPLIT_TOLERANCE)) is not None
-            ]
             if split:
                 row, (ratio, _reverse) = split[0]
                 notes.append(

@@ -79,3 +79,40 @@ def test_return_notes_carries_them_for_each_column() -> None:
 
     assert any(note.startswith("A has 1 return(s) more than") for note in notes)
     assert not any(note.startswith("B ") for note in notes)
+
+
+# The five census seeds (deverell, 2026-12-25 round) whose unadjusted 2-for-1 bar was 39 to 40
+# robust standard deviations out, so the 40-deviation outlier check missed it, with the bar's
+# return and the asset's robust standard deviation as measured there.
+CENSUS_SPLIT_BARS = [(-0.4942, 0.01246), (-0.4989, 0.01264), (-0.4959, 0.01274),
+                     (-0.4853, 0.01215), (-0.4883, 0.01254)]  # fmt: skip
+
+
+@pytest.mark.parametrize(("move", "spread"), CENSUS_SPLIT_BARS)
+def test_a_split_bar_under_the_outlier_bar_is_still_named(move: float, spread: float) -> None:
+    values = np.random.default_rng(11).normal(0.0, 1.0, 1500)
+    values *= spread / (1.4826 * np.median(np.abs(values - np.median(values))))
+    values[750] = move
+    assert abs(move - np.median(values)) / (
+        1.4826 * np.median(np.abs(values - np.median(values)))
+    ) < (OUTLIER_MADS + 3)
+
+    (note,) = unusual_returns("A", values, DATES * 3)
+
+    assert "an unadjusted 2-for-1 split" in note and f"{move:.2%}" in note
+
+
+def test_a_large_real_move_that_is_not_a_split_size_is_not_named() -> None:
+    values = _normal(scale=0.0125)
+    values[250] = -0.38  # a 30-deviation fall, growth 0.62: nowhere near 1/2 within the noise
+
+    assert unusual_returns("A", values, DATES) == []
+
+
+def test_a_reverse_split_at_the_lower_bar_is_named() -> None:
+    values = _normal(scale=0.0125)
+    values[250] = 10.0 * 1.02 - 1.0  # a 1-for-10 reverse split on a bar that rose 2%
+
+    (note,) = unusual_returns("A", values, DATES)
+
+    assert "1-for-10 reverse split" in note

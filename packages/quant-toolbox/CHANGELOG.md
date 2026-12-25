@@ -6,6 +6,13 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An unadjusted split is named on every seed (1.3.0):** a return the size of a split (2-, 3-, 4-, 5- or 10-for-1, or the
+  reverse), within the existing tolerance, is named from 35 robust standard deviations out, not 40. On the 100-seed
+  census, an unadjusted 2-for-1 on a 1.25%-noise asset sat 39 to 40 deviations out, so 5 seeds got a volatility off by
+  up to 0.3% with no warning; they now name the bar.
+
 ## [1.2.1] - 2026-12-25
 
 ### Fixed
