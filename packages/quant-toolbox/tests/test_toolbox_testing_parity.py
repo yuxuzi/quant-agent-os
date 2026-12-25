@@ -64,21 +64,35 @@ def test_a_failure_message_says_where_and_marks_downstream_stages() -> None:
     ],
     ids=["scale", "sign", "lag", "offset"],
 )
-def test_the_diagnosis_names_a_constant_scale_sign_lag_or_offset(change, words) -> None:  # type: ignore[no-untyped-def]
+def test_the_report_names_a_candidate_pattern_for_a_constant_scale_sign_lag_or_offset(
+    change, words
+) -> None:  # type: ignore[no-untyped-def]
     reference = np.cumsum(_panel(60, 2), axis=0) + 1.0
     report = parity_report({"weights": change(reference)}, {"weights": reference})
     failure = report.first_failure
     assert failure is not None
     assert any(words in cause for cause in failure.causes), failure.causes
+    assert "candidate pattern:" in failure.text() and "looks like" not in failure.text()
     assert "left" not in failure.text() and "right" not in failure.text()
 
 
-def test_noise_is_not_given_a_cause() -> None:
+def test_noise_is_given_no_candidate_pattern() -> None:
     reference = _panel()
     report = parity_report({"pnl": reference + _panel(seed=99)}, {"pnl": reference})
     failure = report.first_failure
     assert failure is not None and failure.causes == ()
-    assert "no constant scale, sign, lag, or offset" in failure.text()
+    assert "no candidate pattern explains it" in failure.text()
+    assert "looks like" not in failure.text()
+
+
+def test_several_candidate_patterns_are_not_called_the_cause() -> None:
+    reference = np.cumsum(_panel(60, 2), axis=0) + 1.0
+    result = reference.copy()
+    result[:, 0] *= -1.0
+    result[:, 1] += 0.25
+    failure = parity_report({"w": result}, {"w": reference}).first_failure
+    assert failure is not None and len(failure.causes) > 1
+    assert "several candidate patterns fit; none is established as the cause" in failure.text()
 
 
 def test_a_relative_tolerance_holds_on_large_values_where_an_absolute_one_cannot() -> None:

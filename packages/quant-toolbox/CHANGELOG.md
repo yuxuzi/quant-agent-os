@@ -6,6 +6,12 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Parity text:** `testing.assert_parity` and `parity_report` call each diagnosis a *candidate pattern* (with its
+  evidence, the share of the column's cells it explains), say when several fit that none is established as the
+  cause, and say when none fits. Wording only; `StageParity.causes` and the API lock are unchanged.
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

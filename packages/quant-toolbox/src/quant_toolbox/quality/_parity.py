@@ -1,17 +1,19 @@
-"""Parity of a rebuild against a reference, stage by stage, with a diagnosis when it fails.
+"""Parity of a rebuild against a reference, stage by stage, with candidate patterns when it fails.
 
 A firm moving a model compares its stages (signal, target, applied weights or holdings, P&L)
-with the legacy model's saved run, in that order: the first stage that differs is where the
-cause is. Each stage is an array of bars by assets (or one series), compared cell by cell with
+with the legacy model's saved run, in that order: the first stage that differs is where to
+look first. Each stage is an array of bars by assets (or one series), compared cell by cell with
 numpy's rule, ``abs(result - reference) <= atol + rtol * abs(reference)``, with its own
 tolerance when it needs one. An absolute tolerance alone cannot hold on dollar values near 1e8
 (finding BA-101), so the default tolerance has a relative part too.
 
 When a stage differs, its report names the first differing row and column with both values,
-the largest absolute and relative gaps, the rows around the first difference, and what the
-difference looks like, as `quality.frame.compare` diagnoses it: a constant scale, a sign flip,
-a lag or lead of one row, a constant offset, or none of these (finding BA-44). Trades and other
-events are compared as sets with `assert_same_events`, not as numbers.
+the largest absolute and relative gaps, the rows around the first difference, and the candidate
+patterns it fits, as `quality.frame.compare` finds them: a constant scale, a sign flip, a lag or
+lead of one row, a constant offset, or none of these (finding BA-44). A candidate pattern is a
+description with its evidence (the share of the column's cells it explains), not an established
+cause: when several fit, none is established, and a pattern that fits can still be a coincidence.
+Trades and other events are compared as sets with `assert_same_events`, not as numbers.
 
 The reference is never rewritten here: a reference changes only when a person regenerates it.
 """
@@ -59,9 +61,11 @@ class Tolerance:
 class StageParity:
     """One stage's comparison. ``first`` is the first differing cell as (row, column) labels, with
     ``reference_value`` and ``result_value`` there; ``max_abs`` and ``max_rel`` are the largest gaps
-    over cells both sides have; ``causes`` say what the difference looks like; ``window`` shows the
-    rows around the first difference, in that column; ``problem`` is set when the stage could not be
-    compared at all (a different shape, or a stage missing on one side)."""
+    over cells both sides have; ``causes`` hold the candidate patterns the difference fits, each
+    with its evidence (the field keeps its name; a pattern is not an established cause);
+    ``window`` shows the rows around the first difference, in that column;
+    ``problem`` is set when the stage could not be compared at all
+    (a different shape, or a stage missing on one side)."""
 
     stage: str
     ok: bool
@@ -88,9 +92,11 @@ class StageParity:
             f"column {column}: reference {self.reference_value!r}, result {self.result_value!r}",
             f"  largest gap: {self.max_abs:.6g} absolute, {self.max_rel:.6g} relative",
         ]
-        lines += [f"  looks like: {cause}" for cause in self.causes] or [
-            "  looks like: no constant scale, sign, lag, or offset explains it"
+        lines += [f"  candidate pattern: {cause}" for cause in self.causes] or [
+            "  no candidate pattern explains it: no constant scale, sign, lag, or offset fits"
         ]
+        if len(self.causes) > 1:
+            lines.append("  several candidate patterns fit; none is established as the cause")
         if self.window:
             lines.append(f"  rows around it (column {column}): row, reference, result")
             lines += [f"    {label}: {ref!r}, {res!r}" for label, ref, res in self.window]
@@ -277,11 +283,12 @@ def assert_parity(
     tolerances: Mapping[str, Tolerance] | None = None,
     window: int = 2,
 ) -> Parity:
-    """Assert every stage matches the reference; on failure, say where and what it looks like.
+    """Assert every stage matches the reference; on failure, say where and name candidate patterns.
 
     The arguments are `parity_report`'s. The ``AssertionError`` names the first stage that differs,
     its first differing row and column with both values, the largest gaps, the rows around it, and
-    any constant scale, sign, lag, or offset that explains it; later stages are listed after it.
+    any candidate pattern (a constant scale, sign, lag, or offset) that fits it, with the share of
+    cells it explains, none established as the cause; later stages are listed after it.
     Returns the `Parity` when every stage passes.
     """
     report = parity_report(

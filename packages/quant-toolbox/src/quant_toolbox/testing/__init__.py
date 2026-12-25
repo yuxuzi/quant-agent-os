@@ -15,7 +15,7 @@ the `notify.Channel` contract: a name, a send that returns nothing for any notic
 that a `Notifier` records instead of raising. A firm runs it with a fake transport.
 
 `assert_parity` compares a rebuild with a reference run stage by stage (signal, target, weights,
-P&L) and, when a stage differs, names where and what the difference looks like (a scale, sign, lag,
+P&L) and, when a stage differs, names where and the candidate patterns it fits (a scale, sign, lag,
 or offset); `parity_report` gives the same without raising, and `assert_same_events` compares trades
 and other events as sets.
 """

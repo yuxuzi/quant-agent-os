@@ -10,8 +10,9 @@ report into a `notify.Notice` whose key changes only when the problems do, so a 
 alerts once per new problem.
 
 `parity_report` and `assert_parity` compare a rebuild with a reference run stage by stage and say
-where the first difference is and whether a scale, sign, lag, or offset explains it, with the
-causes `quality.frame.compare` names; `quant_toolbox.testing` re-exports them for tests.
+where the first difference is and which candidate patterns (a scale, sign, lag, or offset) it
+fits, as `quality.frame.compare` finds them, none established as the cause;
+`quant_toolbox.testing` re-exports them for tests.
 
 `quant_toolbox.quality.scenarios` holds seeded datasets with one planted problem each and the
 findings they must produce.

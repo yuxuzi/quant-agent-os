@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Parity text:** `assert_parity` and `parity_report` call what a difference fits a *candidate pattern*, with the share
+  of the column's cells it explains, not a cause; when several fit they say none is established, and when none fits
+  they say no candidate pattern explains it. Wording only; `StageParity.causes` keeps its name and type.
+
 ## [1.2.0] - 2026-12-24
 
 ### For firms
