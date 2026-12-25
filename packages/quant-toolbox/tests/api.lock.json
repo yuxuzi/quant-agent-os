@@ -460,13 +460,19 @@
     "momentum": "def(history: 'History', *, lookback: 'int' = 63, quantiles: 'int' = 5, max_weight: 'float | None' = None) -> 'FloatArray'"
   },
   "quant_toolbox.testing": {
+    "Parity": "dataclass(stages: tuple[StageParity, ...])",
     "Signal": "callable: (ndarray) -> ndarray",
+    "StageParity": "dataclass(stage: str, ok: bool, cells: int, differing: int, first: tuple[Hashable, Hashable] | None, reference_value: float, result_value: float, max_abs: float, max_rel: float, causes: tuple[str, ...], window: tuple[tuple[Hashable, float, float], ...], problem: str)",
     "Strategy": "callable: (ndarray) -> ndarray",
+    "Tolerance": "dataclass(rtol: float, atol: float, missing: str)",
     "assert_channel_contract": "def(make_channel: 'Callable[[], Channel]', *, broken: 'Callable[[], Channel] | None' = None) -> 'None'",
     "assert_costs_only_cost": "def(strategy_at_cost: 'Callable[[float], FloatArray]', costs: 'Sequence[float]' = (0.0, 5.0, 50.0)) -> 'None'",
     "assert_future_does_not_change_the_past": "def(strategy: 'Strategy', prices: 'FloatArray | None' = None, cut: 'int | None' = None) -> 'None'",
     "assert_no_edge_on_random_walks": "def(strategy: 'Strategy', *, seeds: 'int' = 40, bars: 'int' = 500, assets: 'int' = 20) -> 'None'",
     "assert_no_look_ahead": "def(signal: 'Signal', prices: 'FloatArray | None' = None) -> 'None'",
-    "assert_strategy_contract": "def(strategy: 'StrategyDefinition', prices: 'FloatArray | None' = None, *, extra: 'Builder | None' = None, assets: 'Sequence[str] | None' = None) -> 'None'"
+    "assert_parity": "def(stages: 'Mapping[str, Any]', reference: 'Mapping[str, Any]', *, rtol: 'float' = 1e-12, atol: 'float' = 1e-12, missing: 'str' = 'match', tolerances: 'Mapping[str, Tolerance] | None' = None, window: 'int' = 2) -> 'Parity'",
+    "assert_same_events": "def(events: 'Iterable[Hashable]', reference: 'Iterable[Hashable]', *, name: 'str' = 'events') -> 'None'",
+    "assert_strategy_contract": "def(strategy: 'StrategyDefinition', prices: 'FloatArray | None' = None, *, extra: 'Builder | None' = None, assets: 'Sequence[str] | None' = None) -> 'None'",
+    "parity_report": "def(stages: 'Mapping[str, Any]', reference: 'Mapping[str, Any]', *, rtol: 'float' = 1e-12, atol: 'float' = 1e-12, missing: 'str' = 'match', tolerances: 'Mapping[str, Tolerance] | None' = None, window: 'int' = 2) -> 'Parity'"
   }
 }

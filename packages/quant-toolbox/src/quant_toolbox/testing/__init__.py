@@ -13,6 +13,11 @@ panel the rule reads, so a leak in that panel is caught too.
 `assert_channel_contract` checks a firm's own notification channel (Slack, Teams, a pager) against
 the `notify.Channel` contract: a name, a send that returns nothing for any notice, and a failure
 that a `Notifier` records instead of raising. A firm runs it with a fake transport.
+
+`assert_parity` compares a rebuild with a reference run stage by stage (signal, target, weights,
+P&L) and, when a stage differs, names where and what the difference looks like (a scale, sign, lag,
+or offset); `parity_report` gives the same without raising, and `assert_same_events` compares trades
+and other events as sets.
 """
 
 from __future__ import annotations
@@ -29,19 +34,33 @@ from quant_toolbox.notify import Channel, Notice, Notifier, Severity
 from quant_toolbox.research import look_ahead_bars
 from quant_toolbox.strategies import LimitError, StrategyError, StrategyResult, walk_forward
 from quant_toolbox.strategies import Strategy as StrategyDefinition
+from quant_toolbox.testing._parity import (
+    Parity,
+    StageParity,
+    Tolerance,
+    assert_parity,
+    assert_same_events,
+    parity_report,
+)
 
 Signal = Callable[[FloatArray], FloatArray]
 Strategy = Callable[[FloatArray], FloatArray]  # prices (bars by assets) to returns per bar
 
 __all__ = [
+    "Parity",
     "Signal",
+    "StageParity",
     "Strategy",
+    "Tolerance",
     "assert_channel_contract",
     "assert_costs_only_cost",
     "assert_future_does_not_change_the_past",
     "assert_no_edge_on_random_walks",
     "assert_no_look_ahead",
+    "assert_parity",
+    "assert_same_events",
     "assert_strategy_contract",
+    "parity_report",
 ]
 
 

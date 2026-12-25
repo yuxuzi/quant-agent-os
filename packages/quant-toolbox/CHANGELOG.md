@@ -10,6 +10,13 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`testing.assert_parity`, `testing.parity_report`, `testing.Tolerance`, `testing.Parity`, `testing.StageParity`,
+  and `testing.assert_same_events`:** a rebuild compared with a reference run stage by stage. Each stage is compared by
+  `abs(result - reference) <= atol + rtol * abs(reference)` (defaults 1e-12 each), with its own `Tolerance` and
+  missing-value policy when it needs one. A failure names the first differing stage, row, and column with both values,
+  the largest absolute and relative gaps, the neighbouring rows, and any constant scale, sign, lag, or offset that
+  explains it (the causes `quality.frame.compare` names). Events compare as multisets (findings BA-44, BA-101).
+
 - **`research.zscore_by_group`** standardises each bar's signal within its group (such as an asset class), as
   `zscore` does across all assets (finding BA-114 of the second Brackwater round).
 - **`quant_toolbox.signals`: signal building blocks (new subpackage, layer 3)**, numpy only, each with its convention
