@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-25
+
 ### Fixed
 
 - **`data.sql.fetch_rows` date binds (BA-73, in part):** a `date` or `datetime` bind is typed, not left to sqlite3's

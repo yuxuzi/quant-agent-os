@@ -26,15 +26,15 @@ def test_no_pack_file_is_ignored_by_git() -> None:
     )
     assert files
 
+    # NUL-separated bytes: text mode on Windows would end each path with a carriage return.
     done = subprocess.run(
-        [git, "check-ignore", "--no-index", "--stdin"],
+        [git, "check-ignore", "--no-index", "--stdin", "-z"],
         cwd=ROOT,
-        input="\n".join(files),
+        input="\0".join(files).encode(),
         capture_output=True,
-        text=True,
         check=False,
     )
 
-    assert done.returncode in (0, 1), done.stderr
-    ignored = done.stdout.split()
+    assert done.returncode in (0, 1), done.stderr.decode(errors="replace")
+    ignored = [path for path in done.stdout.decode().split("\0") if path]
     assert not ignored, f"git ignores pack files, so they would not ship: {ignored}"
