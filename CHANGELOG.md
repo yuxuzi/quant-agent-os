@@ -26,12 +26,26 @@ result changes. Before you upgrade from 1.1.2:
   calls so a simulation cannot run settings the store does not serve (`UnregisteredStrategyError`).
 - **New Quant Toolbox names** (`quant_toolbox.signals`, the risk caps, option payoffs, `research.zscore_by_group`) can
   replace firm code; nothing existing changed.
+- **Parity:** replace your own stage-by-stage comparison with `quant_toolbox.testing.assert_parity`; a failure now
+  says where the first difference is and whether it is a scale, sign, lag, or offset.
 - **Keys:** `qaos keys list` and `qaos keys revoke ID --reason TEXT` replace hand edits of the keys file.
 - **Templates:** agent-tool 2.1.0 (new `firm-hub` profile), quant-apps 3.0.3, quant-baseline 5.0.2, quant-data 1.0.3,
   and quant-strategies 2.0.2 install 1.2.0 by default.
 
 ### Added
 
+- **Parity diagnostics for a firm moving a model:** `quant_toolbox.testing.assert_parity(stages, reference)` compares
+  a rebuild with the legacy model's saved run stage by stage (signal, target, weights, P&L), with a relative tolerance
+  by default and a `Tolerance` per stage when one needs its own. When a stage differs it names the first differing row
+  and column with both values, the largest absolute and relative gaps, the rows around it, and what the difference
+  looks like (a constant scale, a sign flip, a lag of one row, an offset), as `qf.compare` diagnoses it.
+  `parity_report` gives the same without raising, and `assert_same_events` compares trades as sets (findings BA-44 and
+  BA-101; the adoption review's request for diagnostic parity).
+- **`scripts/qualify_release.py`:** before a tag, installs the release in a clean home and uv cache as a firm does,
+  generates every built-in profile (the firm hub included) and the bundled library with `qaos app new --defaults`,
+  runs each project's own checks untouched, checks that every quant-agent-os pin names the release, and writes a
+  manifest (version, Python, OS, packs, pins, lock hashes, times). The first Brackwater round's BA-01, a released pack
+  whose project failed its own checks, is what it catches. Opt-in: it needs the network.
 - **`qaos keys list` and `qaos keys revoke ID --reason TEXT`** (BA-59). List shows each key's id (the first 12
   characters of its hash), status, principal, scopes, groups, expiry, and creation time; disabled keys need `--all`,
   and key material is never shown. Revoke disables one key, keeps its entry, and records when and why; a running

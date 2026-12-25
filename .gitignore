@@ -105,3 +105,4 @@ docs/[Bb]usiness_[Pp]lan.md
 website/node_modules/
 website/dist/
 website/.vite/
+qualify-manifest.json
