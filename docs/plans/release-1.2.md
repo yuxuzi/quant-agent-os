@@ -1,6 +1,7 @@
 # Release 1.2.0: the first customer's other strategies
 
-Status: opened by the owner on 2026-12-24, with full authority to merge, tag, and publish. A minor release: it
+Status: built and released on 2026-12-24 (opened by the owner the same day, with full authority to merge, tag, and
+publish); the round's report is [round 2](../../examples/mock-funds/brackwater/adoption/round-2.md). A minor release: it
 adds and fixes, and removes nothing a firm imports ([decision 0035](../decisions/0035-what-1.0-promises.md)).
 
 ## Where it comes from
