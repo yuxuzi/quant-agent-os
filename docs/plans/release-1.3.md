@@ -53,13 +53,17 @@ one market of closes and FX fixings.
 **Gate G1 decides, with a worked example.** The record states a one-period accounting identity (a parent's NAV from
 its children's NAVs, cash, financing, and costs), and works one example by hand: two levels, cash at both, one leaf
 lagged by a bar, one bar on which the leaf's market is closed, and a rebalance on the final bar. The closed bar is on
-the parent's calendar: the prepared returns share one calendar, and the leaf's input marks that bar closed, with a
-return of zero by declaration, not by a missing value. Leaves whose markets have different calendars are the second
+the parent's calendar: the prepared returns share one calendar, and the leaf's input marks that bar closed for its
+assets. The zero is the closed assets' price return, by declaration, not by a missing value. It is not the leaf's: the
+leaf's NAV still moves by its cash accrual, financing, and holding costs, and the example has one of each accruing
+over the closed bar. Leaves whose markets have different calendars are the second
 slice's. It answers:
 
 - whether a parent's weights are weights of NAV or of exposure;
 - how a child's NAV is sampled on the parent's rebalance dates, and what happens on a bar the leaf's market is closed:
-  its value is held, it does not trade, and a rebalance due that bar either waits or trades only the open leaves;
+  its assets are held at their last price and do not trade, its cash, financing, and holding costs accrue by its
+  accrual convention (per bar or per calendar day, which G1 chooses), and a rebalance due that bar either waits or
+  trades only the open leaves;
 - where cash and financing live in a nested tree, and whether costs are charged at the leaf or the parent;
 - how a leaf's lag meets its parent's rebalance;
 - four result types, kept apart because BA-41, 42, and 50 show they have different timing: policy targets, applied

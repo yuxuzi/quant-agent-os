@@ -196,3 +196,11 @@ The revision addressed most of the above. Two issues remained, and one request:
 The plan now moves every signature change to 1.3.0 and keeps 1.2.1 to corrections and guards. It runs the first
 slice on one shared calendar with closed bars marked, and makes the second slice 1.3.0's gate: item 1 ships whole or
 waits.
+
+## Second follow-up (2026-12-25)
+
+The reviewer recommends keeping 1.2.1 small and decision 0035 unchanged, and supports the scope direction. One detail
+for G1: say whether the closed bar's zero return applies to the closed market's assets or to the whole leaf NAV,
+since cash accrual, financing, and holding costs can still move NAV. The plan now says the zero is the assets' price
+return only; the leaf's NAV keeps accruing by a convention G1 chooses, and the worked example accrues one of each over
+the closed bar.
