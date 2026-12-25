@@ -5,6 +5,7 @@ from __future__ import annotations
 import getpass
 import re
 import shutil
+import sys
 import tomllib
 from pathlib import Path
 from typing import Annotated, Any
@@ -37,6 +38,12 @@ from quant_app_factory.domain.spec import (
     SpecError,
     is_template_path,
     load_spec,
+)
+from quant_app_factory.infrastructure.hub_join import (
+    HubJoinError,
+    apply_join,
+    find_hub,
+    plan_join,
 )
 from quant_app_factory.infrastructure.pack_files import (
     FetchedPack,
@@ -422,12 +429,25 @@ def new(
             "URL with @tag, or a local path. Default: this release, from GitHub."
         ),
     ] = None,
+    join_hub: Annotated[
+        bool | None,
+        typer.Option(
+            "--join-hub/--no-join-hub",
+            help="Inside a firm's hub, join it: the project becomes a workspace member and takes "
+            "the hub's one quant-agent-os pin. Asked at a terminal (default No); without a "
+            "terminal it joins only with --join-hub. --no-join-hub stays standalone.",
+        ),
+    ] = None,
 ) -> None:
     """Answer the template's questions (or take its defaults), write the spec, and create it.
 
     `qaos app new quant-lab my-lab --defaults` is the one-command start. The
     questions come from the template itself, only those that apply are asked, and
     pytemplate-uv checks the result. Secrets are asked for as variable names, never values.
+
+    Inside a firm's hub (a directory above with a uv workspace and a quant-agent-os pin), the
+    project can join it: it is added to the hub's members and drops its own pin. That is
+    opt-in: a terminal is asked, with the exact change shown; scripts pass --join-hub.
     """
     factory = default_factory()
     template, profile = _resolve_target(target, template, profile)
@@ -476,6 +496,13 @@ def new(
         components = _pick_components(
             [c for c in described.components if c.id in chosen_profile.optional_components],
             PRESELECTED_COMPONENTS.get((template, profile), ()),
+        )
+    hub_root = find_hub(output_dir)
+    if join_hub and hub_root is None:
+        raise _fail(
+            f"--join-hub: no firm-hub found above {output_dir} (a pyproject.toml with "
+            "[tool.uv.workspace] and a quant-agent-os source). Create the project inside a hub, "
+            "or leave the flag off."
         )
     selected = {*chosen_profile.default_components, *components}
     spec: dict[str, Any] = {
@@ -588,6 +615,40 @@ def new(
         "Create it now? It writes files, runs uv, and downloads packages", default=False
     ):
         create(target_file, yes=yes or not defaults, checks=True, runs=None, check_connection=False)
+        if hub_root is not None and join_hub is not False:
+            _offer_to_join(hub_root, output_dir / name, join_hub)
+
+
+def _is_interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _offer_to_join(hub_root: Path, project: Path, join_hub: bool | None) -> None:
+    """Join the hub if asked (a flag, or a yes at a terminal after the exact change is shown)."""
+    interactive = _is_interactive()
+    if join_hub is None and not interactive:
+        console.print(
+            f"The project is standalone. It is inside the hub at {hub_root}; "
+            "to join it, run again with --join-hub."
+        )
+        return
+    try:
+        plan = plan_join(hub_root, project)
+        if not plan.changes:
+            console.print(f"{project} is already a member of the hub; nothing changed.")
+            return
+        if join_hub is None:
+            console.print(plan.diff(), markup=False, highlight=False, soft_wrap=True)
+            if not typer.confirm("Join the hub?", default=False):
+                console.print("Standalone, with its own quant-agent-os pin.")
+                return
+        apply_join(plan)
+    except HubJoinError as error:
+        errors.print(f"[yellow]Not joined: {escape(str(error))}[/yellow]")
+        if join_hub:
+            raise typer.Exit(code=1) from error
+        return
+    console.print(f"Joined the hub at {hub_root} as member {plan.member!r}.")
 
 
 def _offer_to_save_connection(answers: dict[str, str], settings: dict[str, str]) -> None:
