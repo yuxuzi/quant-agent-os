@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+### For firms
+
+1.2.0 adds what the second Brackwater round needed: its data in Oracle, and three more strategy families (a multi-speed
+trend book, a positioning commodity trend in tiers, and hedged equity books replayed from holdings). It only adds; no
+result changes. Before you upgrade from 1.1.2:
+
+- **Your hub can be generated:** `qaos app new agent-tool/firm-hub NAME` creates a firm's whole hub (core, strategies,
+  simulation, server) as one uv workspace with the import rule as tests. An existing hub keeps working as it is.
+- **`examples/firm-tools` is gone.** If you copied it, nothing changes for you; new firms generate `agent-tool/firm-server`
+  or `agent-tool/firm-hub` instead.
+- **Reading Oracle:** `quant_toolbox.data.sql.connect(url, session_sql=[...])` sets the session (schema, NLS formats) on
+  every connection, and `read_sql_datasets` reads your `[datasets.ID]` TOML. A repeated pair now names its rows.
+- **Strategies with non-price inputs:** give the inputs to `Store(..., series=...)` and declare the builder with a
+  `BuilderInput` parameter; the contract test then perturbs the inputs too. Only strategies whose builder reads series are
+  held to their rows; families on different calendars use a store each. Add `store=STORE` to your own `walk_forward`
+  calls so a simulation cannot run settings the store does not serve (`UnregisteredStrategyError`).
+- **New Quant Toolbox names** (`quant_toolbox.signals`, the risk caps, option payoffs, `research.zscore_by_group`) can
+  replace firm code; nothing existing changed.
+- **Keys:** `qaos keys list` and `qaos keys revoke ID --reason TEXT` replace hand edits of the keys file.
+- **Templates:** agent-tool 2.1.0 (new `firm-hub` profile), quant-apps 3.0.3, quant-baseline 5.0.2, quant-data 1.0.3,
+  and quant-strategies 2.0.2 install 1.2.0 by default.
+
 ### Added
 
 - **`qaos keys list` and `qaos keys revoke ID --reason TEXT`** (BA-59). List shows each key's id (the first 12
