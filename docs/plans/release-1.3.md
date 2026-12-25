@@ -3,7 +3,6 @@
 Status: proposed on 2026-12-25, after 1.2.0, revised the same day over two rounds of [review](release-1.3-review.md), and
 its scope accepted: 1.2.1 fixes and guards only, decision 0035 unchanged, the second portfolio slice gating 1.3.0.
 Each item is built and merged on its own.
-The owner sets the scope. Each item is built and merged on its own.
 
 ## Where it comes from
 
