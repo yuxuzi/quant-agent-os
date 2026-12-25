@@ -52,10 +52,14 @@ one market of closes and FX fixings.
 
 **Gate G1 decides, with a worked example.** The record states a one-period accounting identity (a parent's NAV from
 its children's NAVs, cash, financing, and costs), and works one example by hand: two levels, cash at both, one leaf
-lagged by a bar, one holiday on which only one leaf's market is closed, and a rebalance on the final bar. It answers:
+lagged by a bar, one bar on which the leaf's market is closed, and a rebalance on the final bar. The closed bar is on
+the parent's calendar: the prepared returns share one calendar, and the leaf's input marks that bar closed, with a
+return of zero by declaration, not by a missing value. Leaves whose markets have different calendars are the second
+slice's. It answers:
 
 - whether a parent's weights are weights of NAV or of exposure;
-- how a child's NAV is sampled on the parent's rebalance dates, and how a leaf's stale value on its holiday is held;
+- how a child's NAV is sampled on the parent's rebalance dates, and what happens on a bar the leaf's market is closed:
+  its value is held, it does not trade, and a rebalance due that bar either waits or trades only the open leaves;
 - where cash and financing live in a nested tree, and whether costs are charged at the leaf or the parent;
 - how a leaf's lag meets its parent's rebalance;
 - four result types, kept apart because BA-41, 42, and 50 show they have different timing: policy targets, applied
@@ -67,13 +71,19 @@ lagged by a bar, one holiday on which only one leaf's market is closed, and a re
 - **what each leaf binds:** its store strategy and parameters, its inputs through 1.2.0's `BuilderInput` and
   `series=` (BA-30, shipped), its calendar and fixing convention, and the fingerprint of its data.
 
-**The first slice.** One leaf and one parent, on prepared returns, matched to the worked example's hand-computed
-cash, costs, and lag to the cent. Its scope says what it does not do yet: no leaf on another calendar, no FX fixing
-table. Different calendars come in a second slice, once the first shows how they must align.
+**The first slice.** One leaf and one parent, on prepared returns on one shared calendar with closed bars marked,
+matched to the worked example's hand-computed cash, costs, lag, and closed bar to the cent. Its scope says what it does
+not do yet: leaves on different calendars, and FX fixings. Those are the second slice's, once the first shows how
+they must align.
 
-**Is BA-12 (the FX table) required?** Not for the first slice, which takes prepared returns. Brackwater's multi-asset
-case, with its fixings, is the second slice's acceptance, and needs either item 4's `fx` table or the firm's own
-fixings passed as a leaf input. G1 records which.
+**The second slice is the release gate.** It runs leaves on their own calendars, with fixings, and must reproduce
+Brackwater's multi-asset NAV against its legacy as qh-sim does today, and run the trend portfolio BA-118 could not.
+1.3.0 is not tagged until it passes. If it cannot be ready, 1.3.0 ships without item 1 rather than with the first
+slice alone, and the portfolio moves to the next minor release whole.
+
+**Is BA-12 (the FX table) required?** Not for the first slice, which takes prepared returns. The second slice needs
+fixings. In 1.3.0 they are the firm's own, passed as a leaf input through `BuilderInput`, because item 4's `fx` table
+waits for G3. When item 4 ships, a leaf may read the table instead.
 
 **Size.** Large. Results change only for firms that adopt it. Parity targets: the first slice against the worked
 example; the second against Brackwater's multi-asset NAV as qh-sim matches it today, and then the trend portfolio that
@@ -171,13 +181,15 @@ Separately, a dataset's calendar can only be SQL (BA-75).
 
 **Proposal.**
 
-- `fetch_rows(..., dates=[...])` reads the named columns as dates, whether the driver gives text or datetimes.
-- A date bind is sent as the driver's date type.
-- A `SqlDataset` calendar may be a `SessionCalendar`.
+- A date bind is sent as the driver's date type (BA-73). A correction, in 1.2.1: no signature changes, and a query
+  that compared wrongly now compares rightly.
+- `fetch_rows(..., dates=[...])` reads the named columns as dates, whether the driver gives text or datetimes (BA-70,
+  BA-71). A new keyword on a locked function, so 1.3.0.
+- A `SqlDataset` calendar may be a `SessionCalendar` (BA-75). A wider type on a locked name, so 1.3.0.
 
 The warehouse tests then need no driver options and raise no warnings.
 
-**Size.** Small. Additive.
+**Size.** Small.
 
 ## 6. A hub that upgrades in one place
 
@@ -204,17 +216,21 @@ interrupted half-way; and a standalone project.
 
 ## 7. Smaller items
 
-Each item is labelled for the changelog and the API lock. A *correction* changes a wrong result, an *addition* adds a
-name or a mode and leaves defaults and existing results alone, and a *guard* is a release or test check that users
-never see.
+Each item is labelled for the changelog and the API lock. A *correction* changes a wrong result and no signature; an
+*addition* adds a name, a keyword, or a field, and leaves defaults and existing results alone; a *guard* is a release
+or test check that users never see.
+
+Decision 0035 says a patch "only fixes", and a Quant Toolbox patch "may add names". A new keyword or field on a locked
+name is neither, so every addition below changes a locked signature and goes into 1.3.0, a minor release. The plan
+keeps the decision as it is.
 
 | Finding | Proposal | Kind | Size |
 | --- | --- | --- | --- |
 | BA-81 | `inverse_vol_weights(..., missing="zero" or "nan")`, so the rows before a volatility exists can stay unknown; the default stays `"zero"`, today's result | addition | small |
-| BA-108 | `OptionLeg` carries the contract's strike scale (default 1, today's payoff), and `option_payoff` refuses a strike far outside the spot's units | addition, plus a refusal of input that gives a wrong payoff today | small |
-| BA-22 | `link_carino` links one leaf's share of a total, beside the full set | addition | small |
-| BA-52 | the performance report chooses its books from a list | addition | small |
-| BA-74 | closed when quant-hub's reader drops its own `LINE_NO` check because `pivot_long`'s refusal names the vendor file's line (by a `line=` column it reports), or closed as firm-specific with the reason recorded | addition | small |
+| BA-108 | `OptionLeg` carries the contract's strike scale (default 1, today's payoff), and `option_payoff` refuses a strike far outside the spot's units | addition, plus a refusal of input that gives a wrong payoff today; both change `OptionLeg`'s locked fields, so 1.3.0 | small |
+| BA-22 | a leaf's share of a total linked beside the full set: a keyword on `link_carino`, or a new name (the new name could go in a patch; the plan keeps it with the rest in 1.3.0) | addition | small |
+| BA-52 | the performance report chooses its books from a list (a quant-apps pack change, minor) | addition | small |
+| BA-74 | closed when quant-hub's reader drops its own `LINE_NO` check because `pivot_long`'s refusal names the vendor file's line (a proposed `line=` keyword, so 1.3.0), or closed as firm-specific with the reason recorded | addition | small |
 | BA-115 | a trade-aware optimiser (holdings, costs per market, risk target). It needs a solver choice (numpy only, or an extra), so it is a decision record before any code | addition | large |
 
 From 1.2.0's release, kept apart from the customer-facing items:
@@ -230,7 +246,7 @@ From 1.2.0's release, kept apart from the customer-facing items:
 Dependencies, not a queue. An arrow means "needs".
 
 ```text
-1.2.1:  5,  item 7 but BA-115,  parity wording
+1.2.1:  BA-73's date bind,  parity wording,  the three items from 1.2.0's release
 G1 ──► 1, first slice ──► 1, second slice (calendars, fixings) ──► BA-118's trend portfolio
 G2 ──► 2 ────────────────┘ (the slice's leaves pass the contract's first two levels)
 6 ───► 1's Brackwater adoption (it happens inside the hub's package)
@@ -240,8 +256,8 @@ BA-115: a decision record, later
 
 | Release | Items | Why |
 | --- | --- | --- |
-| 1.2.1 (patch) | the first line above | corrections, additions, and guards, which decision 0035 lets a patch make |
-| 1.3.0 (minor) | G1, G2, then 2, 6, and item 1's first slice; the second slice if its evidence is in | the slice is small enough to check by hand; the second waits on what the first shows |
+| 1.2.1 (patch) | the first line above | corrections and guards only, with no signature change, as decision 0035 lets a patch make |
+| 1.3.0 (minor) | G1, G2; then 2, 5's other two, 6, item 7 but BA-115, and item 1's two slices | the gate: the second slice reproduces Brackwater's multi-asset NAV and runs BA-118's trend portfolio, or item 1 waits whole |
 | later | G3 and 4, BA-115 | contract decisions |
 
 Each item lands with known-answer tests, the API locks, a changelog entry, and the evidence above.

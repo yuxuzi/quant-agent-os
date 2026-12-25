@@ -180,3 +180,19 @@ parity item, put long-name generation in the pack/test work, and either add the 
 deployment acceptance check or explicitly defer it. BA-74 needs a named closure criterion rather than being
 absorbed into the larger 1.3 scope.
 
+
+## Follow-up after the revision (2026-12-25)
+
+The revision addressed most of the above. Two issues remained, and one request:
+
+1. **1.2.1 conflicted with the API lock.** Decision 0035 lets a Quant Toolbox patch add names, but `fetch_rows(dates=)`,
+   `inverse_vol_weights(missing=)`, `OptionLeg`'s strike scale, and `pivot_long(line=)` change locked signatures.
+   Move them to 1.3, use new names, or amend the decision.
+2. **G1's example and the first slice conflicted.** The example asked for a holiday on which only one leaf's market
+   is closed, while the first slice supported no leaf on another calendar. Say whether the example uses one prepared
+   calendar with an explicit closed value, or the first slice supports asynchronous calendars.
+3. **Make the second slice a release gate**, not an acceptance target that depends on evidence being in.
+
+The plan now moves every signature change to 1.3.0 and keeps 1.2.1 to corrections and guards. It runs the first
+slice on one shared calendar with closed bars marked, and makes the second slice 1.3.0's gate: item 1 ships whole or
+waits.
