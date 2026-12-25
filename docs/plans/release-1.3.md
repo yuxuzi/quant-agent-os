@@ -1,6 +1,7 @@
 # The next release: what Brackwater's simulation says qaos should do (proposal)
 
-Status: proposed on 2026-12-25, after 1.2.0. The owner sets the scope. Each item is built and merged on its own.
+Status: proposed on 2026-12-25, after 1.2.0, and revised the same day after [the plan's review](release-1.3-review.md).
+The owner sets the scope. Each item is built and merged on its own.
 
 ## Where it comes from
 
@@ -14,13 +15,32 @@ costs the firm, measured in Brackwater's hub (`quant-hub`) on 2026-12-25:
 | Firm code today | Lines | Findings |
 | --- | --- | --- |
 | The portfolio simulation (`qh-sim`: spec, leaves, parents, outputs) | 1,383 | BA-34, 41, 42, 43, 50, 57, 118 |
-| Parity tests, written once per family | 1,031 | BA-44, 101 |
+| Parity tests, written once per family | 1,031 (997 after 1.2.0) | BA-44, 101 |
 | Contract plumbing (`contract_arguments` plus four contract test files) | 244 | BA-82, 85, 92, 95, 96, 112 |
 | `# firm code` markers for delisted and missing returns | 13 sites | BA-33, 21 |
 | `# firm code` markers for serving reference data | 7 sites | BA-56 |
 
-The plan's measure of success is the same as 1.2.0's: Brackwater's code moves onto each item, and the round counts the
-lines it deletes.
+## How an item counts as done
+
+Deleted lines measure repeated work, but they reward moving a workaround somewhere else. So each item is done when
+its evidence holds together:
+
+- the firm code it replaces is deleted, and the round counts the lines;
+- parity with the legacy model and, where trades exist, the same event set (`assert_same_events`) still hold;
+- the manual steps it removes are counted (a command run, a file edited by hand);
+- a clean generated workspace sets up and upgrades with it, timed;
+- one small fixture that is not Brackwater's uses it without adapters. No second mock fund is needed.
+
+## Design gates
+
+The review found that three items propose APIs whose meaning is not yet decided. A decision record is a hard gate:
+no code for the item merges before the owner accepts its record.
+
+| Gate | Decides | Gates |
+| --- | --- | --- |
+| G1, the portfolio | the accounting identity, calendars, cash, costs, lag, result types, and where the code lives | item 1 |
+| G2, the contract's inputs | what `tradable` means and what each contract check establishes | item 2 |
+| G3, vintages and keys | natural keys, vintage selection, publication time, and the migration of stores and mappings | item 4 |
 
 ## 1. A portfolio of strategies (the largest gap)
 
@@ -30,17 +50,34 @@ costs, lag, and a fixing that differ per leaf. It derives the trade list, books 
 each leaf's latest target. The trend family could not join it at all (BA-118), because the simulation is built around
 one market of closes and FX fixings.
 
-**Proposal.** `quant_strategies.Portfolio`: a tree declared as data, with leaves (a store strategy, its returns table,
-lag, rebalance, costs, cash) and parents (children at policy weights, a rebalance code). It is run by
-`run_portfolio(tree, inputs, store=STORE)`. Each leaf goes through `walk_forward(store=)`, so served settings equal
-simulated ones. The result holds per-leaf and look-through books, the trade list with the book before each trade
-(BA-41), trades at the last close (BA-42), and the latest target at every decision (BA-50). Each leaf takes its own
-returns table (BA-34, BA-57), so FX, commodities, and trend sleeves on different calendars combine at the parent's
-calendar. It needs a decision record first: the tree format, the parents' calendar, and what look-through means for
-nested cash.
+**Gate G1 decides, with a worked example.** The record states a one-period accounting identity (a parent's NAV from
+its children's NAVs, cash, financing, and costs), and works one example by hand: two levels, cash at both, one leaf
+lagged by a bar, one holiday on which only one leaf's market is closed, and a rebalance on the final bar. It answers:
 
-**Size.** Large. Results change only for firms that adopt it. Parity target: Brackwater's multi-asset NAV against its
-legacy, as qh-sim matches it today, and the trend portfolio that BA-118 could not run.
+- whether a parent's weights are weights of NAV or of exposure;
+- how a child's NAV is sampled on the parent's rebalance dates, and how a leaf's stale value on its holiday is held;
+- where cash and financing live in a nested tree, and whether costs are charged at the leaf or the parent;
+- how a leaf's lag meets its parent's rebalance;
+- four result types, kept apart because BA-41, 42, and 50 show they have different timing: policy targets, applied
+  books, valuation and P&L, and executed trade events;
+- **where it lives.** Decision 0043 makes a strategy one rule from history to weights, and decision 0044 puts that
+  protocol and the store in Quant Strategies. A portfolio is capital allocation and accounting, not a strategy.
+  The record chooses between Quant Strategies, Quant Toolbox's backtest layer, and a new package, and which layer owns
+  the policy (weights, schedule) and which the mechanics (accounting, trades).
+- **what each leaf binds:** its store strategy and parameters, its inputs through 1.2.0's `BuilderInput` and
+  `series=` (BA-30, shipped), its calendar and fixing convention, and the fingerprint of its data.
+
+**The first slice.** One leaf and one parent, on prepared returns, matched to the worked example's hand-computed
+cash, costs, and lag to the cent. Its scope says what it does not do yet: no leaf on another calendar, no FX fixing
+table. Different calendars come in a second slice, once the first shows how they must align.
+
+**Is BA-12 (the FX table) required?** Not for the first slice, which takes prepared returns. Brackwater's multi-asset
+case, with its fixings, is the second slice's acceptance, and needs either item 4's `fx` table or the firm's own
+fixings passed as a leaf input. G1 records which.
+
+**Size.** Large. Results change only for firms that adopt it. Parity targets: the first slice against the worked
+example; the second against Brackwater's multi-asset NAV as qh-sim matches it today, and then the trend portfolio that
+BA-118 could not run.
 
 ## 2. A contract that fits real strategies
 
@@ -50,37 +87,44 @@ the store's series is skipped by `strategies check` (BA-96). Its edge check is s
 `prices_from_returns` makes a holiday look like a delisting, so the delisting check fails on holidays (BA-92, BA-95).
 That made two families write their own masks, after one of them held a delisted tracker at 0.6 (BA-82).
 
-**Proposal.**
+**Gate G2 decides** what `History.tradable` means: market open, instrument listed and not suspended, or both. Its
+source and point-in-time rule must be stated, with cases for a holiday, a listing, a suspension, and a delisting.
 
-- The contract sizes its random walk from the strategy's declared warm-up, plus a margin.
-- `Store.contract(name)` runs `assert_strategy_contract` with the store's own series, so a command-line check covers
-  every strategy.
-- The edge check runs on random walks with the series resampled from themselves, instead of being skipped.
-- `History.tradable` (an asset is priced at this bar) separates "market closed" from "delisted". The contract checks the
-  delisting rule against it, not against NaN prices.
-- The contract measures the first bar with a weight and refuses a declared `warmup` that disagrees. The round found one
-  off by a bar.
+**Proposal.** The contract becomes three named levels. Each failure message names the property its level
+establishes, and none claims more.
+
+1. **Mechanics,** on random walks: structure, determinism, limits, look-ahead, and a declared `warmup` that agrees with
+   the first bar with a weight (the round found one off by a bar). The walk is sized from the declared warm-up plus a
+   margin. The delisting rule is checked against `tradable`, not against NaN prices.
+2. **The declared inputs:** `Store.contract(name)` runs the checks on the exact series the store declares, so the
+   command-line check covers every strategy, BA-96's included.
+3. **Economics, owned by the firm:** known-answer tests in the firm's own code. Resampling a series from itself breaks
+   serial dependence, cross-asset links, calendars, and missing-value patterns, so a resampled edge check is reported
+   as mechanical evidence only, never as proof of an edge (BA-112).
 
 **Size.** Medium. These are additions. A strategy that passes today still passes, unless its declared warm-up was
 wrong.
 
 ## 3. Parity as a tool, not a test file per family
 
-**Shipped in 1.2.0** (moved by the owner on 2026-12-24, after the adoption review): `quant_toolbox.testing.assert_parity`,
-`parity_report`, `Tolerance`, and `assert_same_events`, as proposed below. What is left for 1.3 is moving Brackwater's
-1,031 lines of parity tests onto it and counting what is deleted.
+**Shipped in 1.2.0** (moved by the owner on 2026-12-24, after the adoption review), in `quant_toolbox.quality` and
+re-exported from `quant_toolbox.testing`: `assert_parity`, `parity_report`, `Tolerance`, and `assert_same_events`. The
+review's points are mostly met already:
 
-**Problem.** Every family wrote the same parity tests, 1,031 lines in all: compare signal, target, applied weights,
-and P&L in that order, with the same missing cells and one tolerance. Both rounds found the same two traps. An absolute
-tolerance cannot hold on dollar values near 1e8 (BA-101). And `qf.compare` reports that 84% of cells differ without
-saying why: no scale, sign, lag, or offset (BA-44).
+- a `Tolerance` per stage (BA-101: dollar stages need a different one from weights);
+- events compared as a separate set;
+- the report lists every stage, marks those downstream of the first failure, and does not hide them;
+- the text says what a difference "looks like", with the share of the column's cells it explains.
 
-**Proposal.** `quant_toolbox.testing.assert_parity(stages, reference, rtol=..., atol=...)`. Stages are named panels in
-order. It stops at the first stage that differs and names its first differing row, column, and the two values. It also
-reports what the difference looks like: a constant scale, a lag of k rows, a sign flip, an offset, or none of these.
-The same diagnosis goes into `qf.compare`'s report.
+**Left for 1.2.1 and 1.3.**
 
-**Size.** Small to medium, numpy only. This changes no results.
+- The documentation and the report's text call a diagnosis a *candidate pattern* with its evidence, never a cause. When
+  two patterns fit (a scale and an offset, say), it says so. No new name goes into `qf.compare`'s report until a design
+  measures false positives there.
+- Brackwater's parity tests move on fully, and the round counts what is deleted.
+- The hedged family's stage tolerance in quant-hub (`rtol=1e-12, atol=1e-12`) is slightly looser below 1 than its old
+  absolute bound. That is the firm's choice of tolerance, not a qaos defect. quant-hub restores the old bound for that
+  stage in its next round.
 
 ## 4. The standard data model, from what Oracle and the vendors deliver
 
@@ -90,16 +134,29 @@ The same diagnosis goes into `qf.compare`'s report.
 A served dataset holds numbers only, so an instrument's class and currency are read from firm code (BA-56, 7 sites).
 And nothing compares two vendors' coverage day by day (BA-14).
 
-**Proposal.** One amendment to decision 0037:
+**Gate G3 decides** what "additive" means here. Keeping a second vintage changes a row's identity, so adding a column
+alone is not enough. The amendment to decision 0037 states:
+
+- each table's natural key with vintages;
+- which vintage a reader gets by default (latest available at a time, latest overall, or a named point in time);
+- effective time against publication time, with its time zone;
+- for `fx`: the fixing's identity, quote direction, source precedence, and publication time;
+- how old and revised data map, and the migration of existing stores and `MappedDatasetStore`;
+- vendor identity as its own reference table, so one instrument can carry several vendor ids that change over time,
+  instead of extra columns on `securities`.
+
+Known-answer cases include a point-in-time read and a correction.
+
+**Proposal, after G3.**
 
 - a lookup part in the mapping (a key column joined to a reference table);
-- optional `as_of` on `prices`, kept as vintages;
+- vintaged `prices`;
 - the `fx` table;
-- the four `securities` columns;
+- `securities`' multiplier, funded flag, and name;
 - text reference datasets served by id;
 - a `coverage` quality rule across sources.
 
-**Size.** Medium, and a contract decision. It is additive: existing mappings and tables keep working.
+**Size.** Medium, and a contract decision.
 
 ## 5. SQL for testing and for Oracle
 
@@ -125,37 +182,66 @@ The warehouse tests then need no driver options and raise no warnings.
 ## 6. A hub that upgrades in one place
 
 **Partly shipped in 1.2.0:** the owner moved `firm-hub` to one package plus the server as its only member, pinned once
-at the root, with plain `uv sync` installing everything. What is left for 1.3 is `qaos app new` inside a hub offering
-to join the workspace and drop its own pin.
+at the root, with plain `uv sync` installing everything. What is left is a project added later.
 
-**Problem.** Each member still pins qaos itself, so an upgrade edits a pin in every `pyproject.toml`, and the pins must
-agree (BA-60; in Brackwater, 10 lines across 7 files). Projects added later with `qaos app new` are not members until
-they are hand-edited in.
+**Problem.** A project made with `qaos app new` inside a hub carries its own pin and is not a member until it is
+hand-edited in. Its pin must then agree with the hub's (BA-60).
 
-**Proposal.** `firm-hub` pins qaos once, at the hub root, and the members inherit the workspace's sources. `qaos app
-new` run inside a hub offers to add the new project to the workspace's members and to drop its own pin. A test renders
-a hub, adds a data-quality project to it, and upgrades the pin in one line.
+**Proposal.** Joining a hub is opt-in:
+
+- `qaos app new` run inside a hub shows the change it would make: the member added, and the project's own pin and
+  sources removed. It asks before writing.
+- Without a terminal, it joins only with `--join-hub`, and never asks.
+- Without joining, the project stays standalone with its own pin, as today.
+- Joining preserves the workspace's other settings and members. Running it twice changes nothing, and a member name
+  already taken is refused.
+
+Tests: a hub joined by a data-quality project and then upgraded in one line, with both plain `uv sync` and
+`uv sync --all-packages`; a repeat run; a taken name; a hub whose workspace has unrelated settings; a write
+interrupted half-way; and a standalone project.
 
 **Size.** Small to medium. Pack changes: agent-tool minor, the other packs patch.
 
 ## 7. Smaller items
 
-| Finding | Proposal | Size |
-| --- | --- | --- |
-| BA-81 | `inverse_vol_weights(..., missing="zero" or "nan")`, so the rows before a volatility exists can stay unknown | small |
-| BA-108 | `OptionLeg` carries the contract's strike scale, and `option_payoff` refuses a strike far outside the spot's units | small |
-| BA-22 | `link_carino` links one leaf's share of a total, beside the full set | small |
-| BA-52 | the performance report chooses its books from a list | small |
-| BA-115 | a trade-aware optimiser (holdings, costs per market, risk target). It needs a solver choice (numpy only, or an extra), so it is a decision record before any code | large |
-| From the release itself | a contract test that no file under `src/quant_app_factory/packs/` is ignored by git: a `.env.*` rule silently dropped a template file, and CI failed | small |
+Each item is labelled for the changelog and the API lock. A *correction* changes a wrong result, an *addition* adds a
+name or a mode and leaves defaults and existing results alone, and a *guard* is a release or test check that users
+never see.
 
-## Order and versions
+| Finding | Proposal | Kind | Size |
+| --- | --- | --- | --- |
+| BA-81 | `inverse_vol_weights(..., missing="zero" or "nan")`, so the rows before a volatility exists can stay unknown; the default stays `"zero"`, today's result | addition | small |
+| BA-108 | `OptionLeg` carries the contract's strike scale (default 1, today's payoff), and `option_payoff` refuses a strike far outside the spot's units | addition, plus a refusal of input that gives a wrong payoff today | small |
+| BA-22 | `link_carino` links one leaf's share of a total, beside the full set | addition | small |
+| BA-52 | the performance report chooses its books from a list | addition | small |
+| BA-74 | closed when quant-hub's reader drops its own `LINE_NO` check because `pivot_long`'s refusal names the vendor file's line (by a `line=` column it reports), or closed as firm-specific with the reason recorded | addition | small |
+| BA-115 | a trade-aware optimiser (holdings, costs per market, risk target). It needs a solver choice (numpy only, or an extra), so it is a decision record before any code | addition | large |
+
+From 1.2.0's release, kept apart from the customer-facing items:
+
+| Item | Proposal | Kind |
+| --- | --- | --- |
+| A file under `src/quant_app_factory/packs/` ignored by git | a contract test that none is: a `.env.*` rule silently dropped a template file, and CI failed | guard |
+| Long project names | a generated project with a long name fails its own lint (line length, and `firm-server`'s 32-character package name). The packs wrap or shorten what they generate, and the factory tests render one name at the limit | correction, in the packs |
+| The server image | quant-hub's upgrade did not build `server/Dockerfile`. The factory's firm-hub test builds the image when Docker is present (as `deploy/smoke-test.sh` does), and the Brackwater round builds it | guard |
+
+## Order
+
+Dependencies, not a queue. An arrow means "needs".
+
+```text
+1.2.1:  5,  item 7 but BA-115,  parity wording
+G1 ──► 1, first slice ──► 1, second slice (calendars, fixings) ──► BA-118's trend portfolio
+G2 ──► 2 ────────────────┘ (the slice's leaves pass the contract's first two levels)
+6 ───► 1's Brackwater adoption (it happens inside the hub's package)
+G3 ──► 4 ──► 1's second slice, only if G1 chooses the fx table over fixings as a leaf input
+BA-115: a decision record, later
+```
 
 | Release | Items | Why |
 | --- | --- | --- |
-| 1.2.1 (patch) | 5, BA-81, BA-108, the packs test | fixes and toolbox additions, which decision 0035 lets a patch make |
-| 1.3.0 (minor) | 2, the rest of 6, then 1 | parity shipped in 1.2.0 and checks items 1 and 2; the hub before the portfolio, so Brackwater adopts the portfolio inside the hub's package |
-| later | 4 (after its decision record), BA-115 | contract decisions |
+| 1.2.1 (patch) | the first line above | corrections, additions, and guards, which decision 0035 lets a patch make |
+| 1.3.0 (minor) | G1, G2, then 2, 6, and item 1's first slice; the second slice if its evidence is in | the slice is small enough to check by hand; the second waits on what the first shows |
+| later | G3 and 4, BA-115 | contract decisions |
 
-Each item lands with known-answer tests, the API locks, a changelog entry, and Brackwater's code moved onto it, with
-the lines deleted counted in the round's log.
+Each item lands with known-answer tests, the API locks, a changelog entry, and the evidence above.
