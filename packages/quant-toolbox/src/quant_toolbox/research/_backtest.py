@@ -188,14 +188,7 @@ def run_backtest(
     holding_per_bar = _holding_terms(holding_bps, periods_per_year, assets)
     asset_returns, exits = bar_returns(prices, delisting_return)
     if shut is not None:
-        moved = np.argwhere(shut[:, None] & (asset_returns != 0.0))
-        if moved.size:
-            row, asset = (int(at) for at in moved[0])
-            raise ValueError(
-                f"row {row} is closed, so its asset returns are declared zero, but asset column "
-                f"{asset} has a return of {asset_returns[row, asset]:g}: give the closed row's "
-                "prices as the last close's."
-            )
+        asset_returns = zero_closed_returns(asset_returns, shut)
     priced = np.isfinite(prices)
     gone = np.cumsum(exits, axis=0) > 0  # delisted on or before this bar
     held: FloatArray = np.zeros((bars, assets))
@@ -255,6 +248,31 @@ def run_backtest(
         cash=cash,
         holding_costs=holding,
     )
+
+
+def zero_closed_returns(returns: FloatArray, closed: BoolArray, *, first_row: int = 0) -> FloatArray:
+    """A copy of ``returns`` with the closed rows' NaN set to exactly 0; any other value is refused.
+
+    A closed row's asset returns are declared zero, and a vendor delivers NaN on a holiday, so
+    both are accepted and both are 0. A nonzero return names its row (``first_row`` is the row
+    number of ``returns[0]``) and asset. This is the one rule `run_backtest` and `walk_forward`
+    share.
+    """
+    values = np.array(returns, dtype=np.float64)
+    shut = np.asarray(closed, dtype=bool)
+    block = values[shut]
+    bad = np.argwhere(np.isfinite(block) & (block != 0.0))
+    if bad.size:
+        rows = np.flatnonzero(shut)
+        row, asset = int(rows[bad[0][0]]), int(bad[0][1])
+        raise ValueError(
+            f"row {row + first_row} is closed, so its asset returns are declared zero (or "
+            f"missing), but asset column {asset} has a return of {values[row, asset]:g}: give "
+            "the closed row's prices as the last close's."
+        )
+    block[np.isnan(block)] = 0.0
+    values[shut] = block
+    return values
 
 
 def _cash_terms(

@@ -40,6 +40,14 @@ from quant_toolbox.research._evaluation import (
     quantile_spread,
     signal_autocorrelation,
 )
+from quant_toolbox.research._portfolio import (
+    NodeAccount,
+    NodeBooks,
+    NodeValuation,
+    PortfolioEvent,
+    account_leaf,
+    account_parent,
+)
 from quant_toolbox.research._signals import look_ahead_bars, momentum, reversal
 from quant_toolbox.research._stats import MIN_PAIRS, information_coefficient, ranks
 from quant_toolbox.research._transforms import (
@@ -69,6 +77,12 @@ __all__ = [
     "TRADE_LAG",
     "BacktestResult",
     "CostDrag",
+    "NodeAccount",
+    "NodeBooks",
+    "NodeValuation",
+    "PortfolioEvent",
+    "account_leaf",
+    "account_parent",
     "beta_neutral_weights",
     "cap_weights",
     "cost_drag",

@@ -35,6 +35,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from quant_toolbox.performance import bar_returns
+from quant_toolbox.research._backtest import zero_closed_returns
 from quant_toolbox.research import (
     TRADE_LAG,
     BacktestResult,
@@ -586,6 +587,7 @@ def walk_forward(
         if shut.shape != (bars,):
             raise ValueError(f"closed needs one flag per returns bar ({bars}), got {shut.shape}.")
         shut_rows[1:] = shut
+        values = zero_closed_returns(values, shut, first_row=1)  # NaN on a closed bar is 0
     rate = _cost_rates(strategy.cost_bps if cost_bps is None else cost_bps, "cost_bps")
     frozen = values
     frozen.setflags(write=False)

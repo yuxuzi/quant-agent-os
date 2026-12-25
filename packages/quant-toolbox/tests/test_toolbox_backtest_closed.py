@@ -79,3 +79,17 @@ def test_a_nonzero_return_on_a_closed_row_is_refused_naming_the_row() -> None:
 def test_closed_needs_one_flag_per_row() -> None:
     with pytest.raises(ValueError, match="one flag per row of prices"):
         _run(np.zeros(4, dtype=bool))
+
+
+def test_nan_on_a_closed_row_is_accepted_and_gives_the_same_result_as_zero() -> None:
+    shut = np.array([False, False, True, False, False, False])
+    _, zero = _run(shut)
+    prices = prices_from_returns(RETURNS[1:, None])
+    prices[2] = np.nan  # the vendor's blank on the closed row (row 2)
+    weights = np.array([[0.5], [0.5], [0.9], [0.7], [0.7], [0.7]])
+    flags = np.array([True, False, True, False, False, False])
+    blank = run_backtest(
+        prices, weights, cost_bps=RATE, lag=0, rebalance_on=flags, cash_return=CASH, closed=shut
+    )
+    for name in ("gross", "net", "turnover", "held", "costs", "cash"):
+        assert np.array_equal(getattr(zero, name), getattr(blank, name)), name
