@@ -24,7 +24,7 @@ project_name:
 hub_prefix:
   type: str
   help: Short name for the hub's package, such as qh (qh.core, qh.strategies, qh.sim, and qh_server)
-  default: "{% if '-' in project_name %}{{ project_name.split('-') | map('first') | join }}{% else %}{{ project_name[:2] }}{% endif %}"
+  default: "{% if '-' in project_name %}{{ (project_name.split('-') | map('first') | join)[:12] }}{% else %}{{ project_name[:2] }}{% endif %}"
   validator: >-
     {% if not (hub_prefix | regex_search('^[a-z][a-z0-9]{0,11}$')) %}
     Use a lowercase prefix of at most 12 letters or digits, beginning with a letter.

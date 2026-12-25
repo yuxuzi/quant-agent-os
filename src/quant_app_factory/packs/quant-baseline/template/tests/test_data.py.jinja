@@ -8,7 +8,11 @@ import pytest
 from quant_toolbox.data import Table
 from quant_toolbox.quality import Subject, run_checks
 
-from {{ package_name }}.data import DataError, load_prices, parse_date
+from {{ package_name }}.data import (
+    DataError,
+    load_prices,
+    parse_date,
+)
 
 
 def test_monthly_prices_are_refused_with_what_the_config_takes(tmp_path: Path) -> None:

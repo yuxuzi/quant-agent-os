@@ -6,7 +6,11 @@ from pathlib import Path
 import pytest
 
 from {{ package_name }} import config
-from {{ package_name }}.parameters import ParameterError, Parameters, load_parameters
+from {{ package_name }}.parameters import (
+    ParameterError,
+    Parameters,
+    load_parameters,
+)
 
 PROJECT_CONFIG = Path(__file__).resolve().parents[1] / "config.toml"
 

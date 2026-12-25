@@ -6,7 +6,13 @@ from quant_toolbox.data import random_walk_panel
 from quant_toolbox.testing import assert_no_look_ahead
 
 from {{ package_name }} import config
-from {{ package_name }}.signals import PARAMETERS, compute, momentum, parameters, reversal
+from {{ package_name }}.signals import (
+    PARAMETERS,
+    compute,
+    momentum,
+    parameters,
+    reversal,
+)
 
 
 @pytest.mark.parametrize("name", sorted(PARAMETERS))

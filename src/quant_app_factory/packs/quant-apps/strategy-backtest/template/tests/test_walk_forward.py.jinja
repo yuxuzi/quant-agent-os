@@ -9,7 +9,10 @@ from quant_toolbox.research import walk_forward_splits
 
 from {{ package_name }}.data import Panel
 from {{ package_name }}.parameters import Parameters
-from {{ package_name }}.walk_forward import candidate_lookbacks, run_walk_forward
+from {{ package_name }}.walk_forward import (
+    candidate_lookbacks,
+    run_walk_forward,
+)
 
 PARAMETERS = Parameters(signal="reversal", lookbacks=(2, 5, 10), train_bars=120, test_bars=40)
 

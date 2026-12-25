@@ -11,12 +11,20 @@ from quant_toolbox.quality import Subject, run_checks
 from typer.testing import CliRunner
 
 from {{ package_name }} import config
-from {{ package_name }}.backtest import run_with_tables
+from {{ package_name }}.backtest import (
+    run_with_tables,
+)
 from {{ package_name }}.cli import app
 from {{ package_name }}.data import open_panel
-from {{ package_name }}.firm.rules import RULES, STRATEGIES
+from {{ package_name }}.firm.rules import (
+    RULES,
+    STRATEGIES,
+)
 from {{ package_name }}.firm.signals import SIGNALS
-from {{ package_name }}.parameters import ParameterError, Parameters
+from {{ package_name }}.parameters import (
+    ParameterError,
+    Parameters,
+)
 
 runner = CliRunner()
 

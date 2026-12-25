@@ -8,7 +8,10 @@ import pytest
 from typer.testing import CliRunner
 
 from {{ package_name }}.cli import app
-from {{ package_name }}.sample import SAMPLE, sample_rows
+from {{ package_name }}.sample import (
+    SAMPLE,
+    sample_rows,
+)
 
 PROJECT = Path(__file__).resolve().parents[1]
 

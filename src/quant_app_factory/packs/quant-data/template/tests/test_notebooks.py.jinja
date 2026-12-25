@@ -17,7 +17,12 @@ import pytest
 from typer.testing import CliRunner
 
 from {{ package_name }}.cli import app
-from {{ package_name }}.notebook import NOTEBOOKS, NotebookError, cells, to_notebook
+from {{ package_name }}.notebook import (
+    NOTEBOOKS,
+    NotebookError,
+    cells,
+    to_notebook,
+)
 
 PROJECT = Path(__file__).resolve().parents[1]
 

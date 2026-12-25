@@ -15,7 +15,9 @@ from quant_toolbox.testing import (
     assert_no_edge_on_random_walks,
 )
 
-from {{ package_name }}.backtest import run_with_tables
+from {{ package_name }}.backtest import (
+    run_with_tables,
+)
 from {{ package_name }}.firm.signals import SIGNALS
 from {{ package_name }}.parameters import Parameters
 

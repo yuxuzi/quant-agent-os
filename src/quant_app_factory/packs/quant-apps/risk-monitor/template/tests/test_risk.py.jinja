@@ -22,9 +22,23 @@ from {{ package_name }}.monitor import (
     open_view,
     quality_notes,
 )
-from {{ package_name }}.risk import Check, build_view, check_limits, scenario_return
-from {{ package_name }}.sections import BUILT_IN, all_checks, historical_stress
-from {{ package_name }}.settings import Scenario, Settings, SettingsError, load_settings
+from {{ package_name }}.risk import (
+    Check,
+    build_view,
+    check_limits,
+    scenario_return,
+)
+from {{ package_name }}.sections import (
+    BUILT_IN,
+    all_checks,
+    historical_stress,
+)
+from {{ package_name }}.settings import (
+    Scenario,
+    Settings,
+    SettingsError,
+    load_settings,
+)
 
 runner = CliRunner()
 DAY = dt.date(2024, 1, 2)

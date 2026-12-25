@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from {{ package_name }}.config import ConfigError, load_config
+from {{ package_name }}.config import (
+    ConfigError,
+    load_config,
+)
 
 PROJECT = Path(__file__).resolve().parents[1]
 

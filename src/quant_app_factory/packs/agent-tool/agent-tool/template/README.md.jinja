@@ -37,7 +37,10 @@ from quant_agent_os.tools import PermissionPolicy, ToolRegistry
 
 from {{ package_name }} import app
 
-run_stdio(ToolExecutor(ToolRegistry(app.tools()), PermissionPolicy()), name="{{ project_name }}")
+run_stdio(
+    ToolExecutor(ToolRegistry(app.tools()), PermissionPolicy()),
+    name="{{ project_name }}",
+)
 ```
 
 ## Add a tool

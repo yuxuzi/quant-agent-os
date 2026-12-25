@@ -17,8 +17,15 @@ from typer.testing import CliRunner
 
 from {{ package_name }} import store
 from {{ package_name }}.cli import app
-from {{ package_name }}.config import Config, load_config
-from {{ package_name }}.pipeline import PairRun, check_source, compare_pair
+from {{ package_name }}.config import (
+    Config,
+    load_config,
+)
+from {{ package_name }}.pipeline import (
+    PairRun,
+    check_source,
+    compare_pair,
+)
 
 PROJECT_HEADER = """
 [project]

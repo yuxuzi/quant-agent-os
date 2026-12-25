@@ -11,7 +11,10 @@ import pytest
 from quant_agent_os.testing import check_app, check_tool
 from quant_agent_os.tools import READ_ONLY, Permission, ToolSpec
 
-from {{ package_name }}.server import CONFIG_VARIABLE, app
+from {{ package_name }}.server import (
+    CONFIG_VARIABLE,
+    app,
+)
 
 RESEARCH = ["evaluate_signal", "backtest_signal", "walk_forward_signal"]
 

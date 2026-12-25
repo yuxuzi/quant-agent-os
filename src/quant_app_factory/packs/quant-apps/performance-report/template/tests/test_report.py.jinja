@@ -14,10 +14,14 @@ from quant_toolbox.quality import Subject, run_checks
 from quant_toolbox.report import Column, TableBlock
 from typer.testing import CliRunner
 
-from {{ package_name }} import sections as section_module
+from {{ package_name }} import (
+    sections as section_module,
+)
 from {{ package_name }}.cli import app
 from {{ package_name }}.context import Context
-from {{ package_name }}.firm.sections import SECTIONS as FIRM_SECTIONS
+from {{ package_name }}.firm.sections import (
+    SECTIONS as FIRM_SECTIONS,
+)
 from {{ package_name }}.reconcile import reconcile
 from {{ package_name }}.reporting import (
     build_context,

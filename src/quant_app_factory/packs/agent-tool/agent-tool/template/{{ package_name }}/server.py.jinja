@@ -34,5 +34,8 @@ def {{ tool_name }}(text: Annotated[str, Field(min_length=1)]) -> WordCount:
     return WordCount(words=len(text.split()))
 
 
-app = FirmApp("{{ package_name }}", instructions="Tools from this project, with their own checks.")
+app = FirmApp(
+    "{{ package_name }}",
+    instructions="Tools from this project, with their own checks.",
+)
 app.expose({{ tool_name }})

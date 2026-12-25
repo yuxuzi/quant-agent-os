@@ -1,8 +1,9 @@
 """The hub's import rule, checked by walking the source.
 
-`{{ hub_prefix }}.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
-A strategy family imports `{{ hub_prefix }}.core`, never another family. Nothing in `{{ hub_prefix }}` imports
-`{{ hub_prefix }}.sim` except `{{ hub_prefix }}.sim` itself, and nothing in the hub imports the server.
+`{{ hub_prefix }}.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the
+standard library. A strategy family imports `{{ hub_prefix }}.core`, never another family.
+Nothing in `{{ hub_prefix }}` imports `{{ hub_prefix }}.sim` except `{{ hub_prefix }}.sim` itself,
+and nothing in the hub imports the server.
 """
 
 from __future__ import annotations
