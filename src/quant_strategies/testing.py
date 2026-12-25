@@ -398,7 +398,10 @@ def _contract(
         data = gone
         run = replace(run, closed=closed, listed=listed)
     if full:
-        run = replace(run, note=f" This walk delists asset 0 from bar {stop}.")
+        run = replace(
+            run,
+            note=f" This walk delists asset 0 from bar {stop}: a delisted asset must be held at 0.",
+        )
     # Determinism comes first: a rule that gives other weights on the same prices is named so, and
     # never reported as a look-ahead by the checks below.
     base = _assert_deterministic(strategy, data, run)
