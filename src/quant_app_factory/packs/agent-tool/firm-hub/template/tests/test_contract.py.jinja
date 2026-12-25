@@ -6,7 +6,7 @@ import pytest
 from quant_strategies import Strategy
 from quant_strategies.testing import assert_strategy_contract
 
-from {{ hub_prefix }}_strategies.store import BUILDERS, STORE
+from {{ hub_prefix }}.strategies.store import BUILDERS, STORE
 
 
 @pytest.mark.parametrize("strategy", STORE.strategies, ids=lambda strategy: strategy.name)

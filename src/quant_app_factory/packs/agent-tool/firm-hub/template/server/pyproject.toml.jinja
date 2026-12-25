@@ -5,13 +5,14 @@ description = "The hub's one server: the strategy store, served to AI clients un
 requires-python = ">={{ python_version }}"
 license = "{{ license }}"
 authors = [{ name = "{{ author }}", email = "{{ email }}" }]
-dependencies = ["{{ hub_prefix }}-strategies", "quant-agent-os[analytics,server]"]
+# The hub is the root project. The platform's pin is the root's: uv applies it to every member.
+dependencies = ["{{ project_name }}", "quant-agent-os[analytics,server]"]
 
 [project.scripts]
 {{ hub_prefix }}-server = "{{ hub_prefix }}_server.server:main"
 
 [tool.uv.sources]
-{{ hub_prefix }}-strategies = { workspace = true }
+{{ project_name }} = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.8,<0.13"]

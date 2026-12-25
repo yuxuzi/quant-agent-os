@@ -253,7 +253,7 @@ def test_every_template_names_its_mypy_targets() -> None:
     for template in templates:
         text = template.read_text("utf-8")
         if "[tool.uv.workspace]" in text:
-            # A workspace root (agent-tool/firm-hub) names each member's package and tests.
-            assert "{{ hub_prefix }}_core" in text and "-core/tests" in text, template
+            # A workspace root (agent-tool/firm-hub) names the hub's package and the server's.
+            assert '["{{ hub_prefix }}", "server/{{ hub_prefix }}_server"]' in text, template
         elif "[tool.mypy]" in text:
             assert 'files = ["{{ package_name }}", "tests"]' in text, template

@@ -1,8 +1,8 @@
-"""The agent-tool pack's firm-hub profile: one uv workspace for a firm's quant hub, checked offline.
+"""The agent-tool pack's firm-hub profile: a firm's quant hub, one package and its server, checked offline.
 
-The hub's tests run here with its four projects on the path, in this environment, where
-quant-agent-os and its extras are installed. Its locked install (one uv.lock, from
-`uv sync --all-packages`) is in the opt-in smoke test, `test_factory_smoke`.
+The hub's tests run here with its package and its server on the path, in this environment, where
+quant-agent-os and its extras are installed. Its locked install (one uv.lock, from a plain
+`uv sync`) is in the opt-in smoke test, `test_factory_smoke`.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from quant_app_factory import cli as factory_cli
 from quant_app_factory.domain.ports import ScaffoldRequestError
 
 PREFIX = "qh"
-PROJECTS = ("core", "strategies", "sim", "server")
+LAYERS = ("core", "strategies", "sim")
 TEXT_SUFFIXES = {".py", ".toml", ".md", ".csv", ".example", ".gitignore", ".dockerignore", ""}
 
 
@@ -47,7 +48,7 @@ def _render(tmp_path: Path, **fields: Any) -> Path:
 
 
 def _run(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    members = [str(project / f"{PREFIX}-{name}") for name in PROJECTS]
+    members = [str(project), str(project / "server")]
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(members)}
     return subprocess.run(
         [sys.executable, *args],
@@ -60,7 +61,7 @@ def _run(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_profile_plans_one_workspace_and_its_files(tmp_path: Path) -> None:
+def test_the_profile_plans_one_package_a_server_and_their_files(tmp_path: Path) -> None:
     plan, preview = AppFactory(PytemplateUvScaffolder()).preview(_spec(tmp_path))
 
     assert {
@@ -72,13 +73,17 @@ def test_the_profile_plans_one_workspace_and_its_files(tmp_path: Path) -> None:
         ".env.example",
         ".gitignore",
         "config/portfolios/README.md",
-        f"{PREFIX}-core/{PREFIX}_core/warehouse.py",
-        f"{PREFIX}-core/tests/test_import_rules.py",
-        f"{PREFIX}-strategies/{PREFIX}_strategies/store.py",
-        f"{PREFIX}-strategies/{PREFIX}_strategies/example/rule.py",
-        f"{PREFIX}-sim/{PREFIX}_sim/run.py",
-        f"{PREFIX}-server/{PREFIX}_server/server.py",
-        f"{PREFIX}-server/Dockerfile",
+        f"{PREFIX}/__init__.py",
+        f"{PREFIX}/py.typed",
+        f"{PREFIX}/core/warehouse.py",
+        f"{PREFIX}/strategies/store.py",
+        f"{PREFIX}/strategies/example/rule.py",
+        f"{PREFIX}/sim/run.py",
+        "tests/test_import_rules.py",
+        "server/pyproject.toml",
+        f"server/{PREFIX}_server/server.py",
+        "server/tests/test_server.py",
+        "server/Dockerfile",
     } <= set(preview.files)
     assert plan.request.profile == "firm-hub"
     assert plan.portable is False
@@ -93,27 +98,50 @@ def test_the_prefix_must_be_a_short_lowercase_identifier(tmp_path: Path) -> None
             )
 
 
-def test_the_workspace_lists_the_four_projects_and_one_lock_file_is_made_by_sync(
-    tmp_path: Path,
-) -> None:
+def test_the_workspace_has_one_member_and_one_lock_file_is_made_by_sync(tmp_path: Path) -> None:
     project = _render(tmp_path)
 
     text = (project / "pyproject.toml").read_text("utf-8")
-    for name in PROJECTS:
-        assert f'"{PREFIX}-{name}"' in text, name
+    assert 'members = ["server"]' in text
     assert "[tool.uv.workspace]" in text
+    assert "package = false" not in text
     # No lock is shipped: `uv sync` writes the one at the root.
     assert list(project.rglob("uv.lock")) == []
-    for name in PROJECTS:
-        assert (project / f"{PREFIX}-{name}" / "pyproject.toml").is_file(), name
-        assert not (project / f"{PREFIX}-{name}" / "uv.lock").exists(), name
+    assert (project / "server" / "pyproject.toml").is_file()
+    for layer in LAYERS:
+        assert (project / PREFIX / layer / "__init__.py").is_file(), layer
+        assert not (project / f"{PREFIX}-{layer}").exists(), layer
 
 
-def test_each_project_has_an_import_rule_test(tmp_path: Path) -> None:
+def test_the_rendered_hub_has_exactly_one_platform_pin(tmp_path: Path) -> None:
+    project = _render(tmp_path, quant_agent_os_source="/x/qaos")
+
+    pins = [
+        path
+        for path in project.rglob("pyproject.toml")
+        if re.search(r"^quant-agent-os\s*=", path.read_text("utf-8"), re.MULTILINE)
+    ]
+    assert pins == [project / "pyproject.toml"]
+    assert not re.search(r"quant-agent-os\s*=", (project / "server" / "pyproject.toml").read_text())
+
+
+def test_plain_sync_installs_the_server_through_the_dev_group(tmp_path: Path) -> None:
     project = _render(tmp_path)
 
-    for name in PROJECTS:
-        assert (project / f"{PREFIX}-{name}" / "tests" / "test_import_rules.py").is_file(), name
+    root = tomllib.loads((project / "pyproject.toml").read_text("utf-8"))
+    assert f"{PREFIX}-server" in root["dependency-groups"]["dev"]
+    assert root["tool"]["uv"]["sources"][f"{PREFIX}-server"] == {"workspace": True}
+    server = tomllib.loads((project / "server" / "pyproject.toml").read_text("utf-8"))
+    assert server["project"]["name"] == f"{PREFIX}-server"
+    assert "quant-hub" in server["project"]["dependencies"]
+    assert server["tool"]["uv"]["sources"]["quant-hub"] == {"workspace": True}
+
+
+def test_one_import_rule_test_checks_the_whole_hub(tmp_path: Path) -> None:
+    project = _render(tmp_path)
+
+    assert (project / "tests" / "test_import_rules.py").is_file()
+    assert not (project / "server" / "tests" / "test_import_rules.py").exists()
 
 
 def test_no_secret_is_rendered_into_any_file(tmp_path: Path) -> None:

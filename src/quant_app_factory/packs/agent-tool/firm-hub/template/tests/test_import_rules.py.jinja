@@ -1,0 +1,71 @@
+"""The hub's import rule, checked by walking the source.
+
+`{{ hub_prefix }}.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
+A strategy family imports `{{ hub_prefix }}.core`, never another family. Nothing in `{{ hub_prefix }}` imports
+`{{ hub_prefix }}.sim` except `{{ hub_prefix }}.sim` itself, and nothing in the hub imports the server.
+"""
+
+from __future__ import annotations
+
+import ast
+import sys
+from pathlib import Path
+
+HUB = Path(__file__).resolve().parents[1]
+PACKAGE = HUB / "{{ hub_prefix }}"
+CORE_OWN = {"{{ hub_prefix }}"}
+CORE_ALLOWED = {"quant_toolbox", "quant_strategies", "numpy", "pandas", "{{ hub_prefix }}"}
+
+
+def imported_modules(path: Path) -> set[str]:
+    """The absolute modules a file imports (relative imports stay inside their package)."""
+    modules: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text("utf-8"), filename=str(path))):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            modules.add(node.module)
+            modules.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return modules
+
+
+def layer(path: Path) -> str:
+    """The subpackage of `{{ hub_prefix }}` a file belongs to."""
+    return path.relative_to(PACKAGE).parts[0]
+
+
+def test_core_imports_only_the_allowed_packages() -> None:
+    for path in sorted((PACKAGE / "core").rglob("*.py")):
+        for module in imported_modules(path):
+            root = module.split(".")[0]
+            allowed = root in CORE_ALLOWED or root in sys.stdlib_module_names
+            assert allowed, f"{path.name} imports {module}"
+            if root == "{{ hub_prefix }}":
+                assert module in CORE_OWN or module.startswith("{{ hub_prefix }}.core"), (
+                    f"{path.name} imports {module}"
+                )
+
+
+def test_a_strategy_family_imports_core_and_never_another_family() -> None:
+    for path in sorted((PACKAGE / "strategies").rglob("*.py")):
+        parts = path.relative_to(PACKAGE / "strategies").parts
+        family = parts[0] if len(parts) > 1 else None
+        for module in imported_modules(path):
+            if module.startswith("{{ hub_prefix }}.strategies."):
+                other = module.split(".")[2]
+                assert family is None or other == family or other == "store", (
+                    f"{path.name} imports {module}"
+                )
+            forbidden = module.startswith(("{{ hub_prefix }}.sim", "{{ hub_prefix }}_server"))
+            assert not forbidden, f"{path.name} imports {module}"
+
+
+def test_nothing_imports_the_simulation_or_the_server() -> None:
+    sources = [*PACKAGE.rglob("*.py"), *(HUB / "server" / "{{ hub_prefix }}_server").rglob("*.py")]
+    for path in sorted(sources):
+        in_sim = path.is_relative_to(PACKAGE) and layer(path) == "sim"
+        for module in imported_modules(path):
+            assert not module.startswith("{{ hub_prefix }}_server"), f"{path.name} imports {module}"
+            if not in_sim:
+                sim = module == "{{ hub_prefix }}.sim" or module.startswith("{{ hub_prefix }}.sim.")
+                assert not sim, f"{path.name} imports {module}"

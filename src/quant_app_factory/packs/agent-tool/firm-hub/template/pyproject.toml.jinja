@@ -5,22 +5,25 @@ description = "{{ description }}"
 requires-python = ">={{ python_version }}"
 license = "{{ license }}"
 authors = [{ name = "{{ author }}", email = "{{ email }}" }]
-dependencies = []
+# The hub imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
+dependencies = ["quant-agent-os[analytics,sql]"]
 
-# The hub is one uv workspace: `uv sync --all-packages` installs its four projects into one environment
-# and writes one lock file, uv.lock, here. The root itself is not a package and has no code of its own.
-[tool.uv]
-package = false
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+# The hub's code is one package, `{{ hub_prefix }}`, at the root. Its server is the only other project: a
+# workspace member in `server/`, deployed on its own. Plain `uv sync` installs both into one environment
+# and writes one lock file, uv.lock, here (the server is in the dev group below).
+[tool.uv.build-backend]
+module-name = "{{ hub_prefix }}"
+module-root = ""
 
 [tool.uv.workspace]
-members = [
-    "{{ hub_prefix }}-core",
-    "{{ hub_prefix }}-strategies",
-    "{{ hub_prefix }}-sim",
-    "{{ hub_prefix }}-server",
-]
+members = ["server"]
 
-# The platform, for every member. Quant Toolbox comes with it, at the version the platform pins.
+# The platform, for the hub and every member: this is the only pin. Quant Toolbox comes with it, at the
+# version the platform pins.
 [tool.uv.sources]
 {%- if quant_agent_os_source.startswith('git+') %}
 {%- set pin = quant_agent_os_source[4:].rpartition('@') %}
@@ -32,9 +35,10 @@ quant-agent-os = { git = "{{ quant_agent_os_source[4:] }}" }
 {%- else %}
 quant-agent-os = { path = "{{ quant_agent_os_source }}", editable = true }
 {%- endif %}
+{{ hub_prefix }}-server = { workspace = true }
 
 [dependency-groups]
-dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6"]
+dev = ["mypy>=1.11", "pytest>=8.0", "ruff>=0.6", "{{ hub_prefix }}-server"]
 
 [tool.ruff]
 line-length = 100
@@ -43,17 +47,11 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["{{ hub_prefix }}_core", "{{ hub_prefix }}_strategies", "{{ hub_prefix }}_sim", "{{ hub_prefix }}_server"]
+known-first-party = ["{{ hub_prefix }}", "{{ hub_prefix }}_server"]
 
-# `uv run mypy` checks each member's package, strictly, and nothing else.
+# `uv run mypy` checks the hub's package and the server's, strictly, and nothing else.
 [tool.mypy]
-files = [
-    "{{ hub_prefix }}-core/{{ hub_prefix }}_core",
-    "{{ hub_prefix }}-strategies/{{ hub_prefix }}_strategies",
-    "{{ hub_prefix }}-sim/{{ hub_prefix }}_sim",
-    "{{ hub_prefix }}-server/{{ hub_prefix }}_server",
-]
-mypy_path = ["{{ hub_prefix }}-core", "{{ hub_prefix }}-strategies", "{{ hub_prefix }}-sim", "{{ hub_prefix }}-server"]
+files = ["{{ hub_prefix }}", "server/{{ hub_prefix }}_server"]
 strict = true
 
 # The toolbox and pandas ship no stubs here; their types are taken as given.
@@ -61,12 +59,7 @@ strict = true
 module = ["pandas", "pandas.*"]
 ignore_missing_imports = true
 
-# Tests of every member run from here. Each member's tests are imported by path, so their names may repeat.
+# The hub's tests and the server's run from here. Each folder's tests are imported by path.
 [tool.pytest.ini_options]
-testpaths = [
-    "{{ hub_prefix }}-core/tests",
-    "{{ hub_prefix }}-strategies/tests",
-    "{{ hub_prefix }}-sim/tests",
-    "{{ hub_prefix }}-server/tests",
-]
+testpaths = ["tests", "server/tests"]
 addopts = ["--import-mode=importlib"]
