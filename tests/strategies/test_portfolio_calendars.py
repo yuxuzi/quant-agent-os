@@ -34,6 +34,7 @@ def _tree(fx: bool = False) -> tuple[Store, dict[str, Any]]:
     }
     if fx:
         eq["local_returns"], eq["fx_returns"] = eq_local, eq_fx
+        eq["fixing"] = "WMR 4pm London"
     tree = {
         "leaves": {
             "eq": eq,
@@ -105,4 +106,17 @@ def test_a_fixing_that_does_not_make_the_returns_is_refused() -> None:
     store, mapping = _tree()
     mapping["leaves"]["eq"]["local_returns"] = mapping["leaves"]["eq"]["returns"]
     with pytest.raises(ValueError, match="together"):
+        run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
+
+
+def test_fx_returns_need_a_named_fixing_and_the_record_carries_it() -> None:
+    store, mapping = _tree(fx=True)
+    run = run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
+    assert run.leaves["eq"].fixing == "WMR 4pm London"
+    assert run.leaves["spreads"].fixing is None
+    mapping["leaves"]["eq"]["fixing"] = "PM"
+    other = run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
+    assert other.leaves["eq"].fingerprint != run.leaves["eq"].fingerprint
+    del mapping["leaves"]["eq"]["fixing"]
+    with pytest.raises(ValueError, match="no fixing"):
         run_portfolio(PortfolioTree.from_mapping(mapping, store), store)

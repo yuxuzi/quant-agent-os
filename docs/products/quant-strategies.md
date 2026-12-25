@@ -125,7 +125,7 @@ parent's holdings in currency are reproduced in `packages/quant-toolbox/tests/te
   its account records the carried sessions per child (`carried`). Children on one calendar give the first slice's
   numbers bit for bit.
 - A leaf may carry `local_returns` and `fx_returns`, the firm's own fixing (in 1.3.0 a fixing comes from the firm, not
-  a standard `fx` table). `returns` are USD, `(1 + local) * (1 + fx) - 1`, checked to 1e-12. The `price` source then
+  a standard `fx` table). A leaf with `fx_returns` must name its `fixing` (such as "WMR 4pm London"); the run's record for the leaf carries it and its fingerprint includes it. `returns` are USD, `(1 + local) * (1 + fx) - 1`, checked to 1e-12. The `price` source then
   splits into `price` (held times local) and `fx` (held times `fx + local * fx`), and the sources still add up.
 - A leaf with no `cash_return` holds no cash income. Its assets may be any names, such as pairs or spreads; a parent's
   look-through is the union of its children's names.

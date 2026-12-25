@@ -34,7 +34,7 @@ __all__ = [
 _LEAF_KEYS = {
     "strategy", "returns", "assets", "dates", "lag", "rebalance", "cost_bps", "extra", "series",
     "cash_return", "funded", "financing_spread", "holding_bps", "periods_per_year", "closed",
-    "local_returns", "fx_returns",
+    "local_returns", "fx_returns", "fixing",
 }  # fmt: skip
 _PARENT_KEYS = {"children", "rebalance_on", "cash_return", "financing_spread", "cost_bps"}
 
@@ -48,7 +48,8 @@ class PortfolioLeaf:
     ``dates`` are the leaf's own sessions (its market's), so a parent can take the union of its
     children's. ``local_returns`` and ``fx_returns`` (the shape of ``returns``, both or neither)
     are the firm's fixing: ``returns`` are USD, ``(1 + local) * (1 + fx) - 1``, and the account
-    splits price from fx.
+    splits price from fx. ``fixing`` names the firm's fixing (such as "WMR 4pm London") and
+    is required with ``fx_returns``.
     """
 
     name: str
@@ -69,6 +70,7 @@ class PortfolioLeaf:
     closed: Any = None
     local_returns: Any = None
     fx_returns: Any = None
+    fixing: str | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -208,6 +210,7 @@ class PortfolioLeafRecord:
     version: str
     spec_hash: str
     fingerprint: str
+    fixing: str | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -247,6 +250,7 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
         "holding_bps": leaf.holding_bps,
         "local_returns": leaf.local_returns,
         "fx_returns": leaf.fx_returns,
+        "fixing": None if leaf.fixing is None else np.array(leaf.fixing),
     }
     for group, panels in (("extra", leaf.extra), ("series", leaf.series)):
         for key, panel in (panels or {}).items():
@@ -284,6 +288,11 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> NodeAccount:
     rows: FloatArray = np.vstack([np.zeros((1, columns)), values])
     local: FloatArray | None = None
     fixing: FloatArray | None = None
+    if leaf.fx_returns is not None and not leaf.fixing:
+        raise ValueError(
+            f"leaf {leaf.name!r} gives fx_returns but no fixing: name the fixing they came from "
+            '(for example fixing = "WMR 4pm London"), so the split by FX says which it is.'
+        )
     if leaf.local_returns is not None and leaf.fx_returns is not None:
         pieces = []
         for given in (leaf.local_returns, leaf.fx_returns):
@@ -337,7 +346,7 @@ def run_portfolio(tree: PortfolioTree, store: Store) -> PortfolioRun:
             accounts[name] = _run_leaf(leaf, store)
             held = store.find(leaf.strategy)
             records[name] = PortfolioLeafRecord(
-                held.name, held.version, held.spec_hash, _fingerprint(_inputs(leaf))
+                held.name, held.version, held.spec_hash, _fingerprint(_inputs(leaf)), leaf.fixing
             )
         else:
             parent = parents[name]
