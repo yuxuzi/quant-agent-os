@@ -79,6 +79,10 @@ Each failure names its level and the property, for example
 
 The generated walk is `warmup + 252` rows (BA-85), with declared closed bars and one delisting.
 
+The edge check's statistic is the mean of the per-walk mean returns of 40 independent walks (one seed each) over its
+standard error, so a persistent book's serial dependence lies inside each walk's mean and needs no autocorrelation
+term. It refuses at 3 standard errors only if a second 40 walks agree (BA-122, 200 batches each on noise: a trend rule 1 crossing 3 in a single batch and 0 confirmed, a mean-reverting rule 1 and
+0, a series-driven rule on the walk's series 0 and 0, and on block-resampled series 0 and 0).
 The edge check runs on random walks at zero cost. Its finding is mechanical: "on noise, this rule makes no money".
 It is never reported as evidence of an edge. When a strategy reads named series, level 1 resamples them from
 themselves, by blocks, to keep some serial dependence. The message says the resampled series break cross-asset

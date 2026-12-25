@@ -352,8 +352,12 @@ def run_portfolio(tree: PortfolioTree, store: Store) -> PortfolioRun:
             accounts[name], warned = _run_leaf(leaf, store)
             held = store.find(leaf.strategy)
             records[name] = PortfolioLeafRecord(
-                held.name, held.version, held.spec_hash, _fingerprint(_inputs(leaf)),
-                leaf.fixing, warned,
+                held.name,
+                held.version,
+                held.spec_hash,
+                _fingerprint(_inputs(leaf)),
+                leaf.fixing,
+                warned,
             )
         else:
             parent = parents[name]

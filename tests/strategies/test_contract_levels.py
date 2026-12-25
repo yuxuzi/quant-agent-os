@@ -237,3 +237,37 @@ def test_a_rule_one_bar_late_in_seeing_a_delisting_still_passes_ba121() -> None:
         return weights / max(weights.sum(), 1.0)
 
     assert_strategy_contract(strategy(late, warmup=1))
+
+
+def _peek_builder(prices: FloatArray) -> dict[str, FloatArray]:
+    """A planted edge, for this test only: row b holds the sign of the return of bar b + 2, the
+    bar a decision at b earns after the lag of one."""
+    returns = prices[1:] / prices[:-1] - 1.0
+    ahead = np.vstack([np.sign(returns[2:]), np.zeros((2, returns.shape[1]))])
+    return {"peek": ahead}
+
+
+def test_the_edge_check_refuses_a_rule_with_a_planted_edge_and_passes_a_persistent_trend() -> None:
+    """BA-122: a rule that peeks ahead is refused by the edge check; a persistent trend
+    book on the same walks (no edge by construction) is not."""
+    from quant_strategies.testing import _assert_no_edge, _Run  # type: ignore[attr-defined]
+
+    def peek(history: History) -> FloatArray:
+        row = history.extra["peek"][-1]
+        return np.asarray(row, dtype=np.float64) / row.shape[0]
+
+    def trend(history: History) -> FloatArray:
+        mean = np.nan_to_num(history.returns[-63:]).mean(axis=0)
+        return np.sign(mean) / mean.shape[0]
+
+    with pytest.raises(AssertionError, match="edge on noise"):
+        _assert_no_edge(
+            strategy(peek, warmup=0, limits=Limits(long_only=False, gross=1.0)),
+            _Run(_peek_builder, None, None, level=1),
+            8,
+        )
+    _assert_no_edge(
+        strategy(trend, warmup=63, limits=Limits(long_only=False, gross=1.0)),
+        _Run(None, None, None, level=1),
+        8,
+    )

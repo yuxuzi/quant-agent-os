@@ -54,13 +54,14 @@ from quant_toolbox.research import prices_from_returns
 from quant_toolbox.testing import (
     assert_costs_only_cost,
     assert_future_does_not_change_the_past,
-    assert_no_edge_on_random_walks,
 )
 
 StrategyDefinition = Strategy
 
 __all__ = [
     "BLOCK_BARS",
+    "EDGE_SE",
+    "EDGE_WALKS",
     "ContractResult",
     "InputUnavailableError",
     "assert_strategy_contract",
@@ -71,6 +72,13 @@ WALK_BARS = 252
 
 BLOCK_BARS = 21
 """The block length when named series are resampled for the edge check: about a month of bars."""
+
+EDGE_WALKS = 40
+"""Independent random walks (one seed each) in one batch of the edge check."""
+
+EDGE_SE = 3.0
+"""The edge check refuses when a batch's mean return is more than this many standard errors from
+zero and a second batch, of different seeds, agrees in sign and size."""
 
 
 class _FailureError(AssertionError):
@@ -160,9 +168,10 @@ def assert_strategy_contract(
     must be the declared ``warmup``, and a disagreement is refused); the delisting rule (from the
     first bar at which ``listed`` is False, the weight of that asset is 0); a closed bar held
     through (a position is not exited because its market is closed); and the edge check
-    (`assert_no_edge_on_random_walks`) at zero cost, so a strategy that only loses to its costs is
-    not called an edge. The edge check says what it cannot prove: on noise, the rule makes no
-    money, and that is not evidence of an edge on real data.
+    (the mean return of `EDGE_WALKS` independent random walks, at zero cost, is within `EDGE_SE`
+    standard errors of 0, or a second batch of walks does not confirm it), so a strategy that only
+    loses to its costs is not called an edge. The edge check says what it cannot prove: on noise,
+    the rule makes no money, and that is not evidence of an edge on real data.
 
     ``prices`` is one row per price row and defaults to a random walk of ``warmup + 252`` rows. The
     declared closed bars and the delisting of asset 0 are applied to given prices too, and the
@@ -624,12 +633,41 @@ def _assert_no_edge(strategy: StrategyDefinition, run: _Run, assets: int) -> Non
             else "."
         )
     )
-    _guard(
-        run,
-        "edge on noise",
-        lambda: assert_no_edge_on_random_walks(noise, bars=rows, assets=assets),
-        cannot,
-    )
+
+    def edge() -> None:
+        first = _edge_statistic(noise, rows, assets, start=0)
+        if abs(first[0]) <= EDGE_SE * first[1]:
+            return
+        # A fixed batch of walks fails by chance about one time in 500; an edge fails every batch.
+        second = _edge_statistic(noise, rows, assets, start=EDGE_WALKS)
+        if abs(second[0]) <= EDGE_SE * second[1] or first[0] * second[0] < 0.0:
+            return
+        raise AssertionError(
+            f"Mean return {first[0]:.2e} on random walks is more than {EDGE_SE:g} standard errors "
+            f"({first[1]:.2e}) from zero, and a second {EDGE_WALKS} walks agree "
+            f"({second[0]:.2e}, error {second[1]:.2e}): the strategy finds an edge where none can "
+            "exist."
+        )
+
+    _guard(run, "edge on noise", edge, cannot)
+
+
+def _edge_statistic(
+    strategy: Callable[[FloatArray], FloatArray], bars: int, assets: int, *, start: int
+) -> tuple[float, float]:
+    """The mean of the per-walk mean returns of `EDGE_WALKS` independent walks, and its error.
+
+    Each walk is a different seed (``start`` on), so the walks are independent whatever the
+    serial dependence of one walk's P&L, and the error is the spread of the walk means over
+    their number: a persistent book's autocorrelation lies inside each mean and does not need
+    a Newey-West term.
+    """
+    means = []
+    for seed in range(start, start + EDGE_WALKS):
+        prices, _ = random_walk_panel(bars, assets, seed=seed)
+        means.append(float(np.nanmean(strategy(prices))))
+    error = float(np.std(means, ddof=1)) / math.sqrt(len(means))
+    return float(np.mean(means)), error
 
 
 def _moved_after(panel: Any, start: int) -> FloatArray:

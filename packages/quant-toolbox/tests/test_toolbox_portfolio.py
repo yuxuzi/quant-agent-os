@@ -252,7 +252,7 @@ def test_parent_cash_earns_below_one_and_financing_costs_above_one() -> None:
 
 def test_a_leveraged_leafs_base_rate_is_financing_not_cash() -> None:
     """Decision 0045: b = 1 - 1.5 = -0.5, c = 1e-3, s = 4e-4. Cash is max(b, 0) c = 0 and
-    financing is min(b, 0) (c + s) = -0.5 * 1.4e-3 = -7e-4 (by hand), then 0.2 of cash at b = 0.8."""
+    financing is min(b, 0) (c + s) = -0.5 * 1.4e-3 = -7e-4 (by hand); at b = 0.2, cash is 0.2e-3."""
     returns = np.vstack([np.zeros((1, 1)), np.full((3, 1), 0.01)])
     prices = prices_from_returns(returns[1:])
     flags = np.array([False, True, False, False])
