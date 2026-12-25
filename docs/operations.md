@@ -22,8 +22,9 @@ so encrypt backups and restrict who can read them. API keys are stored only as h
 still shows who holds which rights.
 
 **Changing a secret:**
-- **An API key.** Issue a new one with `keys new`, hand it over, then revoke the old one, as in
-  [issue API keys](deployment.md#3-issue-api-keys-operator). The server needs no restart.
+- **An API key.** Issue a new one with `keys new`, hand it over, then revoke the old one with
+  `keys revoke ID --reason TEXT`, as in [issue API keys](deployment.md#3-issue-api-keys-operator). The
+  server needs no restart.
 - **A database password.** The file `deploy/.env` sets a role's password only when the volume is first
   created. Run `ALTER ROLE` with `psql` in the `postgres` service, update `deploy/.env`, then start the server again.
 

@@ -1,11 +1,17 @@
 """A firm's own server: the platform's toolsets plus the firm's code, under one set of controls.
 
+This is a test fixture, not an example to copy; a firm generates its server with
+agent-tool/firm-server or its hub with firm-hub. It serves a firm's own Python function and data
+beside the platform's toolsets: `firm_tools.py` is an ordinary typed function, `firm_data.py` a
+DatasetStore over the firm's database, and this file registers the function with `FirmApp.expose`
+and calls `serve_apps`. All the data is fictional.
+
 Registration is explicit (decisions 0020 and 0024): this file, in the firm's repository, names
 every function that is served. Keys, the run store, permissions, and the access file come from
 the usual settings.
 
 Usage:
-  FIRM_DB=firm.db uv run python examples/firm-tools/firm_server.py
+  FIRM_DB=firm.db uv run python tests/fixtures/firm_tools/firm_server.py
 """
 
 from __future__ import annotations

@@ -8,18 +8,27 @@ A keys file is TOML with one ``[[keys]]`` table per key::
     scopes = ["tools:list", "tools:call"]
     expires = 2027-01-31T00:00:00Z  # optional
     groups = ["growth-desk"]        # optional; what an access policy reads (decision 0021)
+    created = 2026-12-24T00:00:00Z  # optional; set on new keys
+    disabled = true                 # optional; set by `qaos keys revoke`, with the two below
+    disabled_at = 2026-12-25T00:00:00Z
+    disabled_reason = "left the firm"
 
 Keys are 32 random bytes, so a plain SHA-256 is enough to store them; nothing here needs the
-``api`` extra.
+``api`` extra. Revocation keeps the entry, disabled, so the audit log (``api-keys.audit.jsonl``
+beside the keys file) keeps meaning.
 """
 
 from __future__ import annotations
 
+import contextlib
+import getpass
 import hashlib
 import hmac
+import json
 import logging
 import os
 import secrets
+import tempfile
 import threading
 import tomllib
 from collections.abc import Iterable
@@ -34,6 +43,9 @@ from quant_agent_os.tenancy import DEFAULT_TENANT, TENANT_ID
 Scope = Literal["tools:list", "tools:call", "runs:read", "runs:approve"]
 SCOPES: tuple[Scope, ...] = get_args(Scope)
 KEY_PREFIX = "qaos_"
+KEY_ID_LENGTH = 12
+AUDIT_FILE = "api-keys.audit.jsonl"
+KeyStatus = Literal["active", "expired", "disabled"]
 logger = logging.getLogger("quant_agent_os.api")
 PRINCIPAL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$"
 
@@ -52,11 +64,26 @@ class ApiKey(BaseModel):
     disabled: bool = False
     expires: AwareDatetime | None = None
     groups: frozenset[Annotated[str, Field(pattern=PRINCIPAL_PATTERN)]] = frozenset()
+    created: AwareDatetime | None = None  # None for keys issued before 1.2.0
+    disabled_at: AwareDatetime | None = None
+    disabled_reason: str | None = Field(default=None, min_length=1)
 
     @property
     def expired(self) -> bool:
         """Return whether the key's expiry has passed."""
         return self.expires is not None and self.expires <= datetime.now(UTC)
+
+    @property
+    def id(self) -> str:
+        """Return the id, the first characters of the hash: it names a key without revealing it."""
+        return self.sha256[:KEY_ID_LENGTH]
+
+    @property
+    def status(self) -> KeyStatus:
+        """Return whether the key is active, expired, or disabled (disabled wins)."""
+        if self.disabled:
+            return "disabled"
+        return "expired" if self.expired else "active"
 
     @model_validator(mode="after")
     def _approvers_cannot_call(self) -> ApiKey:
@@ -127,6 +154,7 @@ def add_key(
             tenant=tenant,
             expires=expires,
             groups=frozenset(groups),
+            created=datetime.now(UTC),
         )
     except ValidationError as error:
         problems = "; ".join(
@@ -137,20 +165,124 @@ def add_key(
     if path.exists():
         load_keys(path)  # refuse to append to a file the server could not read
     path.parent.mkdir(parents=True, exist_ok=True)
-    scope_list = ", ".join(f'"{scope}"' for scope in sorted(entry.scopes))
-    # The principal, group, and tenant patterns and the hex hash need no TOML escaping.
-    group_list = ", ".join(f'"{group}"' for group in sorted(entry.groups))
-    block = (
-        f'\n[[keys]]\nprincipal = "{entry.principal}"\nsha256 = "{entry.sha256}"\n'
-        f"scopes = [{scope_list}]\n"
-        + (f'tenant = "{entry.tenant}"\n' if entry.tenant != DEFAULT_TENANT else "")
-        + (f"expires = {entry.expires.isoformat()}\n" if entry.expires else "")
-        + (f"groups = [{group_list}]\n" if entry.groups else "")
-    )
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(descriptor, "a", encoding="utf-8") as handle:
-        handle.write(block)
+        handle.write("\n" + _key_block(entry))
+    # The key is stored now; an audit failure must not hide it from the operator, so it is logged.
+    try:
+        _audit(path, "new", entry)
+    except ApiKeyError as error:
+        logger.error("The key %s was added, but: %s", entry.id, error)
     return key
+
+
+def key_by_id(path: Path, identifier: str) -> ApiKey:
+    """Return the one key in ``path`` whose id is ``identifier``; raise `ApiKeyError` otherwise."""
+    matches = [key for key in load_keys(path) if key.id == identifier]
+    if not matches:
+        raise ApiKeyError(f"No key in {path} has id {identifier}; `qaos keys list` shows the ids.")
+    if len(matches) > 1:
+        raise ApiKeyError(
+            f"Id {identifier} matches {len(matches)} keys in {path}; nothing changed."
+        )
+    return matches[0]
+
+
+def revoke_key(path: Path, identifier: str, reason: str) -> ApiKey:
+    """Disable the key whose id is ``identifier`` in ``path``, record why, and return it.
+
+    The entry stays in the file, disabled. The file is replaced atomically with mode 0600, so a
+    running `KeyRing` refuses the key at its next request. An unknown, ambiguous, or already
+    disabled id raises `ApiKeyError` and changes nothing.
+    """
+    reason = reason.strip()
+    if not reason or "\n" in reason:
+        raise ApiKeyError("A revocation needs a reason on one line (--reason).")
+    entries = load_keys(path)
+    target = key_by_id(path, identifier)
+    if target.disabled:
+        raise ApiKeyError(f"Key {identifier} is already disabled; nothing changed.")
+    revoked = target.model_copy(
+        update={"disabled": True, "disabled_at": datetime.now(UTC), "disabled_reason": reason}
+    )
+    entries = [revoked if entry.sha256 == target.sha256 else entry for entry in entries]
+    _replace_keys_file(path, "".join("\n" + _key_block(entry) for entry in entries))
+    _audit(path, "revoke", revoked, reason)
+    return revoked
+
+
+def _key_block(entry: ApiKey) -> str:
+    """Return the TOML table for ``entry``; every string is JSON-escaped, which TOML also reads."""
+
+    def text(value: str) -> str:
+        return json.dumps(value, ensure_ascii=False)
+
+    lines = [
+        "[[keys]]",
+        f"principal = {text(entry.principal)}",
+        f"sha256 = {text(entry.sha256)}",
+        f"scopes = [{', '.join(text(scope) for scope in sorted(entry.scopes))}]",
+    ]
+    if entry.tenant != DEFAULT_TENANT:
+        lines.append(f"tenant = {text(entry.tenant)}")
+    if entry.expires:
+        lines.append(f"expires = {entry.expires.isoformat()}")
+    if entry.groups:
+        lines.append(f"groups = [{', '.join(text(group) for group in sorted(entry.groups))}]")
+    if entry.created:
+        lines.append(f"created = {entry.created.isoformat()}")
+    if entry.disabled:
+        lines.append("disabled = true")
+    if entry.disabled_at:
+        lines.append(f"disabled_at = {entry.disabled_at.isoformat()}")
+    if entry.disabled_reason:
+        lines.append(f"disabled_reason = {text(entry.disabled_reason)}")
+    return "\n".join(lines) + "\n"
+
+
+def _replace_keys_file(path: Path, text: str) -> None:
+    """Replace ``path`` atomically: write a 0600 file beside it, then rename it over ``path``."""
+    descriptor, temporary = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
+
+
+def _audit(path: Path, action: str, entry: ApiKey, reason: str | None = None) -> None:
+    """Append one line to the audit log beside ``path``: what changed, to which key, by whom."""
+    line = {
+        "time": datetime.now(UTC).isoformat(),
+        "action": action,
+        "key_id": entry.id,
+        "principal": entry.principal,
+        "operator": _operator(),
+        "reason": reason,
+    }
+    audit = path.parent / AUDIT_FILE
+    try:
+        descriptor = os.open(audit, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(descriptor, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(line, sort_keys=True) + "\n")
+    except OSError as error:
+        raise ApiKeyError(f"could not write the audit log {audit}: {error}") from error
+
+
+def _operator() -> str:
+    """Return the OS user who ran the command, for the audit log."""
+    try:
+        return getpass.getuser()
+    except (OSError, KeyError):
+        return "unknown"
 
 
 class KeyRing:

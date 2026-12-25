@@ -1,4 +1,7 @@
-"""examples/firm-tools: a firm's tool and data, served beside the platform's toolsets."""
+"""tests/fixtures/firm_tools: a firm's tool and data, served beside the platform's toolsets.
+
+A test fixture, not an example to copy (see the fixture's firm_server.py).
+"""
 
 from pathlib import Path
 from typing import Any
