@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import census_build  # noqa: E402
+import census_eval  # noqa: E402
 import census_run  # noqa: E402
 from census_run import Observation  # noqa: E402
 
@@ -252,3 +253,100 @@ def test_every_fund_writes_its_branded_tear_sheet(
     assert item.status == "ok", item.error
     page = (estate / slug / "tear-sheet.html").read_text(encoding="utf-8")
     assert FUNDS[slug].accent in page and "Table 1." in page
+
+
+def _judge(
+    estate: Path, results: dict[str, dict[str, Observation]], manifest: dict[str, Any] | None = None
+) -> list[census_eval.Verdict]:
+    manifest = manifest or census_eval.load_manifest()
+    verdicts: list[census_eval.Verdict] = []
+    for slug, calls in results.items():
+        verdicts += census_eval.evaluate_fund(
+            census_build.DEFAULT_SEED, list(calls.values()), _known(estate, slug), manifest
+        )
+    return verdicts
+
+
+def test_every_census_outcome_is_classified_by_the_expected_manifest(
+    results: dict[str, dict[str, Observation]], estate: Path
+) -> None:
+    verdicts = _judge(estate, results)
+    bad = [v for v in verdicts if v.verdict in ("unclassified", "defect")]
+    assert not bad, [(v.fund, v.call, v.figure, v.detail) for v in bad[:5]]
+    assert {v.disposition for v in verdicts if v.verdict == "classified"} <= {
+        "refused_by_design",
+        "known_limitation",
+        "expected_difference",
+    }
+
+
+def test_the_manifest_names_only_census_funds_and_dispositions() -> None:
+    manifest = census_eval.load_manifest()
+    allowed = {"refused_by_design", "known_limitation", "expected_difference"}
+    for item in manifest["outcome"]:
+        assert item["fund"] in FUNDS, item
+        assert item["call"] in {"list_datasets", *manifest["exact_figures"], "analyze_signal"} | {
+            "run_backtest",
+            "tear_sheet",
+        }
+        for entry in [item, *item.get("difference", [])]:
+            if "disposition" in entry:
+                assert entry["disposition"] in allowed
+                assert (
+                    entry["reason"]
+                    and entry["citation"]
+                    and entry["habit"] in FUNDS[item["fund"]].quirks
+                ), entry
+
+
+def test_an_injected_unclassified_difference_fails_the_evaluator(
+    results: dict[str, dict[str, Observation]], estate: Path
+) -> None:
+    clean = results["tidewater"]["analyze_performance"]
+    broken = Observation(
+        **{**clean.__dict__, "figures": {**clean.figures, "annualized_return": 0.5}}
+    )
+    verdicts = census_eval.evaluate_fund(
+        census_build.DEFAULT_SEED,
+        [broken],
+        _known(estate, "tidewater"),
+        census_eval.load_manifest(),
+    )
+    assert [(v.figure, v.verdict) for v in verdicts if v.verdict != "exact"] == [
+        ("annualized_return", "unclassified")
+    ]
+
+
+def test_an_unexpected_refusal_and_an_expected_refusal_that_succeeds_both_fail(
+    results: dict[str, dict[str, Observation]], estate: Path
+) -> None:
+    manifest = census_eval.load_manifest()
+    clean = results["tidewater"]["analyze_performance"]
+    refused = Observation(**{**clean.__dict__, "status": "error", "error": "boom"})
+    (verdict,) = census_eval.evaluate_fund(
+        census_build.DEFAULT_SEED, [refused], _known(estate, "tidewater"), manifest
+    )
+    assert verdict.verdict == "unclassified" and verdict.detail == "unexpected refusal"
+    served = results["yarrowby"]["analyze_performance"]
+    now_ok = Observation(**{**served.__dict__, "status": "ok", "error": None, "figures": {}})
+    (verdict,) = census_eval.evaluate_fund(
+        census_build.DEFAULT_SEED, [now_ok], _known(estate, "yarrowby"), manifest
+    )
+    assert verdict.verdict == "unclassified" and "now succeeds" in verdict.detail
+
+
+def test_a_listed_defect_is_never_accepted(
+    results: dict[str, dict[str, Observation]], estate: Path
+) -> None:
+    manifest = census_eval.load_manifest()
+    manifest["defect"] = [
+        {
+            "fund": "ulverston",
+            "call": "analyze_performance",
+            "figure": "annualized_return",
+            "defect": True,
+            "reproduction": "test",
+        }
+    ]
+    verdicts = _judge(estate, {"ulverston": results["ulverston"]}, manifest)
+    assert [v.figure for v in verdicts if v.verdict == "defect"] == ["annualized_return"]

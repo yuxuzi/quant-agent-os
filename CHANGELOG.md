@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The census has a machine-readable expected outcome for every call (`examples/mock-funds/census/expected.toml`) and an
+  evaluator, `census_eval.py`, that fails on any refusal or figure difference it does not classify, over one seed or
+  many. Examples and tests only; no platform change.
+
 ## [1.2.1] - 2026-12-25
 
 ### For firms

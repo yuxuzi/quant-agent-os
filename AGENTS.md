@@ -58,6 +58,7 @@ virtualenv activation, or make.
 | Firm-hub server image build (opt-in; needs Docker and network; builds the platform image first) | `QAOS_FIRM_HUB_DOCKER=1 uv run pytest tests/factory/test_firm_hub.py -k image` |
 | Quant Toolbox Quarto smoke test (opt-in; needs the `quarto` program on PATH) | `QUANT_TOOLBOX_QUARTO_SMOKE=1 uv run pytest packages/quant-toolbox/tests/test_toolbox_report_quarto_smoke.py` |
 | Brackwater parity on many seeds (opt-in; about 90 s for 100 seeds) | `QAOS_BRACKWATER_SEEDS=20261225-20261324 uv run pytest -q tests/mock_funds/test_brackwater.py` |
+| Census expected outcomes over 100 seeds (opt-in; builds 140 MB per seed, about 20 s each; run chunks in parallel) | `uv run python examples/mock-funds/census/census_eval.py --seeds 20261225-20261324` (exits 1 on any outcome `expected.toml` does not classify; `--out` writes a run manifest) |
 | Real-paper evaluation (opt-in; `fetch` needs network once) | `uv run python tests/research/real_corpus.py fetch`, then `... real_corpus.py eval` or `... real_corpus.py ablation` |
 
 Before reporting work as done, run the test, lint, format, and type-check commands and report
