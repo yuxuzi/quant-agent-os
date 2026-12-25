@@ -83,6 +83,16 @@ def targets() -> list[str]:
     return [*found, BUNDLED]
 
 
+def project_name(index: int, target: str) -> str:
+    """A name as short as a firm's, such as ``t04-alpha-research``."""
+    return f"t{index:02d}-{target.rpartition('/')[2]}"
+
+
+def version_line(output: str) -> str:
+    """The ``qaos X.Y.Z`` line of ``qaos --version``, ignoring uv's own lines around it."""
+    return next((line for line in output.splitlines() if line.startswith("qaos ")), "")
+
+
 def clean_environment(home: Path) -> dict[str, str]:
     """This machine's PATH and certificates, with a fresh home, uv cache, and tool folders."""
     env = {key: os.environ[key] for key in KEPT if key in os.environ}
@@ -173,7 +183,7 @@ def qualify(
         "platform": platform.platform(),
         "install_ok": code == 0,
         "install_seconds": round(time.monotonic() - started, 1),
-        "qaos_version": output.strip().splitlines()[-1] if code == 0 and output.strip() else "",
+        "qaos_version": version_line(output) if code == 0 else "",
         "projects": [],
     }
     if code != 0:
@@ -181,7 +191,7 @@ def qualify(
         return manifest
     results: list[Project] = []
     for index, target in enumerate(chosen, 1):
-        name = f"qualify-{index:02d}-{target.replace('/', '-')}"
+        name = project_name(index, target)
         command = [*qaos, "app", "new", target, name, "--defaults", "--yes"]
         if not target.startswith("bundled/"):
             command += ["--source", source]

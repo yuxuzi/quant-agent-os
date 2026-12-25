@@ -85,3 +85,10 @@ def test_every_built_in_profile_and_the_bundled_library_are_targets(qualify: Mod
 def test_a_source_without_a_ref_is_refused(qualify: ModuleType) -> None:
     with pytest.raises(SystemExit):
         qualify.main(["--source", "git+https://github.com/yuxuzi/quant-agent-os"])
+
+
+def test_names_are_short_and_the_version_line_is_found(qualify: ModuleType) -> None:
+    assert qualify.project_name(4, "quant-apps/alpha-research") == "t04-alpha-research"
+    assert qualify.project_name(12, "bundled/library") == "t12-library"
+    output = "Installed 69 packages in 212ms\nqaos 1.2.0\n"
+    assert qualify.version_line(output) == "qaos 1.2.0"
