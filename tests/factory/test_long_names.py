@@ -70,7 +70,7 @@ def test_a_longest_name_project_passes_its_own_lint(
 
 
 def test_a_many_word_name_derives_a_hub_prefix_the_validator_accepts(tmp_path: Path) -> None:
-    """The default prefix is the words' initials; sixteen one-letter words once gave sixteen letters."""
+    """The default prefix is the words' initials; sixteen one-letter words gave sixteen letters."""
     name = "-".join("abcdefghijklmnop")
     spec = AppSpec.model_validate(
         {

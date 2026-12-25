@@ -55,6 +55,7 @@ virtualenv activation, or make.
 | Research evaluation | `uv run python tests/research/research_eval.py` (add `--update` to rebaseline) |
 | Team-server smoke test and upgrade drill (need Docker; CI runs them) | `deploy/smoke-test.sh [postgres]`, `deploy/upgrade-test.sh [postgres]` |
 | App Factory smoke test (opt-in; needs network) | `QUANT_FACTORY_SMOKE=1 uv run pytest tests/factory/test_factory_smoke.py` |
+| Firm-hub server image build (opt-in; needs Docker and network; builds the platform image first) | `QAOS_FIRM_HUB_DOCKER=1 uv run pytest tests/factory/test_firm_hub.py -k image` |
 | Quant Toolbox Quarto smoke test (opt-in; needs the `quarto` program on PATH) | `QUANT_TOOLBOX_QUARTO_SMOKE=1 uv run pytest packages/quant-toolbox/tests/test_toolbox_report_quarto_smoke.py` |
 | Real-paper evaluation (opt-in; `fetch` needs network once) | `uv run python tests/research/real_corpus.py fetch`, then `... real_corpus.py eval` or `... real_corpus.py ablation` |
 
