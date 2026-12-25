@@ -14,6 +14,13 @@ Conventions:
 - A `Decimal` becomes a float, a `datetime.date` becomes ISO text (``2024-03-29``), and a
   `datetime.datetime` does too when it is midnight with no zone, else its ISO text. A NULL in a
   column of numbers is NaN; a NULL elsewhere stays None.
+- A `datetime.date` or `datetime.datetime` bind (alone or in a list) is a typed bind: the dialect's
+  date type, so Oracle binds a DATE or TIMESTAMP, not text that depends on ``NLS_DATE_FORMAT``
+  (inferred from the compiled statement; not run against Oracle). On SQLite the value is text
+  and the stored text decides every comparison (measured): bind a `date` for ``YYYY-MM-DD``
+  columns and a `datetime` for ``YYYY-MM-DD HH:MM:SS`` columns. A `date` against a stored
+  midnight timestamp is not equal (``'2026-12-22 00:00:00' <= '2026-12-22'`` is false); this
+  fix keeps SQLite's own rendering (no change of result, no sqlite3 DeprecationWarning).
 - Column names are lower case, so Snowflake's upper-case names read as everyone else's. Two
   columns that differ only by case are an error. Values, such as a name in a key column, are kept.
 - `pivot_long` refuses two rows for one ``(index, column)`` pair unless told what they mean: a call
@@ -287,13 +294,15 @@ def fetch_rows(engine: Engine, sql: str, params: Mapping[str, object] | None = N
     sa = require("sqlalchemy", extra="sql", purpose=_PURPOSE)
     values = dict(params or {})
     statement = sa.text(sql)
-    lists = [
-        sa.bindparam(name, expanding=True)
-        for name, value in values.items()
-        if isinstance(value, list | tuple | set | frozenset)
-    ]
-    if lists:
-        statement = statement.bindparams(*lists)
+    dates = _date_bind(sa)
+    binds = []
+    for name, value in values.items():
+        many = isinstance(value, list | tuple | set | frozenset)
+        has_date = any(isinstance(v, date) for v in value) if many else isinstance(value, date)  # type: ignore[attr-defined]
+        if many or has_date:
+            binds.append(sa.bindparam(name, expanding=many, type_=dates() if has_date else None))
+    if binds:
+        statement = statement.bindparams(*binds)
         values = {k: sorted(v) if isinstance(v, set | frozenset) else v for k, v in values.items()}
     with engine.connect() as connection:
         result = connection.execute(statement, values)
@@ -306,6 +315,36 @@ def fetch_rows(engine: Engine, sql: str, params: Mapping[str, object] | None = N
             f"Columns {', '.join(map(str, raw_names))} collide once lower-cased; alias them."
         )
     return Rows(names, _normalised(tuple(tuple(row) for row in raw_rows), len(names)))
+
+
+def _date_bind(sa: Any) -> Any:
+    """Return the bind type for a `date` or `datetime` value (built here: SQLAlchemy is optional).
+
+    On SQLite the value is text, rendered as sqlite3's own default adapters rendered it before
+    they were deprecated (``date.isoformat()``, ``datetime.isoformat(" ")``), so no result
+    changes and no DeprecationWarning is raised. On any other dialect the value passes through
+    untouched and the driver binds a native DATE or TIMESTAMP, never text.
+    """
+
+    class DateBind(sa.types.TypeDecorator):  # type: ignore[misc]
+        impl = sa.types.DateTime
+        cache_ok = True
+
+        def load_dialect_impl(self, dialect: Any) -> Any:
+            if dialect.name == "sqlite":
+                return dialect.type_descriptor(sa.types.String())
+            return dialect.type_descriptor(sa.types.DateTime())
+
+        def process_bind_param(self, value: object, dialect: Any) -> object:
+            if dialect.name != "sqlite":
+                return value
+            if isinstance(value, datetime):
+                return value.isoformat(" ")
+            if isinstance(value, date):
+                return value.isoformat()
+            return value
+
+    return DateBind
 
 
 def _normalised(rows: tuple[tuple[Any, ...], ...], width: int) -> tuple[tuple[object, ...], ...]:

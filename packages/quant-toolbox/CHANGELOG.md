@@ -8,6 +8,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Fixed
 
+- **`data.sql.fetch_rows` date binds (BA-73, in part):** a `date` or `datetime` bind is typed, not left to sqlite3's
+  deprecated default adapters: no `DeprecationWarning`, SQLite receives the same text as before (no result changes),
+  and other dialects get the Python value to bind as DATE or TIMESTAMP (Oracle inferred from the compiled statement,
+  not run). On SQLite the stored form decides: a `date` for `YYYY-MM-DD` columns, a `datetime` for
+  `YYYY-MM-DD HH:MM:SS`. Per-column choice is 1.3.
 - **Parity text:** `testing.assert_parity` and `parity_report` call each diagnosis a *candidate pattern* (with its
   evidence, the share of the column's cells it explains), say when several fit that none is established as the
   cause, and say when none fits. Wording only; `StageParity.causes` and the API lock are unchanged.
