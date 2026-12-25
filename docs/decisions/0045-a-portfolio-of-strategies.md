@@ -121,7 +121,8 @@ The run's record carries all of them.
 Two levels. A parent P holds leaf L at a policy weight of 0.75 and cash for the rest, and rebalances at closes 0, 2,
 and 4. Leaf L holds one asset X:
 - it decides 0.8 at close 0 and 0.5 at close 3, with lag 1;
-- it pays a trading fee of 10 bp of traded notional (`cost_bps=5` in `run_backtest`'s one-way terms), charged in the
+- it pays a trading fee of 10 bp of traded notional (`cost_bps=20` in `run_backtest`'s terms, which charge `cost_bps` on half the traded notional; corrected on
+  2026-12-25 when the first slice reproduced the example), charged in the
   session after the trade;
 - its holding cost is 0.5 bp of `|w|` per session.
 
@@ -173,6 +174,9 @@ and so P's return is −0.00059. The first slice must reproduce every number her
 - It does not read a standard `fx` table (gate G3 and item 4).
 - It has no optimiser (BA-115).
 - It has no intraday execution. Trades happen at closes.
+- It does not settle a closed child below a closed grandchild. The first slice treats a parent as closed for its own
+  parent only when every child it holds is closed. Whether a flow into a parent that has one closed child must wait
+  is the second slice's question.
 
 ## Consequences
 
