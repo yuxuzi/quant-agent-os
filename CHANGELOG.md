@@ -13,6 +13,23 @@ All notable changes to this project are documented here. The format follows
   and key material is never shown. Revoke disables one key, keeps its entry, and records when and why; a running
   server stops accepting it at its next request. Each new key and each revocation appends a line to
   `api-keys.audit.jsonl` beside the keys file. New entries record `created`; older ones list as "unknown".
+- **Quant Toolbox signal building blocks, for the trend, carry, positioning, and hedged-equity families**: a new
+  `quant_toolbox.signals` subpackage (exponential means and kernels, a crossover signal in analytic standard errors,
+  an exponentially weighted z-score, a bounded response, stochastic ranges, hysteresis bands, a hold state machine with
+  a minimum hold, and one bar of drift); in `quant_toolbox.risk`, inverse-volatility weights, volatility-target scales,
+  ex-ante volatility caps, historical VaR with caps (also per group), and option payoffs. Each is numpy only and states
+  its convention and its NaN handling. See `packages/quant-toolbox/CHANGELOG.md`.
+- **Strategy builders may read named series (BA-30)**: a builder whose one parameter is annotated `BuilderInput`
+  receives the prices, the dates, the assets, and the store's `series` (named panels aligned to the price rows, such as
+  a cash rate), and a rule reads them through `history.series`. Builders that take the prices alone are unchanged. The
+  contract moves the series after each cut, so a look-ahead through one is refused.
+- **A simulation cannot run settings its store does not serve (BA-58)**: `Store.check(strategy)` raises
+  `UnregisteredStrategyError` when the store holds the strategy's name with another version or other parameters,
+  naming each difference, and `walk_forward(..., store=STORE)` checks first. Nothing changes unless a store is passed.
+  Firms that walk strategies themselves add `store=STORE`.
+- **A store's series bind only the strategies that read them (BA-110)**: a strategy whose builder takes the prices
+  alone runs on returns of any length in a store that holds series; families on different calendars use a store each.
+- **`quant_toolbox.research.zscore_by_group`**: a z-score within each group in a bar, such as an asset class (BA-93).
 
 ### Removed
 

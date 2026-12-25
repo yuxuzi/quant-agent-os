@@ -19,6 +19,14 @@ fix to it reaches every store with an upgrade.
   the names it holds, and `weights`, `run`, and `backtest` give today's weights, a walk-forward run, and its
   totals, with warnings for a coarse rebalance calendar and for missing returns (passed as NaN, never as zero).
   `read_returns` reads a returns file and refuses a repeated column.
+  A builder may take a `BuilderInput` (the prices, dates, assets, and the store's named `series`, such
+  as a cash rate, aligned to the price rows) instead of the prices alone; a rule reads a series through
+  `history.series`, cut at its bar. The contract moves the series after each cut as it moves the prices,
+  so a look-ahead through a series is refused. With a series the contract skips its random-walk edge check,
+  because a firm's series cannot be matched to random prices.
+  `Store.check(strategy)` refuses a strategy the store holds under its name with another version or other
+  parameters (`UnregisteredStrategyError`, naming each difference), and `walk_forward(..., store=STORE)` runs
+  that check first, so a firm's own simulation cannot run settings the served store does not (BA-58).
 - **The served app.** `strategy_store(store)` returns a `FirmApp` with `list_strategies`, `strategy_weights`,
   and `strategy_backtest`. The strategy is named by a string, so the tools' schemas are the same for every
   firm, and the `quant-strategy` skill names them. A backtest is noted for the ledger, so a study counts it as

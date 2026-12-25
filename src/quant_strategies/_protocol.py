@@ -21,7 +21,9 @@ not the drifted book, and is zeros before the first decision. `History.drifted` 
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
+import inspect
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
@@ -46,6 +48,7 @@ BoolArray = NDArray[np.bool_]
 _TOLERANCE = 1e-9
 
 __all__ = [
+    "BuilderInput",
     "History",
     "LimitError",
     "Limits",
@@ -77,6 +80,56 @@ def _read_only(values: Any, name: str) -> FloatArray:
 
 
 @dataclass(frozen=True)
+class BuilderInput:
+    """What a builder declared with one `BuilderInput` parameter receives: prices and named series.
+
+    ``prices`` has one row per price row (the bars plus a start row of 1.0, as `prices_from_returns`
+    gives them), and ``series`` holds named panels aligned to those price rows, such as a cash rate
+    or a roll yield. ``dates`` has one date per bar (the close of each return row), or None when the
+    caller has none; ``assets`` names the columns. Every array is a read-only copy: a builder cannot
+    reach a row a caller did not give it, and the contract perturbs the series after each cut, as it
+    does the prices, so a builder that reads a later row is refused as a look-ahead.
+    """
+
+    prices: FloatArray
+    dates: tuple[dt.date, ...] | None
+    assets: tuple[str, ...]
+    series: Mapping[str, FloatArray]
+
+
+def builder_takes_input(builder: Callable[..., Any]) -> bool:
+    """Whether a builder takes a `BuilderInput`: its one parameter is annotated so.
+
+    Any other builder takes the price panel alone, as before. The answer is read once, when a
+    builder is registered with a store or a contract, and never per call.
+    """
+    try:
+        parameters = list(inspect.signature(builder).parameters.values())
+    except (TypeError, ValueError):
+        return False
+    if len(parameters) != 1:
+        return False
+    annotation = parameters[0].annotation
+    if isinstance(annotation, str):
+        return annotation.strip("'\"").rsplit(".", 1)[-1] == "BuilderInput"
+    return annotation is BuilderInput
+
+
+def _cut_series(series: Mapping[str, Any] | None, rows: int) -> dict[str, FloatArray]:
+    """Read-only copies of named series, each with ``rows`` rows (one per price row), or refused."""
+    panels: dict[str, FloatArray] = {}
+    for name, panel in (series or {}).items():
+        array = _read_only(panel, f"series[{name!r}]")
+        if array.shape[:1] != (rows,):
+            raise ValueError(
+                f"series[{name!r}] needs one row per price row ({rows}: the bars plus the start "
+                f"row), got shape {array.shape}."
+            )
+        panels[name] = array
+    return panels
+
+
+@dataclass(frozen=True)
 class History:
     """What a rule sees at bar ``t``: the data up to and including that bar, and nothing later.
 
@@ -98,6 +151,7 @@ class History:
     dates: tuple[Any, ...] | None = None
     extra: Mapping[str, FloatArray] = field(default_factory=lambda: MappingProxyType({}))
     drifted: FloatArray | None = None
+    series: Mapping[str, FloatArray] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
         returns = _read_only(self.returns, "returns")
@@ -142,6 +196,11 @@ class History:
                     f"drifted needs one weight per asset ({returns.shape[1]}), got {drifted.shape}."
                 )
         object.__setattr__(self, "drifted", drifted)
+        if self.series:
+            cut = _cut_series(self.series, returns.shape[0] + 1)
+            object.__setattr__(self, "series", MappingProxyType(cut))
+        else:
+            object.__setattr__(self, "series", MappingProxyType({}))
 
 
 @dataclass(frozen=True)
@@ -469,11 +528,13 @@ def walk_forward(
     cost_bps: float | FloatArray | Sequence[float] | None = None,
     lag: int = TRADE_LAG,
     extra: Mapping[str, Any] | None = None,
+    series: Mapping[str, Any] | None = None,
     cash_return: float | FloatArray | None = None,
     funded: BoolArray | None = None,
     financing_spread: float = 0.0,
     holding_bps: float | FloatArray | None = None,
     periods_per_year: int | None = None,
+    store: Any = None,
 ) -> StrategyResult:
     """Call the rule at each rebalance bar, hold its weights until the next, and run the backtest.
 
@@ -491,7 +552,13 @@ def walk_forward(
     ``periods_per_year`` the bars a year, required with ``holding_bps``. With ``cash_return`` the
     drifted book includes cash, as the backtest does, and it drifts by the net return: the trade
     and holding costs are paid from the book before its weights are taken.
+
+    ``store``, a `Store`, is checked first (`Store.check`): a strategy the store holds under its
+    name with another version or other parameters is refused, so a simulation cannot run settings
+    the store does not serve.
     """
+    if store is not None:
+        store.check(strategy)
     values = _as_returns(returns)
     bars, columns = values.shape
     names = _names(assets, columns)
@@ -512,6 +579,7 @@ def walk_forward(
     panel = prices_from_returns(frozen)  # bars + 1 rows; the decision at bar t is kept in row t + 1
     bar_prices = panel[1:]  # one row per bar: the close of each bar
     panels = _cut_extra(extra, bars)
+    series_panels = _cut_series(series, bars + 1)
     cash_path = None if cash_return is None else _cash_path(cash_return, bars)
     funded_mask = np.ones(columns, dtype=bool) if funded is None else np.asarray(funded, dtype=bool)
     if funded_mask.shape != (columns,):
@@ -564,6 +632,7 @@ def walk_forward(
                 dates=None if dates is None else tuple(dates[: t + 1]),
                 extra={name: array[: t + 1] for name, array in panels.items()},
                 drifted=drifted,
+                series={name: array[: t + 2] for name, array in series_panels.items()},
             )
             calls += 1
             decided = _decide(strategy, history, t, first=not decisions)
@@ -629,6 +698,7 @@ def target_weights(
     *,
     assets: Sequence[object] | None = None,
     extra: Mapping[str, Any] | None = None,
+    series: Mapping[str, Any] | None = None,
 ) -> dict[str, float]:
     """The weights the rule gives at the last bar, checked against the limits.
 
@@ -653,6 +723,7 @@ def target_weights(
         assets=names,
         held=np.zeros(columns),
         extra={name: array for name, array in _cut_extra(extra, bars).items()},
+        series=_cut_series(series, bars + 1),
     )
     decided = _decide(strategy, history, bars - 1, first=True)
     if decided is None:

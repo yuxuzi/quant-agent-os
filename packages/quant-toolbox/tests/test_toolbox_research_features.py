@@ -215,3 +215,20 @@ def test_hygiene_never_looks_ahead() -> None:
     assert_no_look_ahead(lambda prices: zscore(winsorize(momentum(prices, 20, 1))))
     assert_no_look_ahead(lambda prices: demean_by_group(reversal(prices, 5), groups))
     assert_no_look_ahead(lambda prices: neutralize(reversal(prices, 5), exposures))
+
+
+def test_zscore_by_group_standardises_each_group_on_its_own() -> None:
+    """BA-93: a group's z-scores use only its own members' mean and deviation."""
+    from quant_toolbox.research import zscore_by_group
+
+    signal = np.array([[1.0, 3.0, 10.0, 20.0, 30.0], [5.0, 5.0, 1.0, np.nan, 3.0]])
+    result = zscore_by_group(signal, ["a", "a", "b", "b", "b"])
+    # bar 0: group a mean 2, sd 1 -> -1, 1; group b mean 20, sd sqrt(200/3)
+    np.testing.assert_allclose(result[0, :2], [-1.0, 1.0])
+    np.testing.assert_allclose(result[0, 2:], np.array([-10.0, 0.0, 10.0]) / np.sqrt(200 / 3))
+    # bar 1: group a is flat (NaN); group b has two values (1, 3) -> -1, NaN stays, 1
+    assert np.isnan(result[1, :2]).all()
+    np.testing.assert_allclose(result[1, [2, 4]], [-1.0, 1.0])
+    assert np.isnan(result[1, 3])
+    with pytest.raises(ValueError, match="one label per asset"):
+        zscore_by_group(signal, ["a"])

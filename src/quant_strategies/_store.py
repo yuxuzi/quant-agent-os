@@ -10,6 +10,12 @@ done. They are not orders, and nothing here reads positions or sends anything.
 Missing returns are passed as NaN, never as zero: a gap in a returns table is unknown, not a flat
 bar. Every result's warnings say how many values were missing and which assets they are in.
 
+Builders (`Store`'s ``builders``) take the price panel, or, when their one parameter is annotated
+`BuilderInput`, a `BuilderInput` with the prices, the dates, the assets, and the store's named
+``series`` (aligned to the price rows: a cash rate, a roll yield). The kind is read once, when the
+store is built. A rule reads a series through ``history.series``, cut at its bar, and a series whose
+rows are not the price rows is refused, naming it.
+
 Pandas loads in the function that needs it, so importing this module needs numpy alone. The returns
 of `weights`, `run`, and `backtest` are a pandas DataFrame with dates as its index (or any frame
 with the same ``index``, ``columns``, ``shape``, ``isna``, and ``to_numpy``).
@@ -30,9 +36,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from quant_strategies._protocol import (
+    BuilderInput,
     Limits,
     Strategy,
     StrategyResult,
+    _cut_series,
+    builder_takes_input,
     target_weights,
     walk_forward,
 )
@@ -48,12 +57,23 @@ REBALANCE_CODES = ("D", "W", "M", "Q")
 _CODE_DAYS = {"D": 1.0, "W": 7.0, "M": 31.0, "Q": 92.0}
 _CODE_NAMES = {"D": "days", "W": "week ends", "M": "month ends", "Q": "quarter ends"}
 
-Builder = Callable[[NDArray[np.float64]], Mapping[str, Any]]
-"""A strategy's builder: prices (one row per price row) to its panels, one row per return row."""
+Builder = Callable[..., Mapping[str, Any]]
+"""A strategy's builder: prices (one row per price row) to its panels, one row per return row.
+
+A builder whose one parameter is annotated `BuilderInput` receives that input (the prices, the
+dates, the assets, and the store's named series); any other builder receives the prices alone.
+"""
 
 
 class UnknownStrategyError(ValueError):
     """A name the store does not hold; the message lists the names it does."""
+
+
+_MISSING = object()
+
+
+class UnregisteredStrategyError(ValueError):
+    """A strategy run under a name the store holds, with another version or other parameters."""
 
 
 class RebalanceCodeError(ValueError):
@@ -150,6 +170,13 @@ class Store:
     strategy's name to its builder, which takes a price panel (one row per price row) and returns
     the panels the rule reads through ``history.extra``, one row per return row, as `walk_forward`
     takes them. A builder that names no strategy in the store is refused, naming it.
+
+    ``series`` are the firm's named panels aligned to the price rows (one row per return row, plus
+    the start row), such as a cash rate or a roll yield, which a builder declared with a
+    `BuilderInput` parameter receives and each rule reads as ``history.series``, cut at its bar. A
+    panel whose rows do not match the returns is refused, naming it. Only the strategies whose
+    builder takes a `BuilderInput` receive the series and are held to their rows; the others run on
+    returns of any length. Families whose series are on different calendars use one store each.
     """
 
     def __init__(
@@ -157,6 +184,7 @@ class Store:
         strategies: Iterable[Any],
         *,
         builders: Mapping[str, Builder] | None = None,
+        series: Mapping[str, Any] | None = None,
     ) -> None:
         held = tuple(_accepted(strategy) for strategy in strategies)
         names = [strategy.name for strategy in held]
@@ -175,6 +203,8 @@ class Store:
         self._strategies = held
         self._by_name = {strategy.name: strategy for strategy in held}
         self._builders = chosen
+        self._takes_input = {name: builder_takes_input(builder) for name, builder in chosen.items()}
+        self._series = dict(series or {})
 
     @property
     def strategies(self) -> tuple[Strategy, ...]:
@@ -203,6 +233,33 @@ class Store:
             )
         return strategy
 
+    def check(self, strategy: Strategy) -> None:
+        """Refuse ``strategy`` if the store holds its name with another spec (finding BA-58).
+
+        A strategy's identity is its spec hash (name, version, parameters). A firm that runs
+        ``dataclasses.replace(strategy, params=...)`` through `walk_forward` would simulate
+        settings the store does not serve; this raises `UnregisteredStrategyError` naming the
+        version or the parameters that differ. A name the store does not hold passes: nothing is
+        registered for it to disagree with.
+        """
+        held = self._by_name.get(strategy.name)
+        if held is None or held.spec_hash == strategy.spec_hash:
+            return
+        differences = []
+        if held.version != strategy.version:
+            differences.append(f"version {strategy.version!r} (registered {held.version!r})")
+        ours, theirs = dict(held.params), dict(strategy.params)
+        for key in sorted(set(ours) | set(theirs)):
+            if ours.get(key, _MISSING) != theirs.get(key, _MISSING):
+                given = theirs.get(key, "absent")
+                registered = ours.get(key, "absent")
+                differences.append(f"{key}={given!r} (registered {registered!r})")
+        raise UnregisteredStrategyError(
+            f"strategy {strategy.name!r} is run with settings the store does not serve: "
+            f"{'; '.join(differences)}. Run the registered strategy (store.find(name)), or "
+            "register the new settings under a new version."
+        )
+
     def listing(self) -> list[StrategyListing]:
         """Each strategy's name, version, convention, spec hash, and warmup, in order."""
         return [
@@ -224,7 +281,8 @@ class Store:
             strategy,
             values,
             assets=[str(column) for column in returns.columns],
-            extra=self._prepared(strategy, values),
+            extra=self._prepared(strategy, returns),
+            series=self._series_for(strategy),
         )
         return WeightsSummary(
             strategy=strategy.name,
@@ -259,7 +317,8 @@ class Store:
             assets=[str(column) for column in returns.columns],
             rebalance=flags,
             cost_bps=cost_bps,
-            extra=self._prepared(strategy, values),
+            extra=self._prepared(strategy, returns),
+            series=self._series_for(strategy),
         )
         warnings = [
             *_calendar_warning(returns.index, rebalance, len(result.decisions)),
@@ -295,22 +354,45 @@ class Store:
             warnings=result.warnings,
         )
 
+    def _series_for(self, strategy: Strategy) -> dict[str, Any] | None:
+        """The store's series if ``strategy``'s builder takes a `BuilderInput`, else None.
+
+        Only a strategy that reads the series is held to their rows, so a store's other strategies
+        run on returns of any length (finding BA-110 of the second Brackwater round).
+        """
+        if not self._series or not self._takes_input.get(strategy.name, False):
+            return None
+        return self._series
+
     def _prepared(
-        self, strategy: Strategy, returns: NDArray[np.float64]
+        self, strategy: Strategy, returns: pd.DataFrame
     ) -> dict[str, NDArray[np.float64]] | None:
         """The panels of ``strategy``'s builder, on the prices of ``returns``; None if it has none.
 
         The prices are a wealth index from 1.0 that compounds the returns (`prices_from_returns`): a
         missing return leaves its price missing (NaN) on that bar, and the next return compounds
-        from the last price before the gap. Nothing is priced across a gap as if it were zero.
+        from the last price before the gap. Nothing is priced across a gap as if it were zero. A
+        builder that takes a `BuilderInput` also gets the dates and the store's series, which are
+        refused first if their rows do not match the price rows.
         """
         builder = self._builders.get(strategy.name)
         if builder is None:
             return None
-        return {
-            name: np.asarray(panel, dtype=np.float64)
-            for name, panel in builder(prices_from_returns(returns)).items()
-        }
+        values = returns.to_numpy(dtype=np.float64)
+        prices = prices_from_returns(values)
+        if self._takes_input[strategy.name]:
+            series = _cut_series(self._series, prices.shape[0])
+            built = builder(
+                BuilderInput(
+                    prices=prices,
+                    dates=tuple(day.date() for day in _datetimes(returns.index)),
+                    assets=tuple(str(column) for column in returns.columns),
+                    series=series,
+                )
+            )
+        else:
+            built = builder(prices)
+        return {name: np.asarray(panel, dtype=np.float64) for name, panel in built.items()}
 
 
 def read_returns(path: Path) -> pd.DataFrame:
