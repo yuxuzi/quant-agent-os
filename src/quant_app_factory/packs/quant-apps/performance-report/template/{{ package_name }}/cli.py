@@ -14,6 +14,7 @@ from .reconcile import as_block, reconcile
 from .reporting import (
     build_context,
     build_document,
+    choose_books,
     load_returns,
     open_returns,
     write_reconciliation,
@@ -110,8 +111,7 @@ def reconcile_command(
                 raise TableError("Name a reference file, or set file under [reference].")
             reference = config.resolve().parent / settings.reference.file
         theirs = load_returns(reference, settings, reference=True)
-        benchmarks = settings.benchmark_columns()
-        books = [name for name in ours.columns if name not in benchmarks]
+        books = choose_books(ours.columns, settings)
         result = reconcile(ours.select(books), theirs, tolerance_bps)
         source = str(returns) if returns else settings.returns
         folder = write_reconciliation(

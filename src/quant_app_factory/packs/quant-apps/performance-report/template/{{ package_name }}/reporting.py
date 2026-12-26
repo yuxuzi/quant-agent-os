@@ -146,6 +146,21 @@ def unit_note(table: Table, unit: str) -> list[str]:
     ]
 
 
+def choose_books(columns: list[str], settings: Settings) -> list[str]:
+    """The books: the columns ``books`` names, in that order, else all but the benchmarks."""
+    bench_columns = settings.benchmark_columns()
+    available = [name for name in columns if name not in bench_columns]
+    if not settings.books:
+        return available
+    unknown = [name for name in settings.books if name not in available]
+    if unknown:
+        raise TableError(
+            f"books names {', '.join(unknown)}, which is not a book column in the file; "
+            f"the columns are {', '.join(columns)}."
+        )
+    return list(settings.books)
+
+
 def build_context(table: Table, settings: Settings, as_of: dt.date | None = None) -> Context:
     """Split the benchmark from the books, cut at ``as_of``, and note anything unusual.
 
@@ -165,7 +180,7 @@ def build_context(table: Table, settings: Settings, as_of: dt.date | None = None
         raise TableError(
             f"No benchmark column {missing[0]!r}; the file has {', '.join(chosen.columns)}."
         )
-    books = [name for name in chosen.columns if name not in bench_columns]
+    books = choose_books(chosen.columns, settings)
     if not books:
         raise TableError("The returns file has no book besides the benchmark.")
     if isinstance(settings.benchmark, dict):

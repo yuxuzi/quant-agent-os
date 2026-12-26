@@ -452,6 +452,32 @@ def test_each_book_is_measured_against_its_own_benchmark_and_names_it() -> None:
     assert [row[0] for row in horizons.rows] == ["GQ", "Macro", "BM_GQ", "BM_US300"]
 
 
+def test_books_chooses_which_columns_are_books_in_its_order() -> None:
+    table = _with_benchmarks()
+    every = build_context(table, Settings(benchmark="BM_GQ"))
+    chosen = build_context(table, Settings(benchmark="BM_GQ", books=["Macro"]))
+
+    assert every.books.columns == ["GQ", "Macro", "BM_US300"]
+    assert chosen.books.columns == ["Macro"]
+    reordered = build_context(table, Settings(books=["Macro", "GQ"]))
+    assert reordered.books.columns == ["Macro", "GQ"]
+    horizons = section_module.horizons(chosen)[0]
+    assert isinstance(horizons, TableBlock)
+    assert [row[0] for row in horizons.rows] == ["Macro", "BM_GQ"]
+
+
+def test_a_book_the_file_lacks_is_refused_naming_its_columns() -> None:
+    with pytest.raises(TableError, match="books names Nope.*the columns are GQ, Macro"):
+        build_context(_with_benchmarks(), Settings(books=["GQ", "Nope"]))
+
+
+def test_books_is_read_from_the_settings_file(tmp_path: Path) -> None:
+    path = _write_csv(tmp_path / "b.toml", 'books = ["GQ", "Macro"]\n')
+    assert load_settings(path).books == ["GQ", "Macro"]
+    with pytest.raises(SettingsError, match="books must be a list of text"):
+        load_settings(_write_csv(tmp_path / "n.toml", "books = 3\n"))
+
+
 def test_a_book_the_table_leaves_out_is_n_a_and_noted() -> None:
     context = build_context(_with_benchmarks(), Settings(benchmark={"GQ": "BM_GQ"}))
     names, rows = _risk_rows(context)

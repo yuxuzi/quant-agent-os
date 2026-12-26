@@ -65,6 +65,8 @@ class Settings:
     date_format: str = ""  # a strptime pattern for every date of a CSV returns file; "" reads them
     # A column of the returns file to compare every book against, or a table of book = "column"
     benchmark: str | dict[str, str] = ""
+    # The columns that are books, in this order; empty is every column that is not a benchmark
+    books: list[str] = field(default_factory=list)
     basis: str = "not stated"  # what the returns are, on every report: net, gross, or your words
     returns_unit: str = "fraction"  # fraction (0.01 is 1%) or percent (1.0 is 1%)
     periods_per_year: int | str = AUTO  # auto reads the dates; or a number such as 12
@@ -110,6 +112,10 @@ class Settings:
                 ),
                 (not 0.0 < self.var_cutoff < 0.5, "var_cutoff must be between 0 and 0.5"),
                 (self.top_drawdowns < 1, "top_drawdowns must be at least 1"),
+                (
+                    len(set(self.books)) != len(self.books),
+                    "books names a column twice",
+                ),
                 (not self.horizons, "horizons must name at least one horizon"),
                 (
                     self.charts not in CHART_MODES,
@@ -156,6 +162,7 @@ def load_settings(path: Path) -> Settings:
     known = {
         *_FLAT,
         "benchmark",
+        "books",
         "periods_per_year",
         "horizons",
         "tearsheets",
@@ -175,6 +182,8 @@ def load_settings(path: Path) -> Settings:
             chosen[key] = float(value) if kind is float else value
     if "benchmark" in data:
         chosen["benchmark"] = _benchmark(path, data["benchmark"])
+    if "books" in data:
+        chosen["books"] = _strings(data["books"], f"{path}: books")
     if "periods_per_year" in data:
         chosen["periods_per_year"] = _periods(path, data["periods_per_year"])
     if "horizons" in data:
