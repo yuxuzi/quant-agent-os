@@ -966,7 +966,7 @@ refused by the contract, naming the asset with no group, before any walk-forward
 ```text
 sector cap: contract passed, checked on the asset names
 sector cap: 460 decisions, net return -0.37%
-refused: level 1 (mechanics), limits: strategy 'misnamed_sector_trend' breaks the protocol on the prices: bar 40: asset 'us_large' has no group, but group_max is set, so it is refused. This walk delists asset 0 from bar 165.
+refused: level 1 (mechanics), limits: strategy 'misnamed_sector_trend' breaks the protocol on the prices: bar 40: asset 'us_large' has no group, but group_max is set, so it is refused. This walk delists asset 0 from bar 165: a delisted asset must be held at 0.
 ```
 
 **Catch a leak.** A rule cannot read past its bar: `History` holds copies of the bars up to it. A leak
