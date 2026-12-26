@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The performance report chooses its books (1.3.0):** `books = ["total", "fx"]` in the generated report's
+  `config.toml` makes only those columns books, in that order; a name the file lacks is refused naming its columns.
+  Left unset, every column that is not a benchmark is a book, as before. `reconcile` follows the same choice.
 - **A portfolio's second slice (1.3.0, decision 0045):** a leaf may carry its market's `dates` and a parent runs on
   the union of its children's, carrying a child's NAV (only its cash accrues) on a session it lacks and waiting to
   rebalance it. A leaf may carry the firm's `local_returns` and `fx_returns`, so its price source splits into `price`

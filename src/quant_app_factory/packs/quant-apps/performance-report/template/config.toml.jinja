@@ -6,6 +6,8 @@ benchmark = ""             # a column of that file to compare against, not shown
 # [benchmark]
 # GQ = "BM_GQ"
 # Macro = "BM_US300"
+# books = ["total", "fx"]  # the columns to report as books, in this order; unset shows every column
+                           # that is not a benchmark
 date_format = ""           # "" reads the dates as ISO, or day or month first when only one reads them all;
                            # a strptime pattern such as "%d/%m/%Y" reads every date that way
 basis = "not stated"       # what the returns are; every report states it: net, gross, or your words

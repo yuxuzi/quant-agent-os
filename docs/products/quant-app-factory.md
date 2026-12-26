@@ -19,7 +19,7 @@ AppSpec (TOML) ─▶ ArchitecturePlanner ─▶ ScaffoldProvider.plan ─▶ op
 | `quant-apps`, `alpha-research` | the `quant-apps` pack: signal evidence around the firm's signal (IC, quantile returns, optional winsorizing and z-scores), and a signal file | No |
 | `quant-apps`, `strategy-backtest` | the `quant-apps` pack: signals or target weights to net returns, with purged walk-forward and the cost drag and break-even cost | No |
 | `quant-apps`, `risk-monitor` | the `quant-apps` pack: positions to exposures, value at risk, stress (including twelve historical windows), and limit checks | No |
-| `quant-apps`, `performance-report` | the `quant-apps` pack: returns to horizon tables, risk basics, tear sheets, Excel, and reconciliation | No |
+| `quant-apps`, `performance-report` | the `quant-apps` pack: returns to horizon tables, risk basics, tear sheets, Excel, and reconciliation; `books` in `config.toml` picks which columns are books | No |
 | `quant-apps`, `fund-dashboard` | the `quant-apps` pack: one page for the books a team watches (status, stale books, drawdown stops, growth, drawdown, rolling Sharpe, exposures), rebuilt when its files change and served on 127.0.0.1 | No |
 | `quant-baseline`, `quant-lab` | the `quant-baseline` pack: one project with `study` (IC, rank IC, spreads, decay), `backtest` (lagged trades, drift, rebalancing, costs, delistings), and `report` commands, sharing one `config.toml` | No (optional `agent-tools`) |
 | `path/to/pack`, your profile | your own pack | Up to the pack |

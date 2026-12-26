@@ -30,7 +30,9 @@ refused with its line.
 
 Set `returns_unit` if your figures are percentages, `benchmark` to the column to compare against,
 and `basis` to say whether they are net or gross. A book with its own benchmark goes in a
-`[benchmark]` table instead, such as `GQ = "BM_GQ"`; each figure against a benchmark names it. The
+`[benchmark]` table instead, such as `GQ = "BM_GQ"`; each figure against a benchmark names it. To
+report only some columns as books, in your order, set `books = ["total", "fx"]`; a name the file
+does not have is refused, and left unset every column that is not a benchmark is a book. The
 periods a year (`periods_per_year`) are read from the dates by default, and every report states
 them; a number you set must agree with the dates.
 

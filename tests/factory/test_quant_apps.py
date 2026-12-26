@@ -317,6 +317,38 @@ def test_the_default_source_pins_this_release() -> None:
         assert f"quant-agent-os@v{__version__}\n" in questions, pack
 
 
+def test_books_chooses_the_books_a_report_shows(tmp_path: Path) -> None:
+    """BA-52: a firm names the columns that are books; unset shows every non-benchmark column."""
+    project = _render(_folder(tmp_path / "app"), "performance-report")
+    work = _folder(tmp_path / "work")
+    rows = ["date,Fund A,Fund B,Fund C,Index"]
+    for month in range(1, 13):
+        last = calendar.monthrange(2024, month)[1]
+        rows.append(f"2024-{month:02d}-{last},0.011,0.012,0.013,0.005")
+    returns = work / "six.csv"
+    returns.write_text("\n".join(rows) + "\n", "utf-8")
+
+    def shown(config: str) -> str:
+        (work / "config.toml").write_text(config, "utf-8")
+        out = f"out{len(list(work.glob('out*')))}"
+        done = _app(project, "report", "--returns", str(returns), "--out", out, cwd=work)
+        assert done.returncode == 0, done.stderr
+        return next(work.glob(f"{out}/*/report.md")).read_text()
+
+    every = shown('benchmark = "Index"\n')
+    assert all(f"| {name} |" in every for name in ("Fund A", "Fund B", "Fund C"))
+    chosen = shown('benchmark = "Index"\nbooks = ["Fund C", "Fund A"]\n')
+    assert "| Fund C |" in chosen and "| Fund A |" in chosen and "| Fund B |" not in chosen
+    assert chosen.index("| Fund C |") < chosen.index("| Fund A |")
+
+    (work / "config.toml").write_text('books = ["Fund A", "Nope"]\n', "utf-8")
+    refused = _app(project, "report", "--returns", str(returns), cwd=work)
+    assert refused.returncode == 1
+    assert (
+        "books names Nope" in refused.stderr and "Fund A, Fund B, Fund C, Index" in refused.stderr
+    )
+
+
 # Each application's own tests, and the chain between them
 
 
