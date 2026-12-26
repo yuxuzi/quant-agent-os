@@ -8,6 +8,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`inverse_vol_weights(missing=)` (1.3.0):** `"zero"` (the default) keeps today's result; `"nan"` leaves every
+  weight NaN when any variance is NaN, instead of weighting the rest. Another value is refused.
 - **`fetch_rows(dates=)`, `SqlDataset(dates=)`, and a `SqlDataset` calendar that is a `SessionCalendar` (1.3.0):**
   `dates` names the columns read as `datetime.date` (a `datetime` when the value has a time), whether the driver
   returns text or a datetime, so a SQLite warehouse needs no `detect_types`; a value that is no date is refused,
