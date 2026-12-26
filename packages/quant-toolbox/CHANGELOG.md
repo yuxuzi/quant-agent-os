@@ -8,6 +8,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`link_carino_share(effects, total_returns)` (1.3.0):** links one leaf's per-period effects with the TOTAL's Carino
+  coefficients, so the leaves' linked shares add up to the total's linked effect. `link_carino` is unchanged.
 - **`OptionLeg(strike_scale=)` and `option_payoff` refusing a strike in other units (1.3.0):** `strike_scale` (default 1.0)
   times `strike` is the strike in the spot's units, used by `option_payoff` and `leg_coverage`. `option_payoff` refuses
   a leg whose scaled strike is more than 20 times above or below the spot (the median finite spot, for an array),
