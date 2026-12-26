@@ -8,6 +8,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`OptionLeg(strike_scale=)` and `option_payoff` refusing a strike in other units (1.3.0):** `strike_scale` (default 1.0)
+  times `strike` is the strike in the spot's units, used by `option_payoff` and `leg_coverage`. `option_payoff` refuses
+  a leg whose scaled strike is more than 20 times above or below the spot (the median finite spot, for an array),
+  naming the leg and suggesting `strike_scale`. A strike within that factor gives the same payoff as before.
 - **`inverse_vol_weights(missing=)` (1.3.0):** `"zero"` (the default) keeps today's result; `"nan"` leaves every
   weight NaN when any variance is NaN, instead of weighting the rest. Another value is refused.
 - **`fetch_rows(dates=)`, `SqlDataset(dates=)`, and a `SqlDataset` calendar that is a `SessionCalendar` (1.3.0):**

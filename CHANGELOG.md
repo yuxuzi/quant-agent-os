@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`OptionLeg(strike_scale=)` (1.3.0):** a strike in other units than the spot is scaled, and `option_payoff` refuses one more than 20 times from the spot. Legs within that factor are unchanged.
 - **`inverse_vol_weights(missing="nan")` (1.3.0):** a book with an unknown variance can be left unsized, not sized by the known assets. The default is unchanged.
 - **Quant Toolbox SQL additions (1.3.0):** `fetch_rows(dates=)` and `SqlDataset(dates=)` read named columns as dates
   (no `detect_types` needed on SQLite), a `SqlDataset` calendar may be a `SessionCalendar`, and `pivot_long(line=)`

@@ -18,6 +18,7 @@ from quant_toolbox.performance._attribution import (
     GroupAttribution,
     brinson,
     link_carino,
+    link_carino_share,
 )
 from quant_toolbox.performance._backend import (
     BACKEND_VARIABLE,
@@ -131,6 +132,7 @@ __all__ = [
     "horizon_start",
     "is_horizon",
     "link_carino",
+    "link_carino_share",
     "max_drawdown",
     "minimum_track_record",
     "monthly_returns",

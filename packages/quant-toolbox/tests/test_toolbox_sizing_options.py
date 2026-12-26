@@ -178,3 +178,45 @@ def test_option_leg_refuses_an_unknown_right_and_a_non_positive_strike() -> None
         OptionLeg("straddle", 90.0, EXPIRY, 1.0)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="strike"):
         OptionLeg("put", 0.0, EXPIRY, 1.0)
+
+
+# ---- 1.3.0 additions: missing=, strike_scale, the strike check ---------------------------------
+
+
+def test_inverse_vol_missing_zero_is_the_default_bit_for_bit_and_nan_poisons_the_book() -> None:
+    cov = np.diag([0.04, np.nan, 0.01])
+    default = inverse_vol_weights(cov)
+    assert np.array_equal(default, inverse_vol_weights(cov, missing="zero"))
+    assert default[1] == 0.0 and abs(default.sum() - 1.0) < 1e-15
+    assert np.isnan(inverse_vol_weights(cov, missing="nan")).all()
+    known = np.diag([0.04, 0.0, 0.01])  # a zero variance is weight 0 either way
+    assert np.array_equal(inverse_vol_weights(known, missing="nan"), inverse_vol_weights(known))
+    assert np.allclose(inverse_vol_weights(np.diag([0.04, 0.01]), missing="nan"), [1 / 3, 2 / 3])
+    with pytest.raises(ValueError, match="'zero' or 'nan'"):
+        inverse_vol_weights(cov, missing="drop")  # type: ignore[arg-type]
+
+
+def test_strike_scale_converts_the_strike_and_the_default_keeps_the_payoff() -> None:
+    plain = OptionLeg("put", 90.0, date(2026, 3, 20), 2.0, 10.0)
+    assert plain.strike_scale == 1.0
+    assert option_payoff([plain], 80.0) == pytest.approx(200.0)
+    scaled = OptionLeg("put", 9000.0, date(2026, 3, 20), 2.0, 10.0, strike_scale=0.01)
+    assert option_payoff([scaled], 80.0) == pytest.approx(200.0)
+    assert leg_coverage(scaled, 80.0) == leg_coverage(plain, 80.0) == 2.0 * 10.0 * 90.0
+    assert leg_coverage(scaled, 95.0) == 0.0
+    with pytest.raises(ValueError, match="strike_scale is a positive factor"):
+        OptionLeg("put", 90.0, date(2026, 3, 20), 1.0, strike_scale=0.0)
+
+
+def test_a_strike_in_other_units_than_the_spot_is_refused_naming_the_leg() -> None:
+    near = OptionLeg("call", 100.0, date(2026, 3, 20), 1.0)
+    far = OptionLeg("put", 9000.0, date(2026, 3, 20), 1.0)
+    with pytest.raises(ValueError, match=r"leg 2 \(put struck 9000, scale 1\).*strike_scale"):
+        option_payoff([near, far], 90.0)
+    assert np.isfinite(option_payoff([near], 90.0))
+    # at the limit (20x) is allowed; an array is judged at its median spot
+    edge = OptionLeg("call", 1800.0, date(2026, 3, 20), 1.0)
+    assert option_payoff([edge], 90.0) == 0.0
+    with pytest.raises(ValueError):
+        option_payoff([far], np.array([80.0, 90.0, 100.0]))
+    assert option_payoff([near], np.array([np.nan, 110.0])).shape == (2,)
