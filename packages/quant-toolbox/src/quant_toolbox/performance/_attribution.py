@@ -140,6 +140,39 @@ def link_carino(period_effects: FloatArray, period_returns: FloatArray) -> Float
     return linked
 
 
+def link_carino_share(effects: FloatArray, total_returns: FloatArray) -> FloatArray | float:
+    """Link one leaf's per-period effects with the TOTAL's Carino coefficients.
+
+    ``link_carino`` scales each source by the coefficients of the returns its rows sum to. A
+    leaf's effects do not sum to the total's return, so linked on their own they would not add up
+    with the other leaves'. Here ``total_returns`` is the total's return each period, and each
+    effect is scaled by ``k_t / k`` of that total (as in `link_carino`), so the linked shares of
+    leaves whose period effects sum to the total's add up to the total's linked effect (and to
+    its compounded return, when the effects sum to it).
+
+    ``effects`` is one value per period (a leaf's effect), giving a number, or one row per period
+    and one column per source, giving one number per source. A period return of -100% or less, or
+    a non-finite number, raises `ValueError`.
+    """
+    values = np.asarray(effects, dtype=np.float64)
+    returns = np.asarray(total_returns, dtype=np.float64)
+    if values.ndim not in (1, 2) or values.shape[0] < 1 or returns.shape != (values.shape[0],):
+        raise ValueError(
+            "effects need one value (or one row) per period and total_returns one return per "
+            f"period; got {values.shape} and {returns.shape}."
+        )
+    if not (np.isfinite(values).all() and np.isfinite(returns).all()):
+        raise ValueError("period effects and returns must be finite numbers.")
+    if (returns <= -1.0).any():
+        raise ValueError("a period return of -100% or less cannot be linked: its log is undefined.")
+    compounded = math.prod(1.0 + returns) - 1.0
+    scale = _log_ratio(returns) / _log_ratio(np.array([compounded]))[0]
+    if values.ndim == 1:
+        return float((scale * values).sum())
+    linked: FloatArray = (scale[:, None] * values).sum(axis=0)
+    return linked
+
+
 def _log_ratio(returns: FloatArray) -> FloatArray:
     """``ln(1 + r) / r`` elementwise, which is 1 at zero."""
     small = np.abs(returns) < 1e-12

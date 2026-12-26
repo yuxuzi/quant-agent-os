@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`link_carino_share` (1.3.0):** one leaf's linked share on the total's Carino coefficients, so leaves add up to the total.
+- **`OptionLeg(strike_scale=)` (1.3.0):** a strike in other units than the spot is scaled, and `option_payoff` refuses one more than 20 times from the spot. Legs within that factor are unchanged.
+- **`inverse_vol_weights(missing="nan")` (1.3.0):** a book with an unknown variance can be left unsized, not sized by the known assets. The default is unchanged.
+- **Quant Toolbox SQL additions (1.3.0):** `fetch_rows(dates=)` and `SqlDataset(dates=)` read named columns as dates
+  (no `detect_types` needed on SQLite), a `SqlDataset` calendar may be a `SessionCalendar`, and `pivot_long(line=)`
+  names the source lines of a repeated pair. Without them, results are unchanged.
+
 - **The performance report chooses its books (1.3.0):** `books = ["total", "fx"]` in the generated report's
   `config.toml` makes only those columns books, in that order; a name the file lacks is refused naming its columns.
   Left unset, every column that is not a benchmark is a book, as before. `reconcile` follows the same choice.

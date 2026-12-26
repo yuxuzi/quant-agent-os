@@ -64,3 +64,33 @@ def test_shapes_and_a_total_loss_are_refused() -> None:
         link_carino(np.array([[-1.0]]), np.array([-1.0]))
     with pytest.raises(ValueError, match="finite"):
         link_carino(np.array([[np.nan]]), np.array([np.nan]))
+
+
+def test_link_carino_share_adds_up_across_leaves_to_the_total_linked_effect() -> None:
+    from quant_toolbox.performance import link_carino_share
+
+    leaf_a = np.array([0.010, -0.004, 0.006])
+    leaf_b = np.array([0.002, 0.012, -0.001])
+    total = leaf_a + leaf_b
+    both = np.column_stack([leaf_a, leaf_b])
+    linked = link_carino(both, total)
+    share_a, share_b = link_carino_share(leaf_a, total), link_carino_share(leaf_b, total)
+    assert share_a + share_b == pytest.approx(linked.sum(), abs=1e-12)
+    assert share_a == pytest.approx(linked[0], abs=1e-12)
+    assert share_b == pytest.approx(linked[1], abs=1e-12)
+    assert linked.sum() == pytest.approx(math.prod(1 + total) - 1, abs=1e-12)
+    assert np.allclose(link_carino_share(both, total), linked, atol=1e-15)
+    # leaves that do not sum to the total still link on the total's coefficients, so shares add
+    other = np.array([0.001, 0.0, 0.002])
+    assert link_carino_share(leaf_a, total) + link_carino_share(other, total) == pytest.approx(
+        link_carino_share(leaf_a + other, total), abs=1e-15
+    )
+
+
+def test_link_carino_share_refuses_a_bad_shape_and_a_total_loss() -> None:
+    from quant_toolbox.performance import link_carino_share
+
+    with pytest.raises(ValueError, match="one return per period"):
+        link_carino_share(np.array([0.01, 0.02]), np.array([0.01]))
+    with pytest.raises(ValueError, match="-100%"):
+        link_carino_share(np.array([0.01, 0.02]), np.array([0.01, -1.0]))

@@ -8,6 +8,22 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`link_carino_share(effects, total_returns)` (1.3.0):** links one leaf's per-period effects with the TOTAL's Carino
+  coefficients, so the leaves' linked shares add up to the total's linked effect. `link_carino` is unchanged.
+- **`OptionLeg(strike_scale=)` and `option_payoff` refusing a strike in other units (1.3.0):** `strike_scale` (default 1.0)
+  times `strike` is the strike in the spot's units, used by `option_payoff` and `leg_coverage`. `option_payoff` refuses
+  a leg whose scaled strike is more than 20 times above or below the spot (the median finite spot, for an array),
+  naming the leg and suggesting `strike_scale`. A strike within that factor gives the same payoff as before.
+- **`inverse_vol_weights(missing=)` (1.3.0):** `"zero"` (the default) keeps today's result; `"nan"` leaves every
+  weight NaN when any variance is NaN, instead of weighting the rest. Another value is refused.
+- **`fetch_rows(dates=)`, `SqlDataset(dates=)`, and a `SqlDataset` calendar that is a `SessionCalendar` (1.3.0):**
+  `dates` names the columns read as `datetime.date` (a `datetime` when the value has a time), whether the driver
+  returns text or a datetime, so a SQLite warehouse needs no `detect_types`; a value that is no date is refused,
+  naming the column and row. A dataset's `dates` are read the same way (and in a TOML declaration), and leave as ISO
+  text. A long dataset's `calendar` may be a `SessionCalendar`: its sessions between the first and last day held are
+  the index. Without them, results are unchanged.
+- **`pivot_long(line=)` (1.3.0):** the name of a column holding the source line; a refused repeated pair then names
+  its source lines. Without it, the message is unchanged.
 - **`account_leaf(dates=, local_returns=, fx_returns=)`, and `account_parent` on a union calendar (1.3.0, decision
   0045, second slice):** a leaf may have its own `dates`; a parent whose children's dates differ runs on their union,
   carries a child's NAV on a session it lacks (price return 0, its cash accruing by its own convention), and waits

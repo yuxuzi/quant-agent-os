@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from typing import Literal
 
 import numpy as np
 
@@ -42,11 +43,23 @@ from quant_toolbox._numeric import check_periods
 from quant_toolbox._types import FloatArray
 
 
-def inverse_vol_weights(covariance: FloatArray) -> FloatArray:
+def inverse_vol_weights(
+    covariance: FloatArray, *, missing: Literal["zero", "nan"] = "zero"
+) -> FloatArray:
     """Each asset's ``1 / sqrt(variance)``, normalised to sum to one; zero or NaN variance is weight
-    0."""
+    0.
+
+    ``missing`` says what an unknown (NaN) variance means. ``"zero"`` (the default) gives that
+    asset weight 0 and weights the rest. ``"nan"`` leaves every weight NaN when any variance is
+    NaN, so a book that cannot be sized is not sized by the assets that happen to be known. A zero
+    or negative variance is weight 0 either way. Another value raises `ValueError`.
+    """
+    if missing not in ("zero", "nan"):
+        raise ValueError(f"missing is 'zero' or 'nan'; got {missing!r}.")
     matrix = _square(covariance, "covariance")
     variance = np.diag(matrix)
+    if missing == "nan" and np.isnan(variance).any():
+        return np.full(variance.shape, np.nan, dtype=np.float64)
     usable = np.isfinite(variance) & (variance > 0.0)
     raw = np.zeros(variance.shape, dtype=np.float64)
     raw[usable] = 1.0 / np.sqrt(variance[usable])
