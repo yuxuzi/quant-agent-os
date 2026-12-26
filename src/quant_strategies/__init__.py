@@ -13,6 +13,15 @@ examples (`quant_strategies.examples`) are here too, and `quant_strategies.testi
 are the firm's. Decision 0044 draws that line.
 """
 
+from quant_strategies._contract import ContractResult, InputUnavailableError
+from quant_strategies._portfolio import (
+    PortfolioLeaf,
+    PortfolioLeafRecord,
+    PortfolioParent,
+    PortfolioRun,
+    PortfolioTree,
+    run_portfolio,
+)
 from quant_strategies._protocol import (
     BuilderInput,
     History,
@@ -41,9 +50,16 @@ __all__ = [
     "REBALANCE_CODES",
     "BacktestSummary",
     "BuilderInput",
+    "ContractResult",
     "History",
+    "InputUnavailableError",
     "LimitError",
     "Limits",
+    "PortfolioLeaf",
+    "PortfolioLeafRecord",
+    "PortfolioParent",
+    "PortfolioRun",
+    "PortfolioTree",
     "RebalanceCodeError",
     "Store",
     "Strategy",
@@ -54,6 +70,7 @@ __all__ = [
     "UnregisteredStrategyError",
     "WeightsSummary",
     "read_returns",
+    "run_portfolio",
     "strategy_store",
     "target_weights",
     "walk_forward",

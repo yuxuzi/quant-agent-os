@@ -111,6 +111,7 @@ def run_backtest(
     financing_spread: float = 0.0,
     holding_bps: float | FloatArray | None = None,
     periods_per_year: int | None = None,
+    closed: BoolArray | None = None,
 ) -> BacktestResult:
     """Return per-bar gross and net returns, turnover, the weights held, and forced exits.
 
@@ -133,6 +134,12 @@ def run_backtest(
     each bar charges ``|held| x holding_bps / 10_000 / periods_per_year``, so a year of bars
     charges the rate once over its gross notional. ``periods_per_year`` is the bars a year (252
     for daily bars, 52 for weekly, 12 for monthly) and is required with ``holding_bps``.
+
+    ``closed``, one flag per row of ``prices``, marks the closes at which the market is closed:
+    nothing trades at a closed close, and a trade that falls due there waits for the next open
+    close, where the target then in force applies. A closed row's asset returns are declared zero,
+    and a nonzero one is an error. Cash, financing, and holding costs accrue on a closed row as on
+    any row. Without ``closed`` the results are those of a run with every close open.
     """
     if np.ndim(weights) != 2 or np.shape(prices) != np.shape(weights):
         raise ValueError(
@@ -161,6 +168,14 @@ def run_backtest(
                 f"rebalance_on needs one flag per bar ({weights.shape[0]}), "
                 f"got shape {np.shape(rebalance_on)}."
             )
+    shut: BoolArray | None = None
+    if closed is not None:
+        shut = np.asarray(closed, dtype=bool)
+        if shut.shape != (weights.shape[0],):
+            raise ValueError(
+                f"closed needs one flag per row of prices ({weights.shape[0]}), got shape "
+                f"{shut.shape}."
+            )
     rates = np.asarray(cost_bps, dtype=np.float64)
     if rates.ndim not in (0, 1) or (rates.ndim == 1 and rates.size != weights.shape[-1]):
         raise ValueError("cost_bps must be one rate, or one rate per asset (column of weights).")
@@ -172,6 +187,8 @@ def run_backtest(
     cash_rates, funded_mask = _cash_terms(cash_return, funded, financing_spread, bars, assets)
     holding_per_bar = _holding_terms(holding_bps, periods_per_year, assets)
     asset_returns, exits = bar_returns(prices, delisting_return)
+    if shut is not None:
+        asset_returns = zero_closed_returns(asset_returns, shut)
     priced = np.isfinite(prices)
     gone = np.cumsum(exits, axis=0) > 0  # delisted on or before this bar
     held: FloatArray = np.zeros((bars, assets))
@@ -182,6 +199,7 @@ def run_backtest(
     holding: FloatArray = np.zeros(bars)
     drifted: FloatArray = np.zeros(assets)  # the book at the last close, before trading
     first: int | None = None
+    waiting = False  # a trade fell due at a closed close and waits for the next open one
     for bar in range(1, bars):
         close = bar - 1  # trades for this bar happen at the previous close
         target = weights[close - lag] if close >= lag else np.zeros(assets)
@@ -192,6 +210,10 @@ def run_backtest(
         else:
             due = first is not None and (close == first or bool(rebalance_on[close]))
         before = drifted * ~gone[close]  # a written-off position is simply gone
+        if shut is not None:
+            due = due or waiting
+            waiting = due and bool(shut[close])
+            due = due and not waiting
         held[bar] = np.where(due & priced[close], target, before)
         trades = np.abs(held[bar] - before)
         traded[bar] = float(trades.sum()) / 2.0
@@ -226,6 +248,33 @@ def run_backtest(
         cash=cash,
         holding_costs=holding,
     )
+
+
+def zero_closed_returns(
+    returns: FloatArray, closed: BoolArray, *, first_row: int = 0
+) -> FloatArray:
+    """A copy of ``returns`` with the closed cells' NaN set to exactly 0; any other is refused.
+
+    A closed bar's asset returns are declared zero, and a vendor delivers NaN on a holiday, so
+    both are accepted and both are 0. ``closed`` is one flag per row (the whole market is closed)
+    or one per cell (bars by assets). A nonzero return names its row (``first_row`` is the row
+    number of ``returns[0]``) and asset. This is the one rule `run_backtest`, `walk_forward`, and
+    `prices_from_returns` share.
+    """
+    values = np.array(returns, dtype=np.float64)
+    shut = np.asarray(closed, dtype=bool)
+    if shut.ndim == 1:
+        shut = np.broadcast_to(shut[:, None], values.shape)
+    bad = np.argwhere(shut & np.isfinite(values) & (values != 0.0))
+    if bad.size:
+        row, asset = int(bad[0][0]), int(bad[0][1])
+        raise ValueError(
+            f"row {row + first_row} is closed, so its asset returns are declared zero (or "
+            f"missing), but asset column {asset} has a return of {values[row, asset]:g}: give "
+            "the closed row's prices as the last close's."
+        )
+    values[shut & np.isnan(values)] = 0.0
+    return values
 
 
 def _cash_terms(
@@ -276,7 +325,7 @@ def _holding_terms(
     return np.broadcast_to(rates, (assets,)).astype(np.float64) / 10_000.0 / periods_per_year
 
 
-def prices_from_returns(returns: FloatArray) -> FloatArray:
+def prices_from_returns(returns: FloatArray, closed: BoolArray | None = None) -> FloatArray:
     """A wealth index with one more row than ``returns``, for `run_backtest` and `has_history`.
 
     Row j + 1 is the close of bar j, row 0 the close before. Each column is priced from the close
@@ -285,6 +334,12 @@ def prices_from_returns(returns: FloatArray) -> FloatArray:
     returns that stop make prices that stop. A column with no return is NaN throughout. Unlike
     `quant_toolbox.performance.wealth`, which carries wealth through a gap, nothing is priced that
     did not trade.
+
+    ``closed`` marks the bars on which the market is closed, one flag per bar or one per bar and
+    asset. A closed bar's return must be 0 or NaN (any other value is refused, as in
+    `run_backtest`), and its price is the last close carried forward, so a NaN price then means
+    "not listed" only. A closed bar before an asset's first finite return stays NaN. Without
+    ``closed`` a missing return is a missing price, as before.
     """
     values = np.asarray(returns, dtype=np.float64)
     if values.ndim != 2:
@@ -294,6 +349,17 @@ def prices_from_returns(returns: FloatArray) -> FloatArray:
     if values.shape[0] == 0:  # no bar: the close before the first, which nothing has
         return np.full((1, values.shape[1]), np.nan)
     valid = np.isfinite(values)
+    if closed is not None:
+        shut = np.asarray(closed, dtype=bool)
+        if shut.shape not in ((values.shape[0],), values.shape):
+            raise ValueError(
+                f"closed needs one flag per bar ({values.shape[0]}) or one per bar and asset "
+                f"{values.shape}; got shape {shut.shape}."
+            )
+        values = zero_closed_returns(values, shut)  # refuses a return that is not 0 or NaN
+        cells = np.broadcast_to(shut[:, None], values.shape) if shut.ndim == 1 else shut
+        started = np.cumsum(valid, axis=0) > 0  # a finite return at or before this bar
+        valid = valid | (cells & started)
     wealth = np.cumprod(1.0 + np.where(valid, values, 0.0), axis=0)
     prices: FloatArray = np.vstack([np.ones((1, values.shape[1])), wealth])
     prices[1:][~valid] = np.nan

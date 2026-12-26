@@ -369,6 +369,32 @@ delisting_return=-0.3)` works on bars-by-assets arrays:
 4. Costs are `cost_bps` (one rate, or one per asset) on one-way turnover of actual trades.
    `net = gross - costs`.
 
+5. With `closed=` (one flag per row of `prices`), nothing trades at a closed close, and a trade
+   that falls due there waits for the next open close, where the target then in force applies. A
+   closed row's asset returns are declared zero (NaN is read as zero; any other value is refused,
+   naming the row and asset). Cash, financing, and holding costs accrue on a closed row.
+   `prices_from_returns(returns, closed=)` (1.3.0) applies the same rule to the returns, one flag
+   per bar or per bar and asset, and carries a closed bar's price forward, so a NaN price then
+   means "not listed" only; a closed bar before an asset's first return stays NaN.
+
+**A portfolio of books** (`research.account_leaf`, `account_parent`; 1.3.0). Given a leaf's
+`BacktestResult` and its assets' returns, `account_leaf` returns a `NodeAccount`: its targets,
+its books (the weights held over each session, and the look-through), its valuation (NAV, return,
+and P&L by source: price, cash, financing, holding, trading, which add up to the return to 1e-12),
+and its events (each trade with the drifted book before it, and the trade at the last close,
+charged in no session). `account_parent` holds accounts at policy weights of its NAV, with cash
+for the rest, and a rebalance that waits while a child it would change is closed. A node's NAV
+is a unit price, so a parent's flows never change a child. The specification and its worked
+example are [decision 0045](../decisions/0045-a-portfolio-of-strategies.md#5-the-worked-example-the-first-slices-known-answer);
+`packages/quant-toolbox/tests/test_toolbox_portfolio.py` reproduces every figure in it. The second
+slice adds `dates` to a leaf (`account_parent` then runs on the union of its children's, carrying
+a child's NAV with only its cash on a session it lacks, and waiting to rebalance it),
+`local_returns` and `fx_returns` (the price source splits into `price` and `fx`), and any
+asset names. Its hand-computed second worked example, with two calendars, is reproduced in
+`packages/quant-toolbox/tests/test_toolbox_portfolio_calendars.py`; the numbers are in
+[the Quant Strategies page](quant-strategies.md#a-portfolio-of-strategies-130). There is still
+no standard `fx` table, no optimiser, and no intraday execution.
+
 The result is a `BacktestResult`. `cost_drag` summarizes what costs took, and
 `walk_forward_splits` and `purged_kfold_splits` give train and test ranges with purge and
 embargo.

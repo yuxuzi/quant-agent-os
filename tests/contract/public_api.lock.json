@@ -89,9 +89,16 @@
   "quant_strategies": {
     "BacktestSummary": "type(strategy: 'str', version: 'str', spec_hash: 'str', bars: 'int', decisions: 'int', rebalance: 'str', cost_bps: 'float', total_return: 'float', mean_turnover: 'float', total_costs: 'float', conventions: 'dict[str, str]', warnings: 'list[str]' = <factory>) -> None",
     "BuilderInput": "type(prices: 'FloatArray', dates: 'tuple[dt.date, ...] | None', assets: 'tuple[str, ...]', series: 'Mapping[str, FloatArray]') -> None",
-    "History": "type(returns: 'FloatArray', prices: 'FloatArray', assets: 'tuple[str, ...]', held: 'FloatArray', dates: 'tuple[Any, ...] | None' = None, extra: 'Mapping[str, FloatArray]' = <factory>, drifted: 'FloatArray | None' = None, series: 'Mapping[str, FloatArray]' = <factory>) -> None",
+    "ContractResult": "type(strategy: 'str', levels: 'tuple[int, ...]', message: 'str') -> None",
+    "History": "type(returns: 'FloatArray', prices: 'FloatArray', assets: 'tuple[str, ...]', held: 'FloatArray', dates: 'tuple[Any, ...] | None' = None, extra: 'Mapping[str, FloatArray]' = <factory>, drifted: 'FloatArray | None' = None, series: 'Mapping[str, FloatArray]' = <factory>, closed: 'BoolArray | None' = None, listed: 'BoolArray | None' = None) -> None",
+    "InputUnavailableError": "type(strategy: 'str', name: 'str', reason: 'str' = '', *, level_one: 'object' = None)",
     "LimitError": "type",
     "Limits": "type(long_only: 'bool' = True, max_weight: 'float | None' = None, gross: 'float | None' = None, net: 'float | None' = None, groups: 'Mapping[str, str] | None' = None, group_max: 'Mapping[str, float] | None' = None) -> None",
+    "PortfolioLeaf": "type(name: 'str', strategy: 'str', returns: 'Any', assets: 'tuple[str, ...] | None' = None, dates: 'tuple[Any, ...] | None' = None, lag: 'int' = 1, rebalance: 'Any' = None, cost_bps: 'Any' = None, extra: 'Mapping[str, Any] | None' = None, series: 'Mapping[str, Any] | None' = None, cash_return: 'Any' = None, funded: 'Any' = None, financing_spread: 'float' = 0.0, holding_bps: 'Any' = None, periods_per_year: 'int | None' = None, closed: 'Any' = None, local_returns: 'Any' = None, fx_returns: 'Any' = None, fixing: 'str | None' = None) -> None",
+    "PortfolioLeafRecord": "type(strategy: 'str', version: 'str', spec_hash: 'str', fingerprint: 'str', fixing: 'str | None' = None, warnings: 'tuple[str, ...]' = ()) -> None",
+    "PortfolioParent": "type(name: 'str', children: 'Mapping[str, float]', rebalance_on: 'Any', cash_return: 'Any' = None, financing_spread: 'float' = 0.0, cost_bps: 'float' = 0.0) -> None",
+    "PortfolioRun": "type(root: 'str', accounts: 'Mapping[str, NodeAccount]', leaves: 'Mapping[str, PortfolioLeafRecord]' = <factory>) -> None",
+    "PortfolioTree": "type(leaves: 'tuple[PortfolioLeaf, ...]', parents: 'tuple[PortfolioParent, ...]', root: 'str') -> None",
     "REBALANCE_CODES": "tuple",
     "RebalanceCodeError": "type",
     "Store": "type(strategies: 'Iterable[Any]', *, builders: 'Mapping[str, Builder] | None' = None, series: 'Mapping[str, Any] | None' = None) -> 'None'",
@@ -103,8 +110,9 @@
     "UnregisteredStrategyError": "type",
     "WeightsSummary": "type(strategy: 'str', version: 'str', spec_hash: 'str', weights: 'dict[str, float]', conventions: 'dict[str, str]', warnings: 'list[str]' = <factory>) -> None",
     "read_returns": "function(path: 'Path') -> 'pd.DataFrame'",
+    "run_portfolio": "function(tree: 'PortfolioTree', store: 'Store') -> 'PortfolioRun'",
     "strategy_store": "function(store: 'Store', *, name: str = 'strategies', instructions: str | None = None) -> quant_agent_os.registration.FirmApp",
     "target_weights": "function(strategy: 'Strategy', returns: 'Any', *, assets: 'Sequence[object] | None' = None, extra: 'Mapping[str, Any] | None' = None, series: 'Mapping[str, Any] | None' = None) -> 'dict[str, float]'",
-    "walk_forward": "function(strategy: 'Strategy', returns: 'Any', *, dates: 'Sequence[Any] | None' = None, assets: 'Sequence[object] | None' = None, rebalance: 'BoolArray | None' = None, cost_bps: 'float | FloatArray | Sequence[float] | None' = None, lag: 'int' = 1, extra: 'Mapping[str, Any] | None' = None, series: 'Mapping[str, Any] | None' = None, cash_return: 'float | FloatArray | None' = None, funded: 'BoolArray | None' = None, financing_spread: 'float' = 0.0, holding_bps: 'float | FloatArray | None' = None, periods_per_year: 'int | None' = None, store: 'Any' = None) -> 'StrategyResult'"
+    "walk_forward": "function(strategy: 'Strategy', returns: 'Any', *, dates: 'Sequence[Any] | None' = None, assets: 'Sequence[object] | None' = None, rebalance: 'BoolArray | None' = None, cost_bps: 'float | FloatArray | Sequence[float] | None' = None, lag: 'int' = 1, extra: 'Mapping[str, Any] | None' = None, series: 'Mapping[str, Any] | None' = None, cash_return: 'float | FloatArray | None' = None, funded: 'BoolArray | None' = None, financing_spread: 'float' = 0.0, holding_bps: 'float | FloatArray | None' = None, periods_per_year: 'int | None' = None, store: 'Any' = None, closed: 'BoolArray | None' = None, listed: 'BoolArray | None' = None) -> 'StrategyResult'"
   }
 }

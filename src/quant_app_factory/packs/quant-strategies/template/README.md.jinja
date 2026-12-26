@@ -15,7 +15,7 @@ builds, so `pyproject.toml` pins it to the release that generated this project.
 ```bash
 uv sync                                          # installs Quant Toolbox, quant-agent-os, scipy, and typer
 uv run {{ project_name }} strategies list        # the store's strategies and their limits
-uv run {{ project_name }} strategies check       # the contract check on every strategy
+uv run {{ project_name }} strategies check       # the contract, levels 1 and 2 (exit 3: input unavailable)
 uv run {{ project_name }} strategies card        # writes STRATEGIES.md
 uv run {{ project_name }} strategies backtest equal_weight --returns data/sample_returns.csv
 ```

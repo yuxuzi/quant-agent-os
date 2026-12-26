@@ -6,6 +6,27 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Added
+
+- **`account_leaf(dates=, local_returns=, fx_returns=)`, and `account_parent` on a union calendar (1.3.0, decision
+  0045, second slice):** a leaf may have its own `dates`; a parent whose children's dates differ runs on their union,
+  carries a child's NAV on a session it lacks (price return 0, its cash accruing by its own convention), and waits
+  to rebalance a child that has no session. `NodeAccount` gains `dates`, `carried`, `cash_rate`, `balance`, and
+  `financing_spread`. With `local_returns` and `fx_returns`, the price source splits into `price` and `fx`. Children on
+  one calendar give the same results as before. Sources are split as decision 0045 writes them: cash is `max(b, 0) * c`
+  and financing is `min(b, 0) * (c + s)`, so a borrowed balance's base rate is financing, not cash (the total is the same).
+- **`research.prices_from_returns(closed=)` (1.3.0, decision 0046):** `closed` (one flag per bar, or per bar and
+  asset) marks the bars a market is closed. A closed bar's return must be 0 or NaN (any other value is refused, as
+  in `run_backtest`), and its price is the last close carried forward, so a NaN price then means "not listed"
+  only. Without it, results are unchanged.
+- **`research.account_leaf`, `account_parent`, `NodeAccount`, `NodeBooks`, `NodeValuation`, and `PortfolioEvent`
+  (1.3.0):** a node's targets, books, valuation (NAV and P&L by source, adding up to the return to 1e-12), and events,
+  for a leaf from its `BacktestResult` and for a parent holding children at weights of its NAV, with cash, a
+  rebalance fee, and a rebalance that waits for a closed child. Reproduces decision 0045's worked example.
+- **`run_backtest(closed=)` (1.3.0):** one flag per row of `prices`; nothing trades at a closed close, a trade due
+  there waits for the next open close, and a closed row's asset returns are declared zero (NaN is read as zero; any
+  other value is refused, naming the row). Without it, results are unchanged.
+
 ### Fixed
 
 - **An unadjusted split is named on every seed (1.3.0):** a return the size of a split (2-, 3-, 4-, 5- or 10-for-1, or the
