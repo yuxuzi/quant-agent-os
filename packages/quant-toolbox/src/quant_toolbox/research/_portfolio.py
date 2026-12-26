@@ -137,7 +137,7 @@ def _rate_path(rate: float | FloatArray | None, rows: int, label: str) -> FloatA
 
 
 def _nav(returns: FloatArray) -> FloatArray:
-    nav: FloatArray = np.cumprod(1.0 + returns)
+    nav: FloatArray = np.asarray(np.cumprod(1.0 + returns), dtype=np.float64)
     return nav
 
 
