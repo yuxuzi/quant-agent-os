@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request or branch cancels the run it replaces, so stale runs do not
+# queue ahead of it (a label event on a pull request counts as a push).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
@@ -28,8 +34,25 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest
+      - run: uv run pytest --ignore=tests/mock_funds
       - run: uv build
+
+  mock-funds:
+    # The mock funds (census, Brackwater, the pilot funds) run beside the main test job: the same
+    # matrix, a third of the suite's time.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && '["3.12"]' || '["3.11", "3.12", "3.13", "3.14", "3.15"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --locked
+      - run: uv run pytest tests/mock_funds
 
   postgres:
     # The shared store contract against PostgreSQL with pgvector (B-14).
