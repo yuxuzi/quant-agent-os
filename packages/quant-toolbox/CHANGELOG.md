@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
 ### Added
 
 - **`link_carino_share(effects, total_returns)` (1.3.0):** links one leaf's per-period effects with the TOTAL's Carino

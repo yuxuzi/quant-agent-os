@@ -6,6 +6,41 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
+### For firms
+
+1.3.0 runs a portfolio of strategies (decision 0045) and says what a strategy may trade and what its contract proves
+(decision 0046). Defaults keep every result, with one exception: the contract now refuses a wrong declared warm-up.
+Before you upgrade from 1.2.x:
+
+- **A portfolio as data:** `quant_strategies.run_portfolio(PortfolioTree(...), store=STORE)` walks each leaf through
+  your store and holds children at weights of their NAV, keeping every node's targets, books, valuation (NAV and P&L by
+  source, adding up to the return), and events apart. Leaves may run on their own market's dates and split price from
+  FX with `local_returns`, `fx_returns`, and the `fixing` name. Replace a hand-built parent loop with it.
+- **Closed and delisted bars are declared, never inferred:** pass `walk_forward(closed=, listed=)` (and
+  `run_backtest(closed=)`) when your data has holidays, halts, or delistings. Once you pass either mask, a NaN return on
+  a listed, open bar is refused, naming the bar and asset; without them nothing changes.
+- **The contract's levels:** `Store.contract(name)` runs levels 1 and 2 (mechanics, then the exact series the store
+  declares); `assert_strategy_contract` alone is level 1. Level 3, economics, stays your known-answer tests. Generated
+  `test_contract.py` files and `strategies check` use `Store.contract` (exit 3 when a declared input is unavailable).
+  **Check your warm-ups:** a strategy whose first weighted bar is not its declared `warmup` now fails, naming the bar;
+  correct the `warmup`.
+- **Joining a hub:** `qaos app new` inside a firm-hub offers to add the project to the hub's workspace and drop its own
+  pins (`--join-hub` in scripts); the hub root now also pins `quant-toolbox` from the same release.
+- **Performance report books:** `books = [...]` in the generated report's `config.toml` chooses the book columns and
+  their order (quant-apps).
+- **New Quant Toolbox names:** `fetch_rows(dates=)` and `SqlDataset(dates=)` (no `detect_types` on SQLite),
+  `SessionCalendar` calendars for a dataset, `pivot_long(line=)`, `inverse_vol_weights(missing="nan")`,
+  `link_carino_share`, and `OptionLeg(strike_scale=)`. **`option_payoff` now refuses a strike more than 20 times from
+  the spot**, which was a unit error; set `strike_scale` if your strikes are quoted in other units.
+- **Splits:** an unadjusted split is warned about from 35 robust standard deviations, not 40, so check new warnings for
+  real unadjusted prices.
+- **Templates:** agent-tool 2.2.0, quant-apps 3.1.0, quant-baseline 5.0.4, quant-data 1.0.5, and quant-strategies 2.1.0
+  install 1.3.0 by default.
+- **Upgrade:** in a hub, change the one `rev` to `v1.3.0` and run `uv lock`; in separate projects bump the `rev` of
+  `quant-agent-os` and `quant-toolbox` in each. Then run the tests, including the contract.
+
 ### Added
 
 - **`link_carino_share` (1.3.0):** one leaf's linked share on the total's Carino coefficients, so leaves add up to the total.
@@ -14,7 +49,6 @@ All notable changes to this project are documented here. The format follows
 - **Quant Toolbox SQL additions (1.3.0):** `fetch_rows(dates=)` and `SqlDataset(dates=)` read named columns as dates
   (no `detect_types` needed on SQLite), a `SqlDataset` calendar may be a `SessionCalendar`, and `pivot_long(line=)`
   names the source lines of a repeated pair. Without them, results are unchanged.
-
 - **The performance report chooses its books (1.3.0):** `books = ["total", "fx"]` in the generated report's
   `config.toml` makes only those columns books, in that order; a name the file lacks is refused naming its columns.
   Left unset, every column that is not a benchmark is a book, as before. `reconcile` follows the same choice.
@@ -47,7 +81,6 @@ All notable changes to this project are documented here. The format follows
   `walk_forward(store=)`, parents hold children at weights of their NAV, and every node's targets, books, valuation,
   and events are kept apart. `walk_forward(closed=)` marks closed bars: a trade due there waits for the next open
   close. A leaf's record keeps its `walk_forward` warnings. Defaults keep every result.
-
 - **A project made inside a hub can join it (1.3.0).** `qaos app new` inside a firm-hub offers to add the new project
   to the hub's workspace `members` and drop its own `quant-agent-os` and `quant-toolbox` pins, so the hub's one pin applies. The firm-hub root now carries a
   `quant-toolbox` source from the same release (a hub made earlier gets it when a project joins). It is opt-in:
@@ -60,7 +93,6 @@ All notable changes to this project are documented here. The format follows
   strategy's `warmup`; a rule that gives zeros until it has more history than it declared is refused, naming the
   first weighted bar. A strategy that passed before still passes unless its warm-up was wrong. Failure messages now
   start with the level and property, and the contract's look-ahead cuts fall after the warm-up.
-
 - The census has a machine-readable expected outcome for every call (`examples/mock-funds/census/expected.toml`) and an
   evaluator, `census_eval.py`, that fails on any refusal or figure difference it does not classify, over one seed or
   many. Examples and tests only; no platform change.
