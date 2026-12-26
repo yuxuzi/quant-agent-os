@@ -8,6 +8,14 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Added
 
+- **`fetch_rows(dates=)`, `SqlDataset(dates=)`, and a `SqlDataset` calendar that is a `SessionCalendar` (1.3.0):**
+  `dates` names the columns read as `datetime.date` (a `datetime` when the value has a time), whether the driver
+  returns text or a datetime, so a SQLite warehouse needs no `detect_types`; a value that is no date is refused,
+  naming the column and row. A dataset's `dates` are read the same way (and in a TOML declaration), and leave as ISO
+  text. A long dataset's `calendar` may be a `SessionCalendar`: its sessions between the first and last day held are
+  the index. Without them, results are unchanged.
+- **`pivot_long(line=)` (1.3.0):** the name of a column holding the source line; a refused repeated pair then names
+  its source lines. Without it, the message is unchanged.
 - **`account_leaf(dates=, local_returns=, fx_returns=)`, and `account_parent` on a union calendar (1.3.0, decision
   0045, second slice):** a leaf may have its own `dates`; a parent whose children's dates differ runs on their union,
   carries a child's NAV on a session it lacks (price return 0, its cash accruing by its own convention), and waits

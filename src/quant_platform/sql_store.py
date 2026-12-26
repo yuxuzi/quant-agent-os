@@ -204,9 +204,9 @@ class SqlDatasetStore:
             return self.derived[dataset_id](self._fetch)
         item = self.datasets[dataset_id]
         source = self._source_of(item)
-        rows = self._fetch(source, item.sql, item.params_for(item.sql))
+        rows = self._fetch(source, item.sql, item.params_for(item.sql), item.dates)
         calendar = None
-        if item.calendar is not None:
+        if isinstance(item.calendar, str):
             calendar = self._fetch(
                 item.calendar_source or source, item.calendar, item.params_for(item.calendar)
             )
@@ -216,12 +216,18 @@ class SqlDatasetStore:
         except SqlError as error:
             raise SqlError(f"Dataset '{dataset_id}': {error}") from error
 
-    def _fetch(self, source: str, sql: str, params: Mapping[str, object] | None = None) -> Rows:
+    def _fetch(
+        self,
+        source: str,
+        sql: str,
+        params: Mapping[str, object] | None = None,
+        dates: Sequence[str] = (),
+    ) -> Rows:
         if source not in self.sources:
             raise UnknownDatasetError(
                 f"No source '{source}'; the sources are {', '.join(self.sources)}."
             )
-        return fetch_rows(self.sources[source], sql, params)
+        return fetch_rows(self.sources[source], sql, params, dates=dates or None)
 
     def _source_of(self, item: SqlDataset) -> str:
         if item.source is not None:

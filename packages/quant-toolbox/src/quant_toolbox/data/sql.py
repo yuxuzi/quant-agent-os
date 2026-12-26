@@ -21,6 +21,9 @@ Conventions:
   columns and a `datetime` for ``YYYY-MM-DD HH:MM:SS`` columns. A `date` against a stored
   midnight timestamp is not equal (``'2026-12-22 00:00:00' <= '2026-12-22'`` is false); this
   fix keeps SQLite's own rendering (no change of result, no sqlite3 DeprecationWarning).
+- ``fetch_rows(dates=...)`` names columns read as `datetime.date` (`datetime.datetime` when the
+  value has a time), whether the driver returns text (SQLite without ``detect_types``) or a
+  datetime (Oracle), so no driver converter is needed. Without it, a date is ISO text as above.
 - Column names are lower case, so Snowflake's upper-case names read as everyone else's. Two
   columns that differ only by case are an error. Values, such as a name in a key column, are kept.
 - `pivot_long` refuses two rows for one ``(index, column)`` pair unless told what they mean: a call
@@ -46,6 +49,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from quant_toolbox._optional import require
+from quant_toolbox.data._calendar import SessionCalendar
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import URL, Engine
@@ -95,8 +99,10 @@ class SqlDataset:
     ``params`` are ``:name`` binds. ``duplicates`` and ``fill`` are `pivot_long`'s (``fill``
     replaces a cell with no row, never a NULL). ``calendar``, for a long dataset, is SQL returning
     the index values to pivot onto, on the source ``calendar_source`` (default: ``source``), so a
-    series with gaps still has a row for every business day. ``source`` names a database when
-    a store has several; ``description`` is for people. ``index_name`` renames the index column of
+    series with gaps still has a row for every business day; it may instead be a
+    `SessionCalendar`, whose sessions (over the days the query returns) are the index. ``dates``
+    names the result columns `fetch_rows` reads as dates (see there). ``source`` names a database
+    when a store has several; ``description`` is for people. ``index_name`` renames the index column of
     the result (``date``), so the SQL need not alias an expression.
     """
 
@@ -109,13 +115,17 @@ class SqlDataset:
     value: str | None = None
     duplicates: Duplicates = "error"
     fill: float | None = None
-    calendar: str | None = None
+    calendar: str | SessionCalendar | None = None
     calendar_source: str | None = None
     source: str | None = None
     description: str = ""
     index_name: str | None = None
+    dates: Sequence[str] = ()
 
     def __post_init__(self) -> None:
+        if isinstance(self.dates, str) or not all(isinstance(n, str) for n in self.dates):
+            raise SqlError(f"Dataset '{self.id}': dates is a list of column names.")
+        object.__setattr__(self, "dates", tuple(self.dates))
         if not self.id or not self.sql.strip():
             raise SqlError("A SqlDataset needs an id and its SQL.")
         if self.shape not in ("long", "wide", "table"):
@@ -286,23 +296,35 @@ def _sqlite_query_only(connection: Any) -> None:
 # ---- fetch -----------------------------------------------------------------------------------
 
 
-def fetch_rows(engine: Engine, sql: str, params: Mapping[str, object] | None = None) -> Rows:
+def fetch_rows(
+    engine: Engine,
+    sql: str,
+    params: Mapping[str, object] | None = None,
+    *,
+    dates: Sequence[str] | None = None,
+) -> Rows:
     """Run ``sql`` with ``:name`` binds from ``params`` and return its rows, normalised.
 
-    See the module notes for what is normalised. Raises `SqlError` for a statement that returns
-    no rows, or two columns whose names differ only by case; the driver's own error otherwise.
+    See the module notes for what is normalised. ``dates`` names (any case) the columns to read
+    as dates: a `datetime.date`, or a `datetime.datetime` when the value has a time (a midnight
+    timestamp without a zone is a date), from a driver's date or datetime or from ISO text
+    (``2024-03-29``, ``2024-03-29 16:00:00``). A NULL stays None. A value that cannot be read as
+    a date, or a name that is no column, raises `SqlError` naming the column (and the row, from
+    1). Without ``dates``, a date is ISO text, as before. Raises `SqlError` for a statement that
+    returns no rows, or two columns whose names differ only by case; the driver's own error
+    otherwise.
     """
     sa = require("sqlalchemy", extra="sql", purpose=_PURPOSE)
     values = dict(params or {})
     statement = sa.text(sql)
-    dates = _date_bind(sa)
+    date_type = _date_bind(sa)
     binds = []
     for name, value in values.items():
         if isinstance(value, list | tuple | set | frozenset):
             has_date = any(isinstance(v, date) for v in value)
-            binds.append(sa.bindparam(name, expanding=True, type_=dates() if has_date else None))
+            binds.append(sa.bindparam(name, expanding=True, type_=date_type() if has_date else None))
         elif isinstance(value, date):
-            binds.append(sa.bindparam(name, type_=dates()))
+            binds.append(sa.bindparam(name, type_=date_type()))
     if binds:
         statement = statement.bindparams(*binds)
         values = {k: sorted(v) if isinstance(v, set | frozenset) else v for k, v in values.items()}
@@ -316,7 +338,51 @@ def fetch_rows(engine: Engine, sql: str, params: Mapping[str, object] | None = N
         raise SqlError(
             f"Columns {', '.join(map(str, raw_names))} collide once lower-cased; alias them."
         )
-    return Rows(names, _normalised(tuple(tuple(row) for row in raw_rows), len(names)))
+    body = tuple(tuple(row) for row in raw_rows)
+    kept = _date_columns(names, dates or ())
+    if kept:
+        body = tuple(
+            tuple(
+                _as_date(cell, names[at], number) if at in kept else cell
+                for at, cell in enumerate(row)
+            )
+            for number, row in enumerate(body, start=1)
+        )
+    return Rows(names, _normalised(body, len(names), kept))
+
+
+def _date_columns(names: tuple[str, ...], wanted: Sequence[str]) -> set[int]:
+    if isinstance(wanted, str):
+        raise SqlError("dates is a list of column names, not one string.")
+    at: set[int] = set()
+    for name in wanted:
+        if name.lower() not in names:
+            raise SqlError(
+                f"dates names column '{name}', which the result lacks; its columns are "
+                f"{', '.join(names)}."
+            )
+        at.add(names.index(name.lower()))
+    return at
+
+
+def _as_date(cell: object, column: str, row: int) -> object:
+    if cell is None:
+        return None
+    if isinstance(cell, datetime):
+        return cell.date() if cell.tzinfo is None and cell.time() == time(0) else cell
+    if isinstance(cell, date):
+        return cell
+    if isinstance(cell, str):
+        try:
+            parsed = datetime.fromisoformat(cell.strip())
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            return _as_date(parsed, column, row)
+    raise SqlError(
+        f"Column '{column}' holds {cell!r} in row {row}, which cannot be read as a date "
+        "(ISO text such as 2024-03-29 or 2024-03-29 16:00:00 is read)."
+    )
 
 
 @functools.cache
@@ -350,13 +416,19 @@ def _date_bind(sa: Any) -> Any:
     return DateBind
 
 
-def _normalised(rows: tuple[tuple[Any, ...], ...], width: int) -> tuple[tuple[object, ...], ...]:
+def _normalised(
+    rows: tuple[tuple[Any, ...], ...], width: int, keep: set[int] | None = None
+) -> tuple[tuple[object, ...], ...]:
+    keep = keep or set()
     numeric = [
         any(_is_number(row[at]) for row in rows) for at in range(width)
     ]  # a column of numbers: its NULLs are NaN
     return tuple(
         tuple(
-            math.nan if cell is None and numeric[at] else _cell(cell) for at, cell in enumerate(row)
+            cell
+            if at in keep
+            else (math.nan if cell is None and numeric[at] else _cell(cell))
+            for at, cell in enumerate(row)
         )
         for row in rows
     )
@@ -394,6 +466,7 @@ def pivot_long(
     duplicates: Duplicates = "error",
     fill: float | None = None,
     index_values: Sequence[object] | None = None,
+    line: str | None = None,
 ) -> Rows:
     """Pivot ``(index, column, value)`` rows to a wide table: an index row, a column per name.
 
@@ -405,9 +478,12 @@ def pivot_long(
     in the result (from 1, in the query's order, so an ``ORDER BY`` makes them findable),
     because a pivot would net or overwrite them: ``duplicates="sum"`` adds them (a NULL adds
     nothing) and ``"last"`` keeps the last row in the result's order, for when the data means
-    that.
+    that. ``line`` names a column holding each row's source line number (a file's line, a
+    spreadsheet row); when given, the refusal names those lines too, so the repeated rows are
+    findable in the source. Without it the message is unchanged.
     """
     at = (rows.position(index), rows.position(column), rows.position(value))
+    source = None if line is None else rows.column(line)
     cells = [(row[at[0]], str(row[at[1]]), row[at[2]]) for row in rows.rows]
     for _, _, cell in cells:
         if cell is not None and not _is_number(cell):
@@ -436,6 +512,11 @@ def pivot_long(
     if repeated and duplicates == "error":
         shown = ", ".join(
             f"({d}, {n}) at rows {', '.join(map(str, lines))}"
+            + (
+                ""
+                if source is None
+                else f" (source lines {', '.join(str(source[k - 1]) for k in lines)})"
+            )
             for (d, n), lines in list(repeated.items())[:5]
         )
         raise SqlError(
@@ -465,8 +546,13 @@ def _ordered(values: set[object]) -> list[object]:
 def shape_rows(dataset: SqlDataset, rows: Rows, calendar: Rows | None = None) -> Rows:
     """Return ``rows`` as ``dataset`` says its table is: pivoted, reordered, or as they are.
 
-    ``calendar`` is the result of the dataset's calendar SQL; its first column is the index.
+    ``calendar`` is the result of the dataset's calendar SQL; its first column is the index. A
+    dataset whose ``calendar`` is a `SessionCalendar` needs none: its sessions, from the first to
+    the last day the rows hold, are the index. Date cells (from ``dates``) leave as ISO text, so
+    the table is the one a text read gives.
     """
+    if any(isinstance(c, date) for row in rows.rows for c in row):
+        rows = Rows(rows.columns, tuple(tuple(_cell(c) for c in row) for row in rows.rows))
     shaped = _shaped(dataset, rows, calendar)
     if dataset.index_name is None:
         return shaped
@@ -481,7 +567,9 @@ def _shaped(dataset: SqlDataset, rows: Rows, calendar: Rows | None) -> Rows:
             names = rows.columns[:3]
         else:
             names = (dataset.index, dataset.column, dataset.value)
-        days = None if calendar is None else [row[0] for row in calendar.rows]
+        days = None if calendar is None else [_cell(row[0]) for row in calendar.rows]
+        if isinstance(dataset.calendar, SessionCalendar):
+            days = _sessions(dataset, rows, names[0])
         return pivot_long(
             rows,
             names[0],
@@ -499,6 +587,22 @@ def _shaped(dataset: SqlDataset, rows: Rows, calendar: Rows | None) -> Rows:
             tuple(tuple(row[at] for at in order) for row in rows.rows),
         )
     return rows
+
+
+def _sessions(dataset: SqlDataset, rows: Rows, index: str) -> list[object]:
+    calendar = dataset.calendar
+    assert isinstance(calendar, SessionCalendar)
+    held = sorted(str(d) for d in rows.column(index) if d is not None)
+    if not held:
+        return []
+    try:
+        low, high = date.fromisoformat(held[0][:10]), date.fromisoformat(held[-1][:10])
+    except ValueError:
+        raise SqlError(
+            f"Dataset '{dataset.id}': index '{index}' holds values that are not dates, so a "
+            "session calendar cannot align them."
+        ) from None
+    return [day.isoformat() for day in calendar.sessions(low, high)]
 
 
 def rows_to_csv(rows: Rows) -> str:

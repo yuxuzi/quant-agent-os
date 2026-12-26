@@ -339,3 +339,114 @@ def test_read_sql_datasets_refuses_a_bad_file(tmp_path: Path, text: str, message
     path.write_text(text)
     with pytest.raises(SqlError, match=message):
         sql.read_sql_datasets(path)
+
+
+# ---- dates= and a session calendar (1.3.0) -----------------------------------------------------
+
+
+def _typed_warehouse(tmp_path: Path) -> Path:
+    path = tmp_path / "typed.db"
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("CREATE TABLE px (d DATE, ts TIMESTAMP, fund TEXT, v REAL)")
+        db.executemany(
+            "INSERT INTO px VALUES (?, ?, ?, ?)",
+            [
+                ("2024-03-27", "2024-03-27 00:00:00", "A", 1.0),
+                ("2024-03-29", "2024-03-29 16:30:00", "A", 2.0),
+                (None, None, "B", 3.0),
+            ],
+        )
+        db.commit()
+    return path
+
+
+def test_dates_read_text_columns_as_dates_without_converter_warnings(tmp_path: Path) -> None:
+    from datetime import date, datetime
+
+    engine = sql.connect(f"sqlite:///{_typed_warehouse(tmp_path)}")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            rows = fetch_rows(engine, "SELECT d, ts, fund, v FROM px ORDER BY d", dates=["D", "ts"])
+    finally:
+        engine.dispose()
+    assert rows.column("d") == [None, date(2024, 3, 27), date(2024, 3, 29)]
+    assert rows.column("ts") == [None, date(2024, 3, 27), datetime(2024, 3, 29, 16, 30)]
+    assert rows.column("fund") == ["B", "A", "A"]
+
+
+def test_dates_keep_a_driver_datetime_and_the_default_is_unchanged(tmp_path: Path) -> None:
+    from datetime import date, datetime
+
+    engine = sql.connect(f"sqlite:///{_typed_warehouse(tmp_path)}")
+    try:
+        default = fetch_rows(engine, "SELECT d, ts FROM px ORDER BY d")
+        assert default.rows == ((None, None), ("2024-03-27", "2024-03-27 00:00:00"), ("2024-03-29", "2024-03-29 16:30:00"))
+        assert fetch_rows(engine, "SELECT d FROM px", dates=None) == fetch_rows(engine, "SELECT d FROM px")
+        assert fetch_rows(engine, "SELECT d FROM px", dates=[]) == fetch_rows(engine, "SELECT d FROM px")
+    finally:
+        engine.dispose()
+    from quant_toolbox.data.sql import _as_date
+
+    assert _as_date(datetime(2024, 1, 2), "c", 1) == date(2024, 1, 2)
+    assert _as_date(date(2024, 1, 2), "c", 1) == date(2024, 1, 2)
+
+
+def test_a_date_that_cannot_be_read_names_the_column_and_row(engine: Any) -> None:
+    with pytest.raises(SqlError, match=r"Column 'fund' holds 'FUND_I' in row 1"):
+        fetch_rows(engine, "SELECT fund FROM marks", dates=["fund"])
+    with pytest.raises(SqlError, match="names column 'nope'"):
+        fetch_rows(engine, "SELECT fund FROM marks", dates=["nope"])
+
+
+def test_a_sql_dataset_reads_its_dates_and_shapes_the_same_table(tmp_path: Path) -> None:
+    engine = sql.connect(f"sqlite:///{_typed_warehouse(tmp_path)}")
+    try:
+        item = SqlDataset(id="px", sql="SELECT d, fund, v FROM px WHERE fund = 'A'", dates=["d"])
+        plain = SqlDataset(id="px", sql=item.sql)
+        a = shape_rows(item, fetch_rows(engine, item.sql, dates=item.dates))
+        b = shape_rows(plain, fetch_rows(engine, plain.sql))
+    finally:
+        engine.dispose()
+    assert a == b
+    assert item.dates == ("d",)
+
+
+def test_a_toml_dataset_names_its_dates(tmp_path: Path) -> None:
+    path = tmp_path / "d.toml"
+    path.write_text('[datasets.px]\nsql = "SELECT 1"\ndates = ["d"]\n', encoding="utf-8")
+    assert sql.read_sql_datasets(path)["px"].dates == ("d",)
+    with pytest.raises(SqlError, match="list of column names"):
+        SqlDataset(id="x", sql="SELECT 1", dates="d")  # type: ignore[arg-type]
+
+
+def test_a_session_calendar_is_the_index_of_a_long_dataset() -> None:
+    from quant_toolbox.data import SessionCalendar
+
+    sessions = SessionCalendar.from_sessions(
+        ["2024-03-27", "2024-03-28", "2024-03-29", "2024-04-01"], name="test"
+    )
+    item = SqlDataset(id="px", sql="SELECT 1", calendar=sessions)
+    rows = Rows(
+        ("day", "fund", "v"),
+        (("2024-03-27", "A", 1.0), ("2024-03-29", "A", 3.0), ("2024-03-30", "A", 9.0)),
+    )
+    shaped = shape_rows(item, rows)
+    # the sessions between the first and last day held; the Saturday is not one
+    assert [r[0] for r in shaped.rows] == ["2024-03-27", "2024-03-28", "2024-03-29"]
+    assert shaped.rows[0][1] == 1.0 and math.isnan(shaped.rows[1][1]) and shaped.rows[2][1] == 3.0
+
+
+def test_pivot_long_line_names_the_source_lines_of_a_repeated_pair() -> None:
+    rows = Rows(
+        ("day", "fund", "v", "src"),
+        (("d1", "A", 1.0, 10), ("d1", "B", 2.0, 11), ("d1", "A", 3.0, 42)),
+    )
+    with pytest.raises(SqlError, match=r"\(d1, A\) at rows 1, 3 \(source lines 10, 42\)"):
+        pivot_long(rows, "day", "fund", "v", line="src")
+    with pytest.raises(SqlError) as plain:
+        pivot_long(rows, "day", "fund", "v")
+    assert "source lines" not in str(plain.value) and "at rows 1, 3;" in str(plain.value)
+    # a line column does not change a result that has no repeat
+    clean = Rows(rows.columns, rows.rows[:2])
+    assert pivot_long(clean, "day", "fund", "v", line="src") == pivot_long(clean, "day", "fund", "v")
