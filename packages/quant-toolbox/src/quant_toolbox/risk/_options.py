@@ -33,7 +33,6 @@ import numpy as np
 
 from quant_toolbox._types import FloatArray
 
-
 STRIKE_SANITY = 20.0  # the factor between a leg's scaled strike and the spot that is refused
 
 

@@ -102,8 +102,8 @@ class SqlDataset:
     series with gaps still has a row for every business day; it may instead be a
     `SessionCalendar`, whose sessions (over the days the query returns) are the index. ``dates``
     names the result columns `fetch_rows` reads as dates (see there). ``source`` names a database
-    when a store has several; ``description`` is for people. ``index_name`` renames the index column of
-    the result (``date``), so the SQL need not alias an expression.
+    when a store has several; ``description`` is for people. ``index_name`` renames the index
+    column of the result (``date``), so the SQL need not alias an expression.
     """
 
     id: str
@@ -322,7 +322,9 @@ def fetch_rows(
     for name, value in values.items():
         if isinstance(value, list | tuple | set | frozenset):
             has_date = any(isinstance(v, date) for v in value)
-            binds.append(sa.bindparam(name, expanding=True, type_=date_type() if has_date else None))
+            binds.append(
+                sa.bindparam(name, expanding=True, type_=date_type() if has_date else None)
+            )
         elif isinstance(value, date):
             binds.append(sa.bindparam(name, type_=date_type()))
     if binds:
@@ -425,9 +427,7 @@ def _normalised(
     ]  # a column of numbers: its NULLs are NaN
     return tuple(
         tuple(
-            cell
-            if at in keep
-            else (math.nan if cell is None and numeric[at] else _cell(cell))
+            cell if at in keep else (math.nan if cell is None and numeric[at] else _cell(cell))
             for at, cell in enumerate(row)
         )
         for row in rows
@@ -495,15 +495,15 @@ def pivot_long(
     seen = np.zeros(grid.shape, dtype=bool)
     first: dict[tuple[int, int], int] = {}
     repeated: dict[tuple[object, str], list[int]] = {}
-    for line, (day, name, cell) in enumerate(cells, start=1):
+    for at_row, (day, name, cell) in enumerate(cells, start=1):
         if day not in day_at:
             continue
         i, j = day_at[day], name_at[name]
         number = math.nan if cell is None else float(cell)  # type: ignore[arg-type]
         if not seen[i, j]:
-            first[(i, j)] = line
+            first[(i, j)] = at_row
         else:
-            repeated.setdefault((day, name), [first[(i, j)]]).append(line)
+            repeated.setdefault((day, name), [first[(i, j)]]).append(at_row)
             if duplicates == "sum":
                 number = _plus(grid[i, j], number)
             elif duplicates == "error":

@@ -381,9 +381,17 @@ def test_dates_keep_a_driver_datetime_and_the_default_is_unchanged(tmp_path: Pat
     engine = sql.connect(f"sqlite:///{_typed_warehouse(tmp_path)}")
     try:
         default = fetch_rows(engine, "SELECT d, ts FROM px ORDER BY d")
-        assert default.rows == ((None, None), ("2024-03-27", "2024-03-27 00:00:00"), ("2024-03-29", "2024-03-29 16:30:00"))
-        assert fetch_rows(engine, "SELECT d FROM px", dates=None) == fetch_rows(engine, "SELECT d FROM px")
-        assert fetch_rows(engine, "SELECT d FROM px", dates=[]) == fetch_rows(engine, "SELECT d FROM px")
+        assert default.rows == (
+            (None, None),
+            ("2024-03-27", "2024-03-27 00:00:00"),
+            ("2024-03-29", "2024-03-29 16:30:00"),
+        )
+        assert fetch_rows(engine, "SELECT d FROM px", dates=None) == fetch_rows(
+            engine, "SELECT d FROM px"
+        )
+        assert fetch_rows(engine, "SELECT d FROM px", dates=[]) == fetch_rows(
+            engine, "SELECT d FROM px"
+        )
     finally:
         engine.dispose()
     from quant_toolbox.data.sql import _as_date
@@ -449,4 +457,6 @@ def test_pivot_long_line_names_the_source_lines_of_a_repeated_pair() -> None:
     assert "source lines" not in str(plain.value) and "at rows 1, 3;" in str(plain.value)
     # a line column does not change a result that has no repeat
     clean = Rows(rows.columns, rows.rows[:2])
-    assert pivot_long(clean, "day", "fund", "v", line="src") == pivot_long(clean, "day", "fund", "v")
+    assert pivot_long(clean, "day", "fund", "v", line="src") == pivot_long(
+        clean, "day", "fund", "v"
+    )
