@@ -27,7 +27,7 @@ import csv
 import dataclasses
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -477,6 +477,24 @@ class Store:
         if not self._series or not self._takes_input.get(strategy.name, False):
             return None
         return self._series
+
+    def _inputs_for(
+        self,
+        strategy: Strategy,
+        returns: Any,
+        dates: Sequence[Any] | None,
+        assets: Sequence[object] | None,
+    ) -> tuple[dict[str, NDArray[np.float64]] | None, dict[str, Any] | None]:
+        """The builder's panels and the series the store gives ``strategy`` over ``returns``."""
+        if strategy.name not in self._builders and self._series_for(strategy) is None:
+            return None, None
+        import pandas
+
+        values = np.asarray(returns, dtype=np.float64)
+        index = pandas.RangeIndex(values.shape[0]) if dates is None else pandas.Index(list(dates))
+        columns = None if assets is None else [str(asset) for asset in assets]
+        frame = pandas.DataFrame(values, index=index, columns=columns)
+        return self._prepared(strategy, frame), _resolved(self._series_for(strategy))
 
     def _prepared(
         self, strategy: Strategy, returns: pd.DataFrame

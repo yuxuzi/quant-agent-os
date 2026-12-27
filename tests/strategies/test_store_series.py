@@ -262,3 +262,26 @@ def test_store_walk_takes_masks_as_frames_and_refuses_inputs_it_supplies() -> No
     assert walked.backtest.net.shape[0] == frame.shape[0] + 1
     with pytest.raises(TypeError, match="series"):
         store.walk("carry", frame, series={})
+
+
+def test_a_portfolio_leaf_gets_the_stores_builder_panels_and_series() -> None:
+    from quant_strategies import PortfolioTree, run_portfolio
+
+    prices = _prices()
+    rate = np.random.default_rng(3).normal(0.0001, 0.00005, (prices.shape[0], 4))
+    store = Store((CARRY,), builders={"carry": carry_builder}, series={"cash_rate": rate})
+    frame = _frame(prices)
+    tree = PortfolioTree.from_mapping(
+        {
+            "leaves": {"c": {"strategy": "carry", "returns": frame.to_numpy(),
+                             "dates": tuple(frame.index)}},
+            "parents": {"book": {"children": {"c": 1.0},
+                                 "rebalance_on": np.zeros(len(frame), bool)}},
+        }
+    )  # fmt: skip
+
+    run = run_portfolio(tree, store)
+    walked = store.walk("carry", frame)
+
+    final = np.prod(1 + walked.backtest.net)
+    np.testing.assert_allclose(run.accounts["c"].valuation.nav[-1], final)

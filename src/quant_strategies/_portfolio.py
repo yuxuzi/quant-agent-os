@@ -52,6 +52,8 @@ class PortfolioLeaf:
     is required with ``fx_returns``. ``listed`` (bars by assets) tells the rule which instruments
     exist, as `walk_forward`'s does (`History.listed`), so it can stay flat in one that is not
     listed; the account needs finite returns, so an unlisted bar's return is given as 0.
+    A leaf that gives neither ``extra`` nor ``series`` gets the store's: its builder's panels and
+    its series, as `Store.walk` does.
     """
 
     name: str
@@ -275,6 +277,9 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str
             f"shape {np.shape(leaf.closed)}. A mask per bar and asset is walk_forward's; inside a "
             "portfolio, split assets on different calendars into their own leaves."
         )
+    extra, series = leaf.extra, leaf.series
+    if extra is None and series is None:  # the store's own inputs, as Store.walk gives them
+        extra, series = store._inputs_for(strategy, leaf.returns, leaf.dates, leaf.assets)
     result = walk_forward(
         strategy,
         leaf.returns,
@@ -283,8 +288,8 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str
         rebalance=leaf.rebalance,
         cost_bps=leaf.cost_bps,
         lag=leaf.lag,
-        extra=leaf.extra,
-        series=leaf.series,
+        extra=extra,
+        series=series,
         cash_return=leaf.cash_return,
         funded=leaf.funded,
         financing_spread=leaf.financing_spread,
