@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-27
+
 ### For firms
 
 1.3.2 closes two of the three limits the 1.3.1 adoption tutorial listed, and makes a portfolio leaf run exactly as its
@@ -33,6 +35,8 @@ strategy's walk runs alone. Before you upgrade from 1.3.1:
   `qualify · generate-hub ok (70 s)`), so a run of several minutes no longer looks hung. The summary table and the
   manifest are unchanged. `qaos hub upgrade` to a commit links the commit, not a release page that does not exist
   (BA-144).
+- **Templates:** agent-tool 2.4.0, quant-apps 3.1.2, quant-baseline 5.0.6, quant-data 1.0.7, and quant-strategies
+  2.1.2 install 1.3.2 by default.
 - **Still open:** a closed bar's return must be 0, so a non-USD instrument's FX move on its own market's holiday cannot
   be declared closed; carried closes without holidays remain the way (1.3.1 tutorial, step 2). Changing the zero rule
   of decision 0046 waits for 1.4.

@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-27
+
 ### Added
 
 - **`bar_returns(delisted=)` and `run_backtest(delisted=)`:** one flag per asset the firm declared delisted (an
