@@ -384,6 +384,29 @@ def test_a_price_blank_only_on_the_last_bar_is_a_late_report_not_a_delisting() -
     assert not exits.any()
 
 
+def test_a_declared_delisting_on_the_last_bar_is_written_off() -> None:
+    # BA-140: the master says the first asset is gone, so its blank last bar is not a late report.
+    prices = np.array([[1.0, 1.0], [1.1, 1.2], [NAN, 1.3]])
+
+    returns, exits = bar_returns(prices, -0.3, delisted=np.array([True, False]))
+    result = run_backtest(
+        prices,
+        np.full((3, 2), 0.5),
+        cost_bps=0.0,
+        lag=0,
+        delisted=np.array([True, False]),
+    )
+
+    np.testing.assert_allclose(returns[2], [-0.3, 1.3 / 1.2 - 1.0])
+    assert exits[2].tolist() == [True, False]
+    assert result.forced_exits[2] == 1.0
+
+
+def test_delisted_needs_one_flag_per_asset() -> None:
+    with pytest.raises(ValueError, match="one flag per asset \\(2\\)"):
+        bar_returns(np.array([[1.0, 1.0], [1.1, NAN]]), delisted=np.array([True]))
+
+
 def test_a_delisting_return_of_the_wrong_shape_or_not_finite_is_refused() -> None:
     prices = np.array([[1.0, 1.0], [1.1, NAN]])
     with pytest.raises(ValueError, match="one per asset \\(2\\)"):

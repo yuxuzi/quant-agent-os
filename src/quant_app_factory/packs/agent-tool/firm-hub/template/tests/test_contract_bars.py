@@ -109,13 +109,18 @@ def test_delisting_writes_off_at_minus_30() -> None:
     assert _at(backtest.forced_exits, 4) == 1.0
 
 
-def test_delisting_on_the_last_bar_is_not_written_off() -> None:
-    """Rule 7, a tripwire: a price that stops only on the run's last bar reads as a gap.
-
-    B earns 0 over bar 4 and is not forced out, though `listed` declares it delisted. If a release
-    changes this, the test fails and the contract needs a new version.
-    """
+def test_delisting_on_the_last_bar_is_written_off() -> None:
+    """Rule 7 on the last bar: `listed` declares B gone, so its stop on bar 4 is a delisting."""
     returns, listed = _delisted(5)
     backtest = _walk(returns, listed=listed).backtest
+    a, b = 0.6 / 1.0035, 0.4 * 1.01 / 1.0035
+    assert _at(backtest.gross, 4) == pytest.approx(a * 0.01 + b * -0.30, abs=1e-12)
+    assert _at(backtest.forced_exits, 4) == 1.0
+
+
+def test_a_blank_last_bar_without_listed_is_a_late_report() -> None:
+    """Without `listed`, a price missing only on the last bar earns 0 and nothing exits."""
+    returns, _ = _delisted(5)
+    backtest = _walk(returns).backtest
     assert _at(backtest.gross, 4) == pytest.approx(0.6 / 1.0035 * 0.01, abs=1e-12)
     assert _at(backtest.forced_exits, 4) == 0.0

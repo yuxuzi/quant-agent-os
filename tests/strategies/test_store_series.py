@@ -307,3 +307,22 @@ def test_the_drifted_book_holds_nothing_of_an_instrument_once_it_is_not_listed()
 
     assert seen[5][1] > 0.0
     assert all(seen[bar][1] == 0.0 for bar in range(6, 10))
+
+
+def test_an_instrument_listed_until_the_bar_before_the_last_is_written_off_on_the_last() -> None:
+    # BA-140: with listed=, a stop on the run's last bar is a delisting, not a late report.
+    strategy = Strategy(
+        name="hold", version="1.0.0", rule=lambda history: np.array([0.5, 0.5]), params={},
+        limits=Limits(), convention="half in each", warmup=0,
+    )  # fmt: skip
+    returns = np.full((6, 2), 0.01)
+    returns[5, 1] = np.nan
+    listed = np.ones((6, 2), dtype=bool)
+    listed[5, 1] = False
+
+    declared = walk_forward(strategy, returns, listed=listed, delisting_return=-0.5).backtest
+    undeclared = walk_forward(strategy, returns, delisting_return=-0.5).backtest
+
+    assert declared.forced_exits[-1] == 1.0
+    assert declared.gross[-1] < 0.0
+    assert undeclared.forced_exits[-1] == 0.0
