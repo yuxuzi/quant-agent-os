@@ -27,7 +27,7 @@ import csv
 import dataclasses
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -330,6 +330,52 @@ class Store:
         ]
         return replace(result, warnings=warnings)
 
+    def walk(
+        self,
+        name: str,
+        returns: pd.DataFrame,
+        *,
+        rebalance: str | Any = None,
+        closed: Any = None,
+        listed: Any = None,
+        **options: Any,
+    ) -> StrategyResult:
+        """Walk ``name`` over ``returns`` with the store's own inputs and `walk_forward`'s options.
+
+        This is the simulation's call: unlike ``walk_forward(store=)``, which only checks the
+        strategy's identity, it also supplies what the store declares for the strategy (its
+        builder's panels and its series), so the contract and the run read the same inputs. The
+        dates and assets come from the frame. ``rebalance`` is a code (D, W, M, or Q), one flag per
+        bar, or None for every bar. ``closed`` and ``listed`` may be frames or arrays, as
+        `walk_forward` takes them. ``options`` are `walk_forward`'s other keywords (``cost_bps``,
+        ``lag``, ``cash_return``, ``funded``, ``financing_spread``, ``holding_bps``,
+        ``periods_per_year``, ``delisting_return``); ``extra``, ``series``, and ``store`` are the
+        store's and are refused here.
+        """
+        given = {"extra", "series", "store", "dates", "assets"} & set(options)
+        if given:
+            raise TypeError(
+                f"Store.walk supplies {', '.join(sorted(given))} itself; call walk_forward "
+                "directly to pass your own."
+            )
+        strategy = self.find(name)
+        flags: Any = rebalance
+        if isinstance(rebalance, str):
+            flags = _rebalance_flags(returns.index, rebalance)
+        return walk_forward(
+            strategy,
+            returns.to_numpy(dtype=np.float64),
+            dates=[day.date() for day in _datetimes(returns.index)],
+            assets=[str(column) for column in returns.columns],
+            rebalance=flags,
+            extra=self._prepared(strategy, returns),
+            series=_resolved(self._series_for(strategy)),
+            store=self,
+            closed=_mask(closed),
+            listed=_mask(listed),
+            **options,
+        )
+
     def backtest(
         self,
         name: str,
@@ -432,6 +478,24 @@ class Store:
             return None
         return self._series
 
+    def _inputs_for(
+        self,
+        strategy: Strategy,
+        returns: Any,
+        dates: Sequence[Any] | None,
+        assets: Sequence[object] | None,
+    ) -> tuple[dict[str, NDArray[np.float64]] | None, dict[str, Any] | None]:
+        """The builder's panels and the series the store gives ``strategy`` over ``returns``."""
+        if strategy.name not in self._builders and self._series_for(strategy) is None:
+            return None, None
+        import pandas
+
+        values = np.asarray(returns, dtype=np.float64)
+        index = pandas.RangeIndex(values.shape[0]) if dates is None else pandas.Index(list(dates))
+        columns = None if assets is None else [str(asset) for asset in assets]
+        frame = pandas.DataFrame(values, index=index, columns=columns)
+        return self._prepared(strategy, frame), _resolved(self._series_for(strategy))
+
     def _prepared(
         self, strategy: Strategy, returns: pd.DataFrame
     ) -> dict[str, NDArray[np.float64]] | None:
@@ -461,6 +525,13 @@ class Store:
         else:
             built = builder(prices)
         return {name: np.asarray(panel, dtype=np.float64) for name, panel in built.items()}
+
+
+def _mask(flags: Any) -> Any:
+    """A boolean mask as an array: a frame or series gives its values; None stays None."""
+    if flags is None:
+        return None
+    return np.asarray(flags.to_numpy() if hasattr(flags, "to_numpy") else flags, dtype=bool)
 
 
 def _resolved(series: Mapping[str, Any] | None) -> dict[str, Any] | None:

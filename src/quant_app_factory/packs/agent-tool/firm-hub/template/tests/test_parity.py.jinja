@@ -1,0 +1,41 @@
+"""Parity: the hub's books against the legacy system's, stage by stage (see reference/README.md)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from quant_toolbox.quality import Tolerance, assert_parity
+
+from {{ hub_prefix }}.core.warehouse import HUB
+from {{ hub_prefix }}.sim.run import backtest
+
+REFERENCES = sorted((HUB / "reference").glob("*/weights.csv"))
+TOLERANCE = Tolerance(atol=1e-10, rtol=1e-10)  # widen per stage only with a named cause
+
+
+@pytest.mark.parametrize("weights_file", REFERENCES, ids=lambda path: path.parent.name)
+def test_the_hub_matches_the_legacy_book(weights_file: Path) -> None:
+    legacy_weights = pd.read_csv(weights_file, index_col="date")
+    legacy_nav = pd.read_csv(weights_file.parent / "nav.csv", index_col="date")["nav"]
+    dates = legacy_weights.index.astype(str)
+    run = backtest(weights_file.parent.name, start=dates[0], end=dates[-1])
+
+    assert_parity(
+        {
+            "weights": run.weights.loc[dates, legacy_weights.columns].to_numpy(),
+            "nav": run.nav.loc[dates].to_numpy(),
+        },
+        {"weights": legacy_weights.to_numpy(), "nav": legacy_nav.to_numpy()},
+        tolerances={"weights": TOLERANCE, "nav": TOLERANCE},
+    )
+
+
+def test_a_planted_lag_is_named_at_its_stage() -> None:
+    weights = backtest("trend.example").weights.to_numpy()
+
+    assert_parity({"weights": weights}, {"weights": weights.copy()})
+    with pytest.raises(AssertionError, match="stage 'weights'"):
+        assert_parity({"weights": weights}, {"weights": np.roll(weights, 1, axis=0)})

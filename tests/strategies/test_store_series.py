@@ -17,6 +17,7 @@ from quant_strategies import (
     Limits,
     Store,
     Strategy,
+    StrategyError,
     target_weights,
     walk_forward,
 )
@@ -230,3 +231,79 @@ def test_a_strategy_without_a_series_builder_runs_on_returns_of_any_length() -> 
 def _carry_rule_free(history: History) -> FloatArray:
     columns = history.returns.shape[1]
     return np.full(columns, 1.0 / columns)
+
+
+def test_store_walk_supplies_the_series_and_panels_that_walk_forward_store_only_checks() -> None:
+    prices = _prices()
+    rate = np.random.default_rng(3).normal(0.0001, 0.00005, (prices.shape[0], 4))
+    store = Store((CARRY,), builders={"carry": carry_builder}, series={"cash_rate": rate})
+    frame = _frame(prices)
+
+    walked = store.walk("carry", frame, rebalance="M", cost_bps=5.0)
+    run = store.run("carry", frame, cost_bps=5.0, rebalance="M")
+
+    np.testing.assert_array_equal(walked.backtest.net, run.backtest.net)
+    with pytest.raises(StrategyError, match="carry"):  # walk_forward(store=) checks, not supplies
+        walk_forward(CARRY, frame.to_numpy(), store=store)
+
+
+def test_store_walk_takes_masks_as_frames_and_refuses_inputs_it_supplies() -> None:
+    prices = _prices()
+    rate = np.random.default_rng(3).normal(0.0001, 0.00005, (prices.shape[0], 4))
+    store = Store((CARRY,), builders={"carry": carry_builder}, series={"cash_rate": rate})
+    frame = _frame(prices)
+    closed = frame.copy().astype(bool)
+    closed[:] = False
+    closed.iloc[40, :] = True
+    frame.iloc[40, :] = 0.0
+
+    walked = store.walk("carry", frame, closed=closed, listed=~closed | True)
+
+    assert walked.backtest.net.shape[0] == frame.shape[0] + 1
+    with pytest.raises(TypeError, match="series"):
+        store.walk("carry", frame, series={})
+
+
+def test_a_portfolio_leaf_gets_the_stores_builder_panels_and_series() -> None:
+    from quant_strategies import PortfolioTree, run_portfolio
+
+    prices = _prices()
+    rate = np.random.default_rng(3).normal(0.0001, 0.00005, (prices.shape[0], 4))
+    store = Store((CARRY,), builders={"carry": carry_builder}, series={"cash_rate": rate})
+    frame = _frame(prices)
+    tree = PortfolioTree.from_mapping(
+        {
+            "leaves": {"c": {"strategy": "carry", "returns": frame.to_numpy(),
+                             "dates": tuple(frame.index)}},
+            "parents": {"book": {"children": {"c": 1.0},
+                                 "rebalance_on": np.zeros(len(frame), bool)}},
+        }
+    )  # fmt: skip
+
+    run = run_portfolio(tree, store)
+    walked = store.walk("carry", frame)
+
+    final = np.prod(1 + walked.backtest.net)
+    np.testing.assert_allclose(run.accounts["c"].valuation.nav[-1], final)
+
+
+def test_the_drifted_book_holds_nothing_of_an_instrument_once_it_is_not_listed() -> None:
+    seen: dict[int, FloatArray] = {}
+
+    def recorder(history: History) -> FloatArray:
+        seen[len(history.returns) - 1] = history.drifted.copy()
+        return np.array([0.5, 0.5]) if len(history.returns) == 1 else None  # type: ignore[return-value]
+
+    strategy = Strategy(
+        name="hold", version="1.0.0", rule=recorder, params={},
+        limits=Limits(), convention="buy once and hold", warmup=0,
+    )  # fmt: skip
+    returns = np.full((10, 2), 0.01)
+    listed = np.ones((10, 2), dtype=bool)
+    listed[6:, 1] = False
+    returns[6:, 1] = np.nan
+
+    walk_forward(strategy, returns, listed=listed, delisting_return=0.0)
+
+    assert seen[5][1] > 0.0
+    assert all(seen[bar][1] == 0.0 for bar in range(6, 10))

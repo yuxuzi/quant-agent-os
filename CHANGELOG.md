@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-27
+
+### For firms
+
+1.3.1 makes adopting the platform shorter: a hub that runs on its first day, one command group to create and keep it,
+and fixes for the traps the 1.3.0 adoption tutorial had to warn about. Results do not change, except where noted.
+Before you upgrade from 1.3.0:
+
+- **`qaos hub`:** `qaos hub new NAME --prefix bw` creates a firm hub (no answers file left behind); inside it,
+  `qaos hub add data-quality` adds `bw-data` and joins it to the workspace; `qaos hub check` runs every check of the
+  hub and its members; `qaos hub upgrade v1.3.2` moves the one pin and relocks; `qaos hub qualify v1.3.2` installs a
+  release in a clean home, generates a hub and a joined project, checks them untouched, and writes a manifest.
+- **The firm-hub template runs on day one** (agent-tool 2.3.0): a SQL warehouse reader whose datasets are declared in
+  `config/warehouse.toml` (SQLite, Oracle, PostgreSQL, SQL Server through Quant Toolbox), with `listed` and `closed`
+  built from the instrument master and the holiday calendar; a demo warehouse (`bw demo`); example trend and carry
+  strategies (the carry one reads a warehouse series through a builder); a portfolio in `config/portfolios/`; and one
+  command for developers and analysts: `bw data`, `bw backtest`, `bw debug NAME DATE [--pdb]`, `bw contract`,
+  `bw portfolio`, `bw publish`. Tests run on the demo, or on a test snapshot of your warehouse
+  (`BW_TEST_WAREHOUSE_URL`); parity, contract worked bars, and known answers are included, with tutorials for
+  analysts, developers, and deployment in `docs/`. An existing hub is not changed: generate a new one and move your
+  code in, or copy the parts you want.
+- **`Store.walk(name, returns, ...)`** walks a strategy with the store's own inputs (its builder's panels and its
+  series) and any of `walk_forward`'s options. `walk_forward(store=)` still only checks identity; the 1.3.0 tutorial's
+  "`store=` checks, it does not supply" trap is gone if you call `Store.walk`.
+- **Portfolio leaves get the store's inputs:** a `PortfolioLeaf` that gives neither `extra` nor `series` gets the
+  store's builder panels and series, as `Store.walk` does. Before, such a leaf failed. `PortfolioLeaf.listed` (bars by
+  assets) tells the leaf's rule which instruments exist. A leaf `closed` given per asset is refused with a message
+  (it is one flag per bar), not a numpy error.
+- **`walk_forward(delisting_return=)`** passes the return booked on a delisting to the backtest (default -30%, as
+  before); use 0.0 when the delisting price is already in the returns, as for an expiring future.
+- **Result change: the drifted book drops an instrument once it is not listed.** With `listed=`, `History.drifted`
+  holds nothing of an instrument after its last listed bar. Before, it kept a ghost weight, and a rule trading bands
+  against `drifted` saw a position the backtest no longer held. Rules that ignore `drifted` are unchanged.
+- **The contract runs as many instruments as a per-instrument series has.** `Store.contract` level 1 generated 12
+  instruments whatever the width of the store's series, so a builder reading a per-instrument series failed with a
+  broadcast error.
+- **Templates:** agent-tool 2.3.0, quant-apps 3.1.1, quant-baseline 5.0.5, quant-data 1.0.6, and quant-strategies
+  2.1.1 install 1.3.1 by default.
+
 ## [1.3.0] - 2026-12-25
 
 ### For firms

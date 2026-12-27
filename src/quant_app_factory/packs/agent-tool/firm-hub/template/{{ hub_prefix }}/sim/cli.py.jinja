@@ -1,0 +1,211 @@
+"""`{{ hub_prefix }}`: the hub's command, for its developers and analysts.
+
+    uv run {{ hub_prefix }} demo                          # a demo warehouse, so everything runs today
+    uv run {{ hub_prefix }} data                          # what the warehouse holds, and its gaps
+    uv run {{ hub_prefix }} list                          # the store's strategies
+    uv run {{ hub_prefix }} backtest trend.example        # one backtest: summary, and files with --save
+    uv run {{ hub_prefix }} debug trend.example 2024-03-15 [--pdb]   # inside one decision
+    uv run {{ hub_prefix }} contract                      # every strategy against the protocol
+    uv run {{ hub_prefix }} portfolio example             # config/portfolios/example.toml
+    uv run {{ hub_prefix }} publish                       # the datasets the server reads
+
+The warehouse is `{{ hub_prefix | upper }}_WAREHOUSE_URL`, or ``--warehouse URL``, or the demo file.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import pandas as pd
+
+from {{ hub_prefix }}.core.demo import build_demo_warehouse
+from {{ hub_prefix }}.core.warehouse import (
+    DEMO_FILE,
+    HUB,
+    URL_VARIABLE,
+    WarehouseError,
+    load_market,
+)
+from {{ hub_prefix }}.sim import portfolio as portfolios
+from {{ hub_prefix }}.sim.debug import explain
+from {{ hub_prefix }}.sim.run import backtest
+from {{ hub_prefix }}.strategies.store import STORE
+
+RUNS = HUB / "runs"
+SERVER_DATA = HUB / "server" / "data"
+
+
+def _show(frame: pd.DataFrame | pd.Series) -> None:
+    print(frame.to_string(float_format=lambda value: f"{value:.6g}"))
+
+
+def demo(args: argparse.Namespace) -> None:
+    """Write the demo warehouse."""
+    path = build_demo_warehouse(Path(args.path), seed=args.seed)
+    print(f"Wrote the demo warehouse to {path}.")
+    print(f"Every command reads it while {URL_VARIABLE} is unset. Next: uv run {{ hub_prefix }} data")
+
+
+def data(args: argparse.Namespace) -> None:
+    """Summarise the warehouse per instrument, and list any gap a walk would refuse."""
+    market = load_market(args.warehouse)
+    returns, listed, closed = market.returns, market.listed, market.closed
+    gaps = returns.isna() & listed & ~closed
+    table = market.instruments.loc[list(returns.columns), ["asset_class", "market"]].copy()
+    table["first"] = [str(listed.index[listed[c]].min()) for c in returns.columns]
+    table["last"] = [str(listed.index[listed[c]].max()) for c in returns.columns]
+    table["holidays"] = closed.sum().to_numpy()
+    table["gaps"] = gaps.sum().to_numpy()
+    table["vol"] = (returns.std() * 252**0.5).to_numpy()
+    print(f"{len(returns)} sessions, {returns.index[0]} to {returns.index[-1]}")
+    _show(table)
+    if gaps.to_numpy().any():
+        first = gaps.stack()
+        bar, asset = first[first].index[0]
+        print(f"\nA close is missing on a listed, open session (first: {asset} at {bar}).")
+        sys.exit(1)
+
+
+def listing(args: argparse.Namespace) -> None:
+    """The store's strategies."""
+    for item in STORE.listing():
+        print(f"{item.name}  {item.version}  warm-up {item.warmup}  {item.spec_hash[:12]}")
+        print(f"    {item.convention}")
+
+
+def run_backtest(args: argparse.Namespace) -> None:
+    """Backtest one strategy, or all, and print the summary; save the files with --save."""
+    market = load_market(args.warehouse)
+    names = STORE.names if args.strategy == "all" else [args.strategy]
+    rows = {}
+    for name in names:
+        run = backtest(
+            name,
+            market=market,
+            start=args.start,
+            end=args.end,
+            rebalance=args.rebalance,
+            cost_bps=args.cost_bps,
+        )
+        summary = run.summary()
+        rows[name] = {key: value for key, value in summary.items() if key != "warnings"}
+        for warning in summary["warnings"]:
+            print(f"warning ({name}): {warning}")
+        if args.save:
+            folder = run.save(RUNS / f"{name}-{summary['spec_hash'][:8]}")
+            print(f"Saved {name} to {folder}")
+    _show(pd.DataFrame(rows))
+
+
+def debug(args: argparse.Namespace) -> None:
+    """Show one decision; with --pdb, stop in the debugger just before the rule runs."""
+    print(explain(args.strategy, args.date, rebalance=args.rebalance, pdb=args.pdb))
+
+
+def contract(args: argparse.Namespace) -> None:
+    """Check strategies against the protocol (levels 1 and 2)."""
+    failed = 0
+    for name in args.strategies or STORE.names:
+        try:
+            STORE.contract(name)
+        except Exception as error:  # noqa: BLE001 - every failure is reported, then the exit code
+            failed += 1
+            print(f"FAIL {name}: {error}")
+        else:
+            print(f"pass {name}")
+    if failed:
+        sys.exit(1)
+
+
+def portfolio(args: argparse.Namespace) -> None:
+    """Run a portfolio from config/portfolios/NAME.toml; print each node's NAV and the P&L."""
+    run = portfolios.run(args.name, market=load_market(args.warehouse))
+    nav = run.nav()
+    print(f"{args.name}: NAV at {nav.index[-1]}")
+    _show(nav.iloc[-1])
+    node = args.node or run.run.root
+    print(f"\n{node}: P&L by source, summed over the run")
+    _show(run.sources(node).sum())
+    if args.save:
+        folder = RUNS / f"portfolio-{args.name}"
+        folder.mkdir(parents=True, exist_ok=True)
+        nav.to_csv(folder / "nav.csv", index_label="date")
+        run.sources(node).to_csv(folder / f"sources-{node}.csv", index_label="date")
+        print(f"Saved to {folder}")
+
+
+def publish(args: argparse.Namespace) -> None:
+    """Write the returns the server reads (an operator's step: Claude cannot change them)."""
+    from quant_agent_os.data import DirectoryDatasetStore
+
+    market = load_market(args.warehouse)
+    target = DirectoryDatasetStore(Path(args.to))
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "returns.csv"
+        market.returns.to_csv(path, index_label="date")
+        info = target.put("returns", path, index_column="date")
+    print(f"Published returns ({info.rows} rows) to {args.to}.")
+    print(json.dumps({"dataset": "returns", "columns": len(market.returns.columns)}))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command's arguments."""
+    parser = argparse.ArgumentParser(prog="{{ hub_prefix }}", description=__doc__.splitlines()[0])
+    parser.add_argument("--warehouse", help=f"warehouse URL (default: ${URL_VARIABLE} or the demo)")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(
+        name: str, handler: Callable[[argparse.Namespace], None]
+    ) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name, help=(handler.__doc__ or "").splitlines()[0])
+        sub.set_defaults(handler=handler)
+        return sub
+
+    sub = command("demo", demo)
+    sub.add_argument("--path", default=str(DEMO_FILE))
+    sub.add_argument("--seed", type=int, default=20261226)
+    command("data", data)
+    command("list", listing)
+    sub = command("backtest", run_backtest)
+    sub.add_argument("strategy", help="a strategy's name, or all")
+    sub.add_argument("--start", help="first date of the window reported (ISO)")
+    sub.add_argument("--end", help="last date of the window reported (ISO)")
+    sub.add_argument("--rebalance", choices=["D", "W", "M", "Q"], help="default: every bar")
+    sub.add_argument("--cost-bps", type=float, help="default: the strategy's own")
+    sub.add_argument("--save", action="store_true", help="write nav, weights, summary to runs/")
+    sub = command("debug", debug)
+    sub.add_argument("strategy")
+    sub.add_argument("date", help="ISO date; the last session on or before it")
+    sub.add_argument("--rebalance", choices=["D", "W", "M", "Q"])
+    sub.add_argument("--pdb", action="store_true", help="stop in the debugger before the rule")
+    sub = command("contract", contract)
+    sub.add_argument("strategies", nargs="*")
+    sub = command("portfolio", portfolio)
+    sub.add_argument("name")
+    sub.add_argument("--node", help="the node whose P&L by source is shown (default: the root)")
+    sub.add_argument("--save", action="store_true")
+    sub = command("publish", publish)
+    sub.add_argument("--to", default=os.environ.get("FIRM_DATA", str(SERVER_DATA)))
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Run the command."""
+    args = build_parser().parse_args(argv)
+    if args.warehouse:
+        os.environ[URL_VARIABLE] = args.warehouse
+    try:
+        args.handler(args)
+    except (WarehouseError, FileNotFoundError, KeyError, ValueError) as error:
+        print(f"{{ hub_prefix }}: {error}", file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

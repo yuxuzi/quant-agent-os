@@ -1,0 +1,89 @@
+"""Look inside one decision: what a rule saw at a date, what it decided, and what the book held.
+
+`explain` reruns the walk with the rule wrapped, so the decision it shows is the one the backtest
+made, not a re-creation. With ``pdb=True`` the debugger stops just before the rule runs at that
+date: step in (``s``) to walk through the firm's own code with the real `History` in hand.
+"""
+
+from __future__ import annotations
+
+import pdb as debugger
+from dataclasses import dataclass, replace
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from quant_strategies import History
+
+from {{ hub_prefix }}.core.warehouse import Market, load_market
+from {{ hub_prefix }}.sim.run import walk
+from {{ hub_prefix }}.strategies.store import STRATEGIES, build_store
+
+
+@dataclass(frozen=True)
+class Explanation:
+    """One decision: the bar and date, the table per instrument, and the inputs' last rows."""
+
+    strategy: str
+    date: str
+    bar: int
+    decided: bool
+    table: pd.DataFrame
+    extra: dict[str, np.ndarray]
+
+    def __str__(self) -> str:
+        head = f"{self.strategy} at {self.date} (bar {self.bar})"
+        if not self.decided:
+            head += ": the rule was not called here (before the warm-up, or not a rebalance bar)"
+        return f"{head}\n{self.table.to_string(float_format=lambda value: f'{value: .6f}')}"
+
+
+def explain(
+    name: str,
+    date: str,
+    *,
+    market: Market | None = None,
+    rebalance: str | None = None,
+    pdb: bool = False,
+) -> Explanation:
+    """What ``name`` saw and decided at the last bar on or before ``date``."""
+    market = market if market is not None else load_market()
+    dates = market.returns.index
+    bar = int(dates.searchsorted(date, side="right")) - 1
+    if bar < 0:
+        raise ValueError(f"{date} is before the warehouse's first date, {dates[0]}.")
+    seen: dict[str, Any] = {}
+
+    def watched(history: History, **params: Any) -> Any:
+        at_bar = len(history.returns) - 1 == bar
+        if at_bar and pdb:
+            debugger.set_trace()  # step in (s) to enter the rule with this history
+        weights = original.rule(history, **params)
+        if at_bar:
+            seen["history"], seen["weights"] = history, weights
+        return weights
+
+    original = next(strategy for strategy in STRATEGIES if strategy.name == name)
+    strategies = tuple(replace(s, rule=watched) if s.name == name else s for s in STRATEGIES)
+    store = build_store(lambda: market, strategies)
+    result = walk(name, market, store=store, rebalance=rebalance)
+    history: History | None = seen.get("history")
+    decided = history is not None
+    columns = market.returns.columns
+    table = pd.DataFrame(
+        {
+            "return": market.returns.iloc[bar].to_numpy(),
+            "listed": market.listed.iloc[bar].to_numpy(),
+            "closed": market.closed.iloc[bar].to_numpy(),
+            "drifted": history.drifted if history is not None else np.nan,
+            "decided": np.asarray(seen["weights"], dtype=float) if decided else np.nan,
+            "held": result.backtest.held[bar + 1],
+        },
+        index=columns,
+    )
+    extra = {} if history is None else {key: panel[-1] for key, panel in history.extra.items()}
+    for key, row in extra.items():
+        table[key] = row
+    return Explanation(
+        strategy=name, date=str(dates[bar]), bar=bar, decided=decided, table=table, extra=extra
+    )

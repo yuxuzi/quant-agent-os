@@ -6,6 +6,11 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-27
+
+No change to Quant Toolbox: its version follows the platform's release
+([decision 0039](../../docs/decisions/0039-tool-versions-follow-the-release.md)).
+
 ## [1.3.0] - 2026-12-25
 
 ### Added

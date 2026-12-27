@@ -123,15 +123,24 @@ class _Run:
         return _FailureError(f"level {self.level} ({LEVEL_NAMES[self.level]}), {prop}: {text}")
 
 
-def _names_of(strategy: StrategyDefinition, assets: Sequence[str] | None) -> tuple[str, ...] | None:
+def _names_of(
+    strategy: StrategyDefinition,
+    assets: Sequence[str] | None,
+    series: Mapping[str, Any] | None = None,
+) -> tuple[str, ...] | None:
     """The asset names a contract run uses: ``assets``, else the keys of the rule's groups.
 
-    With neither, the contract names assets asset0..N (None), as walk_forward does.
+    With neither, series with one column per asset (all 2-D panels of one width) set the count,
+    named asset0..N, so a builder reading a per-asset series runs on as many assets as it has.
+    Otherwise the contract names assets asset0..N (None), as walk_forward does.
     """
+    widths = {np.shape(panel)[1] for panel in (series or {}).values() if np.ndim(panel) == 2}
     if assets is not None:
         names = tuple(str(name) for name in assets)
     elif strategy.limits.groups is not None:
         names = tuple(strategy.limits.groups)
+    elif len(widths) == 1:
+        names = tuple(f"asset{index}" for index in range(widths.pop()))
     else:
         return None
     if len(set(names)) != len(names):
@@ -197,7 +206,7 @@ def assert_strategy_contract(
     and ``strategy.limits.groups`` set, the columns are named by the keys of ``groups``, in their
     order. With neither, the columns are asset0..N. Given ``prices``, their column count must match.
     """
-    names = _names_of(strategy, assets)
+    names = _names_of(strategy, assets, series)
     run = _Run(extra, names, series)
     notes = _contract(strategy, prices, run, full=True)
     return ContractResult(
@@ -236,7 +245,7 @@ def contract_on_declared_inputs(
             "price rows, so each needs the same number.",
         )
     (count,) = rows
-    names = _names_of(strategy, assets)
+    names = _names_of(strategy, assets, series)
     columns = 12 if names is None else len(names)
     if count - 1 <= strategy.warmup:
         raise _Run(extra, names, series, level=2).refuse(

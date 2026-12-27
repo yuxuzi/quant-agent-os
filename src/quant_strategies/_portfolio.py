@@ -34,7 +34,7 @@ __all__ = [
 _LEAF_KEYS = {
     "strategy", "returns", "assets", "dates", "lag", "rebalance", "cost_bps", "extra", "series",
     "cash_return", "funded", "financing_spread", "holding_bps", "periods_per_year", "closed",
-    "local_returns", "fx_returns", "fixing",
+    "listed", "local_returns", "fx_returns", "fixing",
 }  # fmt: skip
 _PARENT_KEYS = {"children", "rebalance_on", "cash_return", "financing_spread", "cost_bps"}
 
@@ -49,7 +49,11 @@ class PortfolioLeaf:
     children's. ``local_returns`` and ``fx_returns`` (the shape of ``returns``, both or neither)
     are the firm's fixing: ``returns`` are USD, ``(1 + local) * (1 + fx) - 1``, and the account
     splits price from fx. ``fixing`` names the firm's fixing (such as "WMR 4pm London") and
-    is required with ``fx_returns``.
+    is required with ``fx_returns``. ``listed`` (bars by assets) tells the rule which instruments
+    exist, as `walk_forward`'s does (`History.listed`), so it can stay flat in one that is not
+    listed; the account needs finite returns, so an unlisted bar's return is given as 0.
+    A leaf that gives neither ``extra`` nor ``series`` gets the store's: its builder's panels and
+    its series, as `Store.walk` does.
     """
 
     name: str
@@ -68,6 +72,7 @@ class PortfolioLeaf:
     holding_bps: Any = None
     periods_per_year: int | None = None
     closed: Any = None
+    listed: Any = None
     local_returns: Any = None
     fx_returns: Any = None
     fixing: str | None = None
@@ -249,6 +254,7 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
         "returns": leaf.returns,
         "rebalance": leaf.rebalance,
         "closed": leaf.closed,
+        "listed": leaf.listed,
         "cash_return": leaf.cash_return,
         "funded": leaf.funded,
         "cost_bps": leaf.cost_bps,
@@ -265,6 +271,15 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
 
 def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str, ...]]:
     strategy = store.find(leaf.strategy)
+    if leaf.closed is not None and np.ndim(leaf.closed) != 1:
+        raise ValueError(
+            f"leaf {leaf.name!r}: closed is one flag per bar (the leaf's whole market shut), got "
+            f"shape {np.shape(leaf.closed)}. A mask per bar and asset is walk_forward's; inside a "
+            "portfolio, split assets on different calendars into their own leaves."
+        )
+    extra, series = leaf.extra, leaf.series
+    if extra is None and series is None:  # the store's own inputs, as Store.walk gives them
+        extra, series = store._inputs_for(strategy, leaf.returns, leaf.dates, leaf.assets)
     result = walk_forward(
         strategy,
         leaf.returns,
@@ -273,8 +288,8 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str
         rebalance=leaf.rebalance,
         cost_bps=leaf.cost_bps,
         lag=leaf.lag,
-        extra=leaf.extra,
-        series=leaf.series,
+        extra=extra,
+        series=series,
         cash_return=leaf.cash_return,
         funded=leaf.funded,
         financing_spread=leaf.financing_spread,
@@ -282,6 +297,7 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str
         periods_per_year=leaf.periods_per_year,
         store=store,
         closed=leaf.closed,
+        listed=leaf.listed,
     )
     values = np.array(leaf.returns, dtype=np.float64)
     columns = values.shape[1]

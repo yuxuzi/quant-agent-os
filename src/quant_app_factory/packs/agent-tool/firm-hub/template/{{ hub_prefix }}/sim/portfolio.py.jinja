@@ -1,0 +1,94 @@
+"""Run a portfolio from its TOML specification in `config/portfolios/`, over the warehouse.
+
+A specification names strategies from the store and weights; it never holds a formula or a path to
+code. This module fills in what the warehouse gives (returns, dates, instruments, cash, masks, and
+the store's series and builder panels) and hands the tree to `quant_strategies.run_portfolio`, which
+keeps each node's targets, books, valuation (NAV, and P&L by source that adds up to the return),
+and events apart. A leaf's ``closed`` is one flag per bar, so a holiday of one class is its
+zero return; ``listed`` keeps each leaf's rule flat in what is not listed.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from quant_strategies import PortfolioRun, PortfolioTree, Store, run_portfolio
+
+from {{ hub_prefix }}.core.warehouse import HUB, Market, load_market
+from {{ hub_prefix }}.strategies.store import STORE
+
+PORTFOLIOS = HUB / "config" / "portfolios"
+CODES = {"D": "D", "W": "W", "M": "M", "Q": "Q"}
+
+
+@dataclass(frozen=True)
+class Portfolio:
+    """A portfolio's run, with each node's NAV and P&L by source as frames by date."""
+
+    name: str
+    run: PortfolioRun
+    dates: pd.Index
+
+    def nav(self) -> pd.DataFrame:
+        """Each node's NAV by date (the root's first)."""
+        return pd.DataFrame(
+            {node: account.valuation.nav[1:] for node, account in self.run.accounts.items()},
+            index=self.dates,
+        )
+
+    def sources(self, node: str) -> pd.DataFrame:
+        """``node``'s P&L by source per bar; the sources add up to its return."""
+        valuation = self.run.accounts[node].valuation
+        return pd.DataFrame(
+            {source: values[1:] for source, values in valuation.sources.items()}, index=self.dates
+        )
+
+
+def _ends(dates: pd.Index, code: str) -> np.ndarray:
+    """One flag per bar: the last bar of each period (D, W, M, or Q)."""
+    days = pd.to_datetime(dates)
+    if code == "D":
+        return np.ones(len(days), dtype=bool)
+    period = days.to_period(code)
+    ends: np.ndarray = np.r_[period[1:] != period[:-1], True]
+    return ends
+
+
+def load(name: str, market: Market) -> PortfolioTree:
+    """The tree of `config/portfolios/<name>.toml`, its leaves filled from ``market``."""
+    path = PORTFOLIOS / f"{name}.toml"
+    if not path.is_file():
+        known = sorted(p.stem for p in PORTFOLIOS.glob("*.toml"))
+        raise FileNotFoundError(f"No portfolio {name!r} in {PORTFOLIOS}; there are {known}.")
+    spec = tomllib.loads(path.read_text("utf-8"))
+    returns = market.returns.fillna(0.0).to_numpy()  # the account needs finite returns
+    common: dict[str, Any] = {
+        "returns": returns,
+        "dates": tuple(market.returns.index),
+        "assets": tuple(str(c) for c in market.returns.columns),
+        "listed": market.listed.to_numpy(),
+        "cash_return": market.cash.to_numpy(),
+        "funded": np.zeros(returns.shape[1], dtype=bool),
+    }  # each leaf's builder panels and series are the store's, which run_portfolio supplies
+    leaves = {leaf: {**common, **table} for leaf, table in spec.get("leaves", {}).items()}
+    parents: dict[str, Any] = {}
+    for parent, table in spec.get("parents", {}).items():
+        code = str(table.get("rebalance", "M"))
+        if code not in CODES:
+            raise ValueError(f"{path.name}: parents.{parent}.rebalance is D, W, M, or Q.")
+        rest = {key: value for key, value in table.items() if key not in ("rebalance", "cash")}
+        if table.get("cash", False):
+            rest["cash_return"] = market.cash.to_numpy()
+        parents[parent] = {**rest, "rebalance_on": _ends(market.returns.index, code)}
+    return PortfolioTree.from_mapping({"leaves": leaves, "parents": parents, "root": spec["root"]})
+
+
+def run(name: str, *, market: Market | None = None, store: Store = STORE) -> Portfolio:
+    """Run `config/portfolios/<name>.toml` over the warehouse (or ``market``)."""
+    market = market if market is not None else load_market()
+    tree = load(name, market)
+    return Portfolio(name=name, run=run_portfolio(tree, store), dates=market.returns.index)

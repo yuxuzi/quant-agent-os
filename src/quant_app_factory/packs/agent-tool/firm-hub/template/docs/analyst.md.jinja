@@ -1,0 +1,71 @@
+# The hub for analysts
+
+You run backtests, look inside decisions, and read portfolios. You do not need to write code. Every command is
+run from the hub's folder, with `uv run` in front (`uv run {{ hub_prefix }} ...`); `uv run {{ hub_prefix }} --help` lists them.
+
+## 1. See what is there
+
+```bash
+uv run {{ hub_prefix }} data      # sessions, instruments, holidays, delistings, and any gap
+uv run {{ hub_prefix }} list      # the strategies, their versions and warm-ups, and their conventions
+```
+
+`{{ hub_prefix }} data` exits with an error if a close is missing on a session where the instrument is listed and its market is
+open. That is a data problem for the warehouse's owners: a backtest refuses such a gap rather than guessing.
+
+## 2. Run a backtest
+
+```bash
+uv run {{ hub_prefix }} backtest trend.example
+uv run {{ hub_prefix }} backtest trend.example --start 2024-01-01 --end 2024-12-31   # report one year
+uv run {{ hub_prefix }} backtest all --rebalance M                                    # every strategy, month ends
+uv run {{ hub_prefix }} backtest carry.example --cost-bps 5 --save                    # what if costs were 5 bp?
+```
+
+A backtest always runs over the warehouse's whole history, because a strategy needs its warm-up; `--start` and
+`--end` choose the window the figures describe. The summary gives the annualised return and volatility, the
+Sharpe ratio, the maximum drawdown, the hit rate, turnover a year, and the strategy's version and `spec_hash`. The
+hash names exactly the strategy and parameters that ran: quote it when you share a figure.
+
+`--save` writes `runs/<strategy>-<hash>/nav.csv`, `weights.csv`, and `summary.json`, ready for Excel or a notebook.
+
+What every backtest assumes (each strategy's `convention`, in `{{ hub_prefix }} list`, says the rest):
+
+- a decision at a close is traded at the next close (a lag of one bar);
+- costs are charged per unit of one-way turnover, at the strategy's own rate unless you give `--cost-bps`;
+- the whole NAV earns the cash rate (futures cost no cash), and a book short of cash pays it;
+- a holiday is a zero return, and a trade due on it waits for the next open close;
+- nothing is held in an instrument before it lists or after it delists.
+
+## 3. Look inside one decision
+
+```bash
+uv run {{ hub_prefix }} debug trend.example 2024-03-15
+```
+
+prints, for each instrument at that session: its return, whether it was listed and open, the book after drift
+(`drifted`), the weights the rule decided (`decided`), and the book held over that session (`held`). A decision
+is traded at the next close, so `decided` shows up in `held` two sessions later. Columns after `held` are the
+inputs the rule read (for `carry.example`, the carry z-score). "The rule was not called here" means the session is
+before the warm-up or is not a rebalance session.
+
+## 4. Run a portfolio
+
+```bash
+uv run {{ hub_prefix }} portfolio example
+uv run {{ hub_prefix }} portfolio example --node trend --save
+```
+
+A portfolio is a TOML file in `config/portfolios/`: strategies from the store at policy weights, rebalanced on a
+schedule. The command prints each node's NAV and the root's P&L by source (price, cash, financing, holding,
+trading), which adds up to its return. `--node` shows another node's sources; `--save` writes them to `runs/`.
+
+To try other weights, copy `example.toml` to a new name, change `children`, and run it by that name. A portfolio
+holds names from the store, never a formula: a new parameter is a new strategy version, which a developer adds.
+
+## 5. Ask Claude
+
+Once the server is deployed ([deploy.md](deploy.md)), Claude can list the strategies, give a strategy's current
+weights, and run its backtest over the published returns, under the server's keys and audit. It reads the
+published data; it cannot change it, the store, or the warehouse. Ask it, for example, "which instruments does
+trend.example hold most of now, and how did it do over the last year?"

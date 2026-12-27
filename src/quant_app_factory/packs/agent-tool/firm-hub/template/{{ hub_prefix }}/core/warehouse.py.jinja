@@ -1,46 +1,206 @@
-"""The hub's one reader of the warehouse: a SQL query to a returns table.
+"""The hub's one reader of the warehouse: SQL datasets declared in `config/warehouse.toml`.
 
-The reading goes through Quant Toolbox. The URL comes from the environment variable
-`{{ hub_prefix | upper }}_WAREHOUSE_URL`, never from a file. The driver is the firm's own
-install; the tests use SQLite, which needs no driver.
+Every query goes through Quant Toolbox (`quant_toolbox.data.sql`), so the same code reads Oracle,
+PostgreSQL, SQL Server, Snowflake, or the SQLite file the tests and the demo use. The URL comes
+from `{{ hub_prefix | upper }}_WAREHOUSE_URL`; without it, the demo warehouse
+that `{{ hub_prefix }} demo` writes (`data/demo-warehouse.db`) is read, and nothing
+else. The demo database is read with `config/warehouse-demo.toml`, so it keeps working once
+`config/warehouse.toml` reads the firm's tables. The driver is the firm's own install.
+
+`Warehouse.market()` is what a walk needs, on one calendar: the returns, and the two masks the
+protocol takes, built from the instrument master and the holiday calendar, never inferred from a
+missing price:
+
+- ``listed`` says an instrument exists at a bar (from the day after its first close to its last);
+- ``closed`` says it exists but its market is shut (a holiday of the market the master names), so
+  its return is zero that bar.
+
+A close missing on a bar that is listed and open stays a missing return, and the walk refuses it,
+naming the bar and the instrument: fix the data rather than fill it.
 """
 
 from __future__ import annotations
 
+import functools
 import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import TYPE_CHECKING
 
+import numpy as np
 import pandas as pd
 from quant_toolbox.data import sql
 
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
+
 URL_VARIABLE = "{{ hub_prefix | upper }}_WAREHOUSE_URL"
+# The hub's root; an image that installs the hub sets {{ hub_prefix | upper }}_HOME to where config/ is.
+HUB = Path(os.environ.get("{{ hub_prefix | upper }}_HOME") or Path(__file__).resolve().parents[2])
+DATASETS_FILE = HUB / "config" / "warehouse.toml"
+DEMO_DATASETS_FILE = HUB / "config" / "warehouse-demo.toml"
+DEMO_FILE = HUB / "data" / "demo-warehouse.db"
+PERIODS_PER_YEAR = 252
 
 
 class WarehouseError(ValueError):
-    """Raised when the warehouse is not configured to be read."""
+    """Raised when the warehouse is not configured, or a dataset cannot be read."""
 
 
-def warehouse_url() -> str:
-    """Return the warehouse URL from the environment; raise `WarehouseError` if it is not set."""
-    url = os.environ.get(URL_VARIABLE, "").strip()
-    if not url:
-        raise WarehouseError(
-            f"Set {URL_VARIABLE} to the warehouse URL (see .env.example). It is read from the "
-            "environment and is never written to a file."
-        )
-    return url
+def demo_url() -> str:
+    """The URL of the demo warehouse file."""
+    return f"sqlite:///{DEMO_FILE.as_posix()}"
 
 
-def read_returns(query: str, *, url: str | None = None) -> pd.DataFrame:
-    """Run ``query``, which selects ``date``, ``asset``, and ``ret``; return the returns wide.
+def warehouse_url(url: str | None = None) -> str:
+    """The warehouse URL: ``url``, else the environment's, else the demo file if it was built."""
+    if url:
+        return url
+    configured = os.environ.get(URL_VARIABLE, "").strip()
+    if configured:
+        return configured
+    if DEMO_FILE.is_file():
+        return demo_url()
+    raise WarehouseError(
+        f"Set {URL_VARIABLE} to the warehouse URL (see .env.example), or run "
+        "`{{ hub_prefix }} demo` to build the demo warehouse. The URL is read from the environment "
+        "and never written to a file."
+    )
 
-    The result has one row per date (the index) and one column per asset, as floats.
-    ``url`` defaults to the environment's warehouse URL.
+
+@dataclass(frozen=True)
+class Market:
+    """Returns, masks, cash, and series on one calendar: what `Store.walk` takes.
+
+    ``returns`` is bars by instruments (NaN where not listed, 0 where closed); ``closed`` and
+    ``listed`` are boolean frames of the same shape; ``cash`` is the cash return per bar.
+    ``series`` are the store's named panels, one row per price row (the start row, then one per
+    bar), as `quant_strategies.Store` takes them.
     """
-    engine = sql.connect(url if url is not None else warehouse_url())
-    try:
-        rows = sql.fetch_rows(engine, query)
-    finally:
-        engine.dispose()
-    wide = sql.pivot_long(rows, index="date", column="asset", value="ret")
-    frame = pd.DataFrame(list(wide.rows), columns=list(wide.columns))
-    return frame.set_index("date").astype(float)
+
+    returns: pd.DataFrame
+    closed: pd.DataFrame
+    listed: pd.DataFrame
+    cash: pd.Series
+    instruments: pd.DataFrame
+    series: Mapping[str, np.ndarray] = field(default_factory=dict)
+
+    def between(self, start: str | None = None, end: str | None = None) -> pd.DataFrame:
+        """The returns from ``start`` to ``end`` (ISO dates, both kept), for a report's window."""
+        return self.returns.loc[start:end]
+
+
+class Warehouse:
+    """The warehouse's datasets, read by id, over one connection pool.
+
+    The engine is made at the first query and reused by every later one (its pool keeps the
+    connections, and any ``session_sql`` runs once per connection). `close` releases it; a
+    ``with Warehouse() as warehouse:`` block closes it at the end.
+    """
+
+    def __init__(self, url: str | None = None, *, datasets_file: Path | None = None) -> None:
+        self.url = warehouse_url(url)
+        if datasets_file is None:  # the demo database has the demo's tables, whatever the firm's
+            datasets_file = DEMO_DATASETS_FILE if self.url == demo_url() else DATASETS_FILE
+        self.datasets = sql.read_sql_datasets(datasets_file)
+        self._engine: Engine | None = None
+
+    @property
+    def engine(self) -> Engine:
+        """The warehouse's engine, made once. For Oracle, add ``session_sql`` here, for example
+        ``["ALTER SESSION SET CURRENT_SCHEMA = MKT"]``."""
+        if self._engine is None:
+            self._engine = sql.connect(self.url)
+        return self._engine
+
+    def close(self) -> None:
+        """Release the engine's connections; a later query opens a new engine."""
+        if self._engine is not None:
+            self._engine.dispose()
+            self._engine = None
+
+    def __enter__(self) -> Warehouse:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def table(self, dataset_id: str, **params: object) -> pd.DataFrame:
+        """Read one dataset as its declaration shapes it; ``params`` override its binds."""
+        dataset = self.datasets.get(dataset_id)
+        if dataset is None:
+            raise WarehouseError(
+                f"No dataset {dataset_id!r} in {DATASETS_FILE.name}; it declares "
+                f"{', '.join(sorted(self.datasets))}."
+            )
+        dataset = replace(dataset, params={**dataset.params, **params})
+        rows = sql.fetch_rows(
+            self.engine, dataset.sql, dataset.params_for(dataset.sql), dates=dataset.dates
+        )
+        shaped = sql.shape_rows(dataset, rows)
+        frame = pd.DataFrame(list(shaped.rows), columns=list(shaped.columns))
+        if dataset.shape == "table":
+            return frame
+        return frame.set_index(frame.columns[0]).astype(float)
+
+    def market(
+        self, closes_id: str = "closes", *, holidays: bool = True, **params: object
+    ) -> Market:
+        """The returns, masks, cash, and series over the warehouse's whole history.
+
+        ``closes_id`` names the closes dataset and ``params`` its binds (a fixing, say), so one
+        warehouse can give markets on several conventions. ``holidays=False`` declares no market
+        shut, for closes that already carry a price over a holiday, as some legacy models do.
+        """
+        closes = self.table(closes_id, **params)
+        instruments = self.table("instruments").set_index("asset")
+        holidays_ = self.table("holidays") if holidays else pd.DataFrame(columns=["date", "market"])
+        dates = pd.Index(closes.index.astype(str), name="date")
+        assets = [str(asset) for asset in closes.columns]
+        missing = sorted(set(assets) - set(instruments.index))
+        if missing:
+            raise WarehouseError(f"closes name instruments the master lacks: {missing}.")
+        day = dates.to_numpy()[:, None]
+        first = instruments.loc[assets, "first_date"].astype(str).to_numpy()[None, :]
+        last = instruments.loc[assets, "last_date"].astype(str).to_numpy()[None, :]
+        listed = pd.DataFrame((day > first) & (day <= last), index=dates, columns=assets)
+        shut = set(zip(holidays_["date"].astype(str), holidays_["market"], strict=True))
+        markets = instruments.loc[assets, "market"].to_numpy()
+        closed = (
+            pd.DataFrame(
+                [[(str(d), m) in shut for m in markets] for d in dates], index=dates, columns=assets
+            )
+            & listed
+        )
+        closes.index = dates
+        filled = closes.ffill()
+        returns = filled / filled.shift(1) - 1.0
+        returns = returns.mask(closes.isna() & ~closed)  # a gap stays a gap: the walk names it
+        returns = returns.mask(closed, 0.0).where(listed)
+        rate = self.table("cash_rate").iloc[:, 0]
+        rate.index = rate.index.astype(str)
+        cash = rate.reindex(dates).ffill().fillna(0.0) / PERIODS_PER_YEAR
+        carry = self.table("carry")
+        carry.index = carry.index.astype(str)
+        carry = carry.reindex(index=dates, columns=assets)
+        start_row = np.full((1, len(assets)), np.nan)
+        return Market(
+            returns=returns,
+            closed=closed,
+            listed=listed,
+            cash=cash,
+            instruments=instruments,
+            series={"carry": np.vstack([start_row, carry.to_numpy(dtype=float)])},
+        )
+
+
+@functools.cache
+def _market(url: str) -> Market:
+    with Warehouse(url) as warehouse:
+        return warehouse.market()
+
+
+def load_market(url: str | None = None) -> Market:
+    """The market of the configured warehouse, read once per URL in a process."""
+    return _market(warehouse_url(url))

@@ -1,0 +1,108 @@
+# The hub for developers
+
+You connect the warehouse, write strategies, prove them against the legacy system, and keep the hub green.
+Everything here runs offline on the demo warehouse first (`uv run {{ hub_prefix }} demo`).
+
+## The rules that keep it simple
+
+- One package, `{{ hub_prefix }}`, in layers: `core` (the warehouse, shared code) <- `strategies` (one folder per family) <-
+  `sim` (backtests, portfolios, the command). `tests/test_import_rules.py` enforces it.
+- Read the warehouse only through `{{ hub_prefix }}/core/warehouse.py`; declare its SQL in `config/warehouse.toml`.
+- A strategy is in the store only if `{{ hub_prefix }}/strategies/store.py` lists it. Nothing is discovered.
+- A gap in Quant-Agent-OS is a finding (`docs/findings.md`), not a patch to the platform. Mark a workaround
+  `# firm code: <finding id>` so an upgrade can delete it.
+
+Before every push: `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest`.
+
+## 1. Connect the warehouse
+
+Point `config/warehouse.toml` at the firm's tables. Keep each dataset's id and the columns its query returns
+(`closes`: date, asset, close; `instruments`: asset, asset_class, currency, market, first_date, last_date;
+`holidays`: date, market; `carry`: date, asset, carry; `cash_rate`: date, rate), and change the SQL. A query
+can do the firm's own conversions (closes in USD at a fixing, a carry from the futures curve), so most of
+the mapping is SQL, not Python. Then set the URL and look:
+
+```bash
+export {{ hub_prefix | upper }}_WAREHOUSE_URL='oracle+oracledb://user@host:1521/?service_name=WH'   # or postgresql+psycopg://...
+uv add oracledb                                                                # the firm's driver
+uv run {{ hub_prefix }} data
+```
+
+Then give the tests a warehouse of the firm's shape: a test snapshot (a SQLite extract of a few years, or a test
+schema), with its URL in `{{ hub_prefix | upper }}_TEST_WAREHOUSE_URL`. The tests then read it with your SQL;
+unset, they run on the demo (`config/warehouse-demo.toml`, which you leave as it is, so
+`{{ hub_prefix }} demo` keeps working). Keep one clean snapshot and one with planted defects (a gap, a duplicate,
+a stale value), and a test per defect that the rule meant for it catches it.
+
+For Oracle session settings (schema, date format), add `session_sql=[...]` where `Warehouse.engine` calls
+`sql.connect`. One engine serves every query of a `Warehouse`; close it with `with Warehouse() as w:`.
+
+The reader builds the protocol's two masks from the warehouse's own facts, never from a missing price: `listed`
+from the instrument master's first and last dates, `closed` from the holiday calendar. A close missing on a
+listed, open session stays missing, and the backtest refuses it, naming the session and instrument.
+
+## 2. Write a strategy
+
+Copy the example family closest to yours (`trend/` reads prices; `carry/` reads a warehouse series through a
+builder). A rule is a function of the `History` at one bar that returns one weight per instrument:
+
+```python
+def my_rule(history: History, *, lookback: int) -> np.ndarray:
+    # history.returns, .prices, .extra, .listed, .closed, and .drifted, cut at this bar
+    ...
+```
+
+Rules that hold:
+
+- **Any width.** The contract runs the rule on generated data with its own instrument count.
+- **Declare the warm-up exactly.** `warmup` must be the first bar with a nonzero weight; the contract says which
+  bar it found if not.
+- **Inputs through the store.** A series (carry, positioning, a class map) is a `series=` of the store, turned into
+  panels by the strategy's builder (`BUILDERS`), and read as `history.extra[...]`. Never read a file or the
+  warehouse in a rule or a builder: the contract could not check it for look-ahead.
+- **Parameters are identity.** Another parameter set is another version in the store. A backtest refuses settings
+  the store does not hold.
+
+Register it in `{{ hub_prefix }}/strategies/store.py` (`STRATEGIES`, and `BUILDERS` if it has one), then:
+
+```bash
+uv run {{ hub_prefix }} contract my.strategy       # look-ahead, determinism, limits, warm-up; levels 1 and 2
+uv run {{ hub_prefix }} backtest my.strategy
+```
+
+Add its known answers (small cases worked by hand) to `tests/test_strategies.py`: the contract checks mechanics,
+never economics.
+
+## 3. Debug a decision
+
+```bash
+uv run {{ hub_prefix }} debug my.strategy 2024-03-15          # the inputs, the decision, the book, as a table
+uv run {{ hub_prefix }} debug my.strategy 2024-03-15 --pdb    # stop in the debugger just before the rule runs
+```
+
+With `--pdb`, step in (`s`) to enter your rule with the real `History` of that session; `p history.returns[-5:]`,
+`p history.extra.keys()`, `n` to step, `c` to continue. In code, `{{ hub_prefix }}.sim.debug.explain(...)` returns the same
+table, and `{{ hub_prefix }}.sim.run.backtest(...)` the run, for a notebook.
+
+## 4. Prove parity with the legacy system
+
+Export each legacy book's `weights.csv` and `nav.csv` into `reference/<strategy>/` (see `reference/README.md`).
+`tests/test_parity.py` makes one test per folder and compares with `quant_toolbox.quality.assert_parity`; a
+failure names the first stage, session, and instrument that differ, and any lag, scale, or sign that fits.
+
+When they differ, settle the rule first in `docs/contract.md` (the timing and accounting contract, with QAOS's
+worked bars in `tests/test_contract_bars.py`), then fix the hub or record the difference.
+
+## 5. Portfolios
+
+A portfolio is `config/portfolios/<name>.toml` (see `example.toml`); `{{ hub_prefix }}/sim/portfolio.py` fills each leaf from the
+warehouse and runs `quant_strategies.run_portfolio`. Each node keeps its NAV and P&L by source apart.
+
+## 6. Upgrade Quant-Agent-OS
+
+```bash
+qaos hub qualify v1.3.2      # the new release, installed and generated in a clean home, checked untouched
+qaos hub upgrade v1.3.2      # move the hub's one pin, relock, and run every check
+```
+
+Read the release's "For firms" section, delete each `# firm code:` workaround it closes, and rerun parity.

@@ -1,0 +1,120 @@
+"""A demo warehouse: a SQLite file with the tables `config/warehouse.toml` reads, on fictional data.
+
+`{{ hub_prefix }} demo` writes it to `data/demo-warehouse.db`, so the hub runs end to end before the
+firm's warehouse is connected, and the tests use it in a temporary folder. It has what a real
+warehouse makes a hub handle: instruments in four classes, holidays by market (here each class is
+a market, and days every market is shut have no row at all), one instrument listed late, one
+delisted, a carry per instrument, and a cash rate. Every number is generated from ``seed``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+
+INSTRUMENTS: tuple[tuple[str, str, str], ...] = (
+    ("ES", "equity", "USD"),
+    ("NQ", "equity", "USD"),
+    ("FESX", "equity", "EUR"),
+    ("NKD", "equity", "JPY"),
+    ("TY", "rates", "USD"),
+    ("RX", "rates", "EUR"),
+    ("JB", "rates", "JPY"),
+    ("CL", "commodity", "USD"),
+    ("GC", "commodity", "USD"),
+    ("HG", "commodity", "USD"),
+    ("ZC", "commodity", "USD"),
+    ("6E", "fx", "USD"),
+    ("6J", "fx", "USD"),
+)
+LATE = "NQ"  # listed after the start
+DELISTED = "HG"  # delisted before the end
+START = dt.date(2018, 1, 2)  # a session every market trades: the first close
+SESSIONS = 2200
+SCHEMA = """
+CREATE TABLE instruments (asset TEXT PRIMARY KEY, asset_class TEXT, currency TEXT, market TEXT,
+                          first_date TEXT, last_date TEXT);
+CREATE TABLE closes (trade_date TEXT, asset TEXT, close REAL, PRIMARY KEY (trade_date, asset));
+CREATE TABLE holidays (holiday_date TEXT, market TEXT, PRIMARY KEY (holiday_date, market));
+CREATE TABLE carry (trade_date TEXT, asset TEXT, carry REAL, PRIMARY KEY (trade_date, asset));
+CREATE TABLE cash_rate (trade_date TEXT PRIMARY KEY, rate REAL);
+"""
+
+
+def _weekdays(start: dt.date, count: int) -> list[dt.date]:
+    days: list[dt.date] = []
+    day = start
+    while len(days) < count:
+        if day.weekday() < 5:
+            days.append(day)
+        day += dt.timedelta(days=1)
+    return days
+
+
+def build_demo_warehouse(path: Path, *, seed: int = 20261226) -> Path:
+    """Write the demo warehouse to ``path`` (replacing it) and return the path."""
+    rng = np.random.default_rng(seed)
+    days = _weekdays(START, SESSIONS)
+    assets = [asset for asset, _, _ in INSTRUMENTS]
+    classes = sorted({asset_class for _, asset_class, _ in INSTRUMENTS})
+    # Every market shut on 25 December and 1 January; each class shut on a few days of its own.
+    everywhere = {day for day in days if (day.month, day.day) in ((12, 25), (1, 1))}
+    by_class = {
+        asset_class: {days[int(i)] for i in rng.choice(len(days), size=40, replace=False)}
+        - everywhere
+        for asset_class in classes
+    }
+    # Returns with slow trends (so a trend rule has something to find) and a carry that leads them.
+    drift = np.zeros((len(days), len(assets)))
+    level = rng.normal(0.0, 0.0004, len(assets))
+    for row in range(len(days)):
+        level = 0.995 * level + rng.normal(0.0, 0.00004, len(assets))
+        drift[row] = level
+    vol = np.array([0.012 if c in ("equity", "commodity") else 0.005 for _, c, _ in INSTRUMENTS])
+    noise = rng.standard_t(5, (len(days), len(assets))) * vol / np.sqrt(5.0 / 3.0)
+    returns = drift + noise
+    carry = 252.0 * drift + rng.normal(0.0, 0.02, drift.shape)
+    closes = 100.0 * np.cumprod(1.0 + returns, axis=0)
+    first = {asset: days[0] for asset in assets} | {LATE: days[300]}
+    last = {asset: days[-1] for asset in assets} | {DELISTED: days[1500]}
+    rate = 0.02 + 0.025 * np.clip(np.linspace(-0.5, 1.5, len(days)), 0.0, 1.0)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    with sqlite3.connect(path) as connection:
+        connection.executescript(SCHEMA)
+        connection.executemany(
+            "INSERT INTO instruments VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (asset, c, currency, c, first[asset].isoformat(), last[asset].isoformat())
+                for asset, c, currency in INSTRUMENTS  # the demo's markets are its classes
+            ],
+        )
+        rows = []
+        carry_rows = []
+        for row, day in enumerate(days):
+            if day in everywhere:
+                continue
+            for column, (asset, asset_class, _) in enumerate(INSTRUMENTS):
+                if not first[asset] <= day <= last[asset]:
+                    continue
+                carry_rows.append((day.isoformat(), asset, float(carry[row, column])))
+                if day not in by_class[asset_class]:
+                    rows.append((day.isoformat(), asset, round(float(closes[row, column]), 6)))
+        connection.executemany("INSERT INTO closes VALUES (?, ?, ?)", rows)
+        connection.executemany("INSERT INTO carry VALUES (?, ?, ?)", carry_rows)
+        connection.executemany(
+            "INSERT INTO holidays VALUES (?, ?)",
+            sorted(
+                {(day.isoformat(), c) for day in everywhere for c in classes}
+                | {(day.isoformat(), c) for c, shut in by_class.items() for day in shut}
+            ),
+        )
+        connection.executemany(
+            "INSERT INTO cash_rate VALUES (?, ?)",
+            [(day.isoformat(), float(r)) for day, r in zip(days, rate, strict=True)],
+        )
+    return path

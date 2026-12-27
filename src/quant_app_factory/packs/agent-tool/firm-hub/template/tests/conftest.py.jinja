@@ -1,0 +1,42 @@
+"""The tests' warehouse: a test snapshot of the firm's, or else the demo, built for the run.
+
+Set {{ hub_prefix | upper }}_TEST_WAREHOUSE_URL to a test copy of the warehouse (a SQLite
+extract, or a test schema) and the tests read it with `config/warehouse.toml`, the firm's own SQL.
+Unset, they build the demo warehouse and read it with `config/warehouse-demo.toml`; tests about
+the demo's own instruments run only then (`DEMO`).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+
+import pytest
+
+from {{ hub_prefix }}.core import warehouse
+from {{ hub_prefix }}.core.demo import build_demo_warehouse
+
+TEST_URL_VARIABLE = "{{ hub_prefix | upper }}_TEST_WAREHOUSE_URL"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def warehouse_test_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    """Point every test at the test warehouse, whatever the machine's environment says."""
+    saved = {name: os.environ.get(name) for name in (warehouse.URL_VARIABLE,)}
+    demo_file = warehouse.DEMO_FILE
+    firm = os.environ.get(TEST_URL_VARIABLE, "").strip()
+    if firm:
+        url = firm
+        os.environ[warehouse.URL_VARIABLE] = url
+    else:
+        warehouse.DEMO_FILE = build_demo_warehouse(tmp_path_factory.mktemp("demo") / "demo.db")
+        url = warehouse.demo_url()
+        os.environ.pop(warehouse.URL_VARIABLE, None)
+    warehouse._market.cache_clear()
+    yield url
+    warehouse.DEMO_FILE = demo_file
+    for name, value in saved.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value

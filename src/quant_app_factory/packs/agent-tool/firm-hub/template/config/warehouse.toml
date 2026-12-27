@@ -1,0 +1,66 @@
+# The warehouse's datasets, one [datasets.ID] table each: the SQL that reads it and its shape.
+# `core/warehouse.py` reads them with Quant Toolbox (`quant_toolbox.data.sql`). Change the SQL to the
+# firm's own tables; keep the ids and the columns each query returns, and the rest of the hub follows.
+#
+# - Order every query (ORDER BY), so a refused duplicate names rows you can find.
+# - Bind run dates as dates (:start, :end), never as text.
+# - `dates` names the columns read as dates, on any database (Oracle, PostgreSQL, SQL Server, SQLite).
+# - Oracle: `NUMBER(18,8)` rounds closes to 8 decimals; store BINARY_DOUBLE or compare at a tolerance.
+
+# One close per instrument and session; no row on a day its market is shut, none after it delists.
+[datasets.closes]
+description = "Daily closes, one row per instrument and session"
+shape = "long"
+sql = """
+SELECT trade_date AS date, asset, close
+FROM closes
+WHERE trade_date BETWEEN :start AND :end
+ORDER BY trade_date, asset
+"""
+dates = ["date"]
+params = { start = 1900-01-01, end = 2999-12-31 }
+
+# The instrument master: what each instrument is, the market whose calendar it trades on, and the
+# dates it exists (listed).
+[datasets.instruments]
+description = "Instrument master: class, currency, market, first and last listed date"
+shape = "table"
+sql = """
+SELECT asset, asset_class, currency, market, first_date, last_date
+FROM instruments
+ORDER BY asset
+"""
+dates = ["first_date", "last_date"]
+
+# Market holidays: on these dates an instrument of that market exists but does not trade (closed).
+[datasets.holidays]
+description = "Market holidays, one row per market and date"
+shape = "table"
+sql = """
+SELECT holiday_date AS date, market
+FROM holidays
+ORDER BY holiday_date, market
+"""
+dates = ["date"]
+
+# The annualised carry of each instrument, known at that close: a store series for the carry family.
+[datasets.carry]
+description = "Annualised carry per instrument, known at the close"
+shape = "long"
+sql = """
+SELECT trade_date AS date, asset, carry
+FROM carry
+ORDER BY trade_date, asset
+"""
+dates = ["date"]
+
+# The cash rate the unfunded balance earns, annualised.
+[datasets.cash_rate]
+description = "Annualised cash rate"
+shape = "wide"
+sql = """
+SELECT trade_date AS date, rate
+FROM cash_rate
+ORDER BY trade_date
+"""
+dates = ["date"]
