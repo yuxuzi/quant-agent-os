@@ -45,6 +45,16 @@ one sleeve, not the whole book.
 | BA-138 | The server image installed the hub without its `config/` | the Dockerfile copies `config/` and sets `BW_HOME` |
 | BA-139 | The template's AGENTS.md named modules of an old layout, and `config/portfolios/README.md` showed a raw `{{ hub_prefix }}` | rewritten; the README is rendered |
 
+## Breadth, on the release candidate
+
+On the candidate commit `b44187d`, beside this round:
+
+- the census of 125 mock funds over 20 seeds (20261225 to 20261244): 17,204 verdicts, 14,836 exact and 2,368
+  classified by `expected.toml` as expected differences or known limitations, none unclassified;
+- Brackwater's in-repo parity checks over the same 20 seeds: 442 passed;
+- `qaos hub qualify` against the pushed commit in a clean home: the hub and its joined data project passed 9 of 9
+  checks untouched in 178 seconds, with every pin naming the candidate.
+
 ## Still open
 
 - **A holiday's FX move.** The legacy model carries a local close over its market's holiday and converts it at that
