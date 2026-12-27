@@ -34,7 +34,8 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
 URL_VARIABLE = "{{ hub_prefix | upper }}_WAREHOUSE_URL"
-HUB = Path(os.environ.get("{{ hub_prefix | upper }}_HOME") or Path(__file__).resolve().parents[2])  # an image sets it
+# The hub's root; an image that installs the hub sets {{ hub_prefix | upper }}_HOME to where config/ is.
+HUB = Path(os.environ.get("{{ hub_prefix | upper }}_HOME") or Path(__file__).resolve().parents[2])
 DATASETS_FILE = HUB / "config" / "warehouse.toml"
 DEMO_FILE = HUB / "data" / "demo-warehouse.db"
 PERIODS_PER_YEAR = 252

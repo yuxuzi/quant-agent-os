@@ -10,7 +10,13 @@ import numpy as np
 import pytest
 
 from {{ hub_prefix }}.core.demo import DELISTED, LATE
-from {{ hub_prefix }}.core.warehouse import URL_VARIABLE, Warehouse, WarehouseError, load_market, warehouse_url
+from {{ hub_prefix }}.core.warehouse import (
+    URL_VARIABLE,
+    Warehouse,
+    WarehouseError,
+    load_market,
+    warehouse_url,
+)
 from {{ hub_prefix }}.sim.run import walk
 
 
