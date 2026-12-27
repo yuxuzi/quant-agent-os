@@ -285,3 +285,25 @@ def test_a_portfolio_leaf_gets_the_stores_builder_panels_and_series() -> None:
 
     final = np.prod(1 + walked.backtest.net)
     np.testing.assert_allclose(run.accounts["c"].valuation.nav[-1], final)
+
+
+def test_the_drifted_book_holds_nothing_of_an_instrument_once_it_is_not_listed() -> None:
+    seen: dict[int, FloatArray] = {}
+
+    def recorder(history: History) -> FloatArray:
+        seen[len(history.returns) - 1] = history.drifted.copy()
+        return np.array([0.5, 0.5]) if len(history.returns) == 1 else None  # type: ignore[return-value]
+
+    strategy = Strategy(
+        name="hold", version="1.0.0", rule=recorder, params={},
+        limits=Limits(), convention="buy once and hold", warmup=0,
+    )  # fmt: skip
+    returns = np.full((10, 2), 0.01)
+    listed = np.ones((10, 2), dtype=bool)
+    listed[6:, 1] = False
+    returns[6:, 1] = np.nan
+
+    walk_forward(strategy, returns, listed=listed, delisting_return=0.0)
+
+    assert seen[5][1] > 0.0
+    assert all(seen[bar][1] == 0.0 for bar in range(6, 10))

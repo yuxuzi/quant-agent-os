@@ -725,6 +725,8 @@ def walk_forward(
         holding = 0.0 if holding_per_bar is None else float(np.abs(book) @ holding_per_bar)
         growth = 1.0 + gross - cost - holding
         drifted = book * (1.0 + ahead) / growth if growth > 0.0 else np.zeros(columns)
+        if explicit:  # an instrument not listed at bar t is gone: nothing of it is held after t
+            drifted = np.where(listed_cells[t], drifted, 0.0)
         if t >= strategy.warmup and flags[t]:
             history = History(
                 returns=frozen[: t + 1],
