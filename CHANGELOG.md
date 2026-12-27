@@ -6,6 +6,39 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### For firms
+
+1.3.2 closes two of the three limits the 1.3.1 adoption tutorial listed, and makes a portfolio leaf run exactly as its
+strategy's walk runs alone. Before you upgrade from 1.3.1:
+
+- **Result change: a declared delisting on the run's last bar is written off.** With `walk_forward(listed=)`, an
+  instrument listed once and not listed on the last bar is written off at `delisting_return` on that bar, even when its
+  price stops only there (BA-140). Before, it earned 0 and was not forced out, so a run ending on a delisting day
+  understated the loss. Without `listed`, a price missing only on the last bar is still a late report. In a hub from
+  1.3.1, `tests/test_contract_bars.py`'s tripwire `test_delisting_on_the_last_bar_is_not_written_off` now fails, as it
+  was written to: replace it with the template's `test_delisting_on_the_last_bar_is_written_off`.
+- **Portfolio leaves take a `closed` mask per bar and instrument** (BA-141), as `walk_forward` does; the leaf is closed
+  to its parent only on a bar every instrument is. Before, it was refused. Instruments on different calendars no
+  longer need their own leaves.
+- **`PortfolioLeaf.delisting_return`, and NaN returns where a leaf's instrument is not listed** (BA-142): a leaf with
+  `listed` may leave an unlisted bar's return NaN, as `walk_forward` takes it, and a position held into the delisting
+  earns `delisting_return` once (default -30%) and is written off at no cost. A leaf's NAV now equals `Store.walk`'s
+  with the same inputs (measured: 0.0). Before, an unlisted return had to be 0, and the leaf paid a trading cost to
+  leave a delisted instrument that its walk wrote off.
+- **Firm-hub template** (agent-tool): `config/warehouse.toml` takes `[connection] session_sql`, run on every new
+  connection, so connecting Oracle (schema, date format) edits only the config (BA-143); an unknown `[connection]`
+  key is refused. `sim/portfolio.py` gives each leaf the walk's masks, NaN returns, and `delisting_return = 0.0`, and a
+  test checks each example leaf against its walk.
+- **Still open:** a closed bar's return must be 0, so a non-USD instrument's FX move on its own market's holiday cannot
+  be declared closed; carried closes without holidays remain the way (1.3.1 tutorial, step 2). Changing the zero rule
+  of decision 0046 waits for 1.4.
+
+### Changed
+
+- `walk_forward(listed=)` writes off a declared delisting on the last bar (BA-140).
+- `PortfolioLeaf.closed` takes one flag per bar or one per bar and asset; `PortfolioLeaf.delisting_return` is new, and
+  an unlisted bar's return may be NaN (BA-141, BA-142).
+
 ## [1.3.1] - 2026-12-27
 
 ### For firms

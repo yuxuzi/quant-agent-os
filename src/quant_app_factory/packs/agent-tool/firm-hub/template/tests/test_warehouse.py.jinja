@@ -41,6 +41,22 @@ def test_one_engine_serves_every_query_until_closed() -> None:
     assert warehouse._engine is None
 
 
+def test_session_sql_from_the_datasets_file_runs_on_each_connection(tmp_path: Path) -> None:
+    datasets = tmp_path / "warehouse.toml"
+    text = DEMO_DATASETS_FILE.read_text(encoding="utf-8")
+    datasets.write_text('[connection]\nsession_sql = ["PRAGMA cache_size = -4321"]\n\n' + text)
+    with Warehouse(datasets_file=datasets) as warehouse, warehouse.engine.connect() as connection:
+        assert connection.exec_driver_sql("PRAGMA cache_size").scalar() == -4321
+
+
+def test_an_unknown_connection_key_is_refused(tmp_path: Path) -> None:
+    datasets = tmp_path / "warehouse.toml"
+    text = DEMO_DATASETS_FILE.read_text(encoding="utf-8")
+    datasets.write_text('[connection]\nschema = "MKT"\n\n' + text)
+    with pytest.raises(WarehouseError, match="only session_sql"):
+        Warehouse(datasets_file=datasets)
+
+
 def test_the_masks_agree_with_the_returns() -> None:
     market = load_market()
 

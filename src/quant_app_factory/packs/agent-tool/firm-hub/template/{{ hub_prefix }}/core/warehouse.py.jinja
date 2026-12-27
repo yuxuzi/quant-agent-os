@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import functools
 import os
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -91,6 +92,18 @@ class Market:
         return self.returns.loc[start:end]
 
 
+def _session_sql(path: Path) -> tuple[str, ...]:
+    """The ``[connection] session_sql`` statements of a datasets file; an unknown key is refused."""
+    with path.open("rb") as handle:
+        connection = tomllib.load(handle).get("connection", {})
+    if not isinstance(connection, dict) or set(connection) - {"session_sql"}:
+        raise WarehouseError(f"{path.name}: [connection] takes only session_sql, a list of SQL.")
+    statements = connection.get("session_sql", [])
+    if not isinstance(statements, list) or not all(isinstance(s, str) for s in statements):
+        raise WarehouseError(f"{path.name}: [connection] session_sql is a list of SQL strings.")
+    return tuple(statements)
+
+
 class Warehouse:
     """The warehouse's datasets, read by id, over one connection pool.
 
@@ -104,14 +117,14 @@ class Warehouse:
         if datasets_file is None:  # the demo database has the demo's tables, whatever the firm's
             datasets_file = DEMO_DATASETS_FILE if self.url == demo_url() else DATASETS_FILE
         self.datasets = sql.read_sql_datasets(datasets_file)
+        self.session_sql = _session_sql(datasets_file)
         self._engine: Engine | None = None
 
     @property
     def engine(self) -> Engine:
-        """The warehouse's engine, made once. For Oracle, add ``session_sql`` here, for example
-        ``["ALTER SESSION SET CURRENT_SCHEMA = MKT"]``."""
+        """The warehouse's engine, made once, running the file's ``[connection] session_sql``."""
         if self._engine is None:
-            self._engine = sql.connect(self.url)
+            self._engine = sql.connect(self.url, session_sql=self.session_sql)
         return self._engine
 
     def close(self) -> None:

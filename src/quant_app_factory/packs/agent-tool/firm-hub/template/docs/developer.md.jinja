@@ -34,8 +34,9 @@ unset, they run on the demo (`config/warehouse-demo.toml`, which you leave as it
 `{{ hub_prefix }} demo` keeps working). Keep one clean snapshot and one with planted defects (a gap, a duplicate,
 a stale value), and a test per defect that the rule meant for it catches it.
 
-For Oracle session settings (schema, date format), add `session_sql=[...]` where `Warehouse.engine` calls
-`sql.connect`. One engine serves every query of a `Warehouse`; close it with `with Warehouse() as w:`.
+For Oracle session settings (schema, date format), list them in `config/warehouse.toml` under `[connection]
+session_sql`; they run on every new connection. One engine serves every query of a `Warehouse`; close it with
+`with Warehouse() as w:`.
 
 The reader builds the protocol's two masks from the warehouse's own facts, never from a missing price: `listed`
 from the instrument master's first and last dates, `closed` from the holiday calendar. A close missing on a
