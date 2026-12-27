@@ -19,7 +19,7 @@ import numpy as np
 from quant_strategies._protocol import walk_forward
 from quant_strategies._store import Store
 from quant_toolbox._types import BoolArray, FloatArray
-from quant_toolbox.research import NodeAccount, account_leaf, account_parent
+from quant_toolbox.research import DELISTING_RETURN, NodeAccount, account_leaf, account_parent
 from quant_toolbox.research._backtest import zero_closed_returns
 
 __all__ = [
@@ -34,7 +34,7 @@ __all__ = [
 _LEAF_KEYS = {
     "strategy", "returns", "assets", "dates", "lag", "rebalance", "cost_bps", "extra", "series",
     "cash_return", "funded", "financing_spread", "holding_bps", "periods_per_year", "closed",
-    "listed", "local_returns", "fx_returns", "fixing",
+    "listed", "local_returns", "fx_returns", "fixing", "delisting_return",
 }  # fmt: skip
 _PARENT_KEYS = {"children", "rebalance_on", "cash_return", "financing_spread", "cost_bps"}
 
@@ -43,15 +43,19 @@ _PARENT_KEYS = {"children", "rebalance_on", "cash_return", "financing_spread", "
 class PortfolioLeaf:
     """One store strategy and the inputs `walk_forward` takes for it.
 
-    ``returns`` has one row per bar; ``rebalance`` and ``closed`` one flag per bar. ``cost_bps``
-    None means the strategy's own. ``lag`` is the bars between a decision and its trade.
+    ``returns`` has one row per bar; ``rebalance`` one flag per bar. ``closed`` is one flag per
+    bar or one per bar and asset, as `walk_forward` takes it; the leaf is closed to its parent on
+    a bar only when every asset is. ``cost_bps`` None means the strategy's own. ``lag`` is the
+    bars between a decision and its trade.
     ``dates`` are the leaf's own sessions (its market's), so a parent can take the union of its
     children's. ``local_returns`` and ``fx_returns`` (the shape of ``returns``, both or neither)
     are the firm's fixing: ``returns`` are USD, ``(1 + local) * (1 + fx) - 1``, and the account
     splits price from fx. ``fixing`` names the firm's fixing (such as "WMR 4pm London") and
     is required with ``fx_returns``. ``listed`` (bars by assets) tells the rule which instruments
     exist, as `walk_forward`'s does (`History.listed`), so it can stay flat in one that is not
-    listed; the account needs finite returns, so an unlisted bar's return is given as 0.
+    listed. With ``listed``, an unlisted bar's return may be NaN, as `walk_forward` takes it: a
+    position held into a delisting then earns ``delisting_return`` once and is written off at no
+    cost (default -30%; 0.0 for an expiring future), so the leaf runs as `Store.walk` runs it.
     A leaf that gives neither ``extra`` nor ``series`` gets the store's: its builder's panels and
     its series, as `Store.walk` does.
     """
@@ -76,6 +80,7 @@ class PortfolioLeaf:
     local_returns: Any = None
     fx_returns: Any = None
     fixing: str | None = None
+    delisting_return: Any = DELISTING_RETURN
 
 
 @dataclass(frozen=True, eq=False)
@@ -271,12 +276,6 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
 
 def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str, ...]]:
     strategy = store.find(leaf.strategy)
-    if leaf.closed is not None and np.ndim(leaf.closed) != 1:
-        raise ValueError(
-            f"leaf {leaf.name!r}: closed is one flag per bar (the leaf's whole market shut), got "
-            f"shape {np.shape(leaf.closed)}. A mask per bar and asset is walk_forward's; inside a "
-            "portfolio, split assets on different calendars into their own leaves."
-        )
     extra, series = leaf.extra, leaf.series
     if extra is None and series is None:  # the store's own inputs, as Store.walk gives them
         extra, series = store._inputs_for(strategy, leaf.returns, leaf.dates, leaf.assets)
@@ -298,6 +297,7 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str
         store=store,
         closed=leaf.closed,
         listed=leaf.listed,
+        delisting_return=leaf.delisting_return,
     )
     values = np.array(leaf.returns, dtype=np.float64)
     columns = values.shape[1]
@@ -305,7 +305,15 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str
     if leaf.closed is not None:
         flags = np.asarray(leaf.closed, dtype=bool)
         values = zero_closed_returns(values, flags, first_row=1)
-        shut = np.r_[False, flags]
+        # The leaf is closed to its parent only when every asset is, as walk_forward trades.
+        shut = np.r_[False, flags if flags.ndim == 1 else flags.all(axis=1)]
+    if leaf.listed is not None:  # an unlisted bar's NaN, as the backtest booked it
+        listed = np.asarray(leaf.listed, dtype=bool)
+        gone = ~listed & np.isnan(values)
+        exit_bar = gone & np.vstack([np.zeros((1, columns), dtype=bool), listed[:-1]])
+        rates = np.broadcast_to(np.asarray(leaf.delisting_return, dtype=np.float64), (columns,))
+        values[gone] = 0.0
+        values[exit_bar] = np.broadcast_to(rates, values.shape)[exit_bar]
     rows: FloatArray = np.vstack([np.zeros((1, columns)), values])
     local: FloatArray | None = None
     fixing: FloatArray | None = None

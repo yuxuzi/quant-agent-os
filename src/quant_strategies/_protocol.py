@@ -609,7 +609,9 @@ def walk_forward(
 
     ``delisting_return`` is the return booked on an asset's last priced bar when it is held into a
     delisting, one return or one per asset, passed to `research.run_backtest` (default
-    `DELISTING_RETURN`, -30%). Use 0.0 when the delisting price is already in the returns.
+    `DELISTING_RETURN`, -30%). Use 0.0 when the delisting price is already in the returns. With
+    ``listed``, an asset not listed on the last bar is written off even when its price stops only
+    on that bar; without it, a price missing only on the last bar is a late report.
     """
     if store is not None:
         store.check(strategy)
@@ -763,6 +765,9 @@ def walk_forward(
         periods_per_year=periods_per_year,
         closed=shut_rows if exec_closed else None,
         delisting_return=delisting_return,
+        # Declared gone (listed once, not on the last bar): a price that stops only on the last
+        # bar is then a delisting, not a late report.
+        delisted=None if listed is None else listed_cells.any(axis=0) & ~listed_cells[-1],
     )
     warnings: list[str] = []
     if not calls:

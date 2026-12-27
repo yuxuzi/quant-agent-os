@@ -112,16 +112,17 @@ def run_backtest(
     holding_bps: float | FloatArray | None = None,
     periods_per_year: int | None = None,
     closed: BoolArray | None = None,
+    delisted: BoolArray | None = None,
 ) -> BacktestResult:
     """Return per-bar gross and net returns, turnover, the weights held, and forced exits.
 
     ``cost_bps`` is charged per unit of one-way turnover (half the sum of absolute trades), on
     actual trades: one rate, or an array with one rate per asset. A fee per traded notional is
     twice this rate. A negative rate is a rebate, such as a maker rebate, and adds to the net
-    return. ``delisting_return`` is likewise one return or one per asset
-    (see `quant_toolbox.performance.bar_returns`). ``rebalance_on``, one flag per bar, marks the
-    closes that also rebalance; it replaces ``rebalance_every``, which must then stay 1. The first
-    close with a position always trades.
+    return. ``delisting_return`` is likewise one return or one per asset, and ``delisted`` one
+    flag per asset the firm declared delisted (see `quant_toolbox.performance.bar_returns`).
+    ``rebalance_on``, one flag per bar, marks the closes that also rebalance; it replaces
+    ``rebalance_every``, which must then stay 1. The first close with a position always trades.
 
     ``cash_return`` is the return the unfunded balance earns per bar: one rate, or one per bar
     (row 0 is unused). The unfunded balance is one minus the weight of the ``funded`` assets (one
@@ -186,7 +187,7 @@ def run_backtest(
     bars, assets = int(weights.shape[0]), int(weights.shape[-1])
     cash_rates, funded_mask = _cash_terms(cash_return, funded, financing_spread, bars, assets)
     holding_per_bar = _holding_terms(holding_bps, periods_per_year, assets)
-    asset_returns, exits = bar_returns(prices, delisting_return)
+    asset_returns, exits = bar_returns(prices, delisting_return, delisted=delisted)
     if shut is not None:
         asset_returns = zero_closed_returns(asset_returns, shut)
     priced = np.isfinite(prices)

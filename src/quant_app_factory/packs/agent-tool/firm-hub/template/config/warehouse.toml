@@ -7,6 +7,15 @@
 # - `dates` names the columns read as dates, on any database (Oracle, PostgreSQL, SQL Server, SQLite).
 # - Oracle: `NUMBER(18,8)` rounds closes to 8 decimals; store BINARY_DOUBLE or compare at a tolerance.
 
+# SQL run on every new connection, in order, before any query: the session state the database keeps
+# per connection. Oracle, for example:
+#   session_sql = [
+#       "ALTER SESSION SET CURRENT_SCHEMA = MKT",
+#       "ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD'",
+#   ]
+[connection]
+session_sql = []
+
 # One close per instrument and session; no row on a day its market is shut, none after it delists.
 [datasets.closes]
 description = "Daily closes, one row per instrument and session"

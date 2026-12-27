@@ -6,6 +6,14 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-27
+
+### Added
+
+- **`bar_returns(delisted=)` and `run_backtest(delisted=)`:** one flag per asset the firm declared delisted (an
+  instrument master's last date). A declared asset whose price stops only on the last bar is written off at
+  `delisting_return` on that bar; without the flag it is a late report, as before. Default None changes nothing.
+
 ## [1.3.1] - 2026-12-27
 
 No change to Quant Toolbox: its version follows the platform's release

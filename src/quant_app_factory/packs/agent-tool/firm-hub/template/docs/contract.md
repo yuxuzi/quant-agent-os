@@ -97,7 +97,7 @@ Bar 4: balance 1 − 1.000498 = −0.000498, so −0.000498 × 0.0001 = **−4.9
 
 | | |
 | --- | --- |
-| QAOS | declared with `walk_forward(closed=...)`, bars by assets; never inferred from a missing value. A closed bar's return is 0; a trade due there waits for the next open close. In a portfolio, `PortfolioLeaf.closed` is one flag per bar (the whole market). |
+| QAOS | declared with `walk_forward(closed=...)`, bars by assets; never inferred from a missing value. A closed bar's return is 0; a trade due there waits for the next open close. In a portfolio, `PortfolioLeaf.closed` is the same: one flag per bar, or one per bar and asset. |
 | Desk rule | (calendar source per market) |
 | Test | `test_closed_bar_delays_trade` |
 
@@ -108,16 +108,16 @@ so the book first earns over **bar 4**, not bar 3; turnover 0.5 is booked there.
 
 | | |
 | --- | --- |
-| QAOS | declared with `walk_forward(listed=...)`. The rule sees `history.listed` and must hold 0 from the bar after the last listed one (the contract checks it). A position in an asset whose price stops earns a delisting return of **−30% once** and is written off at no cost (`forced_exits`). `walk_forward` does not let the firm change the −30%. |
+| QAOS | declared with `walk_forward(listed=...)`. The rule sees `history.listed` and must hold 0 from the bar after the last listed one (the contract checks it). A position in an asset whose price stops earns a delisting return of **−30% once** and is written off at no cost (`forced_exits`); `walk_forward(delisting_return=)` sets another (0.0 for an expiring future, as `sim.run.walk` does). An asset `listed` declares gone is written off even when its price stops on the run's last bar. |
 | Desk rule | (the desk's delisting loss; if not −30%, record a QAOS finding) |
-| Test | `test_delisting_writes_off_at_minus_30`, `test_delisting_on_the_last_bar_is_not_written_off` |
+| Test | `test_delisting_writes_off_at_minus_30`, `test_delisting_on_the_last_bar_is_written_off` |
 
 **Worked bar** (B last listed at bar 3, the example extended by a bar 5 of +2% A). Over bar 4:
 0.597907 × 1% + 0.402591 × (−30%) = **−0.114798**; B is forced out.
 
-**Edge (measured 2026-12-26):** the write-off is read from the prices. If B's price stops only on the run's **last**
-bar, QAOS treats it as a gap: B earns 0 and is not forced out, even with `listed` declaring the delisting. A run that
-ends on a delisting day understates the loss. Record it as a QAOS finding if the books can end on one.
+**On the last bar** (the same, with the run ending at bar 4): the write-off is the same, −0.114798 over bar 4 with B
+forced out, because `listed` declares the delisting. Without `listed`, a price missing only on the last bar is a late
+report: it earns 0 and nothing exits.
 
 ## 8. Bands
 

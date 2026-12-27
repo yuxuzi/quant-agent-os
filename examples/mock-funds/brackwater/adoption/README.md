@@ -7,7 +7,8 @@ pushed), and rebuilt its legacy multi-asset model step by step against that mode
 change during the round. Each gap became a finding, worked around in the firm's code and counted. All 47
 findings are in [FINDINGS.md](FINDINGS.md), BA-01 to BA-60 (the numbering skips between phases). The second
 round (Oracle data and three more families, 1.2.0) is [round-2.md](round-2.md), and the third (deploying on
-the fund's own server with less work, 1.3.1) is [round-3.md](round-3.md).
+the fund's own server with less work, 1.3.1) is [round-3.md](round-3.md); the fourth (upgrading it to 1.3.2) is
+[round-4.md](round-4.md).
 
 ## What was built
 

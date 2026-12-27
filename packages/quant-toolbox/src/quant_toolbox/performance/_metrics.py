@@ -62,7 +62,10 @@ def simple_returns(prices: FloatArray) -> FloatArray:
 
 
 def bar_returns(
-    prices: FloatArray, delisting_return: float | FloatArray = 0.0
+    prices: FloatArray,
+    delisting_return: float | FloatArray = 0.0,
+    *,
+    delisted: BoolArray | None = None,
 ) -> tuple[FloatArray, BoolArray]:
     """Return ``(returns, exits)``, both bars by assets, with no NaN in ``returns``.
 
@@ -74,7 +77,9 @@ def bar_returns(
     loss). A price missing only on the last bar is a late report, not a delisting: that bar
     returns 0 and nothing exits, since no later bar can tell the two apart. ``delisting_return``
     is one return, or one per asset (column), such as 0 for a future that expires at its last
-    settlement and a deal's premium for a cash merger.
+    settlement and a deal's premium for a cash merger. ``delisted``, one flag per asset, marks the
+    assets the firm declared delisted (an instrument master's last date): a price of theirs that
+    stops only on the last bar is then a delisting too, written off on that bar.
     """
     values = np.asarray(prices, dtype=np.float64)
     exit_returns = _per_asset(delisting_return, values.shape[-1])
@@ -91,8 +96,16 @@ def bar_returns(
     priced &= known != 0.0  # after a total loss there is nothing left to gain or lose: 0
     returns[1:][priced] = values[1:][priced] / known[priced] - 1.0
     final = last_seen[-1]
-    delisted = (final >= 0) & (final < values.shape[0] - 2)  # a blank last bar is late, not gone
-    for asset in np.nonzero(delisted)[0]:
+    # A blank last bar is a late report, not a delisting, unless the asset is declared delisted.
+    delisted_now = (final >= 0) & (final < values.shape[0] - 2)
+    if delisted is not None:
+        declared = np.asarray(delisted, dtype=bool)
+        if declared.shape != (values.shape[-1],):
+            raise ValueError(
+                f"delisted needs one flag per asset ({values.shape[-1]}), got {declared.shape}."
+            )
+        delisted_now |= declared & (final >= 0) & (final < values.shape[0] - 1)
+    for asset in np.nonzero(delisted_now)[0]:
         returns[final[asset] + 1, asset] = exit_returns[asset]
         exits[final[asset] + 1, asset] = True
     return returns, exits

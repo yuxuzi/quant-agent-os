@@ -76,3 +76,42 @@ def test_hub_is_mounted_on_qaos() -> None:
     assert result.exit_code == 0
     for command in ("new", "add", "check", "upgrade", "qualify"):
         assert command in result.output
+
+
+@pytest.mark.parametrize(
+    ("rev", "link"),
+    [("v1.3.2", "releases/tag/v1.3.2"), ("865321ee0af7f7330d2e94be7990b53be0759016", "commit/")],
+)
+def test_upgrade_links_a_release_or_a_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rev: str, link: str
+) -> None:
+    hub = _hub(tmp_path)
+    monkeypatch.chdir(hub)
+    monkeypatch.setattr(hub_cli, "run_command", lambda *args, **kwargs: _Done())
+
+    result = CliRunner().invoke(hub_cli.app, ["upgrade", rev, "--no-checks"])
+
+    assert result.exit_code == 0, result.output
+    assert link in result.output.replace("\n", "")
+    assert hub_cli.hub_pin(hub) == f"git+https://github.com/yuxuzi/quant-agent-os@{rev}"
+
+
+def test_check_prints_a_line_per_check_as_it_finishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub = _hub(tmp_path)
+    monkeypatch.chdir(hub)
+    monkeypatch.setattr(hub_cli, "run_command", lambda *args, **kwargs: _Done())
+
+    result = CliRunner().invoke(hub_cli.app, ["check"])
+
+    assert result.exit_code == 0, result.output
+    for line in ("hub · uv sync ok (12 s)", "hub · mypy ok (12 s)", "hub · pytest -q ok (12 s)"):
+        assert line in result.output
+
+
+class _Done:
+    ok = True
+    stdout_tail = "done"
+    stderr_tail = ""
+    duration_ms = 12_000.0
