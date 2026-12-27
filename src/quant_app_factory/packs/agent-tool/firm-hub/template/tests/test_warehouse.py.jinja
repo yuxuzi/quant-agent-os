@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from {{ hub_prefix }}.core.demo import DELISTED, LATE
 from {{ hub_prefix }}.core.warehouse import (
+    DEMO_DATASETS_FILE,
     URL_VARIABLE,
     Warehouse,
     WarehouseError,
@@ -18,6 +20,9 @@ from {{ hub_prefix }}.core.warehouse import (
     warehouse_url,
 )
 from {{ hub_prefix }}.sim.run import walk
+
+DEMO = not os.environ.get("{{ hub_prefix | upper }}_TEST_WAREHOUSE_URL")  # the tests of the demo's own facts
+demo_only = pytest.mark.skipif(not DEMO, reason="about the demo warehouse's instruments")
 
 
 def test_every_declared_dataset_reads() -> None:
@@ -36,27 +41,34 @@ def test_one_engine_serves_every_query_until_closed() -> None:
     assert warehouse._engine is None
 
 
-def test_the_masks_come_from_the_master_and_the_calendar_not_from_missing_prices() -> None:
+def test_the_masks_agree_with_the_returns() -> None:
     market = load_market()
 
-    assert not market.listed[LATE].iloc[:100].any() and market.listed[LATE].iloc[-1]
-    assert market.listed[DELISTED].iloc[100] and not market.listed[DELISTED].iloc[-1]
     assert (market.returns.to_numpy()[market.closed.to_numpy()] == 0.0).all()  # a holiday: 0
     assert market.returns.where(~market.listed).isna().all().all()  # not listed: no return
     assert not (market.returns.isna() & market.listed & ~market.closed).any().any()  # no gaps
 
 
+@demo_only
+def test_the_demo_lists_one_instrument_late_and_delists_another() -> None:
+    market = load_market()
+
+    assert not market.listed[LATE].iloc[:100].any() and market.listed[LATE].iloc[-1]
+    assert market.listed[DELISTED].iloc[100] and not market.listed[DELISTED].iloc[-1]
+
+
+@demo_only
 def test_a_missing_close_is_refused_by_the_walk_naming_the_instrument(
-    demo_path: Path, tmp_path: Path
+    warehouse_test_url: str, tmp_path: Path
 ) -> None:
     broken = tmp_path / "broken.db"
-    shutil.copy(demo_path, broken)
+    shutil.copy(warehouse_test_url.removeprefix("sqlite:///"), broken)
     with sqlite3.connect(broken) as connection:
         connection.execute(
             "DELETE FROM closes WHERE asset = 'ES' AND trade_date = (SELECT MIN(trade_date) "
             "FROM closes WHERE asset = 'ES' AND trade_date > '2024-01-10')"
         )
-    market = Warehouse(f"sqlite:///{broken.as_posix()}").market()
+    market = Warehouse(f"sqlite:///{broken.as_posix()}", datasets_file=DEMO_DATASETS_FILE).market()
 
     with pytest.raises(ValueError, match="'ES'.*missing"):
         walk("trend.example", market)
@@ -78,5 +90,5 @@ def test_no_url_and_no_demo_is_refused_naming_both(monkeypatch: pytest.MonkeyPat
 
 def test_cash_is_a_rate_per_bar() -> None:
     cash = load_market().cash
-    assert 0.0 < cash.max() < 0.05 / 252 * 1.01
+    assert 0.0 < cash.max() < 0.25 / 252  # an annual rate under 25%, per bar
     assert np.isfinite(cash).all()

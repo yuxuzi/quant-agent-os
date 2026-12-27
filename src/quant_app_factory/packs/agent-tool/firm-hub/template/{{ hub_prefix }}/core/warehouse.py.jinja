@@ -1,17 +1,19 @@
 """The hub's one reader of the warehouse: SQL datasets declared in `config/warehouse.toml`.
 
 Every query goes through Quant Toolbox (`quant_toolbox.data.sql`), so the same code reads Oracle,
-PostgreSQL, SQL Server, Snowflake, or the SQLite file the tests and the demo use. The URL comes from
-`{{ hub_prefix | upper }}_WAREHOUSE_URL`; without it, the demo warehouse that
-`{{ hub_prefix }} demo` writes (`data/demo-warehouse.db`) is read, and nothing else. The driver is the
-firm's own install.
+PostgreSQL, SQL Server, Snowflake, or the SQLite file the tests and the demo use. The URL comes
+from `{{ hub_prefix | upper }}_WAREHOUSE_URL`; without it, the demo warehouse
+that `{{ hub_prefix }} demo` writes (`data/demo-warehouse.db`) is read, and nothing
+else. The demo database is read with `config/warehouse-demo.toml`, so it keeps working once
+`config/warehouse.toml` reads the firm's tables. The driver is the firm's own install.
 
 `Warehouse.market()` is what a walk needs, on one calendar: the returns, and the two masks the
 protocol takes, built from the instrument master and the holiday calendar, never inferred from a
 missing price:
 
 - ``listed`` says an instrument exists at a bar (from the day after its first close to its last);
-- ``closed`` says it exists but its market is shut (a holiday), so its return is zero that bar.
+- ``closed`` says it exists but its market is shut (a holiday of the market the master names), so
+  its return is zero that bar.
 
 A close missing on a bar that is listed and open stays a missing return, and the walk refuses it,
 naming the bar and the instrument: fix the data rather than fill it.
@@ -37,12 +39,18 @@ URL_VARIABLE = "{{ hub_prefix | upper }}_WAREHOUSE_URL"
 # The hub's root; an image that installs the hub sets {{ hub_prefix | upper }}_HOME to where config/ is.
 HUB = Path(os.environ.get("{{ hub_prefix | upper }}_HOME") or Path(__file__).resolve().parents[2])
 DATASETS_FILE = HUB / "config" / "warehouse.toml"
+DEMO_DATASETS_FILE = HUB / "config" / "warehouse-demo.toml"
 DEMO_FILE = HUB / "data" / "demo-warehouse.db"
 PERIODS_PER_YEAR = 252
 
 
 class WarehouseError(ValueError):
     """Raised when the warehouse is not configured, or a dataset cannot be read."""
+
+
+def demo_url() -> str:
+    """The URL of the demo warehouse file."""
+    return f"sqlite:///{DEMO_FILE.as_posix()}"
 
 
 def warehouse_url(url: str | None = None) -> str:
@@ -53,7 +61,7 @@ def warehouse_url(url: str | None = None) -> str:
     if configured:
         return configured
     if DEMO_FILE.is_file():
-        return f"sqlite:///{DEMO_FILE.as_posix()}"
+        return demo_url()
     raise WarehouseError(
         f"Set {URL_VARIABLE} to the warehouse URL (see .env.example), or run "
         "`{{ hub_prefix }} demo` to build the demo warehouse. The URL is read from the environment "
@@ -91,8 +99,10 @@ class Warehouse:
     ``with Warehouse() as warehouse:`` block closes it at the end.
     """
 
-    def __init__(self, url: str | None = None, *, datasets_file: Path = DATASETS_FILE) -> None:
+    def __init__(self, url: str | None = None, *, datasets_file: Path | None = None) -> None:
         self.url = warehouse_url(url)
+        if datasets_file is None:  # the demo database has the demo's tables, whatever the firm's
+            datasets_file = DEMO_DATASETS_FILE if self.url == demo_url() else DATASETS_FILE
         self.datasets = sql.read_sql_datasets(datasets_file)
         self._engine: Engine | None = None
 
@@ -134,11 +144,18 @@ class Warehouse:
             return frame
         return frame.set_index(frame.columns[0]).astype(float)
 
-    def market(self) -> Market:
-        """The returns, masks, cash, and series over the warehouse's whole history."""
-        closes = self.table("closes")
+    def market(
+        self, closes_id: str = "closes", *, holidays: bool = True, **params: object
+    ) -> Market:
+        """The returns, masks, cash, and series over the warehouse's whole history.
+
+        ``closes_id`` names the closes dataset and ``params`` its binds (a fixing, say), so one
+        warehouse can give markets on several conventions. ``holidays=False`` declares no market
+        shut, for closes that already carry a price over a holiday, as some legacy models do.
+        """
+        closes = self.table(closes_id, **params)
         instruments = self.table("instruments").set_index("asset")
-        holidays = self.table("holidays")
+        holidays_ = self.table("holidays") if holidays else pd.DataFrame(columns=["date", "market"])
         dates = pd.Index(closes.index.astype(str), name="date")
         assets = [str(asset) for asset in closes.columns]
         missing = sorted(set(assets) - set(instruments.index))
@@ -148,11 +165,11 @@ class Warehouse:
         first = instruments.loc[assets, "first_date"].astype(str).to_numpy()[None, :]
         last = instruments.loc[assets, "last_date"].astype(str).to_numpy()[None, :]
         listed = pd.DataFrame((day > first) & (day <= last), index=dates, columns=assets)
-        shut = set(zip(holidays["date"].astype(str), holidays["asset_class"], strict=True))
-        classes = instruments.loc[assets, "asset_class"].to_numpy()
+        shut = set(zip(holidays_["date"].astype(str), holidays_["market"], strict=True))
+        markets = instruments.loc[assets, "market"].to_numpy()
         closed = (
             pd.DataFrame(
-                [[(str(d), c) in shut for c in classes] for d in dates], index=dates, columns=assets
+                [[(str(d), m) in shut for m in markets] for d in dates], index=dates, columns=assets
             )
             & listed
         )

@@ -57,7 +57,7 @@ def data(args: argparse.Namespace) -> None:
     market = load_market(args.warehouse)
     returns, listed, closed = market.returns, market.listed, market.closed
     gaps = returns.isna() & listed & ~closed
-    table = market.instruments.loc[list(returns.columns), ["asset_class", "currency"]].copy()
+    table = market.instruments.loc[list(returns.columns), ["asset_class", "market"]].copy()
     table["first"] = [str(listed.index[listed[c]].min()) for c in returns.columns]
     table["last"] = [str(listed.index[listed[c]].max()) for c in returns.columns]
     table["holidays"] = closed.sum().to_numpy()

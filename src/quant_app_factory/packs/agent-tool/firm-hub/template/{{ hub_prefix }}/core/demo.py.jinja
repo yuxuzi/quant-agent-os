@@ -2,9 +2,9 @@
 
 `{{ hub_prefix }} demo` writes it to `data/demo-warehouse.db`, so the hub runs end to end before the
 firm's warehouse is connected, and the tests use it in a temporary folder. It has what a real
-warehouse makes a hub handle: instruments in four classes, market holidays by class (and days every
-market is shut, which have no row at all), one instrument listed late, one delisted, a carry per
-instrument, and a cash rate. Every number is generated from ``seed``.
+warehouse makes a hub handle: instruments in four classes, holidays by market (here each class is
+a market, and days every market is shut have no row at all), one instrument listed late, one
+delisted, a carry per instrument, and a cash rate. Every number is generated from ``seed``.
 """
 
 from __future__ import annotations
@@ -35,11 +35,10 @@ DELISTED = "HG"  # delisted before the end
 START = dt.date(2018, 1, 2)  # a session every market trades: the first close
 SESSIONS = 2200
 SCHEMA = """
-CREATE TABLE instruments (asset TEXT PRIMARY KEY, asset_class TEXT, currency TEXT,
+CREATE TABLE instruments (asset TEXT PRIMARY KEY, asset_class TEXT, currency TEXT, market TEXT,
                           first_date TEXT, last_date TEXT);
 CREATE TABLE closes (trade_date TEXT, asset TEXT, close REAL, PRIMARY KEY (trade_date, asset));
-CREATE TABLE holidays (holiday_date TEXT, asset_class TEXT,
-                       PRIMARY KEY (holiday_date, asset_class));
+CREATE TABLE holidays (holiday_date TEXT, market TEXT, PRIMARY KEY (holiday_date, market));
 CREATE TABLE carry (trade_date TEXT, asset TEXT, carry REAL, PRIMARY KEY (trade_date, asset));
 CREATE TABLE cash_rate (trade_date TEXT PRIMARY KEY, rate REAL);
 """
@@ -88,10 +87,10 @@ def build_demo_warehouse(path: Path, *, seed: int = 20261226) -> Path:
     with sqlite3.connect(path) as connection:
         connection.executescript(SCHEMA)
         connection.executemany(
-            "INSERT INTO instruments VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO instruments VALUES (?, ?, ?, ?, ?, ?)",
             [
-                (asset, asset_class, currency, first[asset].isoformat(), last[asset].isoformat())
-                for asset, asset_class, currency in INSTRUMENTS
+                (asset, c, currency, c, first[asset].isoformat(), last[asset].isoformat())
+                for asset, c, currency in INSTRUMENTS  # the demo's markets are its classes
             ],
         )
         rows = []

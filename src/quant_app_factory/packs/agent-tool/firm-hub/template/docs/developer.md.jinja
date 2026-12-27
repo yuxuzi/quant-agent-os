@@ -17,14 +17,22 @@ Before every push: `uv run ruff check . && uv run ruff format --check . && uv ru
 ## 1. Connect the warehouse
 
 Point `config/warehouse.toml` at the firm's tables. Keep each dataset's id and the columns its query returns
-(`closes`: date, asset, close; `instruments`: asset, asset_class, currency, first_date, last_date; `holidays`:
-date, asset_class; `carry`; `cash_rate`), and change the SQL. Then set the URL and look:
+(`closes`: date, asset, close; `instruments`: asset, asset_class, currency, market, first_date, last_date;
+`holidays`: date, market; `carry`: date, asset, carry; `cash_rate`: date, rate), and change the SQL. A query
+can do the firm's own conversions (closes in USD at a fixing, a carry from the futures curve), so most of
+the mapping is SQL, not Python. Then set the URL and look:
 
 ```bash
 export {{ hub_prefix | upper }}_WAREHOUSE_URL='oracle+oracledb://user@host:1521/?service_name=WH'   # or postgresql+psycopg://...
 uv add oracledb                                                                # the firm's driver
 uv run {{ hub_prefix }} data
 ```
+
+Then give the tests a warehouse of the firm's shape: a test snapshot (a SQLite extract of a few years, or a test
+schema), with its URL in `{{ hub_prefix | upper }}_TEST_WAREHOUSE_URL`. The tests then read it with your SQL;
+unset, they run on the demo (`config/warehouse-demo.toml`, which you leave as it is, so
+`{{ hub_prefix }} demo` keeps working). Keep one clean snapshot and one with planted defects (a gap, a duplicate,
+a stale value), and a test per defect that the rule meant for it catches it.
 
 For Oracle session settings (schema, date format), add `session_sql=[...]` where `Warehouse.engine` calls
 `sql.connect`. One engine serves every query of a `Warehouse`; close it with `with Warehouse() as w:`.

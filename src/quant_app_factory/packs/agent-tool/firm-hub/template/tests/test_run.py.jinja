@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from {{ hub_prefix }}.core.warehouse import load_market
 from {{ hub_prefix }}.sim import portfolio
 from {{ hub_prefix }}.sim.cli import main
 from {{ hub_prefix }}.sim.debug import explain
@@ -21,19 +22,26 @@ def test_every_strategy_of_the_store_backtests() -> None:
     for name, run in runs.items():
         summary = run.summary()
         assert summary["strategy"] == name and summary["spec_hash"]
-        assert np.isfinite(summary["sharpe_ratio"]), name
+        assert np.isfinite(summary["annualized_return"]), name
+
+
+def _date(fraction: float) -> str:
+    """The session ``fraction`` of the way through the warehouse's history."""
+    dates = load_market().returns.index
+    return str(dates[int(fraction * (len(dates) - 1))])
 
 
 def test_a_window_reports_only_its_dates_and_saves_its_files(tmp_path: Path) -> None:
-    run = backtest("trend.example", start="2024-01-01", end="2024-12-31")
+    start, end = _date(0.5), _date(0.75)
+    run = backtest("trend.example", start=start, end=end)
 
-    assert str(run.net.index[0]) >= "2024-01-01" and str(run.net.index[-1]) <= "2024-12-31"
+    assert str(run.net.index[0]) == start and str(run.net.index[-1]) == end
     folder = run.save(tmp_path / "run")
     assert {p.name for p in folder.iterdir()} == {"nav.csv", "weights.csv", "summary.json"}
 
 
 def test_a_decision_is_explained_as_the_backtest_made_it() -> None:
-    explained = explain("trend.example", "2024-03-15")
+    explained = explain("trend.example", _date(0.8))
     run = backtest("trend.example")
 
     assert explained.decided
@@ -51,6 +59,6 @@ def test_the_example_portfolios_sources_add_up_to_its_return() -> None:
 
 
 def test_the_command_runs_a_backtest(capsys: pytest.CaptureFixture[str]) -> None:
-    main(["backtest", "carry.example", "--start", "2025-01-01"])
+    main(["backtest", "carry.example", "--start", _date(0.5)])
 
     assert "sharpe_ratio" in capsys.readouterr().out

@@ -76,6 +76,7 @@ def test_the_profile_plans_one_package_a_server_and_their_files(tmp_path: Path) 
         "config/portfolios/README.md",
         "config/portfolios/example.toml",
         "config/warehouse.toml",
+        "config/warehouse-demo.toml",
         "docs/analyst.md",
         "docs/developer.md",
         "docs/deploy.md",

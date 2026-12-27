@@ -20,25 +20,26 @@ ORDER BY trade_date, asset
 dates = ["date"]
 params = { start = 1900-01-01, end = 2999-12-31 }
 
-# The instrument master: what each instrument is, and the dates it exists (listed).
+# The instrument master: what each instrument is, the market whose calendar it trades on, and the
+# dates it exists (listed).
 [datasets.instruments]
-description = "Instrument master: class, currency, first and last listed date"
+description = "Instrument master: class, currency, market, first and last listed date"
 shape = "table"
 sql = """
-SELECT asset, asset_class, currency, first_date, last_date
+SELECT asset, asset_class, currency, market, first_date, last_date
 FROM instruments
 ORDER BY asset
 """
 dates = ["first_date", "last_date"]
 
-# Market holidays by asset class: the instrument exists but its market does not trade (closed).
+# Market holidays: on these dates an instrument of that market exists but does not trade (closed).
 [datasets.holidays]
-description = "Market holidays, one row per asset class and date"
+description = "Market holidays, one row per market and date"
 shape = "table"
 sql = """
-SELECT holiday_date AS date, asset_class
+SELECT holiday_date AS date, market
 FROM holidays
-ORDER BY holiday_date, asset_class
+ORDER BY holiday_date, market
 """
 dates = ["date"]
 
