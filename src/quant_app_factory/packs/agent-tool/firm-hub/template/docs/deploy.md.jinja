@@ -29,7 +29,7 @@ from the same warehouse snapshot the backtests used, so a served answer equals t
 ## 3. Run the server
 
 ```bash
-qaos keys new --name desk        # prints a key once; store it in the firm's secret manager
+qaos keys new --principal desk --scope tools:list --scope tools:call   # prints a key once
 uv run {{ hub_prefix }}-server                 # serves on 127.0.0.1; FIRM_HOST and FIRM_DATA change the address and folder
 ```
 
@@ -49,5 +49,6 @@ Keep the port on loopback behind the firm's reverse proxy (TLS, rate limits, for
 claude mcp add --transport http {{ project_name }} https://<host>/mcp --header "Authorization: Bearer $KEY"
 ```
 
-Check that each served answer equals the run's own: `strategy_weights` for a strategy against
-`{{ hub_prefix }} debug NAME <last date>`'s `decided` column, and `strategy_backtest` against `{{ hub_prefix }} backtest`.
+Check that each served answer equals the hub's own on the same published snapshot: `strategy_weights` for a
+strategy against `STORE.weights(NAME, returns)` (`returns` read from the published `returns.csv`), which should differ
+by 0, and a call with a wrong key is refused (401).
