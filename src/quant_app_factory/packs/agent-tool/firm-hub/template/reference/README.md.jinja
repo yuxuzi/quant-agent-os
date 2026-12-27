@@ -1,0 +1,14 @@
+# Legacy references
+
+One folder per book the hub must match, named by its strategy in the store, holding the legacy system's
+own outputs in the files `{{ hub_prefix }} backtest NAME --save` writes:
+
+- `weights.csv`: the book held over each bar, a `date` column then one column per instrument;
+- `nav.csv`: a `date` column and a `nav` column, from 1.0 at the first date.
+
+`tests/test_parity.py` makes one test per folder: it runs the hub's strategy over the same dates and
+compares stage by stage with `quant_toolbox.quality.assert_parity`, which names the first stage, row,
+and instrument that differ, and any pattern (a lag, a scale, a sign) that fits.
+
+Regenerate a reference only on purpose, from the legacy system, never during a test run, and record
+where it came from in `manifest.toml` beside it (the legacy revision, the data snapshot, the date).

@@ -1,0 +1,46 @@
+"""Known answers for the example rules (the contract's level 3): small cases worked by hand."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from {{ hub_prefix }}.strategies.carry.rule import carry_panels, carry_rule
+from {{ hub_prefix }}.strategies.trend.rule import LENGTH, VOL_WINDOW, trend_rule
+
+PARAMS = {"fast": 8.0, "slow": 32.0, "clip": 2.75, "vol_target": 0.10}
+
+
+def test_a_steady_rise_is_held_long_and_a_steady_fall_short() -> None:
+    rng = np.random.default_rng(1)
+    bars = LENGTH + VOL_WINDOW
+    returns = rng.normal(0.0, 0.005, (bars, 2))
+    returns[:, 0] += 0.002
+    returns[:, 1] -= 0.002
+    history = SimpleNamespace(returns=returns, listed=None)
+
+    weights = trend_rule(history, **PARAMS)  # type: ignore[arg-type]
+
+    assert weights[0] > 0.0 > weights[1]
+
+
+def test_an_instrument_not_listed_has_no_weight() -> None:
+    returns = np.full((LENGTH + VOL_WINDOW, 2), 0.001)
+    listed = np.array([[True, False]])
+    history = SimpleNamespace(returns=returns, listed=listed)
+
+    assert trend_rule(history, **PARAMS)[1] == 0.0  # type: ignore[arg-type]
+
+
+def test_the_carry_z_score_and_the_weights_by_hand() -> None:
+    # Carry 1, 2, 3 across three instruments: mean 2, population sd sqrt(2/3).
+    carry = np.array([[np.nan] * 3, [1.0, 2.0, 3.0]])
+    data = SimpleNamespace(series={"carry": carry}, prices=np.ones((2, 3)))
+    z = carry_panels(data)["carry_z"]  # type: ignore[arg-type]
+    assert z[0] == pytest.approx([-np.sqrt(1.5), 0.0, np.sqrt(1.5)])
+
+    history = SimpleNamespace(extra={"carry_z": z}, listed=None)
+    weights = carry_rule(history, gross=1.0)  # type: ignore[arg-type]
+    assert weights == pytest.approx([-0.5, 0.0, 0.5])

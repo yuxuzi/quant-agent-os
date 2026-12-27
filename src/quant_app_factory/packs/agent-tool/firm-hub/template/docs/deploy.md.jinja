@@ -1,0 +1,53 @@
+{%- set pin = quant_agent_os_source.rpartition('@')[2] if quant_agent_os_source.startswith('git+') else '' %}
+{%- set release = pin if pin.startswith('v') else 'vX.Y.Z' %}
+# Deploying the hub
+
+The hub runs on the fund's own server. Claude connects to the hub's MCP server over HTTP with a key; it reads the
+published datasets and the store, under the platform's permissions and audit, and cannot change either.
+
+## 1. Qualify the release on the server
+
+```bash
+uvx --from 'quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@{{ release }}' \
+  qaos hub qualify {{ release }}
+```
+
+It installs the release in a clean, temporary home, generates a hub, runs its checks untouched, and writes a
+manifest (versions, Python, lock hash, results). Keep the manifest with the hub. Behind a TLS-inspecting proxy, set
+`SSL_CERT_FILE` to the firm's certificate bundle first.
+
+## 2. Publish the data the server reads
+
+```bash
+export {{ hub_prefix | upper }}_WAREHOUSE_URL=...      # the warehouse
+uv run {{ hub_prefix }} publish                # writes server/data/returns.csv (or --to DIR, or $FIRM_DATA)
+```
+
+Publishing is a person's step (or a scheduled job's): the server reads what was published and nothing else. Publish
+from the same warehouse snapshot the backtests used, so a served answer equals the run's.
+
+## 3. Run the server
+
+```bash
+qaos keys new --name desk        # prints a key once; store it in the firm's secret manager
+uv run {{ hub_prefix }}-server                 # serves on 127.0.0.1; FIRM_HOST and FIRM_DATA change the address and folder
+```
+
+Or as an image, on the platform image of the release the hub pins:
+
+```bash
+docker build -f server/Dockerfile --build-arg PLATFORM_IMAGE=quant-agent-os:{{ release[1:] }} -t {{ project_name }}:1 .
+docker run -p 127.0.0.1:8000:8000 -v /srv/hub/datasets:/data/datasets {{ project_name }}:1
+```
+
+Keep the port on loopback behind the firm's reverse proxy (TLS, rate limits, forwarding `Authorization`). Keys:
+`qaos keys list`, `qaos keys revoke ID --reason ...` (audited; a revoked key is refused at its next request).
+
+## 4. Connect Claude
+
+```bash
+claude mcp add --transport http {{ project_name }} https://<host>/mcp --header "Authorization: Bearer $KEY"
+```
+
+Check that each served answer equals the run's own: `strategy_weights` for a strategy against
+`{{ hub_prefix }} debug NAME <last date>`'s `decided` column, and `strategy_backtest` against `{{ hub_prefix }} backtest`.

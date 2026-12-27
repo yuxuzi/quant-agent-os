@@ -1,0 +1,15 @@
+# An example portfolio: the two example strategies at 60/40, rebalanced at month ends.
+# `{{ hub_prefix }} portfolio example` runs it. Name strategies from the store; never a formula or a path.
+root = "book"
+
+[leaves.trend]
+strategy = "trend.example"
+
+[leaves.carry]
+strategy = "carry.example"
+cost_bps = 3.0
+
+[parents.book]
+children = { trend = 0.6, carry = 0.4 }
+rebalance = "M"     # D, W, M, or Q: the parent's own rebalance back to its weights
+cash = true         # the parent's unallocated balance earns the warehouse's cash rate

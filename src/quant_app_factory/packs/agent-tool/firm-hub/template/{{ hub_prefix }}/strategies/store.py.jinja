@@ -1,16 +1,15 @@
 """The store: every strategy the hub keeps, listed by name in this file.
 
-The strategies are the firm's, in their families. What a store does with them (find one
-by name, give its weights at the last bar, walk it forward, check it, and summarise it)
-is the `Store` of Quant Strategies, and serving it is `strategy_store`. Neither is copied
-into the hub, so a fix reaches the firm through an upgrade.
+What a store does with its strategies (find one by name, give its weights at the last bar, walk it
+forward, check it, and summarise it) is the `Store` of Quant Strategies, and serving it is
+`strategy_store`. Neither is copied into the hub, so a fix reaches the firm through an upgrade.
 
-To add a strategy, write its family in this package with a `STRATEGY`, import it here,
-and add it to `STORE`. Nothing is discovered: a strategy that is not listed is not in the
-store, not checked, and not served.
+To add a strategy: write its family in this package with a `STRATEGY`, import it here, and add it
+to `STRATEGIES`. A strategy that reads prepared data also needs its builder in `BUILDERS`. Nothing
+is discovered: a strategy that is not listed is not in the store, not checked, and not served.
 
-A strategy that reads prepared data also needs its builder in `BUILDERS`, by the
-strategy's name.
+The store's series come from the warehouse, read when first needed: run `{{ hub_prefix }} demo` (or
+set the warehouse URL) before the contract or a walk of a strategy that reads them.
 """
 
 from __future__ import annotations
@@ -18,13 +17,28 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 
 import numpy as np
-from quant_strategies import Store
+from quant_strategies import Store, Strategy
 
-from .example import STRATEGY as EXAMPLE
+from {{ hub_prefix }}.core.warehouse import Market, load_market
 
-Builder = Callable[[np.ndarray], Mapping[str, np.ndarray]]  # prices (rows by assets) to panels
+from .carry import STRATEGY as CARRY
+from .carry import carry_panels
+from .trend import STRATEGY as TREND
+
+STRATEGIES: tuple[Strategy, ...] = (TREND, CARRY)
 
 # The builder of each strategy's prepared data, by strategy name.
-BUILDERS: Mapping[str, Builder] = {}
+BUILDERS: Mapping[str, Callable[..., Mapping[str, np.ndarray]]] = {"carry.example": carry_panels}
 
-STORE = Store((EXAMPLE,), builders=BUILDERS)
+
+def build_store(
+    market: Callable[[], Market] = load_market, strategies: tuple[Strategy, ...] = STRATEGIES
+) -> Store:
+    """The store, its series read from ``market()`` when first needed (the warehouse by default).
+
+    ``strategies`` replaces the list for a debugging run (`{{ hub_prefix }} debug` wraps one rule).
+    """
+    return Store(strategies, builders=BUILDERS, series={"carry": lambda: market().series["carry"]})
+
+
+STORE = build_store()

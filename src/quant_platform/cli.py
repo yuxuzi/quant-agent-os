@@ -28,6 +28,7 @@ from quant_agent_os.tenancy import DEFAULT_TENANT, TenantError, check_tenant
 from quant_agent_os.tools import AccessFileError, FileAccessPolicy
 from quant_analytics.selection import selection_report
 from quant_app_factory.cli import app as factory_app
+from quant_app_factory.hub_cli import app as hub_app
 from quant_app_factory.legacy_cli import app as legacy_app
 from quant_platform.acceptance import GoldFileError, load_gold, run_acceptance
 from quant_platform.adapters import AdapterError, write_stub
@@ -336,6 +337,7 @@ app.add_typer(research_app)
 app.add_typer(data_app, name="data")
 app.add_typer(keys_app, name="keys")
 app.add_typer(factory_app, name="app", help="App Factory: generate tested Python applications.")
+app.add_typer(hub_app, name="hub")
 app.add_typer(
     legacy_app, name="legacy", help="Draft tools from existing Python: scan, edit, then wrap."
 )

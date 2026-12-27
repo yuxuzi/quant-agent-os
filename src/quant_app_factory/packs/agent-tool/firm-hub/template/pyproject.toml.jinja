@@ -8,6 +8,10 @@ authors = [{ name = "{{ author }}", email = "{{ email }}" }]
 # The hub imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
 dependencies = ["quant-agent-os[analytics,sql]"]
 
+# The hub's command for its developers and analysts: `uv run {{ hub_prefix }} --help`.
+[project.scripts]
+{{ hub_prefix }} = "{{ hub_prefix }}.sim.cli:main"
+
 [build-system]
 requires = ["uv_build>=0.8,<0.13"]
 build-backend = "uv_build"

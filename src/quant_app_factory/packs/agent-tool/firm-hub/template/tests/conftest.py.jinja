@@ -1,0 +1,32 @@
+"""The tests' warehouse: the demo, built once in a temporary folder, read through the URL."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from {{ hub_prefix }}.core import warehouse
+from {{ hub_prefix }}.core.demo import build_demo_warehouse
+
+
+@pytest.fixture(scope="session", autouse=True)
+def demo_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    """Point every test at a fresh demo warehouse, whatever the machine's environment says."""
+    path = build_demo_warehouse(tmp_path_factory.mktemp("warehouse") / "demo.db")
+    url = f"sqlite:///{path.as_posix()}"
+    before = os.environ.get(warehouse.URL_VARIABLE)
+    os.environ[warehouse.URL_VARIABLE] = url
+    warehouse._market.cache_clear()
+    yield url
+    if before is None:
+        os.environ.pop(warehouse.URL_VARIABLE, None)
+    else:
+        os.environ[warehouse.URL_VARIABLE] = before
+
+
+@pytest.fixture
+def demo_path(demo_url: str) -> Path:
+    return Path(demo_url.removeprefix("sqlite:///"))

@@ -1,59 +1,57 @@
 # {{ project_name }}: instructions for coding assistants
 
-This is a firm's quant hub: one repository, organised by layer. The hub's code is one package, `{{ hub_prefix }}`,
-and the server is the only separate project (it is deployed on its own, with its own image). One `uv.lock` pins
-them together. The platform is Quant-Agent-OS, pinned once, in the root `pyproject.toml`.
+This is a firm's quant hub: one repository, organised by layer. The hub's code is one package, `{{ hub_prefix }}`, and the
+server is the only separate project (deployed on its own, with its own image). One `uv.lock` pins them together.
+The platform is Quant-Agent-OS, pinned once, in the root `pyproject.toml`.
 
 | Path | Package | What it holds | Who changes it |
 | --- | --- | --- | --- |
-| `{{ hub_prefix }}/core/` | `{{ hub_prefix }}.core` | code every strategy shares: reading the warehouse, return conventions, covariance, risk | quant developers, reviewed by the desk heads |
+| `config/warehouse.toml` | | the warehouse's datasets: SQL and shape | quant developers |
+| `config/portfolios/` | | one TOML file per portfolio: store names and weights, never formulas | the desks |
+| `{{ hub_prefix }}/core/` | `{{ hub_prefix }}.core` | the warehouse reader, the demo warehouse, code every strategy shares | quant developers, reviewed by the desk heads |
 | `{{ hub_prefix }}/strategies/` | `{{ hub_prefix }}.strategies` | every strategy, one folder per family, and the store that lists them (`store.py`) | the desk that owns the family |
-| `{{ hub_prefix }}/sim/` | `{{ hub_prefix }}.sim` | running strategies forward over returns from the core | quant developers |
-| `server/` | `{{ hub_prefix }}_server` | the one server that lets Claude read the store (`APPS`, `EXAMPLES`); its own project and image | quant developers |
-| `tests/`, `server/tests/` | | the tests of the hub and of the server, including the import rule | whoever changes the code |
+| `{{ hub_prefix }}/sim/` | `{{ hub_prefix }}.sim` | backtests, decisions explained, portfolios, and the `{{ hub_prefix }}` command | quant developers |
+| `server/` | `{{ hub_prefix }}_server` | the one server that lets Claude read the store (`APPS`, `EXAMPLES`) | quant developers |
+| `tests/`, `server/tests/` | | the contract, known answers, parity, the warehouse, the import rule | whoever changes the code |
+
+The tutorials are `docs/developer.md`, `docs/analyst.md`, and `docs/deploy.md`.
 
 ## The one import rule
 
-Imports go one way:
-
 ```
 {{ hub_prefix }}.core  <--  {{ hub_prefix }}.strategies  <--  {{ hub_prefix }}.sim
-                       <--  {{ hub_prefix }}.strategies  <--  {{ hub_prefix }}_server
+                             <--  {{ hub_prefix }}_server
 ```
 
-- `{{ hub_prefix }}.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and the standard library.
-- A strategies family imports `{{ hub_prefix }}.core`, never another family.
-- Nothing in `{{ hub_prefix }}` imports `{{ hub_prefix }}.sim` except `{{ hub_prefix }}.sim` itself, and nothing imports
-  `{{ hub_prefix }}_server`.
+- `{{ hub_prefix }}.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, SQLAlchemy's types, and the standard
+  library.
+- A strategy family imports `{{ hub_prefix }}.core`, never another family.
+- Nothing in `{{ hub_prefix }}` imports `{{ hub_prefix }}.sim` except `{{ hub_prefix }}.sim` itself, and nothing imports `{{ hub_prefix }}_server`.
 
-One test checks all of it (`tests/test_import_rules.py`). A rule that breaks fails the test; do not work around it.
-
-## Adding a data or report project
-
-Put the code under `{{ hub_prefix }}/` (preferred): a new subpackage, with its imports added to the rule above. If it
-must be a project of its own, generate it with `qaos app new` into a folder, add the folder to `members` in
-`[tool.uv.workspace]`, and delete its own `[tool.uv.sources]` quant-agent-os line: the root's is the only pin.
+`tests/test_import_rules.py` checks all of it. A rule that breaks fails the test; do not work around it.
 
 ## Rules
 
-- Keep the firm's content here (its strategies, its simulation, its served list) and the platform's behaviour in
-  quant-agent-os. Do not copy platform code into the hub to change it.
-- Take data by reference: tools read a dataset id, never prices or paths. Read the warehouse only through
-  `{{ hub_prefix }}_core.warehouse`, with its URL from the environment (`{{ hub_prefix | upper }}_WAREHOUSE_URL`).
-- Never write a warehouse URL, a password, or a token into a file. `.env` is never committed.
-- Serve a strategy by adding it to `{{ hub_prefix }}_strategies/store.py`; nothing is discovered.
-- Never widen a permission in the server, and never approve one in code or defaults.
-- Never start a program with `subprocess` from a tool.
+- Keep the firm's content here and the platform's behaviour in Quant-Agent-OS. Do not copy platform code into the
+  hub to change it; record a gap in `docs/findings.md` and mark a workaround `# firm code: <id>`.
+- Read the warehouse only through `{{ hub_prefix }}/core/warehouse.py`, with its SQL in `config/warehouse.toml` and its URL from
+  the environment (`{{ hub_prefix | upper }}_WAREHOUSE_URL`). Never write a URL, a password, or a token into a file; `.env` is never
+  committed.
+- `listed` and `closed` come from the instrument master and the holiday calendar, never from a missing price. Never
+  fill a missing close; the walk refuses it on purpose.
+- A rule works for any number of instruments, declares its warm-up exactly, and reads series only through the store
+  (`history.extra`), never from a file or a query.
+- A strategy is served only if `{{ hub_prefix }}/strategies/store.py` lists it. Another parameter set is another version.
+- Never widen a permission in the server, and never approve one in code or defaults. Never start a program with
+  `subprocess` from a tool.
 
 ## Commands
 
-Run from the hub's root:
-
 ```bash
-uv sync                       # the hub, the server, and the dev tools, one uv.lock
+uv sync
+uv run {{ hub_prefix }} --help                         # demo, data, list, backtest, debug, contract, portfolio, publish
 uv run ruff check . && uv run ruff format --check .
-uv run mypy                   # the hub's package and the server's, strictly
-uv run pytest                 # every test, including the import rule
+uv run mypy
+uv run pytest
+uv run {{ hub_prefix }}-server                         # serve the store
 ```
-
-To serve the store: `uv run {{ hub_prefix }}-server`.

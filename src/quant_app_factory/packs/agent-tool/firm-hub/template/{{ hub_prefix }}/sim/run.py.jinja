@@ -1,33 +1,116 @@
-"""Walk each strategy of the store forward over one returns table.
+"""Backtest a strategy of the store over the warehouse: the run, its NAV, its book, and a summary.
 
-The table can come from the warehouse, through the core.
+A run always walks the warehouse's whole history (a rule needs its warm-up, and the store's series
+are aligned to it); ``start`` and ``end`` choose the window the summary and the saved files report.
+Every walk passes the protocol's masks (holidays are ``closed``, the instrument master gives
+``listed``) and the cash rate, so the run is the one the contract checks and the server serves.
 """
 
 from __future__ import annotations
 
-import pandas as pd
-from quant_strategies import Store, StrategyResult, walk_forward
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
-from {{ hub_prefix }}.core.warehouse import read_returns
+import numpy as np
+import pandas as pd
+from quant_strategies import Store, StrategyResult
+from quant_toolbox import performance
+
+from {{ hub_prefix }}.core.warehouse import PERIODS_PER_YEAR, Market, load_market
 from {{ hub_prefix }}.strategies.store import STORE
 
 
-def walk_store(store: Store, returns: pd.DataFrame) -> dict[str, StrategyResult]:
-    """Walk every strategy of ``store`` forward over ``returns``.
+@dataclass(frozen=True)
+class Backtest:
+    """One run of one strategy: the walk's result, and its NAV and book by date in the window."""
 
-    ``returns`` has one row per bar and one column per asset. The result is keyed by
-    strategy name. Each walk follows the protocol: the rule sees the history up to each
-    bar, and its weights are traded after the lag the protocol sets.
+    name: str
+    result: StrategyResult
+    net: pd.Series
+    weights: pd.DataFrame
+
+    @property
+    def nav(self) -> pd.Series:
+        """The NAV from 1.0 at the window's start, compounding the net return."""
+        return (1.0 + self.net).cumprod()
+
+    def summary(self) -> dict[str, Any]:
+        """The headline figures over the window, with the run's identity."""
+        figures = performance.summarize(self.net, PERIODS_PER_YEAR)
+        return {
+            "strategy": self.name,
+            "version": self.result.version,
+            "spec_hash": self.result.spec_hash,
+            "start": str(self.net.index[0]),
+            "end": str(self.net.index[-1]),
+            "bars": int(self.net.size),
+            "trades": len(self.result.decisions),
+            "turnover_per_year": float(self.weights.diff().abs().sum(axis=1).mean() / 2.0)
+            * PERIODS_PER_YEAR,
+            **{key: float(value) for key, value in figures.items()},
+            "warnings": list(self.result.warnings),
+        }
+
+    def save(self, folder: Path) -> Path:
+        """Write ``nav.csv``, ``weights.csv``, and ``summary.json`` to ``folder``; return it."""
+        folder.mkdir(parents=True, exist_ok=True)
+        self.nav.rename("nav").to_csv(folder / "nav.csv", index_label="date")
+        self.weights.to_csv(folder / "weights.csv", index_label="date")
+        (folder / "summary.json").write_text(json.dumps(self.summary(), indent=2) + "\n", "utf-8")
+        return folder
+
+
+def walk(
+    name: str,
+    market: Market,
+    *,
+    store: Store = STORE,
+    rebalance: str | None = None,
+    cost_bps: float | None = None,
+) -> StrategyResult:
+    """Walk ``name`` over the whole of ``market``, with its masks and cash (futures: no cash spent).
+
+    ``rebalance`` is D, W, M, or Q (None: every bar); ``cost_bps`` None keeps the strategy's.
+    A future's notional costs no cash, so every instrument is unfunded and the whole NAV earns the
+    cash rate; a delisted future has stopped trading, not lost value, so ``delisting_return`` is 0.
     """
-    dates = list(returns.index)
-    assets = [str(column) for column in returns.columns]
-    values = returns.to_numpy(dtype=float)
-    return {
-        strategy.name: walk_forward(strategy, values, dates=dates, assets=assets)
-        for strategy in store.strategies
-    }
+    options: dict[str, Any] = {} if cost_bps is None else {"cost_bps": cost_bps}
+    return store.walk(
+        name,
+        market.returns,
+        rebalance=rebalance,
+        closed=market.closed,
+        listed=market.listed,
+        cash_return=market.cash.to_numpy(),
+        funded=np.zeros(market.returns.shape[1], dtype=bool),
+        delisting_return=0.0,
+        **options,
+    )
 
 
-def walk_query(query: str, *, store: Store = STORE) -> dict[str, StrategyResult]:
-    """Read the returns with ``query`` from the warehouse, then walk ``store`` over them."""
-    return walk_store(store, read_returns(query))
+def backtest(
+    name: str,
+    *,
+    market: Market | None = None,
+    store: Store = STORE,
+    start: str | None = None,
+    end: str | None = None,
+    rebalance: str | None = None,
+    cost_bps: float | None = None,
+) -> Backtest:
+    """Backtest ``name`` over the warehouse (or ``market``); report from ``start`` to ``end``."""
+    market = market if market is not None else load_market()
+    result = walk(name, market, store=store, rebalance=rebalance, cost_bps=cost_bps)
+    dates = market.returns.index
+    net = pd.Series(result.backtest.net[1:], index=dates, name=name)
+    weights = pd.DataFrame(result.backtest.held[1:], index=dates, columns=market.returns.columns)
+    window = slice(start, end)
+    return Backtest(name=name, result=result, net=net.loc[window], weights=weights.loc[window])
+
+
+def backtest_all(*, market: Market | None = None, store: Store = STORE) -> dict[str, Backtest]:
+    """Backtest every strategy of ``store`` over the warehouse."""
+    market = market if market is not None else load_market()
+    return {name: backtest(name, market=market, store=store) for name in store.names}

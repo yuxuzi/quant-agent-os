@@ -5,7 +5,7 @@ serves, and nothing is discovered or loaded from a setting. Run it with
 ``uv run {{ hub_prefix }}-server``. Keys, the run store, the permission policy, and the
 access file come from the usual settings. ``FIRM_HOST`` sets the address it listens on
 (loopback by default), and ``FIRM_DATA`` the folder of the hub's dataset files, one
-``<id>.csv`` each.
+``<id>.csv`` each, which `{{ hub_prefix }} publish` writes from the warehouse (an operator's step).
 """
 
 from __future__ import annotations
@@ -29,9 +29,9 @@ APPS: list[FirmApp] = [strategy_store(STORE, name="strategies")]
 EXAMPLES: dict[str, dict[str, dict[str, Any]]] = {
     "strategies": {
         "list_strategies": {},
-        "strategy_weights": {"strategy": "example", "returns": {"dataset": "returns"}},
+        "strategy_weights": {"strategy": "trend.example", "returns": {"dataset": "returns"}},
         "strategy_backtest": {
-            "strategy": "example",
+            "strategy": "trend.example",
             "returns": {"dataset": "returns"},
             "rebalance": "M",
         },

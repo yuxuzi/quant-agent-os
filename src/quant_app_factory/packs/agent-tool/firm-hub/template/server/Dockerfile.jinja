@@ -25,7 +25,9 @@ RUN uv pip install --no-cache --no-deps --python /opt/venv/bin/python \
 
 FROM ${PLATFORM_IMAGE}
 COPY --from=hub-server /opt/venv /opt/venv
-ENV FIRM_DATA=/data/datasets \
+COPY config /opt/hub/config
+ENV {{ hub_prefix | upper }}_HOME=/opt/hub \
+    FIRM_DATA=/data/datasets \
     FIRM_HOST=0.0.0.0
 USER app
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "{{ hub_prefix }}_server.server"]
