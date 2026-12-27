@@ -36,6 +36,7 @@ from numpy.typing import NDArray
 
 from quant_toolbox.performance import bar_returns
 from quant_toolbox.research import (
+    DELISTING_RETURN,
     TRADE_LAG,
     BacktestResult,
     prices_from_returns,
@@ -567,6 +568,7 @@ def walk_forward(
     store: Any = None,
     closed: BoolArray | None = None,
     listed: BoolArray | None = None,
+    delisting_return: float | FloatArray = DELISTING_RETURN,
 ) -> StrategyResult:
     """Call the rule at each rebalance bar, hold its weights until the next, and run the backtest.
 
@@ -604,6 +606,10 @@ def walk_forward(
     explicit mode: the other defaults to the strict reading (listed everywhere, closed nowhere),
     and a NaN return on a bar that is listed and not closed is refused, naming the bar and asset,
     so a missing value never silently means "closed" or "gone".
+
+    ``delisting_return`` is the return booked on an asset's last priced bar when it is held into a
+    delisting, one return or one per asset, passed to `research.run_backtest` (default
+    `DELISTING_RETURN`, -30%). Use 0.0 when the delisting price is already in the returns.
     """
     if store is not None:
         store.check(strategy)
@@ -754,6 +760,7 @@ def walk_forward(
         holding_bps=holding_bps,
         periods_per_year=periods_per_year,
         closed=shut_rows if exec_closed else None,
+        delisting_return=delisting_return,
     )
     warnings: list[str] = []
     if not calls:

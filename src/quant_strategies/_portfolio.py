@@ -265,6 +265,12 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
 
 def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str, ...]]:
     strategy = store.find(leaf.strategy)
+    if leaf.closed is not None and np.ndim(leaf.closed) != 1:
+        raise ValueError(
+            f"leaf {leaf.name!r}: closed is one flag per bar (the leaf's whole market shut), got "
+            f"shape {np.shape(leaf.closed)}. A mask per bar and asset is walk_forward's; inside a "
+            "portfolio, split assets on different calendars into their own leaves."
+        )
     result = walk_forward(
         strategy,
         leaf.returns,

@@ -131,3 +131,12 @@ def test_a_leafs_walk_forward_warnings_are_in_its_record() -> None:
     run = run_portfolio(PortfolioTree.from_mapping(mapping, store), store)
     assert any("never called" in warning for warning in run.leaves["eq"].warnings)
     assert run.leaves["spreads"].warnings == ()
+
+
+def test_a_leaf_closed_mask_per_asset_is_refused_with_a_message() -> None:
+    store, tree = _tree()
+    eq = tree["leaves"]["eq"]
+    eq["closed"] = np.zeros(np.shape(eq["returns"]), dtype=bool)
+
+    with pytest.raises(ValueError, match="one flag per bar"):
+        run_portfolio(PortfolioTree.from_mapping(tree), store)
