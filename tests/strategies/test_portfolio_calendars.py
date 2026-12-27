@@ -133,12 +133,31 @@ def test_a_leafs_walk_forward_warnings_are_in_its_record() -> None:
     assert run.leaves["spreads"].warnings == ()
 
 
-def test_a_leaf_closed_mask_per_asset_is_refused_with_a_message() -> None:
+def test_a_leaf_takes_a_closed_mask_per_asset_and_is_closed_only_when_every_asset_is() -> None:
     store, tree = _tree()
     eq = tree["leaves"]["eq"]
-    eq["closed"] = np.zeros(np.shape(eq["returns"]), dtype=bool)
+    returns = np.array(eq["returns"])
+    closed = np.zeros(returns.shape, dtype=bool)
+    closed[6, 0] = True  # one asset's market shut
+    closed[12, :] = True  # both shut
+    returns[closed] = 0.0
+    eq["returns"], eq["closed"] = returns, closed
 
-    with pytest.raises(ValueError, match="one flag per bar"):
+    run = run_portfolio(PortfolioTree.from_mapping(tree), store)
+
+    shut = run.accounts["eq"].books.closed  # row 0 is the start: bar b is row b + 1
+    assert not shut[7] and shut[13]
+    assert shut.sum() == 1
+
+
+def test_a_leaf_per_asset_closed_return_must_be_zero() -> None:
+    store, tree = _tree()
+    eq = tree["leaves"]["eq"]
+    closed = np.zeros(np.shape(eq["returns"]), dtype=bool)
+    closed[6, 1] = True  # GBP-asset's return there is not 0
+
+    eq["closed"] = closed
+    with pytest.raises(ValueError, match="is closed"):
         run_portfolio(PortfolioTree.from_mapping(tree), store)
 
 
@@ -168,3 +187,42 @@ def test_a_leafs_listed_mask_reaches_the_rule_so_it_stays_flat_in_what_is_not_li
 
     held = run.accounts["only"].books.weights
     assert held[-1, 1] == 0.0 and held[-1, 0] > 0.0
+
+
+@pytest.mark.parametrize("delisting_return", [0.0, -0.3])
+def test_a_leaf_with_masks_and_delistings_runs_as_store_walk_runs_it(
+    delisting_return: float,
+) -> None:
+    from quant_strategies import History, Limits, Strategy
+
+    def listed_thirds(history: History) -> np.ndarray:
+        assert history.listed is not None
+        return np.where(history.listed[-1], 1.0 / 3.0, 0.0)
+
+    strategy = Strategy(
+        name="thirds", version="1.0.0", rule=listed_thirds, params={},
+        limits=Limits(), convention="a third in each listed asset", warmup=0, cost_bps=10.0,
+    )  # fmt: skip
+    returns = np.random.default_rng(1).normal(0.0, 0.01, (60, 3))
+    listed = np.ones((60, 3), dtype=bool)
+    listed[40:, 1] = False  # delisted mid-run
+    listed[59:, 2] = False  # and one on the last bar
+    returns[~listed] = np.nan
+    closed = np.zeros((60, 3), dtype=bool)
+    closed[10, 0] = True  # one market shut
+    closed[20, :] = True  # every market shut
+    returns[closed] = 0.0
+    store = Store([strategy])
+    masks = {"listed": listed, "closed": closed, "delisting_return": delisting_return}
+    tree = PortfolioTree.from_mapping(
+        {
+            "leaves": {"a": {"strategy": "thirds", "returns": returns, **masks}},
+            "parents": {"book": {"children": {"a": 1.0}, "rebalance_on": np.zeros(60, bool)}},
+        }
+    )
+
+    run = run_portfolio(tree, store)
+    walked = store.walk("thirds", pd.DataFrame(returns), **masks)
+
+    assert walked.backtest.forced_exits.sum() == 2.0
+    assert run.accounts["a"].valuation.nav[-1] == np.prod(1.0 + walked.backtest.net)
