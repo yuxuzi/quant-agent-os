@@ -1,4 +1,4 @@
-"""`qaos hub`: the hub's prefix and pin read back, the pin moved, and commands refused outside a hub."""
+"""`qaos hub`: the prefix and pin read back, the pin moved, and commands refused outside a hub."""
 
 from __future__ import annotations
 
@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from quant_app_factory import AppFactory, AppSpec, PytemplateUvScaffolder
-from quant_app_factory import hub_cli
+from quant_app_factory import AppFactory, AppSpec, PytemplateUvScaffolder, hub_cli
 
 GIT = "git+https://github.com/yuxuzi/quant-agent-os@v1.3.0"
 

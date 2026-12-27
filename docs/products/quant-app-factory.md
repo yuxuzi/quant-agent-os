@@ -85,27 +85,48 @@ read-only, with a `check-connection` command), and `agent-tools`. A spec can nam
 
 ## Start a firm's hub
 
-One command creates a firm's quant hub: one repository, one package for its code, one lock file, and the server as
-the only separate project (it is deployed on its own, with its own image).
+One command creates a firm's quant hub that runs on its first day: a SQL warehouse reader (with a demo warehouse),
+example strategies, backtests, a portfolio, the server, tests, and tutorials for analysts, developers, and
+deployment, in one repository with one lock file and one quant-agent-os pin.
 
 ```bash
-uv run qaos app new agent-tool/firm-hub quant-hub --defaults   # the hub's prefix defaults to the project's initials, qh
+uv run qaos hub new quant-hub --prefix qh     # asks once; --yes in scripts
+cd quant-hub
+uv run qh demo                                # a demo warehouse (SQLite), so everything runs before yours is connected
+uv run qh backtest all                        # every strategy of the store, summarised
 ```
 
-The hub's code is one package, `<prefix>`, and the root `pyproject.toml` holds the one quant-agent-os pin:
+| Path | What it holds |
+| --- | --- |
+| `config/warehouse.toml` | the warehouse's datasets: the SQL of each and its shape (closes, instruments, holidays, a carry series, the cash rate); point it at the firm's tables |
+| `config/portfolios/` | one TOML file per portfolio: store names and weights |
+| `<prefix>/core/` | the warehouse reader: returns, plus `listed` and `closed` built from the instrument master and the holiday calendar, never from a missing price; the demo |
+| `<prefix>/strategies/` | the store (`store.py`) and two example families, `trend/` (prices) and `carry/` (a warehouse series through a builder) |
+| `<prefix>/sim/` | backtests, decisions explained, portfolios through `run_portfolio`, and the hub's command |
+| `server/` | the one server, serving the store through `strategy_store`; its own project and Dockerfile |
+| `reference/`, `tests/` | legacy outputs for parity; the contract, its worked bars, known answers, parity, the warehouse, the import rule |
+| `docs/` | `analyst.md`, `developer.md`, `deploy.md`, the timing and accounting contract, and the findings |
 
-| Path | Package | What it holds |
-| --- | --- | --- |
-| `<prefix>/core/` | `<prefix>.core` | shared code: the warehouse reader (`warehouse.read_returns`, through Quant Toolbox), with its URL from `<PREFIX>_WAREHOUSE_URL` |
-| `<prefix>/strategies/` | `<prefix>.strategies` | the strategy store (`store.py`) and one example family, `example/`, with its contract test |
-| `<prefix>/sim/` | `<prefix>.sim` | `run.walk_store` walks each strategy forward over a returns table, and `run.walk_query` reads one from the warehouse |
-| `server/` | `<prefix>_server` | the one server, serving the store through `strategy_store`; its own project, and its Dockerfile builds from the hub's root |
+The hub's command, `uv run <prefix> ...`: `demo`, `data` (what the warehouse holds and any gap a backtest would
+refuse), `list`, `backtest NAME|all [--start --end --rebalance --cost-bps --save]`, `debug NAME DATE [--pdb]` (what
+the rule saw and decided at a date; `--pdb` stops just before the rule runs), `contract`, `portfolio NAME`, and
+`publish` (the datasets the server reads). The tests run on the demo, or on a test snapshot of the firm's warehouse
+named by `<PREFIX>_TEST_WAREHOUSE_URL`.
 
-The import rule is in `AGENTS.md`: `<prefix>.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas, and
-the standard library; a strategies family imports the core and no other family; nothing imports the simulation
-(outside it) or the server. One test, `tests/test_import_rules.py`, checks all of it. To add a data or report
-project, put its code under `<prefix>/` (preferred), or generate a project with `qaos app new` inside the
-hub and let it join (below).
+Keeping the hub:
+
+| Command | What it does |
+| --- | --- |
+| `qaos hub add data-quality` | inside the hub: generates `<prefix>-data` and joins it to the workspace (also `performance-report`, `risk-monitor`, or `TEMPLATE/PROFILE`) |
+| `qaos hub check` | `uv sync`, ruff, the format check, mypy, and pytest in the hub and each member, with a summary |
+| `qaos hub qualify v1.3.2` | installs the release in a clean home, generates a hub and a joined project, checks them untouched, and writes a manifest |
+| `qaos hub upgrade v1.3.2` | moves the hub's one pin, relocks, and runs every check |
+
+The import rule is in `AGENTS.md`: `<prefix>.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas,
+SQLAlchemy's types, and the standard library; a strategies family imports the core and no other family; nothing
+imports the simulation (outside it) or the server. One test, `tests/test_import_rules.py`, checks all of it.
+`qaos app new agent-tool/firm-hub NAME --defaults` still creates the same hub.
+
 **Joining the hub.** Run `qaos app new` with the hub (or a folder inside it) as the parent directory, and the new
 project can join: its path is added to the workspace `members`, and its own `quant-agent-os` and `quant-toolbox` sources are removed, so the
 root's are the only pin (the hub's root carries both, from the same release). Joining is opt-in. At a terminal, `qaos app new` shows the exact change to both
@@ -116,8 +137,7 @@ says how to join). `--join-hub` outside a hub is an error. Every other setting, 
 written by temp file and replace, the project first and the hub last. If the hub's write fails, the project's change is
 put back, so both files stay as they were. Joining a project already in the hub changes nothing.
 
-`config/portfolios/` holds portfolio specifications, and `.env.example` names the warehouse URL variable; a URL is
-never written to a file. The tests run offline on SQLite.
+`.env.example` names the warehouse URL variable; a URL is never written to a file. The tests run offline on SQLite.
 
 The hub's lifecycle is `uv sync` (it installs the hub, the server, and the dev tools), `uv run ruff check .`,
 `uv run ruff format --check .`, `uv run mypy`, and `uv run pytest`, from the root. It is the firm's code from its
@@ -163,7 +183,7 @@ from [Quant Toolbox](quant-toolbox.md), the library Quant Analytics uses too
 
 ```toml
 [tool.uv.sources]
-quant-toolbox = { git = "https://github.com/yuxuzi/quant-agent-os", rev = "v1.3.0", subdirectory = "packages/quant-toolbox" }
+quant-toolbox = { git = "https://github.com/yuxuzi/quant-agent-os", rev = "v1.3.1", subdirectory = "packages/quant-toolbox" }
 ```
 
 So its numbers change only when you move that tag. To take a later fix to a formula or a report, edit `rev`,
@@ -209,7 +229,7 @@ installing from its own mirror, or testing a candidate, passes `--source` (the s
 
 ```bash
 uv run qaos app new performance-report my-report --defaults --source ../quant-agent-os
-uv run qaos app new performance-report my-report --defaults --source git+https://mirror.example.com/fund/quant-agent-os@v1.3.0
+uv run qaos app new performance-report my-report --defaults --source git+https://mirror.example.com/fund/quant-agent-os@v1.3.1
 ```
 
 A template that installs no quant-agent-os refuses `--source`, rather than ignoring it.
