@@ -140,3 +140,31 @@ def test_a_leaf_closed_mask_per_asset_is_refused_with_a_message() -> None:
 
     with pytest.raises(ValueError, match="one flag per bar"):
         run_portfolio(PortfolioTree.from_mapping(tree), store)
+
+
+def test_a_leafs_listed_mask_reaches_the_rule_so_it_stays_flat_in_what_is_not_listed() -> None:
+    from quant_strategies import History, Limits, Strategy
+
+    def listed_only(history: History) -> np.ndarray:
+        weights = np.full(history.returns.shape[1], 0.5)
+        return weights if history.listed is None else np.where(history.listed[-1], weights, 0.0)
+
+    strategy = Strategy(
+        name="listed_only", version="1.0.0", rule=listed_only, params={},
+        limits=Limits(), convention="half in each listed asset", warmup=0,
+    )  # fmt: skip
+    returns = np.random.default_rng(7).normal(0.0, 0.01, (30, 2))
+    listed = np.ones((30, 2), dtype=bool)
+    listed[20:, 1] = False
+    returns[20:, 1] = 0.0  # the account needs finite returns
+    tree = PortfolioTree.from_mapping(
+        {
+            "leaves": {"only": {"strategy": "listed_only", "returns": returns, "listed": listed}},
+            "parents": {"book": {"children": {"only": 1.0}, "rebalance_on": np.zeros(30, bool)}},
+        }
+    )
+
+    run = run_portfolio(tree, Store([strategy]))
+
+    held = run.accounts["only"].books.weights
+    assert held[-1, 1] == 0.0 and held[-1, 0] > 0.0

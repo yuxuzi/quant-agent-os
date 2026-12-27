@@ -34,7 +34,7 @@ __all__ = [
 _LEAF_KEYS = {
     "strategy", "returns", "assets", "dates", "lag", "rebalance", "cost_bps", "extra", "series",
     "cash_return", "funded", "financing_spread", "holding_bps", "periods_per_year", "closed",
-    "local_returns", "fx_returns", "fixing",
+    "listed", "local_returns", "fx_returns", "fixing",
 }  # fmt: skip
 _PARENT_KEYS = {"children", "rebalance_on", "cash_return", "financing_spread", "cost_bps"}
 
@@ -49,7 +49,9 @@ class PortfolioLeaf:
     children's. ``local_returns`` and ``fx_returns`` (the shape of ``returns``, both or neither)
     are the firm's fixing: ``returns`` are USD, ``(1 + local) * (1 + fx) - 1``, and the account
     splits price from fx. ``fixing`` names the firm's fixing (such as "WMR 4pm London") and
-    is required with ``fx_returns``.
+    is required with ``fx_returns``. ``listed`` (bars by assets) tells the rule which instruments
+    exist, as `walk_forward`'s does (`History.listed`), so it can stay flat in one that is not
+    listed; the account needs finite returns, so an unlisted bar's return is given as 0.
     """
 
     name: str
@@ -68,6 +70,7 @@ class PortfolioLeaf:
     holding_bps: Any = None
     periods_per_year: int | None = None
     closed: Any = None
+    listed: Any = None
     local_returns: Any = None
     fx_returns: Any = None
     fixing: str | None = None
@@ -249,6 +252,7 @@ def _inputs(leaf: PortfolioLeaf) -> dict[str, Any]:
         "returns": leaf.returns,
         "rebalance": leaf.rebalance,
         "closed": leaf.closed,
+        "listed": leaf.listed,
         "cash_return": leaf.cash_return,
         "funded": leaf.funded,
         "cost_bps": leaf.cost_bps,
@@ -288,6 +292,7 @@ def _run_leaf(leaf: PortfolioLeaf, store: Store) -> tuple[NodeAccount, tuple[str
         periods_per_year=leaf.periods_per_year,
         store=store,
         closed=leaf.closed,
+        listed=leaf.listed,
     )
     values = np.array(leaf.returns, dtype=np.float64)
     columns = values.shape[1]
