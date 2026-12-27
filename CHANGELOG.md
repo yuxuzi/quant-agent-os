@@ -29,6 +29,10 @@ strategy's walk runs alone. Before you upgrade from 1.3.1:
   connection, so connecting Oracle (schema, date format) edits only the config (BA-143); an unknown `[connection]`
   key is refused. `sim/portfolio.py` gives each leaf the walk's masks, NaN returns, and `delisting_return = 0.0`, and a
   test checks each example leaf against its walk.
+- **`qaos hub qualify` and `qaos hub check` print progress:** a line as each step finishes (`hub · pytest ok (99 s)`,
+  `qualify · generate-hub ok (70 s)`), so a run of several minutes no longer looks hung. The summary table and the
+  manifest are unchanged. `qaos hub upgrade` to a commit links the commit, not a release page that does not exist
+  (BA-144).
 - **Still open:** a closed bar's return must be 0, so a non-USD instrument's FX move on its own market's holiday cannot
   be declared closed; carried closes without holidays remain the way (1.3.1 tutorial, step 2). Changing the zero rule
   of decision 0046 waits for 1.4.

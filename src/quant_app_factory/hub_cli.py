@@ -232,12 +232,14 @@ def run_checks(
 ) -> list[CheckRow]:
     """``uv sync``, then ruff, the format check, mypy, and pytest in the hub and each member.
 
-    Every check runs, after a failure too, so the summary names every failure. ``log_dir`` keeps
-    each check's output in a file of its own.
+    Every check runs, after a failure too, so the summary names every failure. Each check prints
+    one line as it finishes, so a long run shows where it is. ``log_dir`` keeps each check's output
+    in a file of its own.
     """
     rows: list[CheckRow] = []
     sync = run_command(["uv", "sync"], cwd=hub, timeout=SYNC_TIMEOUT, extra_env=env)
     rows.append(CheckRow(".", "uv sync", sync))
+    _progress("hub", "uv sync", sync)
     for project in [hub, *(projects if projects is not None else _members(hub))]:
         label = "." if project == hub else project.name
         for check in CHECKS:
@@ -245,6 +247,7 @@ def run_checks(
                 check.split(), cwd=project, timeout=CHECK_TIMEOUT, extra_env=env, tail_chars=20_000
             )
             rows.append(CheckRow(label, check.removeprefix("uv run "), result))
+            _progress("hub" if label == "." else label, check.removeprefix("uv run "), result)
             if log_dir is not None:
                 log_dir.mkdir(parents=True, exist_ok=True)
                 step = re.sub(r"[^a-z]+", "-", check.removeprefix("uv run ")).strip("-")
@@ -253,6 +256,12 @@ def run_checks(
                     result.stdout_tail + result.stderr_tail, "utf-8"
                 )
     return rows
+
+
+def _progress(project: str, step: str, result: CommandResult) -> None:
+    """One line for a finished step: ``hub · pytest ok (99 s)``."""
+    status = "ok" if result.ok else "[red]FAIL[/red]"
+    console.print(f"{project} · {step} {status} ({round(result.duration_ms / 1000)} s)")
 
 
 def _print_rows(rows: list[CheckRow]) -> bool:
@@ -401,7 +410,9 @@ def qualify(
             ("generate-hub", work, ["app", "new", "agent-tool/firm-hub", "qualify-hub"]),
             ("generate-data", work / "qualify-hub", ["app", "new", "data-quality", "qh-data"]),
         ]
+        console.print("Generating a hub and a joined project, then checking (minutes).")
         for label, cwd, arguments in steps:
+            console.print(f"{label} …")
             flags = ["--defaults", "--yes", "--source", source]
             if label == "generate-data":
                 flags.append("--join-hub")
@@ -409,6 +420,7 @@ def qualify(
                 [*uvx, *arguments, *flags], cwd=cwd, timeout=CHECK_TIMEOUT, extra_env=env
             )
             (logs / f"{label}.log").write_text(made.stdout_tail + made.stderr_tail, "utf-8")
+            _progress("qualify", label, made)
             if not made.ok:
                 raise _fail(f"{label} failed; see {logs / f'{label}.log'}.")
         hub = work / "qualify-hub"

@@ -13,7 +13,8 @@ uvx --from 'quant-agent-os[analytics,server,factory] @ git+https://github.com/yu
 ```
 
 It installs the release in a clean, temporary home, generates a hub, runs its checks untouched, and writes a
-manifest (versions, Python, lock hash, results). Keep the manifest with the hub. Behind a TLS-inspecting proxy, set
+manifest (versions, Python, lock hash, results). It takes several minutes and prints a line as each step finishes.
+Keep the manifest with the hub. Behind a TLS-inspecting proxy, set
 `SSL_CERT_FILE` to the firm's certificate bundle first.
 
 ## 2. Publish the data the server reads
