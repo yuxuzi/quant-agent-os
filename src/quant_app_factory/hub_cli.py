@@ -302,7 +302,10 @@ def upgrade(
     if not lock.ok:
         path.write_text(text, "utf-8")
         raise _fail(f"uv lock failed; the pin is back to {', '.join(before)}.\n{lock.stderr_tail}")
-    console.print(f"Locked. Release notes (read 'For firms'): {REPOSITORY}/releases/tag/{tag}")
+    if re.fullmatch(r"[0-9a-f]{7,40}", tag):  # a commit, such as a release candidate: no notes
+        console.print(f"Locked at commit {tag}: {REPOSITORY}/commit/{tag}")
+    else:
+        console.print(f"Locked. Release notes (read 'For firms'): {REPOSITORY}/releases/tag/{tag}")
     if checks and not _print_rows(run_checks(hub)):
         raise typer.Exit(code=1)
 
