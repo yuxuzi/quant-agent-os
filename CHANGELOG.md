@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-27
+
 ### For firms
 
 1.3.1 makes adopting the platform shorter: a hub that runs on its first day, one command group to create and keep it,
@@ -40,8 +42,8 @@ Before you upgrade from 1.3.0:
 - **The contract runs as many instruments as a per-instrument series has.** `Store.contract` level 1 generated 12
   instruments whatever the width of the store's series, so a builder reading a per-instrument series failed with a
   broadcast error.
-- **Templates:** agent-tool 2.3.0, quant-apps, quant-baseline, quant-data, and quant-strategies install 1.3.1 by
-  default.
+- **Templates:** agent-tool 2.3.0, quant-apps 3.1.1, quant-baseline 5.0.5, quant-data 1.0.6, and quant-strategies
+  2.1.1 install 1.3.1 by default.
 
 ## [1.3.0] - 2026-12-25
 
