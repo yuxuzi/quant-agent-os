@@ -63,8 +63,8 @@ On the candidate commit `b44187d`, beside this round:
   `Warehouse().market("closes_carried", holidays=False, fixing="AM")`. That reproduced the legacy targets exactly; it
   also means those walks declare no closed bars.
 - **A delisting on the last bar** is still read as a gap, not written off (a tripwire test in the template's
-  `tests/test_contract_bars.py`).
-- **Per-asset closed bars inside a portfolio**: a leaf's `closed` is one flag per bar.
+  `tests/test_contract_bars.py`). Closed in 1.3.2 ([round 4](round-4.md)).
+- **Per-asset closed bars inside a portfolio**: a leaf's `closed` is one flag per bar. Closed in 1.3.2.
 
 ## How to run it
 
