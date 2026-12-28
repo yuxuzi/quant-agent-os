@@ -47,8 +47,9 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
    load_snapshot(DATA))`, and `DATASETS = DirectoryDatasetStore(DATA)`. Keep your own apps and examples.
 9. **Add `tests/test_served.py`** from the reference hub, and delete any `# firm code:` workaround that checked a
    served answer against the command line by hand.
-10. **Publish once, then restart the server.** `uv run <prefix> publish` (or `--to` the server's folder). A server
-    started on a folder with no `snapshot.json` refuses the store's calls and says to publish.
+10. **Publish once, then restart the server.** `uv run <prefix> publish` (or `--to` the server's folder). On a folder
+    with no `snapshot.json`, the server refuses every backtest, and every target of a strategy that reads a series,
+    saying to publish.
 11. **Check.** `qaos hub check`: every test passes, `tests/test_served.py` included. A served backtest now includes the
     cash rate and your delisting convention, so its totals change from 1.3's (the template's demo trend: +44.3% to
     +96.2%); they now equal `<prefix> backtest`.
