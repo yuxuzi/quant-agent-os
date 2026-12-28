@@ -84,6 +84,20 @@ def test_a_column_of_dates_is_read_in_the_one_order_that_reads_them_all(
     assert load_csv(path).dates[0] == first
 
 
+@pytest.mark.parametrize(
+    "label",
+    ["2026-01-31 00:00:00", "2026-01-31T00:00:00", "2026-01-31T00:00:00Z", "2026-01-31 00:00"],
+)
+def test_a_midnight_timestamp_as_text_is_its_date(label: str) -> None:
+    # pandas and spreadsheets export a date column so; the platform reads it (census SC-01)
+    assert data.parse_dates([label]) == [dt.date(2026, 1, 31)]
+
+
+def test_a_timestamp_with_a_time_of_day_is_refused() -> None:
+    with pytest.raises(TableError, match="has a time of day; use one row per date"):
+        data.parse_dates(["2026-01-31 16:00:00"])
+
+
 def test_parse_dates_names_excel_serial_numbers_and_their_conversion() -> None:
     with pytest.raises(TableError) as found:
         data.parse_dates([42704, 42735])

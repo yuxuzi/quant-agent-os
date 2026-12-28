@@ -162,7 +162,8 @@ def unusual_returns(
     pairs = rest[:-1] & rest[1:]
     if int(pairs.sum()) >= MIN_SMOOTHING:
         earlier, later = series[:-1][pairs], series[1:][pairs]
-        if np.std(earlier) > 0.0 and np.std(later) > 0.0:
+        # np.ptp, not np.std: a constant series' std can be 1e-19 by rounding, its range is 0
+        if np.ptp(earlier) > 0.0 and np.ptp(later) > 0.0:
             correlation = float(np.corrcoef(earlier, later)[0, 1])
             if correlation > SMOOTHED:
                 notes.append(

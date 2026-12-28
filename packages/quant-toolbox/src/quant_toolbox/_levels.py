@@ -36,6 +36,6 @@ def _autocorrelation(values: list[float]) -> float:
     if len(values) < 3:
         return 0.0
     earlier, later = np.asarray(values[:-1]), np.asarray(values[1:])
-    if np.std(earlier) == 0.0 or np.std(later) == 0.0:
+    if np.ptp(earlier) == 0.0 or np.ptp(later) == 0.0:  # constant, even if std rounds above 0
         return 0.0
     return float(np.corrcoef(earlier, later)[0, 1])

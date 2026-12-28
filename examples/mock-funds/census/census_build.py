@@ -78,6 +78,7 @@ import csv
 import json
 import sys
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -109,6 +110,10 @@ TOKYO_HOLIDAYS = frozenset(
     {(1, 1), (1, 2), (1, 3), (2, 11), (2, 23), (4, 29), (5, 3), (5, 4), (5, 5), (8, 11), (11, 3)}
     | {(11, 23), (12, 31)}
 )
+
+
+# A market scenario (census_scenarios.py): the fund's dates and true returns in, both changed out.
+Market = Callable[["FundSpec", pd.DatetimeIndex, np.ndarray], tuple[pd.DatetimeIndex, np.ndarray]]
 
 
 @dataclass(frozen=True)
@@ -392,12 +397,20 @@ def _vendor(
     return answers
 
 
-def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str, Any]:
-    """Write one fund's files under ``out / spec.slug`` and return its known answers."""
+def build_fund(
+    spec: FundSpec, out: Path, seed: int = DEFAULT_SEED, market: Market | None = None
+) -> dict[str, Any]:
+    """Write one fund's files under ``out / spec.slug`` and return its known answers.
+
+    ``market`` (a census scenario) changes the true returns, and may shorten the dates, before the
+    fund's habits are applied, so the known answers are those of the changed market.
+    """
     rng = np.random.default_rng([seed, sum(map(ord, spec.slug))])
     dates = _dates(spec)
     assets = [f"{spec.slug[:3].upper()}{i:03d}" for i in range(spec.assets)]
     full = _returns(spec, rng, len(dates))
+    if market is not None:
+        dates, full = market(spec, dates, full.copy())
     values = _blank(spec, rng, full)
     weights = _weights(spec, rng)
     # The fund's own return uses every asset's true return; blanks are what the files lose.
@@ -503,9 +516,11 @@ def build_fund(spec: FundSpec, out: Path, seed: int = DEFAULT_SEED) -> dict[str,
     return known
 
 
-def build(out: Path, seed: int = DEFAULT_SEED) -> dict[str, dict[str, Any]]:
+def build(
+    out: Path, seed: int = DEFAULT_SEED, market: Market | None = None
+) -> dict[str, dict[str, Any]]:
     """Build every census fund under ``out`` and return their known answers by slug."""
-    return {spec.slug: build_fund(spec, out, seed) for spec in load_funds()}
+    return {spec.slug: build_fund(spec, out, seed, market) for spec in load_funds()}
 
 
 if __name__ == "__main__":

@@ -1,0 +1,296 @@
+# The census scenarios' expected outcomes (schema 1).
+#
+# Every scenario of census_scenarios.py, applied at every census fund. census_eval.py --scenarios
+# reads this file and FAILS on any outcome it does not classify.
+#
+# expect = "judged" (market scenarios): the scenario changes the true returns, and each call is
+#   judged by expected.toml against the changed market's known answers, as without a scenario, but
+#   without expected.toml's max_relative bounds (a scenario changes the size of a habit's effect,
+#   not its cause). [[scenario.outcome]] tables, in expected.toml's form, merge into expected.toml's
+#   outcome for the same fund and call: a refusal by either is expected, with either's text, and
+#   each one's differences are allowed. fund = "*" means every fund.
+# expect = "invariant" (delivery scenarios): only the files change, so every call must answer as
+#   it does on the same seed without the scenario: the same status and error, the same warnings,
+#   and every figure within 1e-12 relative.
+# expect = "refused" (delivery scenarios): a call is refused with one of `error_contains`, or a
+#   listing names the cause in a warning, or the call answers as without the scenario (it reads no
+#   file the scenario changed). A call in `must_refuse` that answers without the scenario must be
+#   refused. A call expected.toml expects refused may be refused for the fund's own habit.
+
+schema = 1
+
+[[scenario]]
+name = "gfc_drawdown"
+expect = "judged"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "analyze_performance"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "tear_sheet"
+status = "refused"
+error_contains = "a simple return cannot be below -100%"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "The tear sheet refuses the same return, and says the returns look like percentages."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+
+[[scenario]]
+name = "vol_spike"
+expect = "judged"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "analyze_performance"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "tear_sheet"
+status = "refused"
+error_contains = "a simple return cannot be below -100%"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "The tear sheet refuses the same return, and says the returns look like percentages."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario]]
+name = "flash_crash"
+expect = "judged"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "analyze_performance"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "tear_sheet"
+status = "refused"
+error_contains = "a simple return cannot be below -100%"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "The tear sheet refuses the same return, and says the returns look like percentages."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario]]
+name = "real_squeeze"
+expect = "judged"
+
+[[scenario]]
+name = "near_wipeout"
+expect = "judged"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "analyze_performance"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "tear_sheet"
+status = "refused"
+error_contains = "a simple return cannot be below -100%"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "The tear sheet refuses the same return, and says the returns look like percentages."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario]]
+name = "market_halt"
+expect = "judged"
+
+[[scenario]]
+name = "bear_market"
+expect = "judged"
+
+[[scenario]]
+name = "tbill_scale"
+expect = "judged"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "analyze_performance"
+status = "ok"
+
+[[scenario.outcome.difference]]
+figure = "annualized_return"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "SC-06: a money-market fund filed in percent has returns the size of an ordinary fund's fractions, so nothing can tell the unit and no warning is given. Only the administrator's statement of units can; the census records it as a limit of any detector."
+
+[[scenario.outcome.difference]]
+figure = "annualized_volatility"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "SC-06: a money-market fund filed in percent has returns the size of an ordinary fund's fractions, so nothing can tell the unit and no warning is given. Only the administrator's statement of units can; the census records it as a limit of any detector."
+
+[[scenario.outcome.difference]]
+figure = "max_drawdown"
+disposition = "known_limitation"
+habit = "percent_units"
+reason = "SC-06: a money-market fund filed in percent has returns the size of an ordinary fund's fractions, so nothing can tell the unit and no warning is given. Only the administrator's statement of units can; the census records it as a limit of any detector."
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "tear_sheet"
+status = "ok"
+
+[[scenario]]
+name = "crypto_scale"
+expect = "judged"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "analyze_performance"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario.outcome]]
+fund = "ulverston"
+call = "tear_sheet"
+status = "refused"
+error_contains = "a simple return cannot be below -100%"
+disposition = "refused_by_design"
+habit = "percent_units"
+reason = "The tear sheet refuses the same return, and says the returns look like percentages."
+seed_sensitive = true
+seed_note = "whether a stressed loss, in percent, reaches -100%"
+
+[[scenario.outcome]]
+fund = "westleigh"
+call = "analyze_performance"
+status = "refused"
+error_contains = "(a loss of more than 100%)"
+disposition = "refused_by_design"
+habit = "leverage"
+reason = "Five times the volatility on a book levered six times loses more than its capital in one bar (the known answer's wealth goes below zero); a simple return below -100% is refused."
+seed_sensitive = true
+seed_note = "whether one bar's levered loss passes -100%"
+
+[[scenario.outcome]]
+fund = "westleigh"
+call = "tear_sheet"
+status = "refused"
+error_contains = "a simple return cannot be below -100%"
+disposition = "refused_by_design"
+habit = "leverage"
+reason = "The tear sheet refuses the same return."
+seed_sensitive = true
+seed_note = "whether one bar's levered loss passes -100%"
+
+[[scenario]]
+name = "short_history"
+expect = "judged"
+
+[[scenario.outcome]]
+fund = "*"
+call = "run_backtest"
+status = "refused"
+error_contains = "The signal never led to a position"
+disposition = "refused_by_design"
+habit = "short_history"
+reason = "Forty bars are fewer than a daily or weekly signal's lookback (63 days, 13 weeks), so no bar has a signal and a price to trade; the backtest is refused saying so. A monthly or quarterly signal, or a fund's own refusal, may still decide."
+seed_sensitive = true
+seed_note = "the signal's lookback against the 40 bars, by the fund's frequency"
+
+[[scenario.outcome]]
+fund = "*"
+call = "analyze_risk"
+status = "ok"
+
+[[scenario.outcome.difference]]
+figure = "gross_exposure"
+disposition = "expected_difference"
+habit = "short_history"
+explained_by = "warned_weight"
+reason = "In 40 bars a fund's scattered blanks can leave an asset with returns on fewer than 90% of the dates; it is left out and named with its weight, as for a late asset (expected.toml), and the shortfall equals the warned weight."
+seed_sensitive = true
+seed_note = "where a fund's random blanks fall in the last 40 bars"
+
+[[scenario]]
+name = "bom_crlf"
+expect = "invariant"
+
+[[scenario]]
+name = "padded_cells"
+expect = "invariant"
+
+[[scenario]]
+name = "datetime_stamps"
+expect = "invariant"
+
+[[scenario]]
+name = "na_tokens"
+expect = "invariant"
+
+[[scenario]]
+name = "weights_reordered"
+expect = "invariant"
+
+[[scenario]]
+name = "newest_first"
+expect = "refused"
+error_contains = ["is newest first; reverse its rows"]
+must_refuse = ["analyze_performance", "analyze_risk", "analyze_signal", "run_backtest", "tear_sheet"]
+
+[[scenario]]
+name = "truncated_transfer"
+expect = "refused"
+error_contains = ["cells, not"]
+must_refuse = ["analyze_performance", "analyze_risk", "analyze_signal", "run_backtest", "tear_sheet"]
+
+[[scenario]]
+name = "header_only"
+expect = "refused"
+error_contains = ["needs a header row and at least one row"]
+must_refuse = ["analyze_performance", "analyze_risk", "analyze_signal", "run_backtest", "tear_sheet"]
+
+[[scenario]]
+name = "european_csv"
+expect = "refused"
+error_contains = ["separated by semicolons"]
+must_refuse = ["analyze_performance", "analyze_risk", "analyze_signal", "run_backtest", "tear_sheet"]
+
+[[scenario]]
+name = "weights_extra_asset"
+expect = "refused"
+error_contains = ["have no column for: ZZZ999"]
+must_refuse = ["analyze_risk"]

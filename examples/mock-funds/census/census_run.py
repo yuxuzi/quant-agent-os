@@ -35,6 +35,7 @@ from quant_platform import compose  # noqa: E402
 from quant_toolbox.data import parse_dates  # noqa: E402
 from quant_toolbox.report import CalloutBlock, ReportOptions, tear_sheet, write_report  # noqa: E402
 
+ROUNDING = 1e-12  # a known answer below this is zero but for floating-point rounding
 # The sections a branded monthly or quarterly letter shows; daily funds show every section.
 LETTER_SECTIONS = ("warnings", "headline", "returns", "benchmark", "drawdowns", "notes")
 
@@ -195,7 +196,9 @@ def compare(observation: Observation, known: dict[str, Any]) -> dict[str, float]
     for mine, theirs in pairs:
         got, want = observation.figures.get(mine), known.get(theirs)
         if isinstance(got, (int, float)) and isinstance(want, (int, float)) and want:
-            errors[mine] = abs(got - want) / abs(want)
+            # A known answer that is zero but for rounding (a constant book's volatility, 1e-18)
+            # is compared absolutely: a relative error against rounding means nothing.
+            errors[mine] = abs(got - want) / (abs(want) if abs(want) > ROUNDING else 1.0)
     return errors
 
 

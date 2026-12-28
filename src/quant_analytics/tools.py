@@ -467,7 +467,7 @@ class _Resolver:
                 for series, count in gaps.items()
             ]
         else:
-            worst = sorted(gaps, key=lambda series: -gaps[series])
+            worst = sorted(gaps, key=lambda series: (-gaps[series], series))  # ties by name
             notes.append(
                 f"Left out rows where any of {len(gaps)} series is missing, up to "
                 f"{gaps[worst[0]]} rows for one: {_names(worst, 5)}; nothing was filled in."
