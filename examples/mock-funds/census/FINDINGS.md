@@ -170,7 +170,7 @@ first five seeds 6 more in the market scenarios.
 | --- | --- | --- | --- |
 | SC-06 | Returns in percent at a money-market fund's size look like an ordinary fund's fractions: no check can tell, and the figures are 100 times off with no warning | tbill_scale, ulverston: maximum drawdown off by a factor of 99, no warning | Units the firm declares beside a dataset (as `closed` and `listed` are declared, decision 0046), not inferred. A decision first |
 | SC-09 | A time of day is dropped by the platform's datasets (`2026-01-30 16:00:00` is 2026-01-30) but refused by Quant Toolbox | Measured directly | Choose one rule: a close stamped at 16:00 is common, so reading one row per date with any one time is the likely answer |
-| SC-10 | Three lists of missing-value text: the datasets (`NA`, `N/A`, `NaN`, `#N/A`, ...), Quant Toolbox's `load_csv` (blank only: `N/A` is refused), and its cleaning (adds `-`, `--`, `?`, `missing`) | Measured directly | One list in Quant Toolbox that the datasets use; `-` stays refused where it may mean zero |
+| SC-10 | **Fixed.** Three lists of missing-value text: the datasets, Quant Toolbox's `load_csv` (blank only: `N/A` was refused), and its cleaning | Measured directly | `load_csv` reads the datasets' list; `tests/contract/test_missing_cells.py` keeps the two equal and the cleaning list a superset; `-` stays refused |
 | SC-11 | A newest-first file is refused, not reversed | newest_first | Keep: reversing silently would hide an export that is wrong in other ways. Recorded as a decision for the owner |
 
 The fund count: the review's run used the first 119 census funds and Brackwater ("120 funds"). The

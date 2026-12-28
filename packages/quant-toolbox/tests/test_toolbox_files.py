@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import json
+import math
 import re
 from pathlib import Path
 
@@ -82,6 +83,15 @@ def test_a_column_of_dates_is_read_in_the_one_order_that_reads_them_all(
     path.write_text("date,A\n" + "".join(f"{label},0.1\n" for label in labels), "utf-8")
 
     assert load_csv(path).dates[0] == first
+
+
+@pytest.mark.parametrize("cell", ["", "NA", "N/A", "NaN", "null", "None", "#N/A", "#N/A N/A"])
+def test_load_csv_reads_the_platforms_missing_values(tmp_path: Path, cell: str) -> None:
+    # The forms the platform's datasets read as missing (census scenario SC-10); "-" stays refused.
+    path = tmp_path / "nav.csv"
+    path.write_text(f"date,A\n2024-01-02,{cell}\n2024-01-03,0.1\n", "utf-8")
+
+    assert math.isnan(load_csv(path).values[0, 0])
 
 
 @pytest.mark.parametrize(

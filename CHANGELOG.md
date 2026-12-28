@@ -64,6 +64,8 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
   and asks to reverse it; other unordered dates are refused as before (SC-04).
 - **Quant Toolbox:** `parse_dates` reads a midnight timestamp written as text (`2024-01-09 00:00:00`), so a tear
   sheet reads what the datasets read (SC-01).
+- **One reading of a missing value:** Quant Toolbox's `load_csv` reads the same missing-value forms as the
+  datasets (`N/A` was refused there), and a contract test keeps the two lists equal (SC-10).
 - **`analyze_risk`'s "left out rows" warning lists tied series by name**, so the same data delivered with its
   columns in another order gives the same warning (SC-05).
 - **Quant Toolbox:** a constant series is no longer called smoothed ("autocorrelation of 1.00"); numpy's standard

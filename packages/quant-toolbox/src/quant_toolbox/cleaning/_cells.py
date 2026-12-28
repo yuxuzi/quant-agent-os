@@ -13,7 +13,8 @@ import re
 from dataclasses import dataclass
 
 MISSING_TOKENS = frozenset(
-    {"", "na", "n/a", "nan", "null", "none", "nil", "-", "--", "#n/a", "#na", "?", "missing"}
+    {"", "na", "n/a", "nan", "null", "none", "nil", "-", "--", "#n/a", "#na", "#n/a n/a"}
+    | {"?", "missing"}
 )
 """Cells that mean missing, compared stripped and lower-cased; only ``""`` is canonical."""
 
