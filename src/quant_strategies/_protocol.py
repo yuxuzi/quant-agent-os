@@ -607,6 +607,9 @@ def walk_forward(
     and a NaN return on a bar that is listed and not closed is refused, naming the bar and asset,
     so a missing value never silently means "closed" or "gone".
 
+    A return below -1 (a loss of more than 100%: a price that crossed zero, or a mistyped value) is
+    refused, naming the asset, the bar, and the date when the run has dates.
+
     ``delisting_return`` is the return booked on an asset's last priced bar when it is held into a
     delisting, one return or one per asset, passed to `research.run_backtest` (default
     `DELISTING_RETURN`, -30%). Use 0.0 when the delisting price is already in the returns. With
