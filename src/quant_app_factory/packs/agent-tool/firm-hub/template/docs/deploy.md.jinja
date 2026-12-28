@@ -21,11 +21,15 @@ Keep the manifest with the hub. Behind a TLS-inspecting proxy, set
 
 ```bash
 export {{ hub_prefix | upper }}_WAREHOUSE_URL=...      # the warehouse
-uv run {{ hub_prefix }} publish                # writes server/data/returns.csv (or --to DIR, or $FIRM_DATA)
+uv run {{ hub_prefix }} publish                # writes the snapshot to server/data (or --to DIR, or $FIRM_DATA)
 ```
 
-Publishing is a person's step (or a scheduled job's): the server reads what was published and nothing else. Publish
-from the same warehouse snapshot the backtests used, so a served answer equals the run's.
+Publishing is a person's step (or a scheduled job's): the server reads what was published and nothing else. The
+snapshot is everything a run reads: the returns, the `closed` and `listed` masks, the cash rate, each of the store's
+series (`series-<name>`), and `snapshot.json`, which names each file's fingerprint and is written last. The server
+builds its store from the snapshot, so a served backtest is the hub's own run on the published data, and the server
+needs no warehouse URL and no database driver. A folder whose files disagree with its manifest (a publish that failed)
+is refused until you publish again.
 
 ## 3. Run the server
 
@@ -50,6 +54,6 @@ Keep the port on loopback behind the firm's reverse proxy (TLS, rate limits, for
 claude mcp add --transport http {{ project_name }} https://<host>/mcp --header "Authorization: Bearer $KEY"
 ```
 
-Check that each served answer equals the hub's own on the same published snapshot: `strategy_weights` for a
-strategy against `STORE.weights(NAME, returns)` (`returns` read from the published `returns.csv`), which should differ
-by 0, and a call with a wrong key is refused (401).
+Each served answer equals the hub's own run on the warehouse it was published from; `tests/test_served.py` checks it
+for every strategy in the store, with no warehouse reachable. On the server, check that a call with a wrong key is
+refused (401).

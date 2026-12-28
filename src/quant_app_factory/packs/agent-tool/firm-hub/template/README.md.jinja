@@ -32,7 +32,7 @@ Then, by role:
 | `{{ hub_prefix }} debug NAME DATE [--pdb]` | what the rule saw and decided at a date; `--pdb` stops just before the rule runs |
 | `{{ hub_prefix }} contract [NAME]` | every strategy against the protocol (look-ahead, determinism, limits, warm-up) |
 | `{{ hub_prefix }} portfolio NAME [--node --save]` | runs `config/portfolios/NAME.toml`: each node's NAV and P&L by source |
-| `{{ hub_prefix }} publish` | writes the datasets the server reads (an operator's step) |
+| `{{ hub_prefix }} publish` | writes the snapshot the server reads: returns, masks, cash, and series (an operator's step) |
 
 The warehouse is `{{ hub_prefix | upper }}_WAREHOUSE_URL` (see `.env.example`), or `--warehouse URL`; unset, the demo file is read.
 

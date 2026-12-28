@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### For firms
+
+- **A served backtest is the hub's own run** (BA-145). `Store(run_inputs=)` takes a function of the returns that
+  gives `walk_forward`'s run keywords (`closed`, `listed`, `cash_return`, `funded`, `delisting_return`, and the
+  rest). `Store.walk` and `Store.run`, so the served `strategy_backtest`, take them as defaults; a keyword given
+  to `walk` wins, and any other key is refused. Before, a served backtest left out the cash rate and the delisting
+  convention: on the firm-hub demo, trend returned +44.3% served against +96.2% from the hub's own `backtest`.
+- **Firm-hub template** (agent-tool): `publish` writes a snapshot of everything a run reads (the returns, the
+  `closed` and `listed` masks, the cash rate, each store series as `series-<name>`) and `snapshot.json`, which names
+  each file's fingerprint and is written last. The server builds its store from the snapshot, never from the
+  warehouse, so it needs no warehouse URL or driver (BA-146: `carry.example` failed on the documented image), and a
+  folder whose files disagree with its manifest is refused. `Market.walk_inputs` holds the hub's run conventions
+  for the command line and the server alike. The new `tests/test_served.py` checks that each strategy's served
+  backtest and target equal the hub's own, with no warehouse reachable. To upgrade a hub, take the template's
+  `core/snapshot.py`, `Market.walk_inputs`, `build_store`, `sim/run.py`'s `walk`, `publish`, and the server, then run
+  `publish` once: the server refuses a folder with no `snapshot.json`.
+
 ## [1.3.2] - 2026-12-27
 
 ### For firms

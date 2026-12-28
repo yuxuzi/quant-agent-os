@@ -27,7 +27,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -90,6 +90,40 @@ class Market:
     def between(self, start: str | None = None, end: str | None = None) -> pd.DataFrame:
         """The returns from ``start`` to ``end`` (ISO dates, both kept), for a report's window."""
         return self.returns.loc[start:end]
+
+    def walk_inputs(self, returns: pd.DataFrame | None = None) -> dict[str, Any]:
+        """How the hub runs a strategy, as `Store.walk`'s keywords, on the rows of ``returns``.
+
+        The masks and the cash rate, with every instrument unfunded (a future's notional costs no
+        cash, so the whole NAV earns the cash rate) and ``delisting_return`` 0 (a delisted future
+        has stopped trading, not lost value). The store passes these to every walk, served or not,
+        so a served backtest is the hub's run (finding BA-145). ``returns`` defaults to the
+        market's own; rows or instruments this market does not hold are refused, naming them.
+        """
+        returns = self.returns if returns is None else returns
+        dates = pd.Index([str(pd.Timestamp(day).date()) for day in returns.index])
+        known = pd.Index([str(pd.Timestamp(day).date()) for day in self.returns.index])
+        assets = [str(asset) for asset in returns.columns]
+        missing_dates = dates.difference(known)
+        missing_assets = sorted(set(assets) - {str(asset) for asset in self.returns.columns})
+        if len(missing_dates):
+            raise WarehouseError(
+                f"The returns given are not this market's: it lacks {len(missing_dates)} of their "
+                f"dates, the first {missing_dates[0]}."
+            )
+        if missing_assets:
+            raise WarehouseError(
+                f"The returns given are not this market's: it lacks instruments {missing_assets}."
+            )
+        rows = known.get_indexer(dates)
+        columns = [list(map(str, self.returns.columns)).index(asset) for asset in assets]
+        return {
+            "closed": self.closed.to_numpy(dtype=bool)[np.ix_(rows, columns)],
+            "listed": self.listed.to_numpy(dtype=bool)[np.ix_(rows, columns)],
+            "cash_return": self.cash.to_numpy(dtype=float)[rows],
+            "funded": np.zeros(len(assets), dtype=bool),
+            "delisting_return": 0.0,
+        }
 
 
 def _session_sql(path: Path) -> tuple[str, ...]:

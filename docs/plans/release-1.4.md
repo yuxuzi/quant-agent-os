@@ -1,7 +1,8 @@
 # Release 1.4 (proposed)
 
-Status: proposed on 2026-12-28. The owner has not opened 1.4's scope; nothing here is built until they do. Each item
-adds public names, so it needs a minor release ([decision 0035](../decisions/0035-what-1.0-promises.md)).
+Status: proposed on 2026-12-28; the owner asked for the published snapshot to be built the same day (items 1 to 4
+below, BA-145 and BA-146). The rest of 1.4's scope is open. Each item adds public names, so it needs a minor release
+([decision 0035](../decisions/0035-what-1.0-promises.md)).
 
 ## Carried from 1.3.2
 
@@ -49,34 +50,34 @@ they join that file when 1.4 opens:
   The hub's server test calls only `trend.example`, so nothing catches it.
 - **BA-147.** One published dataset serves every strategy. `bw publish` writes `returns` only, but `msp.eq_rp`
   reads USD returns with closes carried over holidays (`closes_carried`) for six indices that `returns` does not
-  hold. Served, it returns zero weights with a warning instead of a refusal.
+  hold. Served, it returns zero weights with a warning instead of a refusal. `bw backtest msp.eq_rp` has the same
+  gap (its +32.6% is the cash rate alone), and only Brackwater's parity test reads `closes_carried`, so this one is
+  Brackwater's: its store holds a strategy on a market the hub's default market is not. It stays open for the next
+  Brackwater round.
 
-All three are in the firm-hub template (`src/quant_app_factory/packs/agent-tool/firm-hub`), so every generated hub
-has them.
+BA-145 and BA-146 are in the firm-hub template (`src/quant_app_factory/packs/agent-tool/firm-hub`), so every
+generated hub has them.
 
 ### Proposal
 
-1. **The store declares how its strategies are run.** A `Store` holds each strategy's run inputs as dataset ids
-   and values: the cash rate, `funded`, `delisting_return`, the masks, and the returns dataset it reads. The served
-   `strategy_backtest` and `strategy_weights` use them, so a served call runs what `Store.walk` runs for the hub.
-   The firm sets them in its store's code; a caller cannot override them (decision 0020: an operator chooses the
-   inputs, and a different convention would be a different strategy).
-2. **Store series come from the published datasets.** A series can be named by dataset id and resolved from the
-   server's `DatasetStore` at call time. The server then needs no warehouse URL or driver, and every input of a
-   served call comes from one publish.
-3. **`publish` writes everything the served store reads, as one snapshot.** The template's `publish` writes every
-   dataset the store declares into a new folder and replaces the old folder in one rename, with a manifest naming
-   the warehouse, the publish time, and each dataset's fingerprint. A run's data versions then name the whole
-   snapshot.
-4. **Parity is a check, not an instruction.** The template's server test calls each tool for every strategy in the
-   store (not one example) and requires each served answer to equal the hub's walk on the demo warehouse, to 1e-12.
-   `qaos hub qualify` runs the same check.
+1. **The store declares how its strategies are run (built).** `Store(run_inputs=)` is a function of the returns
+   that gives `walk_forward`'s run keywords; `Store.walk` and `Store.run` (the served `strategy_backtest`) take
+   them as defaults. The firm sets them in its store's code; a caller cannot override them (decision 0020: an
+   operator chooses the inputs, and a different convention would be a different strategy).
+2. **The server's store reads the snapshot (built).** The template's server builds its store with
+   `build_store(market=lambda: load_snapshot(DATA))`, so its series and run inputs come from the published folder.
+   The server needs no warehouse URL or driver. This needed no platform change: the store's series were already
+   functions of a market.
+3. **`publish` writes everything a run reads, as one snapshot (built).** Each dataset file is replaced atomically,
+   then `snapshot.json` (the publish time, the bars, and each file's SHA-256). A folder whose files disagree with
+   its manifest is refused. A folder is not replaced in one rename, because the documented image mounts it as a
+   volume.
+4. **Parity is a check, not an instruction (built).** The template's `tests/test_served.py` calls both tools for
+   every strategy in the store and requires each served answer to equal the hub's own to 1e-12, with no warehouse
+   reachable. `qaos hub qualify` runs the hub's tests, so it runs this one too.
 
-**Measure.** Brackwater's three strategies give the same served totals and weights as `bw backtest` and `bw debug`,
-with `BW_WAREHOUSE_URL` unset on the server. Brackwater's parity checks over 20 seeds are unchanged.
-
-**Until then (a docs fix that fits a patch).** The deploy guide says which inputs a served backtest leaves out, so
-an operator who checks equality knows the expected difference.
+**Measure.** On a hub rendered from the template, both strategies' served totals and targets equal the hub's own
+(`tests/test_served.py`, 6 passed). Brackwater's hub takes the change at its next upgrade, for its next round.
 
 ### Not proposed: a DuckDB snapshot
 
