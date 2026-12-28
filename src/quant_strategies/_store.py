@@ -66,6 +66,25 @@ dates, the assets, and the store's named series); any other builder receives the
 """
 
 
+RUN_INPUT_KEYS = frozenset(
+    {
+        "closed",
+        "listed",
+        "cash_return",
+        "funded",
+        "financing_spread",
+        "holding_bps",
+        "periods_per_year",
+        "delisting_return",
+        "lag",
+    }
+)
+"""The `walk_forward` keywords a store's ``run_inputs`` may give: how the firm runs a strategy."""
+
+RunInputs = Callable[[Any], Mapping[str, Any]]
+"""A store's ``run_inputs``: the returns a walk is given, to the run keywords for those rows."""
+
+
 class UnknownStrategyError(ValueError):
     """A name the store does not hold; the message lists the names it does."""
 
@@ -180,6 +199,13 @@ class Store:
     returns of any length. Families whose series are on different calendars use one store each. A
     series may also be a function of no arguments that builds the panel when it is first needed (a
     warehouse read); `contract` reports one that raises as an unavailable input.
+
+    ``run_inputs`` is how the firm runs its strategies: a function of the returns a walk is given
+    that returns `walk_forward`'s run keywords for those rows (``closed``, ``listed``,
+    ``cash_return``, ``funded``, ``financing_spread``, ``holding_bps``, ``periods_per_year``,
+    ``delisting_return``, ``lag``). `walk` and `run` take them as defaults, so a served backtest
+    runs as the firm's own simulation does (finding BA-145); a keyword `walk` is given explicitly
+    wins. Any other key is refused.
     """
 
     def __init__(
@@ -188,6 +214,7 @@ class Store:
         *,
         builders: Mapping[str, Builder] | None = None,
         series: Mapping[str, Any] | None = None,
+        run_inputs: RunInputs | None = None,
     ) -> None:
         held = tuple(_accepted(strategy) for strategy in strategies)
         names = [strategy.name for strategy in held]
@@ -208,6 +235,9 @@ class Store:
         self._builders = chosen
         self._takes_input = {name: builder_takes_input(builder) for name, builder in chosen.items()}
         self._series = dict(series or {})
+        if run_inputs is not None and not callable(run_inputs):
+            raise TypeError("run_inputs must be a function of the returns.")
+        self._run_inputs = run_inputs
 
     @property
     def strategies(self) -> tuple[Strategy, ...]:
@@ -308,21 +338,12 @@ class Store:
 
         The result keeps the series and the bar dates, so a server can note it for a study. Its
         warnings include the store's own, on the calendar and on missing returns, and the rule's.
-        Refuses an unknown name, or a rebalance code that is not D, W, M, or Q.
+        The store's ``run_inputs`` apply, as in `walk`. Refuses an unknown name, or a rebalance code
+        that is not D, W, M, or Q.
         """
-        strategy = self.find(name)
+        self.find(name)
         flags = _rebalance_flags(returns.index, rebalance)
-        values = returns.to_numpy(dtype=np.float64)
-        result = walk_forward(
-            strategy,
-            values,
-            dates=[day.date() for day in _datetimes(returns.index)],
-            assets=[str(column) for column in returns.columns],
-            rebalance=flags,
-            cost_bps=cost_bps,
-            extra=self._prepared(strategy, returns),
-            series=_resolved(self._series_for(strategy)),
-        )
+        result = self.walk(name, returns, rebalance=flags, cost_bps=cost_bps)
         warnings = [
             *_calendar_warning(returns.index, rebalance, len(result.decisions)),
             *_missing_warnings(returns),
@@ -350,7 +371,8 @@ class Store:
         `walk_forward` takes them. ``options`` are `walk_forward`'s other keywords (``cost_bps``,
         ``lag``, ``cash_return``, ``funded``, ``financing_spread``, ``holding_bps``,
         ``periods_per_year``, ``delisting_return``); ``extra``, ``series``, and ``store`` are the
-        store's and are refused here.
+        store's and are refused here. The store's ``run_inputs`` fill any run keyword not given (or
+        given as None).
         """
         given = {"extra", "series", "store", "dates", "assets"} & set(options)
         if given:
@@ -362,6 +384,12 @@ class Store:
         flags: Any = rebalance
         if isinstance(rebalance, str):
             flags = _rebalance_flags(returns.index, rebalance)
+        given_inputs = {"closed": closed, "listed": listed, **options}
+        inputs = {
+            **self._inputs_of(returns),
+            **{key: value for key, value in given_inputs.items() if value is not None},
+        }
+        closed, listed = inputs.pop("closed", None), inputs.pop("listed", None)
         return walk_forward(
             strategy,
             returns.to_numpy(dtype=np.float64),
@@ -373,7 +401,7 @@ class Store:
             store=self,
             closed=_mask(closed),
             listed=_mask(listed),
-            **options,
+            **inputs,
         )
 
     def backtest(
@@ -447,6 +475,19 @@ class Store:
                 "known-answer tests and is not established here." + "".join(f" {n}" for n in notes)
             ),
         )
+
+    def _inputs_of(self, returns: Any) -> dict[str, Any]:
+        """The store's run keywords for ``returns``; an unknown key is refused, naming it."""
+        if self._run_inputs is None:
+            return {}
+        inputs = dict(self._run_inputs(returns))
+        unknown = sorted(set(inputs) - RUN_INPUT_KEYS)
+        if unknown:
+            raise TypeError(
+                f"run_inputs gave {', '.join(unknown)}; it may give only "
+                f"{', '.join(sorted(RUN_INPUT_KEYS))}."
+            )
+        return inputs
 
     def _declared_series(self, strategy: Strategy) -> dict[str, Any] | None:
         """The series ``strategy`` reads, built, or None; one that cannot be built is named."""

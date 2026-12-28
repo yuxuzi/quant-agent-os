@@ -425,3 +425,59 @@ def test_a_file_with_distinct_columns_is_read_as_its_returns(tmp_path: Path) -> 
 
     assert list(frame.columns) == ["A", "B"]
     assert frame.shape == (2, 2)
+
+
+def _futures_inputs(frame: Any) -> dict[str, Any]:
+    """A firm's run keywords: a cash rate on an unfunded book, and no loss on a delisting."""
+    return {
+        "cash_return": np.full(frame.shape[0], 0.0001),
+        "funded": np.zeros(frame.shape[1], dtype=bool),
+        "delisting_return": 0.0,
+    }
+
+
+def test_a_served_run_takes_the_store_s_run_inputs_as_the_walk_does() -> None:
+    """BA-145: a served backtest (`run`) runs as the firm's simulation (`walk` with its inputs)."""
+    values = _random_returns()
+    frame = _frame(values)
+    store = Store([EQUAL_WEIGHT], run_inputs=_futures_inputs)
+
+    served = store.run("equal_weight", frame, cost_bps=5.0, rebalance="M")
+    walked = Store([EQUAL_WEIGHT]).walk(
+        "equal_weight",
+        frame,
+        rebalance=_month_flags(frame.index),
+        cost_bps=5.0,
+        **_futures_inputs(frame),
+    )
+    without = Store([EQUAL_WEIGHT]).run("equal_weight", frame, cost_bps=5.0, rebalance="M")
+
+    np.testing.assert_allclose(served.backtest.net, walked.backtest.net, rtol=0.0, atol=1e-12)
+    assert not np.allclose(served.backtest.net[1:], without.backtest.net[1:])  # the cash counts
+
+
+def test_a_keyword_given_to_walk_wins_over_the_store_s_run_inputs() -> None:
+    frame = _frame(_random_returns())
+    store = Store([EQUAL_WEIGHT], run_inputs=_futures_inputs)
+    plain = Store([EQUAL_WEIGHT])
+
+    given = store.walk("equal_weight", frame, cash_return=np.zeros(frame.shape[0]))
+    expected = plain.walk(
+        "equal_weight",
+        frame,
+        cash_return=np.zeros(frame.shape[0]),
+        funded=np.zeros(frame.shape[1], dtype=bool),
+        delisting_return=0.0,
+    )
+
+    np.testing.assert_allclose(given.backtest.net, expected.backtest.net, rtol=0.0, atol=1e-12)
+
+
+def test_run_inputs_that_give_another_keyword_are_refused_naming_it() -> None:
+    frame = _frame(_random_returns())
+    store = Store([EQUAL_WEIGHT], run_inputs=lambda returns: {"cost_bps": 0.0})
+
+    with pytest.raises(TypeError, match="run_inputs gave cost_bps"):
+        store.run("equal_weight", frame)
+    with pytest.raises(TypeError, match="must be a function"):
+        Store([EQUAL_WEIGHT], run_inputs={"lag": 1})  # type: ignore[arg-type]

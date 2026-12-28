@@ -3,7 +3,7 @@
 A run always walks the warehouse's whole history (a rule needs its warm-up, and the store's series
 are aligned to it); ``start`` and ``end`` choose the window the summary and the saved files report.
 Every walk passes the protocol's masks (holidays are ``closed``, the instrument master gives
-``listed``) and the cash rate, so the run is the one the contract checks and the server serves.
+``listed``) and the cash rate (`Market.walk_inputs`), the inputs the store gives a served run too.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 from quant_strategies import Store, StrategyResult
 from quant_toolbox import performance
@@ -70,24 +69,13 @@ def walk(
     rebalance: str | None = None,
     cost_bps: float | None = None,
 ) -> StrategyResult:
-    """Walk ``name`` over the whole of ``market``, with its masks and cash (futures: no cash spent).
+    """Walk ``name`` over the whole of ``market``, with its masks and cash (`Market.walk_inputs`).
 
     ``rebalance`` is D, W, M, or Q (None: every bar); ``cost_bps`` None keeps the strategy's.
-    A future's notional costs no cash, so every instrument is unfunded and the whole NAV earns the
-    cash rate; a delisted future has stopped trading, not lost value, so ``delisting_return`` is 0.
+    The inputs are the ones the store gives every walk, served or not, taken from ``market``.
     """
     options: dict[str, Any] = {} if cost_bps is None else {"cost_bps": cost_bps}
-    return store.walk(
-        name,
-        market.returns,
-        rebalance=rebalance,
-        closed=market.closed,
-        listed=market.listed,
-        cash_return=market.cash.to_numpy(),
-        funded=np.zeros(market.returns.shape[1], dtype=bool),
-        delisting_return=0.0,
-        **options,
-    )
+    return store.walk(name, market.returns, rebalance=rebalance, **market.walk_inputs(), **options)
 
 
 def backtest(

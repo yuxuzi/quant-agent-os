@@ -1,0 +1,119 @@
+"""The published snapshot: the whole market a walk reads, written by `{{ hub_prefix }} publish`.
+
+The server reads this folder and never the warehouse, so it needs no warehouse URL or driver, and
+every input of a served call comes from one publish (findings BA-145 and BA-146): the returns, the
+two masks, the cash rate, and each of the store's series. Each is one ``<id>.csv`` in the folder
+(the format the server's dataset store reads), and ``snapshot.json``, written last, names each
+file's fingerprint (the SHA-256 of its bytes, as the server's dataset store computes it). A
+folder whose files disagree with its manifest (a publish that failed, or one still running) is
+refused: publish again.
+
+Publishing is a person's step (or a scheduled job's), never a tool's: Claude cannot change the data.
+"""
+
+from __future__ import annotations
+
+import functools
+import hashlib
+import io
+import json
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from {{ hub_prefix }}.core.warehouse import Market
+
+MANIFEST = "snapshot.json"
+SERIES_PREFIX = "series-"
+
+
+class SnapshotError(ValueError):
+    """Raised when the published folder has no snapshot, or its files disagree with it."""
+
+
+def publish_snapshot(market: Market, folder: Path, *, source: str = "") -> dict[str, Any]:
+    """Write ``market`` to ``folder`` as one snapshot; return its manifest.
+
+    Each dataset is replaced atomically, and the manifest last, so a reader sees either the old
+    snapshot or the new one, or a folder it refuses. ``source`` names the warehouse in the
+    manifest (no credentials: pass a name, not a URL).
+    """
+    frames = {
+        "returns": market.returns,
+        "closed": market.closed.astype(float),
+        "listed": market.listed.astype(float),
+        "cash": market.cash.to_frame("cash"),
+    }
+    for name, panel in market.series.items():  # the start row is NaN by construction; keep bars
+        frames[SERIES_PREFIX + name] = pd.DataFrame(
+            panel[1:], index=market.returns.index, columns=market.returns.columns
+        )
+    folder.mkdir(parents=True, exist_ok=True)
+    fingerprints: dict[str, str] = {}
+    for dataset_id, frame in frames.items():
+        data = frame.to_csv(index_label="date").encode("utf-8")
+        _replace(folder / f"{dataset_id}.csv", data)
+        fingerprints[dataset_id] = hashlib.sha256(data).hexdigest()
+    manifest = {
+        "published": datetime.now(UTC).isoformat(timespec="seconds"),
+        "source": source,
+        "bars": int(market.returns.shape[0]),
+        "first_date": str(market.returns.index[0]),
+        "last_date": str(market.returns.index[-1]),
+        "datasets": fingerprints,
+    }
+    _replace(folder / MANIFEST, (json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
+    return manifest
+
+
+def _replace(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` atomically: a reader sees the old file or the new one."""
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
+
+
+def load_snapshot(folder: Path) -> Market:
+    """The market published to ``folder``, read again only after a new publish."""
+    path = folder / MANIFEST
+    if not path.is_file():
+        raise SnapshotError(f"No snapshot in {folder}: run `{{ hub_prefix }} publish --to {folder}`.")
+    return _load(folder, path.read_text("utf-8"))
+
+
+@functools.lru_cache(maxsize=2)
+def _load(folder: Path, manifest_text: str) -> Market:
+    manifest = json.loads(manifest_text)
+    frames: dict[str, pd.DataFrame] = {}
+    for dataset_id, fingerprint in manifest["datasets"].items():
+        data = (folder / f"{dataset_id}.csv").read_bytes()
+        if hashlib.sha256(data).hexdigest() != fingerprint:
+            raise SnapshotError(
+                f"{folder}: {dataset_id}.csv changed after its snapshot was published (a publish "
+                "failed or is running); publish again."
+            )
+        frame = pd.read_csv(
+            io.BytesIO(data), index_col="date", dtype={"date": str}, float_precision="round_trip"
+        )
+        frames[dataset_id] = frame.astype(float)
+    returns = frames["returns"]
+    start_row = np.full((1, returns.shape[1]), np.nan)
+    series = {
+        dataset_id.removeprefix(SERIES_PREFIX): np.vstack(
+            [start_row, frame.reindex(columns=returns.columns).to_numpy(dtype=float)]
+        )
+        for dataset_id, frame in frames.items()
+        if dataset_id.startswith(SERIES_PREFIX)
+    }
+    return Market(
+        returns=returns,
+        closed=frames["closed"].astype(bool),
+        listed=frames["listed"].astype(bool),
+        cash=frames["cash"]["cash"],
+        instruments=pd.DataFrame(),
+        series=series,
+    )

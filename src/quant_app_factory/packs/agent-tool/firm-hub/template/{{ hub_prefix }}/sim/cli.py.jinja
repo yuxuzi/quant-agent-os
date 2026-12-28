@@ -7,7 +7,7 @@
     uv run {{ hub_prefix }} debug trend.example 2024-03-15 [--pdb]   # inside one decision
     uv run {{ hub_prefix }} contract                      # every strategy against the protocol
     uv run {{ hub_prefix }} portfolio example             # config/portfolios/example.toml
-    uv run {{ hub_prefix }} publish                       # the datasets the server reads
+    uv run {{ hub_prefix }} publish                       # the snapshot the server reads
 
 The warehouse is `{{ hub_prefix | upper }}_WAREHOUSE_URL`, or ``--warehouse URL``, or the demo file.
 """
@@ -18,7 +18,6 @@ import argparse
 import json
 import os
 import sys
-import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -141,17 +140,15 @@ def portfolio(args: argparse.Namespace) -> None:
 
 
 def publish(args: argparse.Namespace) -> None:
-    """Write the returns the server reads (an operator's step: Claude cannot change them)."""
-    from quant_agent_os.data import DirectoryDatasetStore
+    """Write the snapshot the server reads (an operator's step: Claude cannot change it)."""
+    from {{ hub_prefix }}.core.snapshot import publish_snapshot
 
-    market = load_market(args.warehouse)
-    target = DirectoryDatasetStore(Path(args.to))
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "returns.csv"
-        market.returns.to_csv(path, index_label="date")
-        info = target.put("returns", path, index_column="date")
-    print(f"Published returns ({info.rows} rows) to {args.to}.")
-    print(json.dumps({"dataset": "returns", "columns": len(market.returns.columns)}))
+    manifest = publish_snapshot(load_market(args.warehouse), Path(args.to))
+    print(
+        f"Published {len(manifest['datasets'])} datasets ({manifest['bars']} bars, "
+        f"{manifest['first_date']} to {manifest['last_date']}) to {args.to}."
+    )
+    print(json.dumps({"datasets": sorted(manifest["datasets"])}))
 
 
 def build_parser() -> argparse.ArgumentParser:
