@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Datasets read `#N/A`, `#NA`, and `#N/A N/A` as missing values**, as Excel and Bloomberg write a blank and as
+  Quant Toolbox's cleaning already did. Before, the file was refused. A cell that is neither a number nor a
+  missing value is still refused, and the message now lists the missing-value forms (census scenario SC-02).
+- **A semicolon-separated file says so:** a European export (semicolons, decimal commas) is refused naming the
+  separator, not with "line 2 has 3 cells, not 1" (SC-03). **A file whose dates run newest first says so**
+  and asks to reverse it; other unordered dates are refused as before (SC-04).
+- **Quant Toolbox:** `parse_dates` reads a midnight timestamp written as text (`2024-01-09 00:00:00`), so a tear
+  sheet reads what the datasets read (SC-01).
+- **`analyze_risk`'s "left out rows" warning lists tied series by name**, so the same data delivered with its
+  columns in another order gives the same warning (SC-05).
+- **Quant Toolbox:** a constant series is no longer called smoothed ("autocorrelation of 1.00"); numpy's standard
+  deviation of a constant can round above zero (SC-07).
+
+### Added
+
+- **The census's 20 scenarios** (`examples/mock-funds/census/census_scenarios.py`, `scenarios.toml`): ten market
+  scenarios (a 2008 drawdown, a flash crash, a real +400% bar, an exchange halt, a money-market and a crypto
+  scale, a short history, and more) and ten delivery scenarios (an Excel export, pandas' timestamps, `#N/A`
+  blanks, a newest-first or truncated file, a European export, and more), each at every census fund.
+  `census_eval.py --scenarios all` judges them: a market scenario against the changed market's known answers,
+  a delivery scenario against the same run without it.
+
 ## [1.3.2] - 2026-12-27
 
 ### For firms

@@ -17,6 +17,8 @@ Every name and number is fictional and generated.
 | [`census_study.py`](census_study.py) | `StudyBench`: one fund's study as a client and its user run it (register, search, `selection_report`, the holdout), recorded in a run store. The tests `tests/mock_funds/test_census_11_*.py` drive it, one scenario per fund |
 | [`expected.toml`](expected.toml) | The expected outcome of every census call (schema 1): which refusals are by design, which figures differ from the known answer and why, each with the habit, the reason, and the finding that records it. Anything not listed must be served and exact. Defects get their own `[[defect]]` table and are never accepted |
 | [`census_eval.py`](census_eval.py) | The evaluator: runs the census for the given seeds, compares every observation with `expected.toml`, and fails on any unclassified outcome. Prints a summary by disposition and habit, then the first mismatch per fund; `--out` writes a run manifest (seeds, funds, git commit, package versions, input hashes, a verdict per call) |
+| [`census_scenarios.py`](census_scenarios.py) | The 20 scenarios, each applied at every fund: ten change the market (a 2008 drawdown, a flash crash, a real +400% bar, an exchange halt, a money-market and a crypto scale, a short history, and more; the known answers are the changed market's), ten change how the files arrive (an Excel export, pandas' timestamps, `#N/A` blanks, a newest-first or truncated file, a European export, and more). It imports nothing of the platform |
+| [`scenarios.toml`](scenarios.toml) | What the platform must do in each scenario: give the changed market's known answers (judged by `expected.toml`), answer as without a delivery scenario (`invariant`), or refuse naming the cause (`refused`) |
 | [`FINDINGS.md`](FINDINGS.md) | What the census measured, what changed because of it, and what is left |
 | [`findings-current-1.0.9.md`](findings-current-1.0.9.md) | Current-version sweep across all 125 funds (2026-12-18): outcomes, inconsistencies, UX gaps, and Quant Toolbox candidates |
 | [`findings-11b/`](findings-11b/) | Round 1.1b at 50 funds: the released tools, Quant Toolbox's `qf`, the generated applications, and loop 2, each finding tagged for 1.0.5 or 1.1 |
@@ -32,6 +34,8 @@ uv run python examples/mock-funds/census/census_run.py /tmp/census   # build, ru
 uv run pytest tests/mock_funds/test_census.py
 uv run python examples/mock-funds/census/census_eval.py                          # default seed
 uv run python examples/mock-funds/census/census_eval.py --seeds 20261225-20261324  # 100 seeds, opt-in
+uv run python examples/mock-funds/census/census_eval.py --scenarios all             # 20 scenarios x 125 funds, about 5 minutes
+uv run python examples/mock-funds/census/census_eval.py --scenarios european_csv --funds grinton,tidewater
 ```
 
 An outcome is `refused_by_design`, a `known_limitation`, an `expected_difference`, or a `defect`; some

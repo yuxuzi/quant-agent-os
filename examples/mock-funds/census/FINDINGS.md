@@ -110,3 +110,68 @@ What held: the plain funds match their known answers to 1e-9; `qf.check` finds n
 the gate passes the planted edge and fails noise and the leak at ashcombe, juniper, and netherby; the
 holdout opens once; the ledger keeps each call's study, window, and fingerprint.
 
+
+## Scenarios: 20 scenarios at 125 funds (2026-12-28)
+
+A seed redraws a fund's values; it never changes what the fund goes through. An external review of the
+"120 funds over 25 seeds" run said so: the counts barely moved between seeds, and nothing varied the
+shape of the data. [`census_scenarios.py`](census_scenarios.py) adds that axis: ten market scenarios
+change the true returns (the known answers, numpy only, are the changed market's) and ten delivery
+scenarios change only how the files arrive. Each runs at all 125 funds, on top of each fund's own habits,
+and [`scenarios.toml`](scenarios.toml) says what the platform must do. `census_eval.py --scenarios all`
+judges every call; `tests/mock_funds/test_census_scenarios.py` runs every scenario at six funds chosen for
+their habits.
+
+Measured on the candidate (main after v1.3.2 with the fixes below), seeds 2026 and 20261225 to 20261229:
+90,908 verdicts (6 seeds x 21 runs, the run without a scenario and the 20, x 125 funds), 68,834 exact and
+22,074 classified, none unclassified and no defect. About 5 minutes a seed on one core.
+
+| Scenario | Exact | Classified | Unclassified |
+| --- | ---: | ---: | ---: |
+| (none) | 4,449 | 712 | 0 |
+| gfc_drawdown, vol_spike, flash_crash, real_squeeze, near_wipeout | 22,164 | 3,586 | 0 |
+| market_halt, bear_market, tbill_scale, crypto_scale | 17,793 | 2,842 | 0 |
+| short_history | 4,286 | 876 | 0 |
+| bom_crlf, padded_cells, datetime_stamps, na_tokens, weights_reordered (invariant) | 17,100 | 0 | 0 |
+| newest_first, truncated_transfer, header_only, european_csv (refused) | 360 | 13,320 | 0 |
+| weights_extra_asset (refused by risk) | 2,682 | 738 | 0 |
+
+Before the fixes below, seed 2026 alone left 445 calls unclassified in the delivery scenarios, and the
+first five seeds 6 more in the market scenarios.
+
+### What held
+
+- **Market shocks are served exactly.** A 2008 drawdown, a flash crash, volatility four times over, a 95%
+  loss, a steady bear market, a money-market and a crypto scale, and a 40-bar history give the changed
+  market's known answers at every fund whose files are readable, with only the habits `expected.toml`
+  already classifies. A real +400% bar is served, not refused as a typo; only a loss past -100% is.
+- **An exchange halt's true zeros are served as data**, not filled or dropped.
+- **A bad delivery never gives a different number.** A newest-first, truncated, header-only, or European
+  file, and weights naming an asset the returns lack, are refused at every fund, naming the cause. A file
+  with a byte-order mark and Windows line ends, padded cells, or weights in another order answers exactly as
+  without the scenario.
+
+### Fixed in this round
+
+| # | Finding | Scenario | Evidence | Change |
+| --- | --- | --- | --- | --- |
+| SC-01 | pandas' `2026-11-30 00:00:00` dates were served by every tool but refused by the tear sheet ("not an ISO date") | datetime_stamps | 98 of 125 tear sheets refused | Quant Toolbox's `parse_date` reads a midnight timestamp as its date; another time of day is refused |
+| SC-02 | Excel's `#N/A` blank was refused as "not a number or a missing value", though Quant Toolbox's cleaning reads it as missing | na_tokens | 112 calls refused | Datasets read `#N/A`, `#NA`, `#N/A N/A` as missing; the refusal lists the missing-value forms |
+| SC-03 | A European export was refused with "line 2 has 3 cells, not 1" | european_csv | Every call; four funds with title lines said "line 4 has 3 cells, not 1" | The refusal names the semicolons and the fix, title lines or not |
+| SC-04 | A newest-first file was refused as "not in date order; sort it" | newest_first | Every call | The refusal says the file is newest first and to reverse it |
+| SC-05 | The "left out rows" warning listed tied series in the weights file's order, so one delivery gave two warnings | weights_reordered | 51 risk calls | Ties are listed by name |
+| SC-07 | A constant series (a tail hedge with no payoff in 40 bars) was called smoothed, "autocorrelation of 1.00": numpy's std of a constant rounds to 6.5e-19 | short_history | quarrington, seed 20261225 | Quant Toolbox tests a constant by its range, not its std |
+| SC-08 | The census compared a zero volatility with a known answer of 9e-18 relatively (error 1.0) | short_history | quarrington | `census_run.compare` compares absolutely below 1e-12 |
+
+### Left for later, most important first
+
+| # | Finding | Evidence | Next step |
+| --- | --- | --- | --- |
+| SC-06 | Returns in percent at a money-market fund's size look like an ordinary fund's fractions: no check can tell, and the figures are 100 times off with no warning | tbill_scale, ulverston: maximum drawdown off by a factor of 99, no warning | Units the firm declares beside a dataset (as `closed` and `listed` are declared, decision 0046), not inferred. A decision first |
+| SC-09 | A time of day is dropped by the platform's datasets (`2026-01-30 16:00:00` is 2026-01-30) but refused by Quant Toolbox | Measured directly | Choose one rule: a close stamped at 16:00 is common, so reading one row per date with any one time is the likely answer |
+| SC-10 | Three lists of missing-value text: the datasets (`NA`, `N/A`, `NaN`, `#N/A`, ...), Quant Toolbox's `load_csv` (blank only: `N/A` is refused), and its cleaning (adds `-`, `--`, `?`, `missing`) | Measured directly | One list in Quant Toolbox that the datasets use; `-` stays refused where it may mean zero |
+| SC-11 | A newest-first file is refused, not reversed | newest_first | Keep: reversing silently would hide an export that is wrong in other ways. Recorded as a decision for the owner |
+
+The fund count: the review's run used the first 119 census funds and Brackwater ("120 funds"). The
+scenarios run at all 125 census funds, by the file's order, with no selection; Brackwater's parity is its
+own harness (`tests/mock_funds/test_brackwater.py`) and is not put through these scenarios yet.
