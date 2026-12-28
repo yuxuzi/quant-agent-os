@@ -46,6 +46,14 @@ def test_a_total_loss_is_named_and_not_counted_as_far_outside() -> None:
     assert note.startswith("A loses 100% on 2025-02-04, a total loss")
 
 
+def test_a_constant_series_is_not_called_smooth() -> None:
+    # A steady carry (a tail hedge with no payoff) has no autocorrelation; numpy's std of it rounds
+    # to about 1e-19, which once read as 1.00 (census scenario short_history, quarrington).
+    steady = np.full(40, -0.25 / 252)
+
+    assert not [note for note in unusual_returns("A", steady, DATES[:40]) if "autocorr" in note]
+
+
 def test_smoothing_is_named_with_its_autocorrelation() -> None:
     raw = _normal(size=60)
     smooth = raw.copy()

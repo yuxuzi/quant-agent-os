@@ -45,7 +45,7 @@ MAX_COLUMNS = 500
 MAX_CACHED = 16
 PARQUET_SUFFIXES = frozenset({".parquet", ".pq"})
 INDEX_NAMES = frozenset({"date", "datetime", "time", "period"})
-# Excel writes #N/A for a blank formula and Bloomberg #N/A N/A; Quant Toolbox's cleaning reads them too.
+# Excel writes #N/A for a blank formula, Bloomberg #N/A N/A; Quant Toolbox's cleaning reads both.
 MISSING_CELLS = frozenset({"", "na", "n/a", "nan", "null", "none", "#n/a", "#na", "#n/a n/a"})
 # Median days between dates, and the periods per year they mean. Daily is decided separately.
 FREQUENCIES = (((6, 8), 52), ((25, 35), 12), ((85, 95), 4), ((175, 190), 2), ((350, 380), 1))
@@ -303,10 +303,7 @@ def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = No
         raise DatasetError(f"Dataset '{dataset_id}' needs a header row and at least one row.")
     header, body = [cell.strip() for cell in rows[0]], rows[1:]
     if len(header) == 1 and ";" in header[0]:
-        raise DatasetError(
-            f"Dataset '{dataset_id}' is separated by semicolons (a European export, often with "
-            "decimal commas); save it comma-separated with decimal points."
-        )
+        raise DatasetError(_semicolons(dataset_id))
     if len(body) > MAX_ROWS or len(header) > MAX_COLUMNS:
         raise DatasetError(
             f"Dataset '{dataset_id}' exceeds {MAX_ROWS} rows or {MAX_COLUMNS} columns."
@@ -702,9 +699,18 @@ def _check_widths(dataset_id: str, header: list[str], body: list[list[str]]) -> 
                 f"Dataset '{dataset_id}' line {number}, '{text}', looks like a footer below the "
                 "data; remove the lines below the data."
             )
+        if sum(";" in ",".join(line) for line in body) * 2 > len(body):
+            raise DatasetError(_semicolons(dataset_id))
         raise DatasetError(
             f"Dataset '{dataset_id}' line {number} has {len(row)} cells, not {len(header)}."
         )
+
+
+def _semicolons(dataset_id: str) -> str:
+    return (
+        f"Dataset '{dataset_id}' is separated by semicolons (a European export, often with "
+        "decimal commas); save it comma-separated with decimal points."
+    )
 
 
 def _accounting_negative(cell: str) -> str | None:

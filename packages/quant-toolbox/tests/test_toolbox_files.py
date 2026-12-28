@@ -89,7 +89,7 @@ def test_a_column_of_dates_is_read_in_the_one_order_that_reads_them_all(
     ["2026-01-31 00:00:00", "2026-01-31T00:00:00", "2026-01-31T00:00:00Z", "2026-01-31 00:00"],
 )
 def test_a_midnight_timestamp_as_text_is_its_date(label: str) -> None:
-    # pandas and spreadsheets export a date column so; the platform's datasets read it (census SC-01)
+    # pandas and spreadsheets export a date column so; the platform reads it (census SC-01)
     assert data.parse_dates([label]) == [dt.date(2026, 1, 31)]
 
 

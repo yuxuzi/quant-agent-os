@@ -6,6 +6,20 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+### Changed
+
+- **`parse_date` and `parse_dates` read a midnight timestamp written as text** (`2024-01-09 00:00:00`,
+  `2024-01-09T00:00:00Z`), as pandas and spreadsheets export a date column, so a tear sheet reads the dates the
+  platform's datasets already read. Another time of day is refused, as for a `datetime`. Before, the text was
+  refused as not an ISO date (census scenario SC-01).
+
+### Fixed
+
+- **A constant series is not called smoothed.** `unusual_returns` (and `return_notes`, the tear sheet's warnings)
+  named a constant series, such as a steady carry, as having "a first-order autocorrelation of 1.00", because
+  numpy's standard deviation of a constant can round to about 1e-19. A constant is now told by its range
+  (census scenario SC-07).
+
 ## [1.3.2] - 2026-12-27
 
 ### Added

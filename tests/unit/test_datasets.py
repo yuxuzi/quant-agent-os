@@ -87,6 +87,7 @@ def test_an_all_numeric_table_has_no_index() -> None:
         (b"date,a\n2024-01-02,1\n2024-01-04,2\n2024-01-03,3\n", "not in date order"),
         (b"date;a\n2024-01-02;0,1\n2024-01-03;0,2\n", "separated by semicolons"),
         (b"date;a\n2024-01-02;0.1\n2024-01-03;0.2\n", "separated by semicolons"),
+        (b"Fund A\ndate;a;b\n2024-01-02;0,1;0,2\n2024-01-03;0,2;0,3\n", "separated by semicolons"),
         (b"date,a\n2024-01-02,-\n2024-01-03,0.2\n", "missing value blank or as NA, N/A"),
     ],
 )
