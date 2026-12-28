@@ -120,7 +120,7 @@ Keeping the hub:
 | `qaos hub add data-quality` | inside the hub: generates `<prefix>-data` and joins it to the workspace (also `performance-report`, `risk-monitor`, or `TEMPLATE/PROFILE`) |
 | `qaos hub check` | `uv sync`, ruff, the format check, mypy, and pytest in the hub and each member, with a summary |
 | `qaos hub qualify v1.3.2` | installs the release in a clean home, generates a hub and a joined project, checks them untouched, and writes a manifest; it takes several minutes and prints a line per step |
-| `qaos hub upgrade v1.3.2` | moves the hub's one pin, relocks, and runs every check |
+| `qaos hub upgrade v1.3.2` | moves the hub's one pin, relocks, and runs every check; it never rewrites the hub's files, so a release that changes the template lists the files to migrate in its changelog's "For firms" section |
 
 The import rule is in `AGENTS.md`: `<prefix>.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas,
 SQLAlchemy's types, and the standard library; a strategies family imports the core and no other family; nothing

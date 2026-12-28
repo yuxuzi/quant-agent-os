@@ -8,8 +8,9 @@ To add a strategy: write its family in this package with a `STRATEGY`, import it
 to `STRATEGIES`. A strategy that reads prepared data also needs its builder in `BUILDERS`. Nothing
 is discovered: a strategy that is not listed is not in the store, not checked, and not served.
 
-The store's series come from the warehouse, read when first needed: run `{{ hub_prefix }} demo` (or
-set the warehouse URL) before the contract or a walk of a strategy that reads them.
+The store's series and run inputs (the masks, the cash rate, how a future is funded) come from a
+market read when first needed: the warehouse for the command line (run `{{ hub_prefix }} demo`, or set
+the warehouse URL), and the published snapshot for the server, so both run a strategy the same way.
 """
 
 from __future__ import annotations
@@ -34,11 +35,17 @@ BUILDERS: Mapping[str, Callable[..., Mapping[str, np.ndarray]]] = {"carry.exampl
 def build_store(
     market: Callable[[], Market] = load_market, strategies: tuple[Strategy, ...] = STRATEGIES
 ) -> Store:
-    """The store, its series read from ``market()`` when first needed (the warehouse by default).
+    """The store, its series and run inputs read from ``market()`` when first needed.
 
+    ``market`` is the warehouse's by default, and the published snapshot's on the server.
     ``strategies`` replaces the list for a debugging run (`{{ hub_prefix }} debug` wraps one rule).
     """
-    return Store(strategies, builders=BUILDERS, series={"carry": lambda: market().series["carry"]})
+    return Store(
+        strategies,
+        builders=BUILDERS,
+        series={"carry": lambda: market().series["carry"]},
+        run_inputs=lambda returns: market().walk_inputs(returns),
+    )
 
 
 STORE = build_store()

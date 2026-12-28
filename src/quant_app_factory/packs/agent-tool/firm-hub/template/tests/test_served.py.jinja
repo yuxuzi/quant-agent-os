@@ -1,0 +1,118 @@
+"""The server answers as the hub runs: every strategy, served from a published snapshot.
+
+The served tools read the snapshot `{{ hub_prefix }} publish` writes and never the warehouse
+(findings BA-145 and BA-146 of the platform's first customer), so each served answer must equal
+the command line's on the warehouse it was published from, with no warehouse reachable at all.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from quant_agent_os.api import add_key
+from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.runs import MemoryRunStore
+from quant_agent_os.tools import PermissionPolicy
+from quant_platform import build_server_app
+from quant_strategies import strategy_store
+from starlette.testclient import TestClient
+
+from {{ hub_prefix }}.core import warehouse
+from {{ hub_prefix }}.core.snapshot import SnapshotError, load_snapshot, publish_snapshot
+from {{ hub_prefix }}.sim.run import walk
+from {{ hub_prefix }}.strategies.store import STORE, build_store
+
+
+@pytest.fixture(scope="module")
+def expected() -> dict[str, tuple[float, dict[str, float]]]:
+    """Each strategy's total return and target on the warehouse, as the command line gives them."""
+    market = warehouse.load_market()
+    answers = {}
+    for name in STORE.names:
+        run = walk(name, market, rebalance="M", cost_bps=5.0)
+        total = float(np.prod(1.0 + np.nan_to_num(run.backtest.net[1:])) - 1.0)
+        answers[name] = (total, STORE.weights(name, market.returns).weights)
+    return answers
+
+
+@pytest.fixture(scope="module")
+def snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The test warehouse, published."""
+    folder = tmp_path_factory.mktemp("snapshot")
+    publish_snapshot(warehouse.load_market(), folder, source="test warehouse")
+    return folder
+
+
+@pytest.fixture
+def served(snapshot: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """A client of the hub's server on the snapshot, with no warehouse reachable."""
+    monkeypatch.delenv(warehouse.URL_VARIABLE, raising=False)
+    monkeypatch.setattr(warehouse, "DEMO_FILE", snapshot / "no-warehouse.db")
+    monkeypatch.setattr(warehouse, "_market", _no_warehouse)
+    keys = snapshot / "keys.toml"
+    key = add_key(keys, "tester", ["tools:list", "tools:call"])
+    store = build_store(market=lambda: load_snapshot(snapshot))
+    with (
+        build_server_app(
+            [strategy_store(store, name="strategies")],
+            datasets=DirectoryDatasetStore(snapshot),
+            policy=PermissionPolicy(),
+            keys=keys,
+            runs=MemoryRunStore(),
+        ) as server,
+        TestClient(server) as client,
+    ):
+
+        def call(tool: str, **arguments: Any) -> dict[str, Any]:
+            answer: dict[str, Any] = client.post(
+                f"/v1/tools/{tool}/call",
+                headers={"Authorization": f"Bearer {key}"},
+                json={"arguments": {"returns": {"dataset": "returns"}, **arguments}},
+            ).json()
+            assert answer["status"] == "ok", answer
+            return answer["output"]
+
+        yield call
+
+
+def _no_warehouse(url: str) -> warehouse.Market:
+    raise AssertionError(f"the server read the warehouse ({url})")
+
+
+@pytest.mark.parametrize("name", STORE.names)
+def test_each_served_backtest_is_the_hub_s_own_run(
+    name: str, expected: dict[str, Any], served: Any
+) -> None:
+    answer = served("strategy_backtest", strategy=name, rebalance="M", cost_bps=5.0)
+
+    assert answer["total_return_net"] == pytest.approx(expected[name][0], rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.parametrize("name", STORE.names)
+def test_each_served_target_is_the_store_s_on_the_warehouse(
+    name: str, expected: dict[str, Any], served: Any
+) -> None:
+    answer = served("strategy_weights", strategy=name)
+
+    assert answer["weights"] == pytest.approx(expected[name][1], rel=1e-12, abs=1e-12)
+
+
+def test_a_snapshot_whose_files_changed_after_publishing_is_refused(
+    snapshot: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / "torn"
+    publish_snapshot(load_snapshot(snapshot), folder)
+    cash = folder / "cash.csv"
+    cash.write_text(cash.read_text("utf-8") + "\n", "utf-8")
+
+    with pytest.raises(SnapshotError, match="cash.csv changed"):
+        load_snapshot(folder)
+
+
+def test_a_folder_with_no_snapshot_says_to_publish(tmp_path: Path) -> None:
+    with pytest.raises(SnapshotError, match="publish"):
+        load_snapshot(tmp_path)

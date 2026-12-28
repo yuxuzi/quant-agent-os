@@ -66,6 +66,6 @@ holds names from the store, never a formula: a new parameter is a new strategy v
 ## 5. Ask Claude
 
 Once the server is deployed ([deploy.md](deploy.md)), Claude can list the strategies, give a strategy's current
-weights, and run its backtest over the published returns, under the server's keys and audit. It reads the
+weights, and run its backtest over the published snapshot (the hub's own run), under the server's keys and audit. It reads the
 published data; it cannot change it, the store, or the warehouse. Ask it, for example, "which instruments does
 trend.example hold most of now, and how did it do over the last year?"

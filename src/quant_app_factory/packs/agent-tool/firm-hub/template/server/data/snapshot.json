@@ -1,0 +1,14 @@
+{
+  "published": "2026-12-28T00:00:00+00:00",
+  "source": "the demo warehouse (seed 20261226)",
+  "bars": 2188,
+  "first_date": "2018-01-02",
+  "last_date": "2026-06-08",
+  "datasets": {
+    "returns": "732ca0614c5a20f079cb0d39e77f6a155fee4488034221d2c687da8a7a032ab0",
+    "closed": "c41dcd51fb76c83552f019eba589fdc18eba0dd1012ebcc76637063f176e16f8",
+    "listed": "1dc2fb40b501fc551568c1bb120742bf43f35069b7bf02778f276a1498feba7e",
+    "cash": "662aeacf1e3297de8e1b0df2ed09a1625a93c0f1ca16b0c1e2fdf5f70bec22b2",
+    "series-carry": "9932168c859b9cf5988ef6862aced2b27f5caaa9ded5ce2663910c54b2767319"
+  }
+}
