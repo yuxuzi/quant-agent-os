@@ -28,6 +28,9 @@ _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _ISO_STAMP = re.compile(
     r"(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:Z|[+-]00:?00)?"
 )
+# Cells that mean a missing value, stripped and lower-cased: the platform's datasets read the same
+# (tests/contract/test_missing_cells.py); the cleaning tools read more (cleaning.MISSING_TOKENS).
+MISSING_CELLS = frozenset({"", "na", "n/a", "nan", "null", "none", "#n/a", "#na", "#n/a n/a"})
 # Labels a spreadsheet's summary row carries in its date column.
 SUMMARY_LABELS = frozenset(
     {"total", "totals", "grand total", "subtotal", "sum", "average", "avg", "mean", "ytd", "itd"}
@@ -427,7 +430,7 @@ def percent_value(text: str) -> float | None:
 
 def _number(cell: str, path: Path, line: int, percent_text: bool = False) -> float:
     text = cell.strip()
-    if text == "":
+    if text.lower() in MISSING_CELLS:
         return math.nan
     try:
         return float(text)

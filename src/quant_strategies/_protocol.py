@@ -607,6 +607,9 @@ def walk_forward(
     and a NaN return on a bar that is listed and not closed is refused, naming the bar and asset,
     so a missing value never silently means "closed" or "gone".
 
+    A return below -1 (a loss of more than 100%: a price that crossed zero, or a mistyped value) is
+    refused, naming the asset, the bar, and the date when the run has dates.
+
     ``delisting_return`` is the return booked on an asset's last priced bar when it is held into a
     delisting, one return or one per asset, passed to `research.run_backtest` (default
     `DELISTING_RETURN`, -30%). Use 0.0 when the delisting price is already in the returns. With
@@ -620,6 +623,16 @@ def walk_forward(
     names = _names(assets, columns)
     if dates is not None and len(dates) != bars:
         raise ValueError(f"dates need one per bar ({bars}), got {len(dates)}.")
+    below = np.argwhere(values < -1.0)  # NaN compares false: a missing return is not here
+    if below.size:
+        bar, asset = (int(at) for at in below[0])
+        when = f", date {dates[bar]}" if dates is not None else ""
+        raise ValueError(
+            f"the return of asset {names[asset]!r} at bar {bar}{when} is {values[bar, asset]:g}, "
+            "below -100%: a simple return cannot lose more than the price, so the price crossed "
+            "zero (as crude oil's did in April 2020) or the value is mistyped. Model an instrument "
+            "whose price can be negative by its P&L in money, or correct the value."
+        )
     flags: BoolArray
     if rebalance is None:
         flags = np.ones(bars, dtype=bool)

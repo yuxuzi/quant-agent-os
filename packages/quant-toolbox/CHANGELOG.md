@@ -13,6 +13,10 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
   platform's datasets already read. Another time of day is refused, as for a `datetime`. Before, the text was
   refused as not an ISO date (census scenario SC-01).
 
+- **`load_csv` reads the platform's missing values** (`NA`, `N/A`, `NaN`, `null`, `none`, `#N/A`, `#NA`, `#N/A N/A`,
+  any case), as the platform's datasets do; before, only a blank was missing and `N/A` was refused. `-` is still
+  refused. The cleaning tools' `MISSING_TOKENS` adds `#N/A N/A` (census scenario SC-10).
+
 ### Fixed
 
 - **A constant series is not called smoothed.** `unusual_returns` (and `return_notes`, the tear sheet's warnings)

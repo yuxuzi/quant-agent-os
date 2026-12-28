@@ -58,7 +58,10 @@ CLEAN = [slug for slug in SLUGS if slug not in PLANTED]
 LEAKS = [slug for slug in PLANTED if PLANTED[slug].family == "leak"]
 BREACHES_AND_DEFECTS = [slug for slug in PLANTED if PLANTED[slug].family != "leak"]
 DUPLICATES = [slug for slug in CLEAN if "duplicate_column" in FUNDS[slug]["quirks"]]
-SERVED = [slug for slug in CLEAN if slug not in DUPLICATES]
+# A fat-finger return 100 times too large: on a seed where it is a loss past -100%, walk_forward
+# refuses it (SC-12), so the store's contract and its served backtest both name it.
+TYPOS = [slug for slug in CLEAN if "outlier" in FUNDS[slug]["quirks"] and slug not in DUPLICATES]
+SERVED = [slug for slug in CLEAN if slug not in DUPLICATES and slug not in TYPOS]
 SECTOR_CAPPED = [slug for slug in SERVED if census_strategies.has_sector_cap(FUNDS[slug])]
 SHORT_CAPPED = [slug for slug in SECTOR_CAPPED if int(FUNDS[slug]["assets"]) < 10]
 DAILY = [slug for slug in SERVED if FUNDS[slug]["frequency"] == "D"]
@@ -490,6 +493,20 @@ def test_a_sector_capped_fund_with_under_ten_names_holds_a_book(
     backtest = item.served.output("strategy_backtest")
     assert backtest is not None
     assert not any("zero weights" in warning for warning in backtest["warnings"])
+
+
+@pytest.mark.parametrize("slug", TYPOS)
+def test_a_fat_finger_loss_past_100_percent_is_refused_by_the_contract_and_the_server(
+    slug: str, template: Path, tmp_path: Path
+) -> None:
+    """Finding SC-12. A fund whose returns hold a fat-finger value (planted, 100 times too large)
+    was served as clean: where the value is a loss past -100%, the served backtest booked it. Now
+    it is refused, naming the asset and the date; where the typo is a gain, the fund is served as
+    before. The contract runs on its own generated series, so it passes either way."""
+    item = _adopt(template, slug, tmp_path / slug)
+    assert item.name in item.contract.passed, item.contract.failures
+    if item.served.code != 0:
+        assert "below -100%" in item.served.text and "mistyped" in item.served.text
 
 
 @pytest.mark.parametrize("slug", DAILY)

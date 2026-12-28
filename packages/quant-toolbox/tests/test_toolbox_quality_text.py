@@ -67,8 +67,8 @@ def test_load_csv_refuses_percent_text_and_says_to_pass_the_option(tmp_path: Pat
 
 def test_load_csv_still_refuses_text_that_is_no_percent(tmp_path: Path) -> None:
     path = tmp_path / "nav.csv"
-    path.write_text("date,A\n2024-01-02,n/a\n", encoding="utf-8")
-    with pytest.raises(TableError, match="'n/a' is not a number") as refused:
+    path.write_text("date,A\n2024-01-02,abc\n", encoding="utf-8")
+    with pytest.raises(TableError, match="'abc' is not a number") as refused:
         load_csv(path, percent_text=True)
     assert "percent_text" not in str(refused.value)
 

@@ -65,6 +65,26 @@ Known difference, not a finding: the legacy book drifts by a total that includes
 the protocol drifts by the gross return with cash. On the equity sleeve that moves the cash line by
 about 5e-6 of NAV; the NAV still meets 1e-4.
 
+## Under ten market scenarios (2026-12-28)
+
+`facility/warehouse/brackwater_scenarios.py` changes the generated market before the vendor files are
+written, so the legacy model and the rebuild both run on it: a 2008 drawdown, a flash crash, a volatility
+spike, AUD falling 30% in a day, EUR and JPY cash at -0.5%, a 3-point USD rate shock, the Nikkei frozen ten
+days, natural gas losing 90%, crude settling at -37.63, and six months of history. `build(out, seed,
+scenario)` takes one; the tests run every parity check under each of the first nine by default
+(`QAOS_BRACKWATER_SCENARIOS=none` for none).
+
+**What held.** Every parity check above holds under the nine, on 20 seeds (20261225 to 20261244; 4,403
+tests): the returns, the blended covariance, the Euler volatility, the cash and fee sums, the decisions, the
+nested total, and each sleeve's NAV. The financing bound (1.0 to 1.12 of the net financing) holds under
+negative rates and the rate shock too. Three tests had assumed the full history (40 holiday closes, more
+than 100 trades) and now derive it from the run's dates.
+
+| # | Finding | Scenario | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| SC-12 | `walk_forward` took an asset return below -100% and booked a negative NAV (-0.13 in a two-asset test) with no error or warning, though the served tools refuse such a return | negative_price | Measured directly | **Fixed:** refused, naming the asset, bar, and date, and saying the price crossed zero or the value is mistyped |
+| SC-13 | The legacy model runs through crude at -37.63: its only sign is numpy's warning on a log, and the trend sleeve ends at a NAV of 2.445 | negative_price | `test_a_price_below_zero_is_booked_by_the_legacy_model_and_refused_by_the_rebuild` | The firm's to decide: an instrument whose price can go negative is modelled by its P&L in money, not by returns |
+
 ## Firm code the rebuild needed
 
 338 lines in `site/brackwater_rebuild.py`, down from 394 before the 1.1 items. Removed with the

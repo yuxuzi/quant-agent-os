@@ -32,7 +32,11 @@ total, attribution, worksheet), each passing its result to later tasks by name.
 - `site/brackwater_app.py` serves one read-only calculation (blended-covariance risk
   contributions) through `FirmApp`. The backtest, the pipeline, and the worksheet stay the firm's
   own commands.
-- Tests: `tests/mock_funds/test_brackwater.py` (23 tests, under 1 s, offline).
+- `facility/warehouse/brackwater_scenarios.py` is ten market scenarios (a 2008 drawdown to crude
+  below zero) that `build(out, seed, scenario)` applies before writing the files.
+- Tests: `tests/mock_funds/test_brackwater.py` (223 tests, about 5 s, offline): every parity check
+  without a scenario and under each of nine scenarios; under the tenth, crude at -37.63, the rebuild
+  must refuse.
 
 ## What holds on any seed
 
