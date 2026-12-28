@@ -69,6 +69,11 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
 - **Quant Toolbox:** a constant series is no longer called smoothed ("autocorrelation of 1.00"); numpy's standard
   deviation of a constant can round above zero (SC-07).
 
+- **Result change: `walk_forward` refuses an asset return below -100%**, naming the asset, the bar, and the date.
+  Such a return means a price crossed zero (crude oil in April 2020) or a mistyped value; before, the run booked
+  it and could end with a negative NAV, with no warning. The served analytics tools already refused it. Model an
+  instrument whose price can be negative by its P&L in money (SC-12).
+
 ### Added
 
 - **The census's 20 scenarios** (`examples/mock-funds/census/census_scenarios.py`, `scenarios.toml`): ten market
@@ -77,6 +82,9 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
   blanks, a newest-first or truncated file, a European export, and more), each at every census fund.
   `census_eval.py --scenarios all` judges them: a market scenario against the changed market's known answers,
   a delivery scenario against the same run without it.
+- **Brackwater's ten market scenarios** (`examples/mock-funds/brackwater/facility/warehouse/brackwater_scenarios.py`):
+  every parity check with the legacy model runs under nine of them by default; under crude at -37.63 the rebuild
+  must refuse.
 
 ## [1.3.2] - 2026-12-27
 

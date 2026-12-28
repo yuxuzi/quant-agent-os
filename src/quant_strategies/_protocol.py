@@ -620,6 +620,16 @@ def walk_forward(
     names = _names(assets, columns)
     if dates is not None and len(dates) != bars:
         raise ValueError(f"dates need one per bar ({bars}), got {len(dates)}.")
+    below = np.argwhere(values < -1.0)  # NaN compares false: a missing return is not here
+    if below.size:
+        bar, asset = (int(at) for at in below[0])
+        when = f", date {dates[bar]}" if dates is not None else ""
+        raise ValueError(
+            f"the return of asset {names[asset]!r} at bar {bar}{when} is {values[bar, asset]:g}, "
+            "below -100%: a simple return cannot lose more than the price, so the price crossed "
+            "zero (as crude oil's did in April 2020) or the value is mistyped. Model an instrument "
+            "whose price can be negative by its P&L in money, or correct the value."
+        )
     flags: BoolArray
     if rebalance is None:
         flags = np.ones(bars, dtype=bool)

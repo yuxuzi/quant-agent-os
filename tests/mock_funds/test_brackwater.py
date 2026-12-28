@@ -24,7 +24,8 @@ for sub in ("facility/warehouse", "facility/legacy", "site"):
 import brackwater_app  # noqa: E402
 import brackwater_rebuild as rb  # noqa: E402
 from brackwater_msp import build_pipeline  # noqa: E402
-from build_brackwater import DEFAULT_SEED, build  # noqa: E402
+from brackwater_scenarios import SCENARIOS  # noqa: E402
+from build_brackwater import DEFAULT_SEED, HOLIDAYS, INSTRUMENTS, build  # noqa: E402
 
 from quant_agent_os.testing import check_app  # noqa: E402
 from quant_strategies import History, StrategyError, walk_forward  # noqa: E402
@@ -57,15 +58,45 @@ PERIODIC = (
 )  # weekly and monthly sleeves; cmdty_trend uses a tracking-error band
 
 
-@pytest.fixture(scope="module", params=SEEDS, ids=[f"seed{s}" for s in SEEDS])
-def seed(request: pytest.FixtureRequest) -> int:
-    return int(request.param)
+# A price below zero cannot give a return: the rebuild refuses it, so parity is not asked of it.
+REFUSED = "negative_price"
+PARITY = [name for name in SCENARIOS if name != REFUSED]
+
+
+def _scenarios() -> list[str | None]:
+    """QAOS_BRACKWATER_SCENARIOS: names, comma separated, or ``none``; default every parity one."""
+    text = os.environ.get("QAOS_BRACKWATER_SCENARIOS", "").strip()
+    if text == "none":
+        return [None]
+    names = [name.strip() for name in text.split(",") if name.strip()] if text else PARITY
+    if REFUSED in names or set(names) - set(PARITY):
+        raise ValueError(f"QAOS_BRACKWATER_SCENARIOS: choose from {PARITY}")
+    return [None, *names]
+
+
+CASES = [(seed, scenario) for seed in SEEDS for scenario in _scenarios()]
+
+
+@pytest.fixture(
+    scope="module",
+    params=CASES,
+    ids=[f"seed{seed}" + (f"-{scenario}" if scenario else "") for seed, scenario in CASES],
+)
+def case(request: pytest.FixtureRequest) -> tuple[int, str | None]:
+    seed, scenario = request.param
+    return int(seed), scenario
 
 
 @pytest.fixture(scope="module")
-def estate(tmp_path_factory: pytest.TempPathFactory, seed: int) -> Path:
+def fixed(case: tuple[int, str | None]) -> bool:
+    """Whether the default seed's own figures apply: its seed, and no scenario."""
+    return case == (DEFAULT_SEED, None)
+
+
+@pytest.fixture(scope="module")
+def estate(tmp_path_factory: pytest.TempPathFactory, case: tuple[int, str | None]) -> Path:
     path = tmp_path_factory.mktemp("brackwater") / "estate"
-    build(path, seed)
+    build(path, *case)
     return path
 
 
@@ -99,7 +130,15 @@ def test_the_facility_imports_nothing_of_the_platform() -> None:
 def test_the_legacy_model_runs_as_named_tasks_with_a_nested_pipeline(known: dict[str, Any]) -> None:
     assert known["tasks_run"][:3] == ["model.data", "risk.returns", "risk.covariance"]
     assert len(known["tasks_run"]) == 8
-    assert known["missing_closes"] == 40
+    assert known["missing_closes"] == _holiday_closes(known)
+
+
+def _holiday_closes(known: dict[str, Any]) -> int:
+    """The closes no market publishes on its holidays within the run: 40 over the full history."""
+    first = dt.date.fromisoformat(known["first_date"])
+    last = dt.date.fromisoformat(known["last_date"])
+    currencies = [row[3] for row in INSTRUMENTS]
+    return sum(first <= day <= last for ccy in currencies for day in HOLIDAYS.get(ccy, ()))
 
 
 def test_the_rebuild_registers_strategies_and_evaluates_no_expression() -> None:
@@ -139,7 +178,9 @@ def test_the_forty_missing_closes_fill_by_column_to_the_legacy_prices(
     raw = np.array([[by_date[day].get(i, np.nan) for i in ours.ids] for day in days])
     previous = align_to_calendar(Table(days, ours.ids, raw), fill="previous").values
     each = align_to_calendar(Table(days, ours.ids, raw), fill="each").values
-    assert int(np.isnan(previous).sum()) == known["missing_closes"] == 40
+    assert int(np.isnan(previous).sum()) == known["missing_closes"] == _holiday_closes(known)
+    if known["scenario"] != "short_history":
+        assert known["missing_closes"] == 40
     assert np.array_equal(each, legacy["data"]["px"])
 
 
@@ -237,11 +278,11 @@ def test_walk_forward_takes_a_rate_per_asset_and_charges_what_run_backtest_charg
 
 
 def test_cash_on_an_unfunded_sleeve_is_earned_by_walk_forward(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any, seed: int
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, fixed: bool
 ) -> None:
     ref = legacy["sleeves"]["fx_carry"]
     book = rb.run_sleeve(ours, "fx_carry", usd).backtest
-    if seed == DEFAULT_SEED:  # a fixture of the default seed, not a property of the model
+    if fixed:  # a fixture of the default seed, not a property of the model
         assert ref["pnl"]["cash"].sum() == pytest.approx(0.0984, abs=1e-4)
     assert book.cash.sum() == pytest.approx(ref["pnl"]["cash"].sum(), abs=1e-9)
     # the bare run leaves cash out: the keywords are off unless asked for
@@ -254,7 +295,7 @@ def test_cash_on_an_unfunded_sleeve_is_earned_by_walk_forward(
     net_financing = pnl["cash"].sum() + pnl["positioning_fee"].sum() + pnl["turnover_fee"].sum()
     assert net_financing > 0.0
     assert 1.0 < (ref["nav"][-1] - bare) / (net_financing * bare) < 1.12
-    if seed == DEFAULT_SEED:
+    if fixed:
         assert ref["nav"][-1] - bare > 0.10
 
 
@@ -267,7 +308,7 @@ def test_cash_financing_and_fees_meet_the_legacy_nav_for_a_periodic_sleeve(
 
 
 def test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any, seed: int
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, fixed: bool
 ) -> None:
     ref = legacy["sleeves"]["cmdty_trend"]
     spec = ours.config["sleeve"]["cmdty_trend"]
@@ -286,16 +327,16 @@ def test_the_positioning_fee_on_the_trend_sleeves_legacy_book_matches_to_1e9(
     )
     fee = -ref["pnl"]["positioning_fee"].sum()
     assert result.holding_costs.sum() == pytest.approx(fee, abs=1e-9)
-    if seed == DEFAULT_SEED:
+    if fixed:
         assert result.holding_costs.sum() == pytest.approx(0.0028, abs=5e-5)
 
 
 def test_a_tracking_error_band_holds_the_drifted_book_and_meets_the_legacy_nav(
-    ours: rb.Estate, legacy: dict[str, Any], usd: Any, seed: int
+    ours: rb.Estate, legacy: dict[str, Any], usd: Any, fixed: bool
 ) -> None:
     ref = legacy["sleeves"]["cmdty_trend"]
     result = rb.run_sleeve(ours, "cmdty_trend", usd)
-    if seed == DEFAULT_SEED:
+    if fixed:
         assert ref["rebalances"] == 285
     assert len(result.decisions) == ref["rebalances"]  # a rule that returns None is not recorded
     assert abs(rb.nav(result.backtest)[-1] / ref["nav"][-1] - 1.0) < 1e-4
@@ -313,7 +354,8 @@ def test_returning_the_held_weights_still_trades_back_to_them(ours: rb.Estate, u
     cols = [ours.ids.index(i) for i in ours.config["sleeve"]["eq_rp"]["universe"]]
     result = walk_forward(keeping, usd[1:, cols], cost_bps=0.0)
     traded = result.backtest.turnover > 0
-    assert int(traded.sum()) > 100  # every bar trades the drifted book back to the first target
+    # every bar trades the drifted book back to the first target: over a fifth of them, after warmup
+    assert int(traded.sum()) > len(traded) // 5
 
 
 def test_a_price_level_signal_one_bar_early_is_refused_naming_the_strategy_and_bar(
@@ -376,3 +418,20 @@ def test_the_risk_facade_passes_check_app_and_matches_the_model(
     assert output["volatility"] == pytest.approx(
         legacy["attribution"]["risk"]["volatility"], rel=0.02
     )
+
+
+def test_a_price_below_zero_is_booked_by_the_legacy_model_and_refused_by_the_rebuild(
+    tmp_path: Path,
+) -> None:
+    """Crude settles at -37.63 for a day: no simple return exists across it (negative_price)."""
+    with pytest.warns(RuntimeWarning, match="invalid value encountered in log"):
+        build(tmp_path, DEFAULT_SEED, REFUSED)  # the legacy model runs here for its answers
+        legacy = build_pipeline().run({"root": tmp_path})
+    # The legacy model's only sign is numpy's warning; its trend sleeve books a NAV through it.
+    assert np.isfinite(legacy["sleeves"]["cmdty_trend"]["nav"]).all()
+    ours = rb.load_estate(tmp_path)
+    usd = rb.returns(ours)["usd"]
+    with pytest.raises(
+        ValueError, match=r"asset 'CL' at bar \d+, date [\d-]+ is -1\.\d+, below -100%"
+    ):
+        rb.run_sleeve(ours, "cmdty_trend", usd)

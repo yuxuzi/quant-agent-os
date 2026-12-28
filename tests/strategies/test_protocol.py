@@ -81,7 +81,7 @@ def test_the_rule_never_sees_more_than_t_plus_one_bars() -> None:
         assert history.prices.shape == history.returns.shape
         return np.zeros(history.returns.shape[1])
 
-    returns = np.random.default_rng(2).normal(size=(12, 2))
+    returns = np.random.default_rng(2).normal(0.0, 0.01, size=(12, 2))
     walk_forward(
         Strategy(
             name="lengths",

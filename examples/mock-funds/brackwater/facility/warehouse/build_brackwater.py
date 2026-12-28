@@ -127,8 +127,12 @@ def weekdays(start: dt.date, count: int) -> list[dt.date]:
     return days
 
 
-def build(out: Path, seed: int = DEFAULT_SEED) -> dict[str, object]:
-    """Write the estate under ``out`` and return the known answers."""
+def build(out: Path, seed: int = DEFAULT_SEED, scenario: str | None = None) -> dict[str, object]:
+    """Write the estate under ``out`` and return the known answers.
+
+    ``scenario`` names one of `brackwater_scenarios.SCENARIOS`; it changes the generated market
+    before the files are written, so the legacy model's answers are the changed market's.
+    """
     rng = np.random.default_rng(seed)
     dates = weekdays(START, DAYS)
     n = len(dates)
@@ -160,6 +164,19 @@ def build(out: Path, seed: int = DEFAULT_SEED) -> dict[str, object]:
         steps = tilt + noise
         steps[0] = 0.0
         closes[ident] = level * np.exp(np.cumsum(steps))
+
+    if scenario is not None:
+        from brackwater_scenarios import SCENARIOS, Market
+
+        changed = Market(dates, closes, usd_per_unit, rates)
+        SCENARIOS[scenario].apply(changed)
+        dates, closes, usd_per_unit, rates = (
+            changed.dates,
+            changed.closes,
+            changed.usd_per_unit,
+            changed.rates,
+        )
+        n = len(dates)
 
     with (data / "instruments.csv").open("w", newline="") as handle:
         writer = csv.writer(handle)
@@ -197,6 +214,7 @@ def build(out: Path, seed: int = DEFAULT_SEED) -> dict[str, object]:
 
     answers: dict[str, object] = {
         "seed": seed,
+        "scenario": scenario,
         "dates": n,
         "first_date": dates[0].isoformat(),
         "last_date": dates[-1].isoformat(),
