@@ -101,7 +101,7 @@
     "PortfolioTree": "type(leaves: 'tuple[PortfolioLeaf, ...]', parents: 'tuple[PortfolioParent, ...]', root: 'str') -> None",
     "REBALANCE_CODES": "tuple",
     "RebalanceCodeError": "type",
-    "Store": "type(strategies: 'Iterable[Any]', *, builders: 'Mapping[str, Builder] | None' = None, series: 'Mapping[str, Any] | None' = None) -> 'None'",
+    "Store": "type(strategies: 'Iterable[Any]', *, builders: 'Mapping[str, Builder] | None' = None, series: 'Mapping[str, Any] | None' = None, run_inputs: 'RunInputs | None' = None) -> 'None'",
     "Strategy": "type(*, name: 'str', version: 'str', rule: 'Callable[..., FloatArray | None]', params: 'Mapping[str, object]', limits: 'Limits', convention: 'str', warmup: 'int' = 0, cost_bps: 'float | FloatArray | Sequence[float]' = 5.0) -> None",
     "StrategyError": "type",
     "StrategyListing": "type(name: 'str', version: 'str', spec_hash: 'str', convention: 'str', warmup: 'int') -> None",
