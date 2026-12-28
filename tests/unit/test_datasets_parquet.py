@@ -168,7 +168,7 @@ def test_the_suffix_is_matched_in_any_case(tmp_path: Path) -> None:
             lambda path: _table(
                 path, date=pyarrow.array(DATES[::-1], pyarrow.date32()), fund=VALUES
             ),
-            "not in date order",
+            "newest first",
         ),
     ],
 )

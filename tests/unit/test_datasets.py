@@ -83,7 +83,11 @@ def test_an_all_numeric_table_has_no_index() -> None:
         (b"a,b\n1,inf\n3,4\n", "not a number or a missing value"),
         (b"date,a\n,1\n2024-01-03,2\n", "line 2 has no index value"),
         (b"date,a\n2024-01-02,1\n2024-01-02,2\n", "repeats index values"),
-        (b"date,a\n2024-01-03,1\n2024-01-02,2\n", "not in date order"),
+        (b"date,a\n2024-01-03,1\n2024-01-02,2\n", "is newest first; reverse its rows"),
+        (b"date,a\n2024-01-02,1\n2024-01-04,2\n2024-01-03,3\n", "not in date order"),
+        (b"date;a\n2024-01-02;0,1\n2024-01-03;0,2\n", "separated by semicolons"),
+        (b"date;a\n2024-01-02;0.1\n2024-01-03;0.2\n", "separated by semicolons"),
+        (b"date,a\n2024-01-02,-\n2024-01-03,0.2\n", "missing value blank or as NA, N/A"),
     ],
 )
 def test_a_malformed_table_names_the_problem(data: bytes, message: str) -> None:
@@ -127,7 +131,9 @@ def test_index_column_names_any_column_and_a_wrong_name_is_refused() -> None:
         parse_dataset("x", data, index_column="day")
 
 
-@pytest.mark.parametrize("cell", [b"", b"NaN", b"nan", b"NA", b"n/a", b"null", b" "])
+@pytest.mark.parametrize(
+    "cell", [b"", b"NaN", b"nan", b"NA", b"n/a", b"null", b" ", b"#N/A", b"#N/A N/A", b"#NA"]
+)
 def test_missing_cells_are_kept_as_nan_and_counted(cell: bytes) -> None:
     data = b"date,a,b\n2024-01-02,0.01," + cell + b"\n2024-01-03,0.02,0.03\n2024-01-04,0.01,0.01\n"
 
@@ -518,7 +524,7 @@ def test_memory_store_keeps_a_named_index_that_is_not_dates() -> None:
             lambda pd: pd.DataFrame(
                 {"fund": [0.1, 0.2]}, index=pd.to_datetime(["2024-01-03", "2024-01-02"])
             ),
-            "not in date order",
+            "newest first",
         ),
         (
             lambda pd: pd.DataFrame(

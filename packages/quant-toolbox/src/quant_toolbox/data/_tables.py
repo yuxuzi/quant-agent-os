@@ -24,6 +24,10 @@ import numpy as np
 from quant_toolbox._types import FloatArray
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# An ISO date with a time, as pandas and spreadsheets export a date column: 2024-01-09 00:00:00.
+_ISO_STAMP = re.compile(
+    r"(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:Z|[+-]00:?00)?"
+)
 # Labels a spreadsheet's summary row carries in its date column.
 SUMMARY_LABELS = frozenset(
     {"total", "totals", "grand total", "subtotal", "sum", "average", "avg", "mean", "ytd", "itd"}
@@ -323,7 +327,11 @@ def meta_path(path: Path) -> Path:
 
 
 def parse_date(value: Any) -> dt.date:
-    """Read a date: a ``date``, a midnight ``datetime``, or ISO text such as ``2024-01-09``."""
+    """Read a date: a ``date``, a midnight ``datetime``, or ISO text such as ``2024-01-09``.
+
+    ISO text with a midnight time (``2024-01-09 00:00:00``, ``2024-01-09T00:00:00Z``), as pandas and
+    spreadsheets export a date column, is that date; another time of day is refused.
+    """
     if isinstance(value, dt.datetime):
         if value.time() != dt.time():
             raise TableError(f"{value} has a time of day; use one row per date.")
@@ -334,6 +342,13 @@ def parse_date(value: Any) -> dt.date:
     if _ISO_DATE.fullmatch(text):
         try:
             return dt.date.fromisoformat(text)
+        except ValueError:
+            pass
+    if stamp := _ISO_STAMP.fullmatch(text):
+        if any(int(part or 0) for part in stamp.groups()[1:]):
+            raise TableError(f"{text} has a time of day; use one row per date.")
+        try:
+            return dt.date.fromisoformat(stamp.group(1))
         except ValueError:
             pass
     if text.lower() in SUMMARY_LABELS:
