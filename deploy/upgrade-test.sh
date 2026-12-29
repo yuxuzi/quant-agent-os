@@ -130,6 +130,8 @@ if [[ "$variant" == postgres ]]; then
 fi
 
 echo "== upgrade to this commit"
+# From 1.4 a dataset read as returns declares its units; the older release had none to declare.
+QAOS_IMAGE="$new" "${compose[@]}" run --rm -T datasets units decimal >/dev/null
 start "$new"
 check_survived "this commit"
 upgraded_run="$(call find_related_signals '{"query": "momentum"}' | field run_id | tr -d '"')"

@@ -5,7 +5,7 @@
 #   docker compose -f deploy/compose.yaml run --rm keys new --principal alice \
 #       --scope tools:list --scope tools:call
 #   DATASETS_SOURCE=/path/to/csvs docker compose -f deploy/compose.yaml run --rm datasets \
-#       add /import/returns.csv --id returns
+#       add /import/returns.csv --id returns --units decimal
 #   docker compose -f deploy/compose.yaml up -d server
 #
 # The server answers MCP at /mcp and REST at /v1 (decision 0012).

@@ -80,7 +80,7 @@ docker compose -f deploy/compose.yaml run --rm -T keys new --principal alice \
 
 ```bash
 DATASETS_SOURCE=/path/to/csvs docker compose -f deploy/compose.yaml run --rm datasets \
-  add /import/returns.csv --id returns
+  add /import/returns.csv --id returns --units decimal
 ```
 
 A dataset is a CSV file: a header row, an index column (dates, oldest first), then numeric

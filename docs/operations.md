@@ -122,6 +122,13 @@ Each store upgrades itself or tells you what to do:
   CORPUS=/path/to/notes-and-papers docker compose -f deploy/compose.yaml run --rm ingest
   ```
 
+- **The datasets folder**, upgrading to 1.4 or later from an earlier version: declare the return units once,
+  or the analytics tools refuse to read the datasets as returns ([the input contract](input-contract.md)):
+
+  ```bash
+  docker compose -f deploy/compose.yaml run --rm -T datasets units decimal
+  ```
+
 **From v0.2.0** no store changes: the knowledge store stays at schema 3, the run store at 5, and PostgreSQL at 1.
 
 To rehearse all of this first, including the rollback, on a machine with Docker, run `deploy/upgrade-test.sh` or
