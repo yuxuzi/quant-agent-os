@@ -8,21 +8,29 @@ All notable changes to this project are documented here. The format follows
 
 ### For firms
 
-- **A served backtest is the hub's own run** (BA-145). `Store(run_inputs=)` takes a function of the returns that
-  gives `walk_forward`'s run keywords (`closed`, `listed`, `cash_return`, `funded`, `delisting_return`, and the
-  rest). `Store.walk` and `Store.run`, so the served `strategy_backtest`, take them as defaults; a keyword given
-  to `walk` wins, and any other key is refused. Before, a served backtest left out the cash rate and the delisting
-  convention: on the firm-hub demo, trend returned +44.3% served against +96.2% from the hub's own `backtest`.
+- **A served backtest is the hub's own run** (BA-145). `Store(run_inputs=)` takes a function of a strategy's name
+  and its returns that gives `walk_forward`'s run keywords (`closed`, `listed`, `cash_return`, `funded`,
+  `delisting_return`, and the rest). `Store.run`, so the served `strategy_backtest`, takes them, as does a
+  `Store.walk` given none of them; a `walk` given any run keyword uses only what it is given, so one run never mixes
+  two markets' inputs. Any other key is refused. Before, a served backtest left out the cash
+  rate and the delisting convention: on the firm-hub demo, trend returned +44.3% served against +96.2% from the hub's
+  own `backtest`. Because it receives the name, a store whose strategies run on different markets gives each its own
+  inputs, and a function that refuses a strategy's returns refuses its served target too (`Store.weights` calls it):
+  a strategy served another market's returns is refused, not answered with zero weights (BA-147).
 - **Firm-hub template** (agent-tool): `publish` writes a snapshot of everything a run reads (the returns, the
   `closed` and `listed` masks, the cash rate, each store series as `series-<name>`) and `snapshot.json`, which names
   each file's fingerprint and is written last. The server builds its store from the snapshot, never from the
   warehouse, so it needs no warehouse URL or driver (BA-146: `carry.example` failed on the documented image), and a
   folder whose files disagree with its manifest is refused. `Market.walk_inputs` holds the hub's run conventions
-  for the command line and the server alike. The new `tests/test_served.py` checks that each strategy's served
+  for the command line and the server alike, and refuses returns that are not the market's own (other dates,
+  instruments, or values), so a served call on another dataset is refused rather than run with mismatched inputs. The new `tests/test_served.py` checks that each strategy's served
   backtest and target equal the hub's own, with no warehouse reachable. The example `server/data` is now the demo
   warehouse's snapshot (about 1.5 MB), so the example server answers for every strategy.
 
 #### Upgrading a hub made before 1.4
+
+Brackwater's hub took these steps in [round 5](examples/mock-funds/brackwater/adoption/round-5.md), with its own
+second market as firm code.
 
 `qaos hub upgrade` moves the hub's pin and runs its checks; it never rewrites a hub's files, because a firm's hub is
 its own code. A hub that only upgrades keeps working as before (`run_inputs` is optional), but its server still
@@ -31,14 +39,18 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
 1. **Upgrade the pin.** `qaos hub qualify vX.Y.Z`, then `qaos hub upgrade vX.Y.Z`. Every check should pass
    unchanged.
 2. **Render a reference hub** from the new release, in a scratch folder, with your hub's prefix:
-   `qaos app new agent-tool/firm-hub reference` (answer the prefix question with yours). Compare each file below
+   `qaos app new agent-tool/firm-hub reference` (answer the prefix question with yours). Without a terminal, write a
+   spec (`name`, `template = "agent-tool"`, `profile = "firm-hub"`, `description`, `output_dir`, and
+   `[answers] hub_prefix = "<prefix>"`) and run `qaos app create SPEC --yes --no-checks`. Compare each file below
    with yours, and copy the new parts; `<prefix>` is your package.
 3. **Add `<prefix>/core/snapshot.py`** (new): `publish_snapshot`, `load_snapshot`, and `SnapshotError`.
 4. **Add `Market.walk_inputs`** to `<prefix>/core/warehouse.py`. If your hub runs a strategy with conventions other
    than the template's (a funded book, another `delisting_return`), set them here: it is the one place both the
-   command line and the server read.
+   command line and the server read. It refuses returns whose values are not the market's, so a hub test that walks a
+   strategy on altered returns must pass that market's own inputs to `walk` (step 6 does).
 5. **Pass `run_inputs` in `build_store`** (`<prefix>/strategies/store.py`):
-   `run_inputs=lambda returns: market().walk_inputs(returns)`, beside your `series`.
+   `run_inputs=lambda name, returns: market().walk_inputs(returns)`, beside your `series`. A store whose
+   strategies run on different markets chooses the market by `name` here.
 6. **Call it in `walk`** (`<prefix>/sim/run.py`): `store.walk(name, market.returns, rebalance=rebalance,
    **market.walk_inputs(), **options)`, in place of the masks, cash, `funded`, and `delisting_return` it passed
    itself.
@@ -47,10 +59,12 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
    load_snapshot(DATA))`, and `DATASETS = DirectoryDatasetStore(DATA)`. Keep your own apps and examples.
 9. **Add `tests/test_served.py`** from the reference hub, and delete any `# firm code:` workaround that checked a
    served answer against the command line by hand.
-10. **Publish once, then restart the server.** `uv run <prefix> publish` (or `--to` the server's folder). On a folder
+10. **Copy `server/data/.gitattributes`** from the reference hub. It keeps the snapshot's files byte-exact on
+    Windows, where Git would otherwise change their line endings and the server would refuse the snapshot.
+11. **Publish once, then restart the server.** `uv run <prefix> publish` (or `--to` the server's folder). On a folder
     with no `snapshot.json`, the server refuses every backtest, and every target of a strategy that reads a series,
     saying to publish.
-11. **Check.** `qaos hub check`: every test passes, `tests/test_served.py` included. A served backtest now includes the
+12. **Check.** `qaos hub check`: every test passes, `tests/test_served.py` included. A served backtest now includes the
     cash rate and your delisting convention, so its totals change from 1.3's (the template's demo trend: +44.3% to
     +96.2%); they now equal `<prefix> backtest`.
 

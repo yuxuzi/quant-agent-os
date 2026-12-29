@@ -427,7 +427,7 @@ def test_a_file_with_distinct_columns_is_read_as_its_returns(tmp_path: Path) -> 
     assert frame.shape == (2, 2)
 
 
-def _futures_inputs(frame: Any) -> dict[str, Any]:
+def _futures_inputs(name: str, frame: Any) -> dict[str, Any]:
     """A firm's run keywords: a cash rate on an unfunded book, and no loss on a delisting."""
     return {
         "cash_return": np.full(frame.shape[0], 0.0001),
@@ -448,7 +448,7 @@ def test_a_served_run_takes_the_store_s_run_inputs_as_the_walk_does() -> None:
         frame,
         rebalance=_month_flags(frame.index),
         cost_bps=5.0,
-        **_futures_inputs(frame),
+        **_futures_inputs("equal_weight", frame),
     )
     without = Store([EQUAL_WEIGHT]).run("equal_weight", frame, cost_bps=5.0, rebalance="M")
 
@@ -456,28 +456,47 @@ def test_a_served_run_takes_the_store_s_run_inputs_as_the_walk_does() -> None:
     assert not np.allclose(served.backtest.net[1:], without.backtest.net[1:])  # the cash counts
 
 
-def test_a_keyword_given_to_walk_wins_over_the_store_s_run_inputs() -> None:
+def test_a_walk_given_any_run_keyword_uses_only_those_given() -> None:
+    """One run never mixes two markets' inputs: given any, the store's are not called."""
     frame = _frame(_random_returns())
-    store = Store([EQUAL_WEIGHT], run_inputs=_futures_inputs)
+
+    def refuse(name: str, returns: Any) -> dict[str, Any]:
+        raise AssertionError("run_inputs was called")
+
+    store = Store([EQUAL_WEIGHT], run_inputs=refuse)
     plain = Store([EQUAL_WEIGHT])
 
-    given = store.walk("equal_weight", frame, cash_return=np.zeros(frame.shape[0]))
-    expected = plain.walk(
-        "equal_weight",
-        frame,
-        cash_return=np.zeros(frame.shape[0]),
-        funded=np.zeros(frame.shape[1], dtype=bool),
-        delisting_return=0.0,
-    )
+    given = store.walk("equal_weight", frame, cash_return=np.zeros(frame.shape[0]), cost_bps=5.0)
+    expected = plain.walk("equal_weight", frame, cash_return=np.zeros(frame.shape[0]), cost_bps=5.0)
 
     np.testing.assert_allclose(given.backtest.net, expected.backtest.net, rtol=0.0, atol=1e-12)
+    with pytest.raises(AssertionError, match="was called"):
+        store.walk("equal_weight", frame, cost_bps=5.0)  # cost is not a run input
 
 
 def test_run_inputs_that_give_another_keyword_are_refused_naming_it() -> None:
     frame = _frame(_random_returns())
-    store = Store([EQUAL_WEIGHT], run_inputs=lambda returns: {"cost_bps": 0.0})
+    store = Store([EQUAL_WEIGHT], run_inputs=lambda name, returns: {"cost_bps": 0.0})
 
     with pytest.raises(TypeError, match="run_inputs gave cost_bps"):
         store.run("equal_weight", frame)
     with pytest.raises(TypeError, match="must be a function"):
         Store([EQUAL_WEIGHT], run_inputs={"lag": 1})  # type: ignore[arg-type]
+
+
+def test_run_inputs_that_refuse_a_strategy_s_returns_refuse_its_run_and_its_target() -> None:
+    """BA-147: a strategy given another market's returns is refused, not answered with zeros."""
+    frame = _frame(_random_returns())
+
+    def inputs(name: str, returns: Any) -> dict[str, Any]:
+        if name == "leader":
+            raise ValueError("leader runs on the carried market, not these returns")
+        return {}
+
+    store = Store([EQUAL_WEIGHT, LEADER], run_inputs=inputs)
+
+    with pytest.raises(ValueError, match="carried market"):
+        store.run("leader", frame)
+    with pytest.raises(ValueError, match="carried market"):
+        store.weights("leader", frame)
+    assert store.weights("equal_weight", frame).weights  # another strategy still answers

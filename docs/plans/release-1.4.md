@@ -49,11 +49,10 @@ they join that file when 1.4 opens:
   from a later point in time than the published returns, which breaks the guide's "publish from the same snapshot".
   The hub's server test calls only `trend.example`, so nothing catches it.
 - **BA-147.** One published dataset serves every strategy. `bw publish` writes `returns` only, but `msp.eq_rp`
-  reads USD returns with closes carried over holidays (`closes_carried`) for six indices that `returns` does not
-  hold. Served, it returns zero weights with a warning instead of a refusal. `bw backtest msp.eq_rp` has the same
-  gap (its +32.6% is the cash rate alone), and only Brackwater's parity test reads `closes_carried`, so this one is
-  Brackwater's: its store holds a strategy on a market the hub's default market is not. It stays open for the next
-  Brackwater round.
+  reads USD returns with closes carried over holidays (`closes_carried`). Served, it ran on the default market's
+  returns. Closed in [round 5](../../examples/mock-funds/brackwater/adoption/round-5.md): `run_inputs(name, returns)`
+  lets a store choose inputs per strategy, `Store.weights` calls it, and the template's `Market.walk_inputs` refuses
+  returns that are not the market's own; Brackwater names its two markets as firm code.
 
 BA-145 and BA-146 are in the firm-hub template (`src/quant_app_factory/packs/agent-tool/firm-hub`), so every
 generated hub has them.

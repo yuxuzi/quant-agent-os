@@ -44,7 +44,7 @@ def build_store(
         strategies,
         builders=BUILDERS,
         series={"carry": lambda: market().series["carry"]},
-        run_inputs=lambda returns: market().walk_inputs(returns),
+        run_inputs=lambda name, returns: market().walk_inputs(returns),
     )
 
 

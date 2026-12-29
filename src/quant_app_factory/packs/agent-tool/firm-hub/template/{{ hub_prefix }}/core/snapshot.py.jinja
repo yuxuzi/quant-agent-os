@@ -96,9 +96,8 @@ def _load(folder: Path, manifest_text: str) -> Market:
                 f"{folder}: {dataset_id}.csv changed after its snapshot was published (a publish "
                 "failed or is running); publish again."
             )
-        frame = pd.read_csv(
-            io.BytesIO(data), index_col="date", dtype={"date": str}, float_precision="round_trip"
-        )
+        # Cells as text, then numpy's correctly rounded parse: the values the file was written from.
+        frame = pd.read_csv(io.BytesIO(data), index_col="date", dtype=str)
         frames[dataset_id] = frame.astype(float)
     returns = frames["returns"]
     start_row = np.full((1, returns.shape[1]), np.nan)

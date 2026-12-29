@@ -81,8 +81,8 @@ RUN_INPUT_KEYS = frozenset(
 )
 """The `walk_forward` keywords a store's ``run_inputs`` may give: how the firm runs a strategy."""
 
-RunInputs = Callable[[Any], Mapping[str, Any]]
-"""A store's ``run_inputs``: the returns a walk is given, to the run keywords for those rows."""
+RunInputs = Callable[[str, Any], Mapping[str, Any]]
+"""A store's ``run_inputs``: a strategy's name and the returns it is given, to its run keywords."""
 
 
 class UnknownStrategyError(ValueError):
@@ -200,12 +200,15 @@ class Store:
     series may also be a function of no arguments that builds the panel when it is first needed (a
     warehouse read); `contract` reports one that raises as an unavailable input.
 
-    ``run_inputs`` is how the firm runs its strategies: a function of the returns a walk is given
-    that returns `walk_forward`'s run keywords for those rows (``closed``, ``listed``,
-    ``cash_return``, ``funded``, ``financing_spread``, ``holding_bps``, ``periods_per_year``,
-    ``delisting_return``, ``lag``). `walk` and `run` take them as defaults, so a served backtest
-    runs as the firm's own simulation does (finding BA-145); a keyword `walk` is given explicitly
-    wins. Any other key is refused.
+    ``run_inputs`` is how the firm runs its strategies: a function of a strategy's name and the
+    returns it is given, returning `walk_forward`'s run keywords for those rows (``closed``,
+    ``listed``, ``cash_return``, ``funded``, ``financing_spread``, ``holding_bps``,
+    ``periods_per_year``, ``delisting_return``, ``lag``). `run`, and a `walk` given none of them,
+    take them, so a served backtest runs as the firm's own simulation does (finding BA-145). A
+    `walk` given any run keyword uses only what it is given and does not call ``run_inputs``, so
+    one run never mixes two markets' inputs. Any other key is refused. `weights` calls it too and
+    discards the keywords, so a function that refuses returns a strategy does not run on (another
+    market's, say) refuses its target as well (finding BA-147).
     """
 
     def __init__(
@@ -236,7 +239,7 @@ class Store:
         self._takes_input = {name: builder_takes_input(builder) for name, builder in chosen.items()}
         self._series = dict(series or {})
         if run_inputs is not None and not callable(run_inputs):
-            raise TypeError("run_inputs must be a function of the returns.")
+            raise TypeError("run_inputs must be a function of a strategy's name and its returns.")
         self._run_inputs = run_inputs
 
     @property
@@ -307,8 +310,13 @@ class Store:
         ]
 
     def weights(self, name: str, returns: pd.DataFrame) -> WeightsSummary:
-        """The weights ``name`` gives at the last bar of ``returns``, checked against its limits."""
+        """The weights ``name`` gives at the last bar of ``returns``, checked against its limits.
+
+        The store's ``run_inputs`` are called for ``returns`` and may refuse them; their keywords
+        do not change a target.
+        """
         strategy = self.find(name)
+        self._inputs_of(name, returns)
         values = returns.to_numpy(dtype=np.float64)
         weights = target_weights(
             strategy,
@@ -371,8 +379,8 @@ class Store:
         `walk_forward` takes them. ``options`` are `walk_forward`'s other keywords (``cost_bps``,
         ``lag``, ``cash_return``, ``funded``, ``financing_spread``, ``holding_bps``,
         ``periods_per_year``, ``delisting_return``); ``extra``, ``series``, and ``store`` are the
-        store's and are refused here. The store's ``run_inputs`` fill any run keyword not given (or
-        given as None).
+        store's and are refused here. Given no run keyword (`RUN_INPUT_KEYS`, None counting as not
+        given), the walk takes the store's ``run_inputs``; given any, it uses only those given.
         """
         given = {"extra", "series", "store", "dates", "assets"} & set(options)
         if given:
@@ -384,11 +392,10 @@ class Store:
         flags: Any = rebalance
         if isinstance(rebalance, str):
             flags = _rebalance_flags(returns.index, rebalance)
-        given_inputs = {"closed": closed, "listed": listed, **options}
-        inputs = {
-            **self._inputs_of(returns),
-            **{key: value for key, value in given_inputs.items() if value is not None},
-        }
+        passed = {"closed": closed, "listed": listed, **options}
+        inputs: dict[str, Any] = {key: value for key, value in passed.items() if value is not None}
+        if RUN_INPUT_KEYS.isdisjoint(inputs):
+            inputs = {**self._inputs_of(name, returns), **inputs}
         closed, listed = inputs.pop("closed", None), inputs.pop("listed", None)
         return walk_forward(
             strategy,
@@ -476,11 +483,11 @@ class Store:
             ),
         )
 
-    def _inputs_of(self, returns: Any) -> dict[str, Any]:
-        """The store's run keywords for ``returns``; an unknown key is refused, naming it."""
+    def _inputs_of(self, name: str, returns: Any) -> dict[str, Any]:
+        """The store's run keywords for ``name`` on ``returns``; an unknown key is refused."""
         if self._run_inputs is None:
             return {}
-        inputs = dict(self._run_inputs(returns))
+        inputs = dict(self._run_inputs(name, returns))
         unknown = sorted(set(inputs) - RUN_INPUT_KEYS)
         if unknown:
             raise TypeError(
