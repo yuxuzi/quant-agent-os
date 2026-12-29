@@ -3533,6 +3533,19 @@
                 "description": "The last date with a value: the latest observation",
                 "title": "Source Date"
               },
+              "units": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The declared units of its returns: decimal (0.012) or percent (1.2); None when undeclared, and then a tool refuses to read it as returns",
+                "title": "Units"
+              },
               "vintage": {
                 "anyOf": [
                   {

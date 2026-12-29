@@ -118,4 +118,4 @@ def build_store(path: Path) -> SqlDatasetStore:
     # NullPool: the SQLite stand-in opens and closes a connection per read, so no file handle
     # outlives a call (the pooled default keeps one open until garbage collection).
     engine = connect(f"sqlite:///{path}", read_only=True, poolclass=NullPool)
-    return SqlDatasetStore({"estate": engine}, declared())
+    return SqlDatasetStore({"estate": engine}, declared(), units="decimal")  # decimal returns

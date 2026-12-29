@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 from quant_agent_os.data import infer_periods_per_year
 from quant_agent_os.evidence import Evidence, SourceRef
 from quant_agent_os.runtime import CallSeries, note_series
-from quant_analytics.computed import DataContext
+from quant_analytics.computed import DataContext, unit_warnings
 from quant_toolbox import data, research
 from quant_toolbox import performance as metrics
 
@@ -198,7 +198,7 @@ def _common_warnings(panel: Panel, lag: int, delisting_return: float) -> list[st
     finite = panel.returns[np.isfinite(panel.returns)]
     # The percent threshold follows the dates' frequency (census: daily returns filed in percent).
     periods = infer_periods_per_year(list(panel.dates)) if len(panel.dates) > 1 else None
-    warnings += data.percent_like("the returns", finite.tolist(), periods_per_year=periods)
+    warnings += unit_warnings("the returns", finite.tolist(), periods)
     warnings += _smoothing_warning(panel)
     if lag == 0:
         warnings.append(

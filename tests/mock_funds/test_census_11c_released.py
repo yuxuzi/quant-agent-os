@@ -109,7 +109,9 @@ def _zero_count(path: Path) -> int:
 
 
 def _executor(folder: Path) -> ToolExecutor:
-    catalog = compose(policy=PermissionPolicy(), datasets=DirectoryDatasetStore(folder))
+    catalog = compose(
+        policy=PermissionPolicy(), datasets=DirectoryDatasetStore(folder, units="decimal")
+    )
     return ToolExecutor(ToolRegistry(catalog.tools), catalog.policy)
 
 

@@ -109,7 +109,7 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
 
 @pytest.fixture
 def store(tmp_path: Path) -> DirectoryDatasetStore:
-    datasets = DirectoryDatasetStore(tmp_path / "datasets")
+    datasets = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     for name in ("equity-book", "macro-book"):
         source = tmp_path / f"{name}.csv"
         source.write_text(

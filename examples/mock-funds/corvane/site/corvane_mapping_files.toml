@@ -1,5 +1,8 @@
 # Corvane's datasets from CSV files: the rows of corvane_mapping.toml's queries, exported by
 # corvane_mapped.export_csv (round 6). Paths are relative to this file's folder.
+
+units = "decimal"  # the fund's returns are decimals (decision 0047)
+
 [[tables.prices]]
 adapter = "csv"
 path = "corvane_csv/prices_1.csv"

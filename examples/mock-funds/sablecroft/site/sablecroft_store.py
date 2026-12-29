@@ -152,7 +152,9 @@ class SablecroftStore:
         entry = ENTRIES[dataset_id]
         columns, rows = self.warehouse.query(entry.sql, entry.params)
         text = _wide(rows) if entry.shape == "long" else _csv(columns, rows)
-        dataset = parse_dataset(dataset_id, text.encode("utf-8"))  # fingerprint: SHA-256 of the CSV
+        dataset = parse_dataset(
+            dataset_id, text.encode("utf-8"), units="decimal"
+        )  # fingerprint: SHA-256 of the CSV
         with self._lock:
             self._cache[dataset_id] = dataset
         return dataset

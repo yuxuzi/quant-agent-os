@@ -71,6 +71,8 @@ __all__ = [
     "FrameValue",
     "Prices",
     "Refused",
+    "Returns",
+    "ReturnsSeries",
     "Series",
     "SeriesRef",
     "ServiceError",
@@ -92,11 +94,23 @@ class DataMarker:
 
     kind: Literal["series", "frame"]
     description: str
+    returns: bool = False  # read by the dataset's declared units, refused without (decision 0047)
 
 
 Series = DataMarker("series", "One column of a dataset, by reference.")
 Frame = DataMarker("frame", "Columns of one dataset, by reference; every column by default.")
 Prices = DataMarker("frame", "Asset prices, one column per asset, by reference.")
+Returns = DataMarker(
+    "frame",
+    "Simple returns, one column per asset, by reference; read as decimals by the dataset's "
+    "declared units.",
+    returns=True,
+)
+ReturnsSeries = DataMarker(
+    "series",
+    "One column of simple returns, by reference; read as decimals by the dataset's declared units.",
+    returns=True,
+)
 
 
 class SeriesRef(BaseModel):
@@ -417,6 +431,8 @@ def _call(entry: _Exposed, store: DatasetStore | None, params: BaseModel) -> Bas
         assert store is not None  # FirmApp.tools refuses a reader without a store
         dataset = read.get(value.dataset) or within(store.get(value.dataset), start, end)
         read[dataset.id] = dataset
+        if item.marker.returns:
+            dataset = dataset.as_returns()
         if isinstance(value, SeriesRef):
             columns = {value.column: dataset.column(value.column)}
         else:

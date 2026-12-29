@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from quant_agent_os.config import get_settings
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, write_units
 from quant_agent_os.runs import SqliteRunStore
 from quant_agent_os.sdk import ToolCallError
 from quant_platform import open_platform
@@ -37,15 +37,20 @@ def home() -> Path:
         research.ingest.ingest(CORPUS)
     source = Path(settings.store).parent / "fund.csv"
     pandas.DataFrame({"fund": FUND}, index=DAYS.rename("date")).to_csv(source)
-    DirectoryDatasetStore(settings.datasets_dir).put("from-home", source)
+    _declared(settings.datasets_dir).put("from-home", source)
     return Path(settings.store).parent
+
+
+def _declared(root: Path) -> DirectoryDatasetStore:
+    write_units(root, "decimal")  # the home's datasets declare their units, as a firm's do
+    return DirectoryDatasetStore(root)
 
 
 def test_a_notebook_session_from_open_to_a_raised_failure(home: Path) -> None:
     frame = pandas.DataFrame({"fund": FUND}, index=DAYS)
 
     with open_platform() as platform:
-        platform.data.put("from-frame", frame)
+        platform.data.put("from-frame", frame, units="decimal")
 
         from_frame = platform.call("analyze_performance", returns=_series("from-frame")).result()
         from_home = platform.call("analyze_performance", returns=_series("from-home")).result()
@@ -75,7 +80,7 @@ def test_a_frame_is_aligned_by_date_with_a_dataset_in_the_home(home: Path) -> No
     shifted = pandas.DataFrame({"fund": FUND[5:]}, index=DAYS[5:])
 
     with open_platform() as platform:
-        platform.data.put("late", shifted)
+        platform.data.put("late", shifted, units="decimal")
         output = platform.call(
             "analyze_performance",
             returns=_series("late"),
@@ -93,10 +98,10 @@ def test_a_parquet_dataset_gives_the_same_numbers_as_the_frame_it_came_from(home
     source = home / "fund.parquet"
     frame = pandas.DataFrame({"fund": FUND}, index=DAYS.rename("date"))
     frame.to_parquet(source)
-    DirectoryDatasetStore(get_settings().datasets_dir).put("from-parquet", source)
+    _declared(get_settings().datasets_dir).put("from-parquet", source)
 
     with open_platform() as platform:
-        platform.data.put("from-frame", frame)
+        platform.data.put("from-frame", frame, units="decimal")
         parquet = platform.call("analyze_performance", returns=_series("from-parquet")).result()
         direct = platform.call("analyze_performance", returns=_series("from-frame")).result()
 
@@ -106,7 +111,7 @@ def test_a_parquet_dataset_gives_the_same_numbers_as_the_frame_it_came_from(home
 
 def test_a_frame_writes_nothing_to_the_home(home: Path) -> None:
     with open_platform() as platform:
-        platform.data.put("session", pandas.DataFrame({"fund": FUND}, index=DAYS))
+        platform.data.put("session", pandas.DataFrame({"fund": FUND}, index=DAYS), units="decimal")
 
     with open_platform() as platform:
         listed = platform.call("list_datasets").result()["datasets"]
@@ -115,7 +120,7 @@ def test_a_frame_writes_nothing_to_the_home(home: Path) -> None:
 
 def test_a_home_without_a_store_still_opens_for_analytics() -> None:
     with pytest.warns(UserWarning, match="qaos ingest"), open_platform() as platform:
-        platform.data.put("fund", pandas.DataFrame({"fund": FUND}, index=DAYS))
+        platform.data.put("fund", pandas.DataFrame({"fund": FUND}, index=DAYS), units="decimal")
 
         assert platform.call("analyze_performance", returns=_series("fund")).status == "ok"
         unknown = platform.call("find_related_signals", query="momentum")

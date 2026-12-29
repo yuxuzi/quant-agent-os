@@ -162,7 +162,7 @@ class _Store:
 
 def _frame(dataset_id: str, rows: list[tuple[str, float, float]]) -> Dataset:
     text = "date,a,b\n" + "".join(f"{day},{a},{b}\n" for day, a, b in rows)
-    return parse_dataset(dataset_id, text.encode(), index_column="date")
+    return parse_dataset(dataset_id, text.encode(), index_column="date", units="decimal")
 
 
 def test_a_backtest_records_each_dataset_it_read_with_its_dates() -> None:

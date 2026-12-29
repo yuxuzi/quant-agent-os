@@ -30,7 +30,12 @@ Removal is a major release.
 
 ## Unreleased
 
-Nothing yet.
+- **`list_datasets` (minor):** each dataset's `units`, the declared return units (`decimal`, `percent`, or null
+  when undeclared). Additive.
+- **Meaning, by refusal ([decision 0047](decisions/0047-declared-inputs.md)):** `analyze_performance`,
+  `analyze_risk`, `analyze_signal`, `run_backtest`, `strategy_weights`, and `strategy_backtest` refuse a dataset
+  they read as returns when it declares no units, and read a percent one as decimals. No schema changes.
+  `strategy_weights` and `strategy_backtest` also refuse a return below -100%.
 
 ## 1.3.2
 

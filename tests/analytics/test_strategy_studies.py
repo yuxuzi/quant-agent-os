@@ -105,7 +105,7 @@ SIGNAL = pd.DataFrame(RNG.standard_normal((300, 4)), DAYS, COLUMNS)
 
 
 def _datasets() -> MemoryDatasetStore:
-    datasets = MemoryDatasetStore()
+    datasets = MemoryDatasetStore(units="decimal")
     datasets.put("rets", RETURNS)
     datasets.put("sig", SIGNAL)
     datasets.put("other", RETURNS * 2)

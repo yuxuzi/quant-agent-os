@@ -93,7 +93,9 @@ def _known(folder: Path, slug: str) -> dict[str, Any]:
 
 
 def _executor(folder: Path) -> ToolExecutor:
-    catalog = compose(policy=PermissionPolicy(), datasets=DirectoryDatasetStore(folder))
+    catalog = compose(
+        policy=PermissionPolicy(), datasets=DirectoryDatasetStore(folder, units="decimal")
+    )
     return ToolExecutor(ToolRegistry(catalog.tools), catalog.policy)
 
 

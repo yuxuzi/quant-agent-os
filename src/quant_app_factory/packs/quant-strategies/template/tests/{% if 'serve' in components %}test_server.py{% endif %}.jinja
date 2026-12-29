@@ -15,7 +15,7 @@ TOOLS = {"list_strategies", "strategy_weights", "strategy_backtest"}
 
 
 def test_the_app_honours_the_platform_contract() -> None:
-    datasets = MemoryDatasetStore()
+    datasets = MemoryDatasetStore(units="decimal")
     datasets.put("returns", read_returns(SAMPLE))
     examples = {
         "list_strategies": {},

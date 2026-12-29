@@ -25,7 +25,7 @@ if str(HERE) not in sys.path:
 from census_build import FundSpec, build_fund  # noqa: E402
 from census_research import write_candidates  # noqa: E402
 
-from quant_agent_os.data import DirectoryDatasetStore  # noqa: E402
+from quant_agent_os.data import DirectoryDatasetStore, write_units  # noqa: E402
 from quant_agent_os.runs import (  # noqa: E402
     MemoryRunStore,
     RunRecorder,
@@ -60,6 +60,7 @@ class StudyBench:
         if not (self.folder / f"{spec.slug}_returns.csv").exists():
             build_fund(spec, root)
         self.answers = write_candidates(self.folder, spec.slug, strength=strength, noise=noise)
+        write_units(self.folder, "decimal")  # its returns are decimals, declared (decision 0047)
         self.datasets = DirectoryDatasetStore(self.folder)
         catalog = compose(policy=PermissionPolicy(), datasets=self.datasets)
         self.executor = ToolExecutor(ToolRegistry(catalog.tools), catalog.policy)

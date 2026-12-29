@@ -16,7 +16,7 @@ report in one call. Each resource is read through its tool, so it gets the same 
 validation, limits, and run record.
 
 ```bash
-qaos data add returns.csv --id returns      # numbers stay out of the model
+qaos data add returns.csv --id returns --units decimal      # numbers stay out of the model
 uv run qaos catalog --store .kb.db               # what a client will see
 claude mcp add quant-agent-os -- uv run --directory "$PWD" qaos serve --store "$PWD/.kb.db"
 ```

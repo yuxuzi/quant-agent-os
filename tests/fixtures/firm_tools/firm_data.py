@@ -53,7 +53,7 @@ class SqliteDatasetStore:
         writer.writerow(["date", *series])
         for date in sorted({row[0] for row in rows}):
             writer.writerow([date, *(values.get((date, name), "") for name in series)])
-        return parse_dataset(dataset_id, text.getvalue().encode())
+        return parse_dataset(dataset_id, text.getvalue().encode(), units="decimal")  # declared
 
 
 def create_sample_database(path: Path) -> None:

@@ -140,7 +140,7 @@ def test_the_known_answers_at_the_platforms_default_are_what_analyze_signal_find
     assert defaults.horizons is None  # the horizons follow the dates' frequency
     assert (planted["lag"], planted["horizon"]) == (defaults.lag, daily[0])
 
-    store = MemoryDatasetStore()
+    store = MemoryDatasetStore(units="decimal")
     px = _frame(warehouse, "SELECT date, instrument_id, total_return FROM mkt_px_daily")
     store.put("px_returns", px.pivot(index="date", columns="instrument_id", values="total_return"))
     signals = _frame(warehouse, "SELECT date, instrument_id, signal_name, value FROM sig_daily")

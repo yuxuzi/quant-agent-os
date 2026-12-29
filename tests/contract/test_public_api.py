@@ -42,7 +42,8 @@ def _describe(value: Any) -> str:
             return type(value).__name__
         # Python 3.11 prints typing.Annotated where later versions print Annotated.
         return f"{type(value).__name__}{signature.replace('typing.', '')}"
-    return type(value).__name__
+    # Python 3.14 made a union such as `str | Mapping[str, str]` a typing.Union, not a UnionType.
+    return "UnionType" if type(value).__name__ == "Union" else type(value).__name__
 
 
 def _surface() -> dict[str, dict[str, str]]:

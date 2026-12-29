@@ -55,7 +55,9 @@ def _frame(dataset_id: str, values: np.ndarray) -> Dataset:
     lines += [
         f"{d}," + ",".join(f"{v:.8f}" for v in row) for d, row in zip(DAYS, values, strict=True)
     ]
-    return parse_dataset(dataset_id, ("\n".join(lines) + "\n").encode(), index_column="date")
+    return parse_dataset(
+        dataset_id, ("\n".join(lines) + "\n").encode(), index_column="date", units="decimal"
+    )
 
 
 class _Store:

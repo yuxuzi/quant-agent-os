@@ -51,7 +51,7 @@ def _returns(bars: int = 90) -> pd.DataFrame:
 
 
 def _datasets() -> MemoryDatasetStore:
-    datasets = MemoryDatasetStore()
+    datasets = MemoryDatasetStore(units="decimal")
     datasets.put("returns", _returns())
     return datasets
 

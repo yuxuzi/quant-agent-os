@@ -24,9 +24,10 @@ import os
 import re
 import statistics
 import time
+import tomllib
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from functools import cached_property
@@ -47,6 +48,10 @@ PARQUET_SUFFIXES = frozenset({".parquet", ".pq"})
 INDEX_NAMES = frozenset({"date", "datetime", "time", "period"})
 # Excel writes #N/A for a blank formula, Bloomberg #N/A N/A; Quant Toolbox's cleaning reads both.
 MISSING_CELLS = frozenset({"", "na", "n/a", "nan", "null", "none", "#n/a", "#na", "#n/a n/a"})
+# The units a dataset's returns may be declared in (decision 0047), and the file that declares them
+# for a folder of CSV files.
+RETURN_UNITS = ("decimal", "percent")
+UNITS_FILE = "units.toml"
 # Median days between dates, and the periods per year they mean. Daily is decided separately.
 FREQUENCIES = (((6, 8), 52), ((25, 35), 12), ((85, 95), 4), ((175, 190), 2), ((350, 380), 1))
 # The name of each count `infer_periods_per_year` gives, as `DatasetInfo.frequency` states it.
@@ -63,6 +68,10 @@ FREQUENCY_NAMES = {
 
 class DatasetError(ValueError):
     """Raised when a dataset file is malformed or exceeds the limits."""
+
+
+class ReturnUnitsError(DatasetError):
+    """Raised when a dataset read as returns declares no units, or declares unknown ones."""
 
 
 class UnknownDatasetError(LookupError):
@@ -97,6 +106,11 @@ class DatasetInfo(BaseModel):
     vintage: str | None = Field(
         default=None, description="The vintage served: the date the values were known on"
     )
+    units: str | None = Field(
+        default=None,
+        description="The declared units of its returns: decimal (0.012) or percent (1.2); "
+        "None when undeclared, and then a tool refuses to read it as returns",
+    )
 
 
 class Dataset(BaseModel):
@@ -110,6 +124,8 @@ class Dataset(BaseModel):
     # What the store knows of the source and not the values: ``currency`` and ``vintage``. Private,
     # so the class's signature is unchanged; `info` reports it.
     _context: dict[str, str] = PrivateAttr(default_factory=dict)
+    # Whether `as_returns` already divided a percent dataset by 100, so it is never done twice.
+    _decimal: bool = PrivateAttr(default=False)
 
     @property
     def rows(self) -> int:
@@ -163,7 +179,39 @@ class Dataset(BaseModel):
             source_date=self.source_date,
             currency=self._context.get("currency"),
             vintage=self._context.get("vintage"),
+            units=self._context.get("units"),
         )
+
+    def as_returns(self) -> Dataset:
+        """The dataset as decimal returns, by its declared units (decision 0047).
+
+        ``decimal`` is the dataset itself; ``percent`` is a copy with every value divided by 100.
+        Raises `ReturnUnitsError` when no units are declared: the platform never infers units from
+        the values, because a money-market fund in percent looks like any fund in decimals.
+        """
+        units = self._context.get("units")
+        if units is None:
+            raise ReturnUnitsError(
+                f"Dataset '{self.id}' is read as returns, but its units are not declared. Declare "
+                "them where the data is configured, as decimal (0.012 for 1.2%) or percent (1.2): "
+                'for a folder of CSV files, units.toml beside them with default = "decimal" and a '
+                "[datasets] table for any in percent. The platform does not infer units from the "
+                "values."
+            )
+        if units == "decimal" or self._decimal:
+            return self
+        scaled = Dataset(
+            id=self.id,
+            columns={
+                name: [value / 100.0 for value in values] for name, values in self.columns.items()
+            },
+            index_name=self.index_name,
+            index=self.index,
+            fingerprint=self.fingerprint,
+        )
+        scaled._context = dict(self._context)
+        scaled._decimal = True
+        return scaled
 
     @property
     def source_date(self) -> str | None:
@@ -186,8 +234,22 @@ def check_dataset_id(dataset_id: str) -> str:
     return dataset_id
 
 
+# An ISO date, and one with a time as pandas and spreadsheets write a date column. Only midnight,
+# with no offset or a UTC one, is a date; Quant Toolbox reads the same
+# (tests/contract/test_input_rules.py).
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_ISO_STAMP = re.compile(
+    r"(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:Z|[+-]00:?00)?"
+)
+_ISO_DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}\S*")
+
+
 def parse_date(text: str) -> date | None:
-    """Return the date ``text`` names, or None; day-first and month-first forms are ambiguous."""
+    """Return the date ``text`` names, or None; day-first and month-first forms are ambiguous.
+
+    A time of day is never dropped: ``2024-01-09 00:00:00`` (midnight, UTC or no offset) is
+    2024-01-09, and any other time or offset is no date (decision 0047).
+    """
     text = text.strip()
     if text.isdigit():
         if len(text) not in (6, 8):
@@ -195,10 +257,15 @@ def parse_date(text: str) -> date | None:
         formats = ["%Y%m%d" if len(text) == 8 else "%Y%m"]
     else:
         formats = ["%Y/%m/%d", "%Y-%m"]
-        try:
-            return _plausible(datetime.fromisoformat(text).date())
-        except ValueError:
-            pass
+        stamp = _ISO_STAMP.fullmatch(text)
+        if stamp is not None and any(int(part or 0) for part in stamp.groups()[1:]):
+            return None
+        day = stamp.group(1) if stamp is not None else text
+        if _ISO_DATE.fullmatch(day):
+            try:
+                return _plausible(date.fromisoformat(day))
+            except ValueError:
+                return None
     for pattern in formats:
         try:
             return _plausible(datetime.strptime(text, pattern).date())
@@ -260,13 +327,16 @@ def within(table: Dataset, start: date | None, end: date | None) -> Dataset:
         )
     index = table.index or []
     # A new dataset, not a copy: a copy would keep the cached dates of every row.
-    return Dataset(
+    window = Dataset(
         id=table.id,
         columns={name: [values[row] for row in kept] for name, values in table.columns.items()},
         index_name=table.index_name,
         index=[index[row] for row in kept],
         fingerprint=table.fingerprint,
     )
+    window._context = dict(table._context)  # its source is the same: currency, vintage, units
+    window._decimal = table._decimal
+    return window
 
 
 def infer_periods_per_year(dates: list[date]) -> int | None:
@@ -286,11 +356,14 @@ def infer_periods_per_year(dates: list[date]) -> int | None:
     return None
 
 
-def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = None) -> Dataset:
+def parse_dataset(
+    dataset_id: str, data: bytes, *, index_column: str | None = None, units: str | None = None
+) -> Dataset:
     """Parse CSV ``data`` into a `Dataset`, or raise `DatasetError` naming the bad row.
 
     ``index_column`` names the index; without it, the first column is the index when it looks
-    like one (see the module docstring).
+    like one (see the module docstring). ``units`` declares its return units, decimal or percent
+    (decision 0047): a firm's own store passes them, as the platform's stores do.
     """
     if len(data) > MAX_FILE_BYTES:
         raise DatasetError(f"Dataset '{dataset_id}' exceeds {MAX_FILE_BYTES} bytes.")
@@ -344,7 +417,83 @@ def parse_dataset(dataset_id: str, data: bytes, *, index_column: str | None = No
     )
     if index is not None:
         _check_index(dataset_id, index, dataset.dates)
+    if (unit := declared_units(units, dataset_id)) is not None:
+        dataset._context["units"] = unit
     return dataset
+
+
+UnitsDeclaration = str | Mapping[str, str]
+"""Return units for a store: one for every dataset, or by dataset id with ``"*"`` for the rest."""
+
+
+def declared_units(units: UnitsDeclaration | None, dataset_id: str) -> str | None:
+    """The units ``units`` declares for ``dataset_id``, or None; refuses an unknown unit."""
+    if units is None:
+        return None
+    found = units if isinstance(units, str) else units.get(dataset_id, units.get("*"))
+    if found is not None and found not in RETURN_UNITS:
+        raise ReturnUnitsError(
+            f"The units declared for dataset '{dataset_id}' are {found!r}; declare decimal or "
+            "percent."
+        )
+    return found
+
+
+def read_units_file(path: Path) -> dict[str, str] | None:
+    """The declaration in a ``units.toml``, or None when there is no such file.
+
+    The file has ``default = "decimal"`` (or ``"percent"``), for every dataset in the folder, and
+    a ``[datasets]`` table naming any that differ. Raises `ReturnUnitsError` for a file that cannot
+    be read, an unknown key, or an unknown unit, so a broken declaration is never ignored.
+    """
+    if not path.is_file():
+        return None
+    try:
+        document = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise ReturnUnitsError(f"{path} cannot be read: {error}") from error
+    unknown = sorted(set(document) - {"default", "datasets"})
+    datasets = document.get("datasets", {})
+    if unknown or not isinstance(datasets, dict):
+        raise ReturnUnitsError(
+            f'{path} takes default = "decimal" or "percent" and a [datasets] table; '
+            f"it has {', '.join(unknown) or 'a datasets value that is not a table'}."
+        )
+    declared = {str(key): str(value) for key, value in datasets.items()}
+    if "default" in document:
+        declared["*"] = str(document["default"])
+    for dataset_id, value in declared.items():
+        if value not in RETURN_UNITS:
+            name = "default" if dataset_id == "*" else f"datasets.{dataset_id}"
+            raise ReturnUnitsError(f"{path}: {name} is {value!r}; declare decimal or percent.")
+    return declared
+
+
+def write_units(root: Path, units: str, dataset_id: str | None = None) -> Path:
+    """Declare return units in ``root``'s ``units.toml``: the default, or one dataset's.
+
+    Keeps the file's other declarations; raises `ReturnUnitsError` for an unknown unit or a file
+    that cannot be read. Returns the file's path.
+    """
+    if units not in RETURN_UNITS:
+        raise ReturnUnitsError(f"Units {units!r} are not decimal or percent.")
+    path = root / UNITS_FILE
+    declared = read_units_file(path) or {}
+    if dataset_id is None:
+        declared["*"] = units
+    else:
+        declared[check_dataset_id(dataset_id)] = units
+    lines = [
+        "# Return units of the datasets here (decision 0047): decimal (0.012) or percent (1.2)."
+    ]
+    if "*" in declared:
+        lines.append(f'default = "{declared["*"]}"')
+    named = sorted(key for key in declared if key != "*")
+    if named:
+        lines += ["", "[datasets]", *(f'{key} = "{declared[key]}"' for key in named)]
+    root.mkdir(parents=True, exist_ok=True)
+    _replace(path, ("\n".join(lines) + "\n").encode("utf-8"))
+    return path
 
 
 class DatasetStore(Protocol):
@@ -385,8 +534,11 @@ _READ_ATTEMPTS = 3  # reads of a dataset tried again while a write changes it
 class DirectoryDatasetStore:
     """Datasets as ``<id>.csv`` files in one directory."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, units: UnitsDeclaration | None = None) -> None:
+        """``units`` declares the datasets' return units (decision 0047); without it, the folder's
+        ``units.toml`` does, read on every call so an edit takes effect without a restart."""
         self.root = root
+        self.units = units
         self._parsed: dict[str, tuple[str | None, Dataset]] = {}
 
     def put(self, dataset_id: str, source: Path, *, index_column: str | None = None) -> DatasetInfo:
@@ -424,11 +576,20 @@ class DirectoryDatasetStore:
             and cached_column == index_column
             and cached.fingerprint == hashlib.sha256(data).hexdigest()
         ):
-            return cached
+            return self._declare(cached)
         dataset = parse_dataset(dataset_id, data, index_column=index_column)
         if len(self._parsed) >= MAX_CACHED:
             self._parsed.pop(next(iter(self._parsed)), None)
         self._parsed[dataset_id] = (index_column, dataset)
+        return self._declare(dataset)
+
+    def _declare(self, dataset: Dataset) -> Dataset:
+        units = self.units if self.units is not None else read_units_file(self.root / UNITS_FILE)
+        found = declared_units(units, dataset.id)
+        if found is None:
+            dataset._context.pop("units", None)
+        else:
+            dataset._context["units"] = found
         return dataset
 
     def ids(self) -> list[str]:
@@ -482,20 +643,28 @@ class MemoryDatasetStore:
     only the session that made it can read that data again.
     """
 
-    def __init__(self, base: DatasetStore | None = None) -> None:
+    def __init__(
+        self, base: DatasetStore | None = None, *, units: UnitsDeclaration | None = None
+    ) -> None:
+        """``units`` declares the return units of the datasets put here (decision 0047)."""
         self.base = base
+        self.units = units
         self._datasets: dict[str, Dataset] = {}
 
-    def put(self, dataset_id: str, frame: Any) -> DatasetInfo:
+    def put(self, dataset_id: str, frame: Any, *, units: str | None = None) -> DatasetInfo:
         """Validate a DataFrame or Series and keep a copy as ``dataset_id``, replacing any other.
 
         Its index is the dataset's index, except an unnamed row counter, which is no index at all:
         a date column must then come first. Raises `DatasetError` as for a CSV file, for example
-        when a column is not numeric or the dates are out of order.
+        when a column is not numeric or the dates are out of order. ``units`` (decimal or percent)
+        declares its return units, over the store's ``units``.
         """
         check_dataset_id(dataset_id)
         data, index_column = _frame_csv(dataset_id, frame)
         dataset = parse_dataset(dataset_id, data, index_column=index_column)
+        found = declared_units(units if units is not None else self.units, dataset_id)
+        if found is not None:
+            dataset._context["units"] = found
         self._datasets[dataset_id] = dataset
         return dataset.info()
 
@@ -769,6 +938,14 @@ def _check_index(dataset_id: str, index: list[str], dates: list[date] | None) ->
     if not all(index):
         line = index.index("") + 2
         raise DatasetError(f"Dataset '{dataset_id}' line {line} has no index value.")
+    for number, value in enumerate(index, start=2):
+        if _ISO_DATETIME.fullmatch(value) and parse_date(value) is None:
+            raise DatasetError(
+                f"Dataset '{dataset_id}' line {number} has '{value}', which has a time of day; "
+                f"a dataset takes one row per date: write the date alone ({value[:10]}). Only "
+                "midnight, with no offset or UTC, is read as the date; another time is refused, "
+                "never dropped."
+            )
     if len(set(index)) != len(index):
         lines: dict[str, list[int]] = {}
         for number, value in enumerate(index, start=2):

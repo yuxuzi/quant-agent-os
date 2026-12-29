@@ -9,12 +9,14 @@ once the packages were downloaded.
 ```bash
 uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@v1.3.2"
 qaos init
-qaos data add returns.csv          # the id is the file's name: returns
+qaos data add returns.csv --units decimal          # the id is the file's name: returns
 qaos data list
 ```
 
 `returns.csv` has a date column first and one column per series, returns as fractions (0.012 for
-1.2%). `qaos data add` says the frequency its dates show, or refuses the file with what to fix.
+1.2%); `--units decimal` declares that (a file in percent takes `--units percent`), since the platform
+never guesses units. `qaos data add` says the frequency its dates show, or refuses the file with what
+to fix. [The input contract](input-contract.md) lists every rule a file must meet.
 
 ## 2. Compute a result
 

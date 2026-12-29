@@ -8,6 +8,12 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ### Changed
 
+- **A newest-first table says so:** `Table` (and so `load_csv`) refuses dates that run newest first with "The dates
+  are newest first ...; reverse the rows", not "unique and ascending". It is still refused, never reversed
+  (decision 0047).
+- **A time of day names itself in `load_csv`:** `2026-01-30 16:00:00` is refused as "has a time of day ... write the
+  date alone (2026-01-30)", not as a file with one row per asset. The platform's datasets now refuse it the same way.
+
 - **`parse_date` and `parse_dates` read a midnight timestamp written as text** (`2024-01-09 00:00:00`,
   `2024-01-09T00:00:00Z`), as pandas and spreadsheets export a date column, so a tear sheet reads the dates the
   platform's datasets already read. Another time of day is refused, as for a `datetime`. Before, the text was

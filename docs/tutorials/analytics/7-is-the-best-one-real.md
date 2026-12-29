@@ -57,8 +57,8 @@ In a terminal, after the `source` line of the setup:
 ```bash
 export QUANT_AGENT_OS_HOME="$QAOS_TUT/study-home"
 export DESK="$QAOS_TUT/study-desk"
-qaos data add "$DATA/signal_scores.csv"
-qaos data add "$DATA/universe_returns.csv"
+qaos data add "$DATA/signal_scores.csv" --units decimal
+qaos data add "$DATA/universe_returns.csv" --units decimal
 qaos study new "$REPO/examples/analytics-tutorials/studies/revision-score.toml"
 ```
 

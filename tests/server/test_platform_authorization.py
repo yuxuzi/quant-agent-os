@@ -95,7 +95,7 @@ class Server:
 
 @pytest.fixture
 def store(tmp_path: Path) -> DirectoryDatasetStore:
-    datasets = DirectoryDatasetStore(tmp_path / "datasets")
+    datasets = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     for name in ("growth-fund", "value-fund", "factors"):
         source = tmp_path / f"{name}.csv"
         source.write_text(

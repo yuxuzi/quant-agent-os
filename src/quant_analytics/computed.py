@@ -320,9 +320,17 @@ def _sample_warnings(params: ReturnsInput) -> list[str]:
     return data.short_sample(params.series_id, len(params.returns))
 
 
-def _unit_warnings(name: str, values: list[float], periods_per_year: int) -> list[str]:
+UNITS_HINT = (
+    " If the dataset holds percent, declare its units percent (decision 0047): the platform reads "
+    "units as declared and never converts on a guess."
+)
+
+
+def unit_warnings(name: str, values: list[float], periods_per_year: int | None) -> list[str]:
+    """`data.percent_like`'s warnings, a percent one saying to check the declared units."""
     # The threshold scales with the frequency: a fixed one missed daily returns in percent (census).
-    return data.percent_like(name, values, periods_per_year=periods_per_year)
+    found = data.percent_like(name, values, periods_per_year=periods_per_year)
+    return [note + UNITS_HINT if "look like percentages" in note else note for note in found]
 
 
 ZERO_RUN = 3  # data.carried_forward's run: shorter runs of exact zeros are called scattered
@@ -404,9 +412,9 @@ def performance(params: PerformanceInput) -> PerformanceOutput:
     """Compute every metric of ``params.returns`` (and against ``params.benchmark``)."""
     returns, periods = params.returns, params.periods_per_year
     computed = metrics.all_metrics(returns, periods, params.risk_free)
-    warnings = _sample_warnings(params) + _unit_warnings(params.series_id, returns, periods)
+    warnings = _sample_warnings(params) + unit_warnings(params.series_id, returns, periods)
     if params.benchmark is not None:
-        warnings += _unit_warnings("the benchmark", params.benchmark, periods)
+        warnings += unit_warnings("the benchmark", params.benchmark, periods)
         computed |= metrics.benchmark_metrics(returns, params.benchmark, periods, params.risk_free)
         captured = metrics.capture_ratios(returns, params.benchmark)
         computed |= {name: captured[name] for name in ("up_capture", "down_capture", "correlation")}
@@ -466,7 +474,7 @@ def portfolio_risk(params: RiskInput) -> RiskOutput:
             f"{MIN_OBSERVATIONS}."
         )
     for asset, values in params.asset_returns.items():
-        warnings += _unit_warnings(asset, values, params.periods_per_year)
+        warnings += unit_warnings(asset, values, params.periods_per_year)
     if breakdown.volatility == 0.0:
         warnings.append(
             f"{name} does not vary, or varies only by rounding (an exact hedge), so its "

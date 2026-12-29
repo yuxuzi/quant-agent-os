@@ -1,13 +1,13 @@
 {
   "servers": {
     "platform": {
-      "client_only_bytes": 44761,
+      "client_only_bytes": 44983,
       "definition_bytes": 19115,
       "instruction_bytes": 817,
       "tools": 11
     },
     "platform-with-factory": {
-      "client_only_bytes": 49161,
+      "client_only_bytes": 49383,
       "definition_bytes": 20146,
       "instruction_bytes": 1145,
       "tools": 13
@@ -43,7 +43,7 @@
     "analyze_a_series": {
       "argument_bytes": 102,
       "calls": 2,
-      "result_bytes": 9674,
+      "result_bytes": 9734,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -55,7 +55,7 @@
     "analyze_portfolio_risk": {
       "argument_bytes": 123,
       "calls": 2,
-      "result_bytes": 4798,
+      "result_bytes": 4818,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -67,7 +67,7 @@
     "backtest_a_signal": {
       "argument_bytes": 75,
       "calls": 1,
-      "result_bytes": 6802,
+      "result_bytes": 6809,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -78,7 +78,7 @@
     "check_an_app_spec": {
       "argument_bytes": 184,
       "calls": 2,
-      "result_bytes": 7229,
+      "result_bytes": 7234,
       "skill": "quant-app-factory",
       "skill_bytes": 2458,
       "success": true,
@@ -124,7 +124,7 @@
     "study_a_signal": {
       "argument_bytes": 63,
       "calls": 2,
-      "result_bytes": 7188,
+      "result_bytes": 7248,
       "skill": "quant-analytics",
       "skill_bytes": 4200,
       "success": true,
@@ -139,7 +139,7 @@
     "calls": 13,
     "definition_bytes": 19115,
     "instruction_bytes": 817,
-    "result_bytes": 53232,
+    "result_bytes": 53384,
     "skill_bytes": 22467,
     "skill_description_bytes": 1731,
     "success_rate": 1.0,

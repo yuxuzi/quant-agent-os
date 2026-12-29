@@ -199,8 +199,8 @@ Adding data is a command **you** run. No AI client can call it.
 
 ```bash
 cd "$REPO"
-uv run qaos data add examples/tutorial/data/fund_returns.csv --id fund
-uv run qaos data add examples/tutorial/data/portfolio_returns.csv --id portfolio
+uv run qaos data add examples/tutorial/data/fund_returns.csv --id fund --units decimal
+uv run qaos data add examples/tutorial/data/portfolio_returns.csv --id portfolio --units decimal
 uv run python examples/tutorial/lab_analytics.py
 ```
 

@@ -142,11 +142,19 @@ def test_performance_matches_the_known_answers(
     assert max(errors.values()) < EXACT, errors
 
 
-def test_returns_filed_in_percent_are_named(results: dict[str, dict[str, Observation]]) -> None:
-    """Ulverston files 0.12 for 0.12%: the figures are wrong as given, and say so."""
+def test_returns_filed_in_percent_are_read_by_their_declared_units(
+    results: dict[str, dict[str, Observation]], estate: Path
+) -> None:
+    """Ulverston files 0.12 for 0.12%; its adopter declares the NAV percent (decision 0047), so
+    the figures are exact and nothing is guessed from the values."""
+    assert census_run.declared_units(FUNDS["ulverston"]) == {
+        "*": "decimal",
+        "ulverston_nav": "percent",
+    }
     item = results["ulverston"]["analyze_performance"]
     assert item.status == "ok"
-    assert any("look like percentages" in warning for warning in item.warnings)
+    assert not any("look like percentages" in warning for warning in item.warnings)
+    assert max(census_run.compare(item, _known(estate, "ulverston")).values()) < EXACT
 
 
 @pytest.mark.parametrize("slug", ["eyam", "uffington"])
@@ -161,11 +169,16 @@ def test_tear_sheet_names_excel_serial_dates_like_performance_does(
 
 
 def test_tear_sheet_refuses_nav_return_below_minus_100_percent_like_performance_does(
-    results: dict[str, dict[str, Observation]],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    performance = results["penhallow"]["analyze_performance"]
-    tear_sheet = results["penhallow"]["tear_sheet"]
+    """Penhallow's percent NAV declared decimal (a wrong declaration, never second-guessed): a
+    monthly loss reads below -100%, and the tool and the tear sheet both refuse it."""
+    spec = FUNDS["penhallow"]
+    census_build.build_fund(spec, tmp_path)
+    monkeypatch.setattr(census_run, "declared_units", lambda spec: {"*": "decimal"})
+    calls = {item.call: item for item in census_run.run_fund(spec, tmp_path)}
 
+    performance, tear_sheet = calls["analyze_performance"], calls["tear_sheet"]
     assert performance.status == "error" and "above -1" in (performance.error or "")
     assert tear_sheet.status == "error" and "-100%" in (tear_sheet.error or "")
 
@@ -341,28 +354,28 @@ def test_a_listed_defect_is_never_accepted(
     manifest = census_eval.load_manifest()
     manifest["defect"] = [
         {
-            "fund": "ulverston",
+            "fund": "ilmington",
             "call": "analyze_performance",
             "figure": "annualized_return",
             "defect": True,
             "reproduction": "test",
         }
     ]
-    verdicts = _judge(estate, {"ulverston": results["ulverston"]}, manifest)
+    verdicts = _judge(estate, {"ilmington": results["ilmington"]}, manifest)
     assert [v.figure for v in verdicts if v.verdict == "defect"] == ["annualized_return"]
 
 
 def test_an_inflated_known_difference_fails_its_bound(
     results: dict[str, dict[str, Observation]], estate: Path
 ) -> None:
-    clean = results["ulverston"]["analyze_performance"]
+    clean = results["ilmington"]["analyze_performance"]  # NAV levels: a bounded difference
     inflated = Observation(
-        **{**clean.__dict__, "figures": {**clean.figures, "annualized_return": 1e6}}
+        **{**clean.__dict__, "figures": {**clean.figures, "annualized_return": 1e30}}
     )
     verdicts = census_eval.evaluate_fund(
         census_build.DEFAULT_SEED,
         [inflated],
-        _known(estate, "ulverston"),
+        _known(estate, "ilmington"),
         census_eval.load_manifest(),
     )
     (bad,) = [v for v in verdicts if v.verdict == "unclassified"]

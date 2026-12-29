@@ -76,7 +76,7 @@ class WarehouseDatasetStore:
             return cached
         with closing(self._connect()) as db:
             text = self._build(db, dataset_id)
-        dataset = parse_dataset(dataset_id, text.encode("utf-8"))
+        dataset = parse_dataset(dataset_id, text.encode("utf-8"), units="decimal")
         with self._lock:
             self._cache[dataset_id] = dataset
         return dataset

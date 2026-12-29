@@ -29,6 +29,8 @@ from {{ hub_prefix }}.core.warehouse import Market
 
 MANIFEST = "snapshot.json"
 SERIES_PREFIX = "series-"
+UNITS = "units.toml"  # the server's tools read returns by the units it declares
+UNITS_TEXT = '# Return units of these datasets (decision 0047).\ndefault = "decimal"\n'
 
 
 class SnapshotError(ValueError):
@@ -58,6 +60,8 @@ def publish_snapshot(market: Market, folder: Path, *, source: str = "") -> dict[
         data = frame.to_csv(index_label="date").encode("utf-8")
         _replace(folder / f"{dataset_id}.csv", data)
         fingerprints[dataset_id] = hashlib.sha256(data).hexdigest()
+    # The returns are decimals, computed from the warehouse's closes: declared so (decision 0047).
+    _replace(folder / UNITS, UNITS_TEXT.encode("utf-8"))
     manifest = {
         "published": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": source,

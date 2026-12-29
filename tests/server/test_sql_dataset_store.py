@@ -21,6 +21,7 @@ from quant_agent_os.data import (
     DirectoryDatasetStore,
     GuardedDatasetStore,
     UnknownDatasetError,
+    write_units,
 )
 from quant_agent_os.runs import MemoryRunStore
 from quant_agent_os.tools import FileAccessPolicy, PermissionPolicy
@@ -135,6 +136,7 @@ def test_the_fingerprint_is_the_one_a_file_with_the_same_cells_has(
     file = tmp_path / "growth-returns.csv"
     # Bytes, so Windows does not write \r\n: the fingerprint is of the file's exact bytes.
     file.write_bytes(b"date,growth\n2024-01-31,0.01\n2024-02-29,-0.02\n2024-03-29,0.03\n")
+    write_units(tmp_path / "datasets", "decimal")
     on_disk = DirectoryDatasetStore(tmp_path / "datasets")
     on_disk.put("growth-returns", file)
 
@@ -399,7 +401,7 @@ def test_the_store_serves_through_the_platform_with_an_access_file(
     with (
         build_server_app(
             [],
-            datasets=SqlDatasetStore(sources, declared(lake)),
+            datasets=SqlDatasetStore(sources, declared(lake), units="decimal"),
             policy=PermissionPolicy(),
             access=FileAccessPolicy(rules),
             keys=keys,

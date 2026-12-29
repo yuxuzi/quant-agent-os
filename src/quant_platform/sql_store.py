@@ -30,7 +30,13 @@ import time
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from typing import TYPE_CHECKING, Protocol
 
-from quant_agent_os.data import Dataset, UnknownDatasetError, parse_dataset
+from quant_agent_os.data import (
+    Dataset,
+    UnitsDeclaration,
+    UnknownDatasetError,
+    declared_units,
+    parse_dataset,
+)
 from quant_toolbox.data import Rows, SqlDataset, SqlError, fetch_rows, rows_to_csv, shape_rows
 
 if TYPE_CHECKING:
@@ -99,15 +105,18 @@ class SqlDatasetStore:
         derived: Mapping[str, Derived] | None = None,
         stamps: Mapping[str, Stamp] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        units: UnitsDeclaration | None = None,
     ) -> None:
         """Declare the store; nothing is read until a dataset is.
 
         ``sources`` names the engines. A dataset's ``source`` may be omitted when there is one.
         ``derived`` maps a dataset id to its Python builder. ``stamps`` maps a source name to its
         stamp. Raises `ValueError` for a repeated id, an unknown source, or a derived id that is
-        also declared.
+        also declared. ``units`` declares the datasets' return units (decision 0047), one for all
+        or by dataset id with ``"*"`` for the rest.
         """
         self.sources = dict(sources)
+        self.units = units
         self.datasets = {item.id: item for item in datasets}
         self.derived = dict(derived or {})
         self.stamps = dict(stamps or {})
@@ -193,6 +202,8 @@ class SqlDatasetStore:
                 "be unavailable."
             ) from error
         dataset = parse_dataset(dataset_id, text.encode("utf-8"))
+        if (found := declared_units(self.units, dataset_id)) is not None:
+            dataset._context["units"] = found
         with self._lock:
             self._cache[dataset_id] = (stamp, dataset)
         return dataset

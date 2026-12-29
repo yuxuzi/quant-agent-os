@@ -145,6 +145,15 @@ opens again, even after a failure. On a team server, `qaos study new --principal
 untagged calls from that principal only. What the report checks is scoped to calls through this server, in
 this run store.
 
+## Datasets and their return units
+
+A tool reads datasets from the server's datasets folder (`QUANT_AGENT_OS_DATASETS_DIR`) by id. Every
+dataset a tool reads as returns must declare its units, decimal or percent: run `qaos data units decimal`
+in the folder once (it writes `units.toml`), and `qaos data units percent --id ID` for any dataset filed in
+percent. Without a declaration such a call is refused, saying so. [The input contract](input-contract.md)
+gives every rule a dataset must meet: units, one row per date with no time of day, oldest first, missing
+values, and returns above -100%.
+
 ## Mapping files
 
 A mapping file ([decision 0037](decisions/0037-a-standard-data-model-by-mapping.md)) fills Quant Toolbox's
@@ -153,6 +162,8 @@ file already use. `quant_platform.load_mapping` reads it, and `quant_platform.Ma
 wherever a `DatasetStore` goes; both need the `sql` extra for SQL sources.
 
 ```toml
+units = "decimal"                        # every dataset's return units (decision 0047); one may name its own
+
 [[tables.prices]]                        # one part of the standard table "prices"
 adapter = "sql"                          # or "csv", with path = "close.csv" (relative to this file)
 source = "warehouse"                     # a SQL source your code, or --source, provides
@@ -165,6 +176,7 @@ constants = { field = "total_return_usd", source = "vendor" }             # one 
 table = "prices"
 where = { field = "total_return_usd" }   # rows to keep
 wide_by = "instrument"                   # one column per instrument
+# units = "percent"                      # this dataset's return units, over the default above
 # known_on = "2024-02-10"                # with an as_of column: the vintage known on that date
 # quality = "quality/px_ret_usd.toml"    # saved quality rules, applied on every read
 

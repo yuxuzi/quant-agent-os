@@ -74,7 +74,7 @@ def test_risk_names_the_first_offending_asset_and_its_period() -> None:
 
 
 def test_panel_names_the_asset_and_the_date_of_the_bad_return(tmp_path: Path) -> None:
-    store = DirectoryDatasetStore(tmp_path / "store")
+    store = DirectoryDatasetStore(tmp_path / "store", units="decimal")
     rows = _daily_rows(
         6,
         [
@@ -104,7 +104,7 @@ def test_panel_names_the_asset_and_the_date_of_the_bad_return(tmp_path: Path) ->
 
 
 def test_a_left_out_asset_that_ended_in_a_total_loss_says_so(tmp_path: Path) -> None:
-    store = DirectoryDatasetStore(tmp_path / "store")
+    store = DirectoryDatasetStore(tmp_path / "store", units="decimal")
     cells = []
     for i in range(20):
         if i < 5:
@@ -138,7 +138,7 @@ def test_a_left_out_asset_that_ended_in_a_total_loss_says_so(tmp_path: Path) -> 
 
 
 def test_no_frequency_after_dropping_blank_rows_says_how_many_remain(tmp_path: Path) -> None:
-    store = DirectoryDatasetStore(tmp_path / "store")
+    store = DirectoryDatasetStore(tmp_path / "store", units="decimal")
     start = date(2024, 1, 1)
     rows = []
     for i in range(12):  # 45-day spacing: no frequency the dates show
@@ -164,7 +164,7 @@ def test_no_frequency_after_dropping_blank_rows_says_how_many_remain(tmp_path: P
 
 
 def test_blank_returns_are_counted_once_with_the_asset_most_blank(tmp_path: Path) -> None:
-    store = DirectoryDatasetStore(tmp_path / "store")
+    store = DirectoryDatasetStore(tmp_path / "store", units="decimal")
     rows = _daily_rows(
         8,
         [

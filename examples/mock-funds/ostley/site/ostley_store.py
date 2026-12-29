@@ -117,4 +117,4 @@ def connect_source(environ: Mapping[str, str] | None = None) -> Engine:
 
 def build_store(engine: Engine) -> SqlDatasetStore:
     """Return Ostley's datasets over ``engine``; nothing is read until a dataset is."""
-    return SqlDatasetStore({"warehouse": engine}, DATASETS)
+    return SqlDatasetStore({"warehouse": engine}, DATASETS, units="decimal")  # decimal returns

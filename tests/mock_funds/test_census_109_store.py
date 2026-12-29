@@ -95,7 +95,7 @@ from acme_strat.server import app
 from quant_strategies import read_returns
 
 name, returns, rebalance = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
-datasets = MemoryDatasetStore()
+datasets = MemoryDatasetStore(units="decimal")
 datasets.put("returns", read_returns(returns))
 examples = {
     "list_strategies": {},

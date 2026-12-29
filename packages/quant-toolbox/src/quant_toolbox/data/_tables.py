@@ -59,6 +59,11 @@ class Table:
             raise TableError("A table needs at least one date.")
         if len(set(self.columns)) != len(self.columns):
             raise TableError("Column names must be unique.")
+        if len(self.dates) > 1 and self.dates == sorted(self.dates, reverse=True):
+            raise TableError(
+                f"The dates are newest first ({self.dates[0]} before {self.dates[-1]}); reverse "
+                "the rows so the oldest is first, because returns compound in row order."
+            )
         for earlier, later in zip(self.dates, self.dates[1:], strict=False):
             if later == earlier:
                 raise TableError(_repeated(later))
@@ -157,7 +162,9 @@ def load_csv(path: Path, *, percent_text: bool = False, date_format: str | None 
     try:
         dates = parse_dates(labels)
     except TableError as error:
-        if not any(_looks_like_date(label) for label in labels):
+        if not any(
+            _looks_like_date(label) or _ISO_STAMP.fullmatch(label.strip()) for label in labels
+        ):
             raise TableError(
                 f"{path}: the first column holds {labels[0].strip()!r}, not a date, so the file "
                 "has one row per asset rather than one per date. A table has a header "
@@ -349,7 +356,11 @@ def parse_date(value: Any) -> dt.date:
             pass
     if stamp := _ISO_STAMP.fullmatch(text):
         if any(int(part or 0) for part in stamp.groups()[1:]):
-            raise TableError(f"{text} has a time of day; use one row per date.")
+            raise TableError(
+                f"{text!r} has a time of day; a table takes one row per date: write the date alone "
+                f"({stamp.group(1)}). Only midnight, with no offset or UTC, is read as the date; "
+                "another time is refused, never dropped."
+            )
         try:
             return dt.date.fromisoformat(stamp.group(1))
         except ValueError:

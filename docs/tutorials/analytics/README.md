@@ -90,7 +90,7 @@ model). **In each new terminal, run the `source` line it printed.**
 ```bash
 for f in flagship book_assets book_factors book_weights flagship_monthly orrin_returns \
          signal_scores universe_returns; do
-  qaos data add "$DATA/$f.csv"
+  qaos data add "$DATA/$f.csv" --units decimal
 done
 ```
 

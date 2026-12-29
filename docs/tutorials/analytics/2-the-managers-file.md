@@ -34,7 +34,7 @@ date,calder
 ## Step 2: Try to add it
 
 ```bash
-qaos data add calder_returns.csv --id calder
+qaos data add calder_returns.csv --id calder --units decimal
 ```
 
 ```text
@@ -125,7 +125,7 @@ fix makes version 2, and `cleaning history` lists both.
 ## Step 5: Add the clean version
 
 ```bash
-qaos data add calder-versions/v1.csv --id calder
+qaos data add calder-versions/v1.csv --id calder --units decimal
 ```
 
 ```text

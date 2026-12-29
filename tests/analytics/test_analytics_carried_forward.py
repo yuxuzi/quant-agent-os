@@ -94,7 +94,7 @@ def test_the_figures_are_the_same_with_the_warnings_as_without_them() -> None:
 
 
 def _store(tmp_path: Path, text: str) -> DirectoryDatasetStore:
-    store = DirectoryDatasetStore(tmp_path / "datasets")
+    store = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     path = tmp_path / "daily.csv"
     path.write_text(text, "utf-8")
     store.put("daily", path)

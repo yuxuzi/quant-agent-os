@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, write_units
 
 ROOT = Path(__file__).resolve().parents[2]
 LABS = ROOT / "examples" / "tutorial"
@@ -34,6 +34,7 @@ def run_lab(
 def test_analytics_lab_prints_the_numbers_the_tutorial_shows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    write_units(tmp_path, "decimal")
     store = DirectoryDatasetStore(tmp_path)
     store.put("fund", LABS / "data" / "fund_returns.csv")
     store.put("portfolio", LABS / "data" / "portfolio_returns.csv")
@@ -49,6 +50,7 @@ def test_analytics_lab_finds_the_datasets_in_the_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("QUANT_AGENT_OS_HOME", str(tmp_path))
+    write_units(tmp_path / "datasets", "decimal")
     store = DirectoryDatasetStore(tmp_path / "datasets")
     store.put("fund", LABS / "data" / "fund_returns.csv")
     store.put("portfolio", LABS / "data" / "portfolio_returns.csv")
