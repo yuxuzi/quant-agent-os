@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format follows
 
 #### Upgrading a hub made before 1.4
 
+Brackwater's hub took these steps in [round 5](examples/mock-funds/brackwater/adoption/round-5.md), with its own
+second market as firm code.
+
 `qaos hub upgrade` moves the hub's pin and runs its checks; it never rewrites a hub's files, because a firm's hub is
 its own code. A hub that only upgrades keeps working as before (`run_inputs` is optional), but its server still
 answers as 1.3 did. To take the change, migrate these files by hand, keeping your own edits:
@@ -36,7 +39,9 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
 1. **Upgrade the pin.** `qaos hub qualify vX.Y.Z`, then `qaos hub upgrade vX.Y.Z`. Every check should pass
    unchanged.
 2. **Render a reference hub** from the new release, in a scratch folder, with your hub's prefix:
-   `qaos app new agent-tool/firm-hub reference` (answer the prefix question with yours). Compare each file below
+   `qaos app new agent-tool/firm-hub reference` (answer the prefix question with yours). Without a terminal, write a
+   spec (`name`, `template = "agent-tool"`, `profile = "firm-hub"`, `description`, `output_dir`, and
+   `[answers] hub_prefix = "<prefix>"`) and run `qaos app create SPEC --yes --no-checks`. Compare each file below
    with yours, and copy the new parts; `<prefix>` is your package.
 3. **Add `<prefix>/core/snapshot.py`** (new): `publish_snapshot`, `load_snapshot`, and `SnapshotError`.
 4. **Add `Market.walk_inputs`** to `<prefix>/core/warehouse.py`. If your hub runs a strategy with conventions other
@@ -54,10 +59,12 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
    load_snapshot(DATA))`, and `DATASETS = DirectoryDatasetStore(DATA)`. Keep your own apps and examples.
 9. **Add `tests/test_served.py`** from the reference hub, and delete any `# firm code:` workaround that checked a
    served answer against the command line by hand.
-10. **Publish once, then restart the server.** `uv run <prefix> publish` (or `--to` the server's folder). On a folder
+10. **Copy `server/data/.gitattributes`** from the reference hub. It keeps the snapshot's files byte-exact on
+    Windows, where Git would otherwise change their line endings and the server would refuse the snapshot.
+11. **Publish once, then restart the server.** `uv run <prefix> publish` (or `--to` the server's folder). On a folder
     with no `snapshot.json`, the server refuses every backtest, and every target of a strategy that reads a series,
     saying to publish.
-11. **Check.** `qaos hub check`: every test passes, `tests/test_served.py` included. A served backtest now includes the
+12. **Check.** `qaos hub check`: every test passes, `tests/test_served.py` included. A served backtest now includes the
     cash rate and your delisting convention, so its totals change from 1.3's (the template's demo trend: +44.3% to
     +96.2%); they now equal `<prefix> backtest`.
 
