@@ -32,6 +32,12 @@ Removal is a major release.
 
 Nothing yet.
 
+## 1.4.0
+
+Every served tool takes 1.4.0 in lockstep with the release
+([decision 0039](decisions/0039-tool-versions-follow-the-release.md)). No schema changes: no tool is new, removed, or
+renamed, and no input or output changes.
+
 ## 1.3.2
 
 Every served tool takes 1.3.2 in lockstep with the release

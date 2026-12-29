@@ -6,6 +6,16 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
+### Added
+
+- **`performance.bar_returns(listed=)` and `research.run_backtest(listed=)`:** an explicit
+  per-row, per-asset listing mask identifies the first unlisted bar as a delisting, including on
+  the final row, and books `delisting_return` once. A pre-listing reference price is allowed, but
+  prices after delisting and relisting in the same column are refused. The existing per-asset
+  `delisted=` declaration remains available as a separate, mutually exclusive input.
+
 ### Changed
 
 - **`parse_date` and `parse_dates` read a midnight timestamp written as text** (`2024-01-09 00:00:00`,

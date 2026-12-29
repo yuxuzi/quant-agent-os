@@ -286,7 +286,7 @@ PIN_LINE = re.compile(r'^(quant-(?:agent-os|toolbox)\s*=\s*\{[^}]*\brev\s*=\s*")
 
 @app.command("upgrade")
 def upgrade(
-    tag: Annotated[str, typer.Argument(help="The release to move to, such as v1.3.1.")],
+    tag: Annotated[str, typer.Argument(help="The release to move to, such as v1.4.0.")],
     checks: Annotated[
         bool, typer.Option("--checks/--no-checks", help="Run every check after relocking.")
     ] = True,

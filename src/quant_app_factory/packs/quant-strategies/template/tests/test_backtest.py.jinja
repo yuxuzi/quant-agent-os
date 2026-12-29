@@ -10,10 +10,12 @@ project's strategies stay as they ship.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pandas as pd
 import pytest
+from numpy.typing import NDArray
 from quant_strategies import (
     History,
     LimitError,
@@ -33,12 +35,12 @@ from {{ package_name }}.store import STORE
 SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample_returns.csv"
 
 
-def _trend_rule(history: History) -> np.ndarray:
+def _trend_rule(history: History) -> NDArray[np.float64]:
     """Hold each asset whose 5-bar trend is up, equally: a rule that reads prepared data."""
     trend = history.extra["trend"][-1]
     up = np.isfinite(trend) & (trend > 0.0)
     count = max(int(up.sum()), 1)
-    return np.where(up, 1.0 / count, 0.0)
+    return cast(NDArray[np.float64], np.where(up, 1.0 / count, 0.0))
 
 
 TREND = Strategy(

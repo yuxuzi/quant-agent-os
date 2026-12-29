@@ -108,9 +108,9 @@ so the book first earns over **bar 4**, not bar 3; turnover 0.5 is booked there.
 
 | | |
 | --- | --- |
-| QAOS | declared with `walk_forward(listed=...)`. The rule sees `history.listed` and must hold 0 from the bar after the last listed one (the contract checks it). A position in an asset whose price stops earns a delisting return of **−30% once** and is written off at no cost (`forced_exits`); `walk_forward(delisting_return=)` sets another (0.0 for an expiring future, as `sim.run.walk` does). An asset `listed` declares gone is written off even when its price stops on the run's last bar. |
+| QAOS | declared with `walk_forward(listed=...)`. The rule sees `history.listed` and must hold 0 from the bar after the last listed one (the contract checks it). A position in an asset whose price stops earns a delisting return of **−30% once** and is written off at no cost (`forced_exits`); `walk_forward(delisting_return=)` sets another (0.0 for an expiring future, as `sim.run.walk` does). An asset `listed` declares gone is written off even when its price stops on the run's last bar; stale post-delisting returns from the feed are ignored. |
 | Desk rule | (the desk's delisting loss; if not −30%, record a QAOS finding) |
-| Test | `test_delisting_writes_off_at_minus_30`, `test_delisting_on_the_last_bar_is_written_off` |
+| Test | `test_delisting_writes_off_at_minus_30`, `test_delisting_on_the_last_bar_is_written_off`, `test_stale_flat_returns_after_a_delisting_are_ignored` |
 
 **Worked bar** (B last listed at bar 3, the example extended by a bar 5 of +2% A). Over bar 4:
 0.597907 × 1% + 0.402591 × (−30%) = **−0.114798**; B is forced out.

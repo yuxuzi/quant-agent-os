@@ -66,6 +66,7 @@ def bar_returns(
     delisting_return: float | FloatArray = 0.0,
     *,
     delisted: BoolArray | None = None,
+    listed: BoolArray | None = None,
 ) -> tuple[FloatArray, BoolArray]:
     """Return ``(returns, exits)``, both bars by assets, with no NaN in ``returns``.
 
@@ -78,16 +79,44 @@ def bar_returns(
     returns 0 and nothing exits, since no later bar can tell the two apart. ``delisting_return``
     is one return, or one per asset (column), such as 0 for a future that expires at its last
     settlement and a deal's premium for a cash merger. ``delisted``, one flag per asset, marks the
-    assets the firm declared delisted (an instrument master's last date): a price of theirs that
-    stops only on the last bar is then a delisting too, written off on that bar.
+    assets the firm declared delisted (an instrument master's last date). ``listed``, one flag per
+    price row and asset, identifies the first unlisted bar as an exit even on the final row. The
+    two masks are mutually exclusive. A price after delisting is refused, while pre-listing
+    reference prices are allowed. Without either mask, the final-bar late-report heuristic is
+    unchanged.
     """
     values = np.asarray(prices, dtype=np.float64)
     exit_returns = _per_asset(delisting_return, values.shape[-1])
     valid = np.isfinite(values)
+    exits = np.zeros(values.shape, dtype=bool)
+    listed_mask: BoolArray | None = None
+    prior_exit: BoolArray | None = None
+    if listed is not None:
+        if delisted is not None:
+            raise ValueError("give listed or delisted, not both.")
+        listed_mask = np.asarray(listed, dtype=bool)
+        if listed_mask.shape != values.shape:
+            raise ValueError(
+                f"listed needs one flag per price row and asset {values.shape}, got shape "
+                f"{listed_mask.shape}."
+            )
+        exits[1:] = listed_mask[:-1] & ~listed_mask[1:]
+        prior_exit = np.vstack(
+            (
+                np.zeros((1, values.shape[1]), dtype=bool),
+                np.maximum.accumulate(exits[:-1], axis=0),
+            )
+        )
+        outside = np.argwhere(valid & ~listed_mask & prior_exit)
+        if outside.size:
+            row, asset = (int(at) for at in outside[0])
+            raise ValueError(
+                f"price for asset column {asset} at row {row} is finite after delisting, but "
+                "listed is false. A price after an instrument's delisting is inconsistent."
+            )
     rows = np.arange(values.shape[0])[:, None]
     last_seen = np.maximum.accumulate(np.where(valid, rows, -1), axis=0)
     returns = np.zeros(values.shape)
-    exits = np.zeros(values.shape, dtype=bool)
     if values.shape[0] < 2:
         return returns, exits
     previous = last_seen[:-1]
@@ -95,6 +124,19 @@ def bar_returns(
     known = np.take_along_axis(values, np.maximum(previous, 0), axis=0)
     priced &= known != 0.0  # after a total loss there is nothing left to gain or lose: 0
     returns[1:][priced] = values[1:][priced] / known[priced] - 1.0
+    if listed_mask is not None:
+        assert prior_exit is not None
+        relisted = listed_mask & prior_exit
+        if relisted.any():
+            row, asset = (int(at) for at in np.argwhere(relisted)[0])
+            raise ValueError(
+                f"asset column {asset} is listed again at row {row} after a delisting; "
+                "use a new asset column for a new listing."
+            )
+        for asset_index in np.flatnonzero(exits.any(axis=0)):
+            exit_row = int(np.flatnonzero(exits[:, asset_index])[0])
+            returns[exit_row, asset_index] = exit_returns[asset_index]
+        return returns, exits
     final = last_seen[-1]
     # A blank last bar is a late report, not a delisting, unless the asset is declared delisted.
     delisted_now = (final >= 0) & (final < values.shape[0] - 2)
@@ -105,9 +147,9 @@ def bar_returns(
                 f"delisted needs one flag per asset ({values.shape[-1]}), got {declared.shape}."
             )
         delisted_now |= declared & (final >= 0) & (final < values.shape[0] - 1)
-    for asset in np.nonzero(delisted_now)[0]:
-        returns[final[asset] + 1, asset] = exit_returns[asset]
-        exits[final[asset] + 1, asset] = True
+    for asset_index in np.nonzero(delisted_now)[0]:
+        returns[final[asset_index] + 1, asset_index] = exit_returns[asset_index]
+        exits[final[asset_index] + 1, asset_index] = True
     return returns, exits
 
 

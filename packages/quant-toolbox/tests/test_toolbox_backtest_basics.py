@@ -374,6 +374,61 @@ def test_a_delisting_return_per_asset_closes_each_exit_at_its_own_return() -> No
     assert result.forced_exits[2] == 2.0
 
 
+def test_an_explicit_listing_mask_identifies_a_delisting_on_the_final_row() -> None:
+    prices = np.array([[1.0], [1.1], [NAN]])
+    listed = np.array([[True], [True], [False]])
+
+    returns, exits = bar_returns(prices, -0.3, listed=listed)
+    result = run_backtest(
+        prices,
+        np.full((3, 1), 0.5),
+        cost_bps=0.0,
+        lag=0,
+        delisting_return=-0.3,
+        listed=listed,
+    )
+
+    assert returns[2, 0] == pytest.approx(-0.3)
+    assert exits[2, 0]
+    assert result.gross[2] == pytest.approx(-0.15)
+    assert result.forced_exits[2] == 1.0
+
+
+def test_an_explicit_listing_mask_refuses_prices_outside_the_listed_period() -> None:
+    prices = np.array([[1.0], [1.1], [np.nan], [1.2]])
+    listed = np.array([[True], [True], [False], [False]])
+
+    with pytest.raises(ValueError, match=r"finite after delisting"):
+        bar_returns(prices, listed=listed)
+
+
+def test_an_explicit_listing_mask_refuses_relisting_in_the_same_asset_column() -> None:
+    prices = np.array([[1.0], [1.1], [np.nan], [1.2]])
+    listed = np.array([[True], [True], [False], [True]])
+
+    with pytest.raises(ValueError, match=r"listed again.*after a delisting"):
+        bar_returns(prices, listed=listed)
+
+
+def test_an_explicit_listing_mask_allows_a_prelisting_reference_price() -> None:
+    prices = np.array([[0.9], [1.0], [1.1], [np.nan]])
+    listed = np.array([[False], [True], [True], [False]])
+
+    returns, exits = bar_returns(prices, -0.3, listed=listed)
+    result = run_backtest(
+        prices,
+        np.ones((4, 1)),
+        cost_bps=0.0,
+        lag=0,
+        delisting_return=-0.3,
+        listed=listed,
+    )
+
+    np.testing.assert_allclose(returns[:, 0], [0.0, 1 / 0.9 - 1, 0.1, -0.3])
+    assert exits[:, 0].tolist() == [False, False, False, True]
+    assert result.held[1, 0] == 0.0  # a finite reference close is not tradable before listing
+
+
 def test_a_price_blank_only_on_the_last_bar_is_a_late_report_not_a_delisting() -> None:
     # Finding C-8: a late private sleeve's blank final row was charged -30% as a delisting.
     prices = np.array([[1.0, 1.0], [1.1, 1.2], [NAN, 1.3]])

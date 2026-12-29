@@ -6,7 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
 ### For firms
+
+- **Declared listing lifecycle:** Quant Toolbox accepts `listed` by price row and asset. A first
+  listed-to-unlisted transition is written off at the configured return, even on the last bar;
+  post-delisting stale returns are ignored. Existing per-asset `delisted` declarations remain
+  available, and the two forms cannot be combined.
 
 - **A served backtest is the hub's own run** (BA-145). `Store(run_inputs=)` takes a function of the returns that
   gives `walk_forward`'s run keywords (`closed`, `listed`, `cash_return`, `funded`, `delisting_return`, and the

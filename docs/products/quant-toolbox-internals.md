@@ -357,11 +357,14 @@ makes are first held over bar t + 1 + lag. `TRADE_LAG` is 1. Signal evaluation (
 backtest can earn.
 
 `run_backtest(prices, weights, cost_bps=..., lag=1, rebalance_every=1, rebalance_on=None,
-delisting_return=-0.3)` works on bars-by-assets arrays:
+delisted=None, listed=None, delisting_return=-0.3)` works on bars-by-assets arrays:
 
 1. `performance.bar_returns` turns prices into returns that never look through a gap. A
-   position is carried over missing prices and earns the move when prices resume. An asset
-   whose prices stop for good earns `delisting_return` once and is written off.
+   position is carried over missing prices and earns the move when prices resume. An explicit
+   `listed` mask identifies a first unlisted bar as a delisting (including on the final row); an
+   asset earns `delisting_return` once and is written off. Stale post-delisting returns are ignored.
+   The earlier `delisted` mask is one declaration per asset. Use one mask, not both; without either,
+   a final blank remains an ambiguous late report.
 2. Target weights are shifted by the lag.
 3. On each rebalance (every `rebalance_every` bars, or where the `rebalance_on` mask is True),
    the book trades from its drifted holdings to the target. Between rebalances, holdings drift
