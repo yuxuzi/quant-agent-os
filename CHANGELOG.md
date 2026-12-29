@@ -8,11 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### For firms
 
-- **A served backtest is the hub's own run** (BA-145). `Store(run_inputs=)` takes a function of the returns that
-  gives `walk_forward`'s run keywords (`closed`, `listed`, `cash_return`, `funded`, `delisting_return`, and the
-  rest). `Store.walk` and `Store.run`, so the served `strategy_backtest`, take them as defaults; a keyword given
-  to `walk` wins, and any other key is refused. Before, a served backtest left out the cash rate and the delisting
-  convention: on the firm-hub demo, trend returned +44.3% served against +96.2% from the hub's own `backtest`.
+- **A served backtest is the hub's own run** (BA-145). `Store(run_inputs=)` takes a function of a strategy's name
+  and its returns that gives `walk_forward`'s run keywords (`closed`, `listed`, `cash_return`, `funded`,
+  `delisting_return`, and the rest). `Store.walk` and `Store.run`, so the served `strategy_backtest`, take them as
+  defaults; a keyword given to `walk` wins, and any other key is refused. Before, a served backtest left out the cash
+  rate and the delisting convention: on the firm-hub demo, trend returned +44.3% served against +96.2% from the hub's
+  own `backtest`. Because it receives the name, a store whose strategies run on different markets gives each its own
+  inputs, and a function that refuses a strategy's returns refuses its served target too (`Store.weights` calls it):
+  a strategy served another market's returns is refused, not answered with zero weights (BA-147).
 - **Firm-hub template** (agent-tool): `publish` writes a snapshot of everything a run reads (the returns, the
   `closed` and `listed` masks, the cash rate, each store series as `series-<name>`) and `snapshot.json`, which names
   each file's fingerprint and is written last. The server builds its store from the snapshot, never from the
@@ -38,7 +41,8 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
    than the template's (a funded book, another `delisting_return`), set them here: it is the one place both the
    command line and the server read.
 5. **Pass `run_inputs` in `build_store`** (`<prefix>/strategies/store.py`):
-   `run_inputs=lambda returns: market().walk_inputs(returns)`, beside your `series`.
+   `run_inputs=lambda name, returns: market().walk_inputs(returns)`, beside your `series`. A store whose
+   strategies run on different markets chooses the market by `name` here.
 6. **Call it in `walk`** (`<prefix>/sim/run.py`): `store.walk(name, market.returns, rebalance=rebalance,
    **market.walk_inputs(), **options)`, in place of the masks, cash, `funded`, and `delisting_return` it passed
    itself.
