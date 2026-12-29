@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
 ### For firms
 
 - **Declared listing lifecycle:** Quant Toolbox accepts `listed` by price row and asset. A first

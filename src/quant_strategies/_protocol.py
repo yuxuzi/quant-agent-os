@@ -602,8 +602,9 @@ def walk_forward(
 
     ``listed`` (bars by assets) says the instrument exists at each bar. Returns supplied on bars
     after a delisting are ignored, and the first listed-to-unlisted transition books
-    ``delisting_return`` on that bar, even when it is the final bar. The rule sees both masks as
-    `History.closed` and `History.listed`, cut at its bar.
+    ``delisting_return`` on that bar, even when it is the final bar. A pre-listing reference close
+    can establish the first return but is not tradable. The rule sees both masks as `History.closed`
+    and `History.listed`, cut at its bar.
     Passing neither mask keeps the run as it always was, NaN read as it was. Passing either is
     explicit mode: the other defaults to the strict reading (listed everywhere, closed nowhere),
     and a NaN return on a bar that is listed and not closed is refused, naming the bar and asset,
@@ -714,6 +715,8 @@ def walk_forward(
     # Drift for History.drifted, row by row: only the return of each bar and the book held over it,
     # so a decision never sees a later bar. Row r is the return over bar r - 1.
     priced: BoolArray = np.isfinite(panel)
+    if listed_panel is not None:
+        priced &= listed_panel
     bar_return, _ = bar_returns(panel, delisting_return, listed=listed_panel)
     # The book drifts by the net return, as the backtest's does: a trade's cost and the holding
     # cost are paid from the book before its weights are taken.

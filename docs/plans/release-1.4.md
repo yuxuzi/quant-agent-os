@@ -54,6 +54,11 @@ they join that file when 1.4 opens:
   gap (its +32.6% is the cash rate alone), and only Brackwater's parity test reads `closes_carried`, so this one is
   Brackwater's: its store holds a strategy on a market the hub's default market is not. It stays open for the next
   Brackwater round.
+- **BA-148.** The 1.3.2 per-asset `delisted` declaration fixes a final-bar write-off for a known asset, but it cannot
+  express the complete row-by-row listing lifecycle from a warehouse master. `walk_forward` now carries that mask
+  into its drift and backtest paths, ignores stale returns after the first unlisted bar, and writes the configured
+  delisting return exactly once, including on the final bar. Quant Toolbox's `bar_returns` and `run_backtest` expose
+  the same mask; per-asset `delisted` remains available for direct callers.
 
 BA-145 and BA-146 are in the firm-hub template (`src/quant_app_factory/packs/agent-tool/firm-hub`), so every
 generated hub has them.

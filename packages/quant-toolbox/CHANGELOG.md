@@ -6,6 +6,8 @@ public API, always with an entry here and a rewritten `tests/api.lock.json`.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
 ### Added
 
 - **`performance.bar_returns(listed=)` and `research.run_backtest(listed=)`:** an explicit

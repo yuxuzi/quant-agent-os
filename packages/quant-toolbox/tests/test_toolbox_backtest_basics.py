@@ -415,9 +415,18 @@ def test_an_explicit_listing_mask_allows_a_prelisting_reference_price() -> None:
     listed = np.array([[False], [True], [True], [False]])
 
     returns, exits = bar_returns(prices, -0.3, listed=listed)
+    result = run_backtest(
+        prices,
+        np.ones((4, 1)),
+        cost_bps=0.0,
+        lag=0,
+        delisting_return=-0.3,
+        listed=listed,
+    )
 
     np.testing.assert_allclose(returns[:, 0], [0.0, 1 / 0.9 - 1, 0.1, -0.3])
     assert exits[:, 0].tolist() == [False, False, False, True]
+    assert result.held[1, 0] == 0.0  # a finite reference close is not tradable before listing
 
 
 def test_a_price_blank_only_on_the_last_bar_is_a_late_report_not_a_delisting() -> None:

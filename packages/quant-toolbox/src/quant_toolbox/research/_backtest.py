@@ -144,6 +144,11 @@ def run_backtest(
     close, where the target then in force applies. A closed row's asset returns are declared zero,
     and a nonzero one is an error. Cash, financing, and holding costs accrue on a closed row as on
     any row. Without ``closed`` the results are those of a run with every close open.
+
+    ``listed`` is one flag per price row and asset; its first True-to-False transition books the
+    delisting return even on the final row. A finite reference price before first listing is
+    allowed but is not tradable; a finite price after delisting is refused. ``listed`` and
+    ``delisted`` cannot be combined.
     """
     if np.ndim(weights) != 2 or np.shape(prices) != np.shape(weights):
         raise ValueError(
@@ -204,6 +209,8 @@ def run_backtest(
     if shut is not None:
         asset_returns = zero_closed_returns(asset_returns, shut)
     priced = np.isfinite(prices)
+    if listed_mask is not None:
+        priced &= listed_mask
     gone = np.cumsum(exits, axis=0) > 0  # delisted on or before this bar
     held: FloatArray = np.zeros((bars, assets))
     gross: FloatArray = np.zeros(bars)
