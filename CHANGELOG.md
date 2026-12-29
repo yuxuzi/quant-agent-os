@@ -88,6 +88,12 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
   every parity check with the legacy model runs under nine of them by default; under crude at -37.63 the rebuild
   must refuse.
 
+### Fixed
+
+- **A firm hub cloned on Windows refused its own snapshot.** Git converted the published files' line
+  endings on checkout, so their sha256 no longer matched `snapshot.json`. The firm-hub template now
+  ships a `.gitattributes` in `server/data` that keeps the bytes as published.
+
 ## [1.3.2] - 2026-12-27
 
 ### For firms
