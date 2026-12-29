@@ -113,6 +113,7 @@ def run_backtest(
     periods_per_year: int | None = None,
     closed: BoolArray | None = None,
     delisted: BoolArray | None = None,
+    listed: BoolArray | None = None,
 ) -> BacktestResult:
     """Return per-bar gross and net returns, turnover, the weights held, and forced exits.
 
@@ -121,6 +122,8 @@ def run_backtest(
     twice this rate. A negative rate is a rebate, such as a maker rebate, and adds to the net
     return. ``delisting_return`` is likewise one return or one per asset, and ``delisted`` one
     flag per asset the firm declared delisted (see `quant_toolbox.performance.bar_returns`).
+    ``listed`` is one flag per price row and asset; its first True-to-False transition books the
+    delisting return even on the final row. It cannot be combined with ``delisted``.
     ``rebalance_on``, one flag per bar, marks the closes that also rebalance; it replaces
     ``rebalance_every``, which must then stay 1. The first close with a position always trades.
 
@@ -177,6 +180,14 @@ def run_backtest(
                 f"closed needs one flag per row of prices ({weights.shape[0]}), got shape "
                 f"{shut.shape}."
             )
+    listed_mask: BoolArray | None = None
+    if listed is not None:
+        listed_mask = np.asarray(listed, dtype=bool)
+        if listed_mask.shape != weights.shape:
+            raise ValueError(
+                f"listed needs one flag per price row and asset {weights.shape}, "
+                f"got shape {listed_mask.shape}."
+            )
     rates = np.asarray(cost_bps, dtype=np.float64)
     if rates.ndim not in (0, 1) or (rates.ndim == 1 and rates.size != weights.shape[-1]):
         raise ValueError("cost_bps must be one rate, or one rate per asset (column of weights).")
@@ -187,7 +198,9 @@ def run_backtest(
     bars, assets = int(weights.shape[0]), int(weights.shape[-1])
     cash_rates, funded_mask = _cash_terms(cash_return, funded, financing_spread, bars, assets)
     holding_per_bar = _holding_terms(holding_bps, periods_per_year, assets)
-    asset_returns, exits = bar_returns(prices, delisting_return, delisted=delisted)
+    asset_returns, exits = bar_returns(
+        prices, delisting_return, delisted=delisted, listed=listed_mask
+    )
     if shut is not None:
         asset_returns = zero_closed_returns(asset_returns, shut)
     priced = np.isfinite(prices)

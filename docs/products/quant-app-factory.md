@@ -119,8 +119,8 @@ Keeping the hub:
 | --- | --- |
 | `qaos hub add data-quality` | inside the hub: generates `<prefix>-data` and joins it to the workspace (also `performance-report`, `risk-monitor`, or `TEMPLATE/PROFILE`) |
 | `qaos hub check` | `uv sync`, ruff, the format check, mypy, and pytest in the hub and each member, with a summary |
-| `qaos hub qualify v1.3.2` | installs the release in a clean home, generates a hub and a joined project, checks them untouched, and writes a manifest; it takes several minutes and prints a line per step |
-| `qaos hub upgrade v1.3.2` | moves the hub's one pin, relocks, and runs every check; it never rewrites the hub's files, so a release that changes the template lists the files to migrate in its changelog's "For firms" section |
+| `qaos hub qualify v1.4.0` | installs the release in a clean home, generates a hub and a joined project, checks them untouched, and writes a manifest; it takes several minutes and prints a line per step |
+| `qaos hub upgrade v1.4.0` | moves the hub's one pin, relocks, and runs every check; it never rewrites the hub's files, so a release that changes the template lists the files to migrate in its changelog's "For firms" section |
 
 The import rule is in `AGENTS.md`: `<prefix>.core` imports only Quant Toolbox, Quant Strategies, numpy, pandas,
 SQLAlchemy's types, and the standard library; a strategies family imports the core and no other family; nothing
@@ -183,7 +183,7 @@ from [Quant Toolbox](quant-toolbox.md), the library Quant Analytics uses too
 
 ```toml
 [tool.uv.sources]
-quant-toolbox = { git = "https://github.com/yuxuzi/quant-agent-os", rev = "v1.3.2", subdirectory = "packages/quant-toolbox" }
+quant-toolbox = { git = "https://github.com/yuxuzi/quant-agent-os", rev = "v1.4.0", subdirectory = "packages/quant-toolbox" }
 ```
 
 So its numbers change only when you move that tag. To take a later fix to a formula or a report, edit `rev`,
@@ -229,7 +229,7 @@ installing from its own mirror, or testing a candidate, passes `--source` (the s
 
 ```bash
 uv run qaos app new performance-report my-report --defaults --source ../quant-agent-os
-uv run qaos app new performance-report my-report --defaults --source git+https://mirror.example.com/fund/quant-agent-os@v1.3.2
+uv run qaos app new performance-report my-report --defaults --source git+https://mirror.example.com/fund/quant-agent-os@v1.4.0
 ```
 
 A template that installs no quant-agent-os refuses `--source`, rather than ignoring it.

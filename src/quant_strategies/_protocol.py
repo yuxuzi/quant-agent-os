@@ -600,8 +600,10 @@ def walk_forward(
     `History.drifted` is the book that was held, so the rule never sees a trade that did not
     happen. Cash, financing, and holding costs accrue on a closed bar.
 
-    ``listed`` (bars by assets) says the instrument exists at each bar. A bar not listed has a NaN
-    return. The rule sees both masks as `History.closed` and `History.listed`, cut at its bar.
+    ``listed`` (bars by assets) says the instrument exists at each bar. Returns supplied on bars
+    after a delisting are ignored, and the first listed-to-unlisted transition books
+    ``delisting_return`` on that bar, even when it is the final bar. The rule sees both masks as
+    `History.closed` and `History.listed`, cut at its bar.
     Passing neither mask keeps the run as it always was, NaN read as it was. Passing either is
     explicit mode: the other defaults to the strict reading (listed everywhere, closed nowhere),
     and a NaN return on a bar that is listed and not closed is refused, naming the bar and asset,
@@ -679,6 +681,15 @@ def walk_forward(
         # A closed bar's return is declared zero where the asset still exists; an unlisted bar
         # keeps its NaN.
         in_force = shut_cells & listed_cells
+        if listed is not None:
+            # Some price feeds keep emitting stale or flat returns after the last listed date.
+            # The explicit listing lifecycle is authoritative: keep any pre-listing reference
+            # history, but do not carry returns forward after the first listing has ended.
+            had_listed = np.maximum.accumulate(listed_cells, axis=0)
+            after_delisting = had_listed & ~listed_cells
+            raw = values.copy()
+            raw[after_delisting] = np.nan
+            values = np.where(in_force, 0.0, raw)
         values = zero_closed_returns(values, in_force, first_row=1)
     else:
         listed_cells = np.isfinite(values)
@@ -689,6 +700,11 @@ def walk_forward(
     # bars + 1 rows; the decision at bar t is kept in row t + 1. A closed bar carries its price.
     panel = prices_from_returns(raw if explicit else frozen, in_force if explicit else None)
     bar_prices = panel[1:]  # one row per bar: the close of each bar
+    listed_panel: BoolArray | None = None
+    if listed is not None:
+        # Price panels have the initial close as row 0, then one close per return row. The first
+        # listing state also describes that initial close; subsequent states align to the bars.
+        listed_panel = np.vstack((listed_cells[:1], listed_cells))
     panels = _cut_extra(extra, bars)
     series_panels = _cut_series(series, bars + 1)
     cash_path = None if cash_return is None else _cash_path(cash_return, bars)
@@ -698,7 +714,7 @@ def walk_forward(
     # Drift for History.drifted, row by row: only the return of each bar and the book held over it,
     # so a decision never sees a later bar. Row r is the return over bar r - 1.
     priced: BoolArray = np.isfinite(panel)
-    bar_return, _ = bar_returns(panel, 0.0)
+    bar_return, _ = bar_returns(panel, delisting_return, listed=listed_panel)
     # The book drifts by the net return, as the backtest's does: a trade's cost and the holding
     # cost are paid from the book before its weights are taken.
     rate_per_asset = _per_asset(rate, columns)
@@ -777,10 +793,8 @@ def walk_forward(
         holding_bps=holding_bps,
         periods_per_year=periods_per_year,
         closed=shut_rows if exec_closed else None,
+        listed=listed_panel,
         delisting_return=delisting_return,
-        # Declared gone (listed once, not on the last bar): a price that stops only on the last
-        # bar is then a delisting, not a late report.
-        delisted=None if listed is None else listed_cells.any(axis=0) & ~listed_cells[-1],
     )
     warnings: list[str] = []
     if not calls:

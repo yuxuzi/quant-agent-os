@@ -118,6 +118,18 @@ def test_delisting_on_the_last_bar_is_written_off() -> None:
     assert _at(backtest.forced_exits, 4) == 1.0
 
 
+def test_stale_flat_returns_after_a_delisting_are_ignored() -> None:
+    """The listing lifecycle wins over a feed that keeps emitting flat returns after delisting."""
+    returns, listed = _delisted(6)
+    returns[4:, 1] = 0.0
+
+    backtest = _walk(returns, listed=listed).backtest
+
+    a, b = 0.6 / 1.0035, 0.4 * 1.01 / 1.0035
+    assert _at(backtest.gross, 4) == pytest.approx(a * 0.01 + b * -0.30, abs=1e-12)
+    assert _at(backtest.forced_exits, 4) == 1.0
+
+
 def test_a_blank_last_bar_without_listed_is_a_late_report() -> None:
     """Without `listed`, a price missing only on the last bar earns 0 and nothing exits."""
     returns, _ = _delisted(5)
