@@ -456,21 +456,22 @@ def test_a_served_run_takes_the_store_s_run_inputs_as_the_walk_does() -> None:
     assert not np.allclose(served.backtest.net[1:], without.backtest.net[1:])  # the cash counts
 
 
-def test_a_keyword_given_to_walk_wins_over_the_store_s_run_inputs() -> None:
+def test_a_walk_given_any_run_keyword_uses_only_those_given() -> None:
+    """One run never mixes two markets' inputs: given any, the store's are not called."""
     frame = _frame(_random_returns())
-    store = Store([EQUAL_WEIGHT], run_inputs=_futures_inputs)
+
+    def refuse(name: str, returns: Any) -> dict[str, Any]:
+        raise AssertionError("run_inputs was called")
+
+    store = Store([EQUAL_WEIGHT], run_inputs=refuse)
     plain = Store([EQUAL_WEIGHT])
 
-    given = store.walk("equal_weight", frame, cash_return=np.zeros(frame.shape[0]))
-    expected = plain.walk(
-        "equal_weight",
-        frame,
-        cash_return=np.zeros(frame.shape[0]),
-        funded=np.zeros(frame.shape[1], dtype=bool),
-        delisting_return=0.0,
-    )
+    given = store.walk("equal_weight", frame, cash_return=np.zeros(frame.shape[0]), cost_bps=5.0)
+    expected = plain.walk("equal_weight", frame, cash_return=np.zeros(frame.shape[0]), cost_bps=5.0)
 
     np.testing.assert_allclose(given.backtest.net, expected.backtest.net, rtol=0.0, atol=1e-12)
+    with pytest.raises(AssertionError, match="was called"):
+        store.walk("equal_weight", frame, cost_bps=5.0)  # cost is not a run input
 
 
 def test_run_inputs_that_give_another_keyword_are_refused_naming_it() -> None:

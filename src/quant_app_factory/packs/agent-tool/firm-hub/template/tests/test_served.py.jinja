@@ -116,3 +116,16 @@ def test_a_snapshot_whose_files_changed_after_publishing_is_refused(
 def test_a_folder_with_no_snapshot_says_to_publish(tmp_path: Path) -> None:
     with pytest.raises(SnapshotError, match="publish"):
         load_snapshot(tmp_path)
+
+
+def test_returns_that_are_not_the_market_s_are_refused() -> None:
+    """A run never gets another market's masks and cash: other values, rows, or instruments."""
+    market = warehouse.load_market()
+
+    with pytest.raises(warehouse.WarehouseError, match="values differ"):
+        market.walk_inputs(market.returns * 1.01)
+    with pytest.raises(warehouse.WarehouseError, match="lacks instruments"):
+        market.walk_inputs(market.returns.rename(columns={market.returns.columns[0]: "ZZZ"}))
+    assert market.walk_inputs(market.returns.iloc[5:])["cash_return"].shape == (
+        market.returns.shape[0] - 5,
+    )

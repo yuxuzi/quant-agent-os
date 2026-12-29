@@ -98,7 +98,8 @@ class Market:
         cash, so the whole NAV earns the cash rate) and ``delisting_return`` 0 (a delisted future
         has stopped trading, not lost value). The store passes these to every walk, served or not,
         so a served backtest is the hub's run (finding BA-145). ``returns`` defaults to the
-        market's own; rows or instruments this market does not hold are refused, naming them.
+        market's own; returns that are not this market's (other rows, other instruments, or other
+        values: another dataset) are refused, so no run gets inputs of another market.
         """
         returns = self.returns if returns is None else returns
         dates = pd.Index([str(pd.Timestamp(day).date()) for day in returns.index])
@@ -117,6 +118,12 @@ class Market:
             )
         rows = known.get_indexer(dates)
         columns = [list(map(str, self.returns.columns)).index(asset) for asset in assets]
+        own = self.returns.to_numpy(dtype=float)[np.ix_(rows, columns)]
+        if not np.array_equal(returns.to_numpy(dtype=float), own, equal_nan=True):
+            raise WarehouseError(
+                "The returns given are not this market's: their values differ from its returns "
+                "on the same dates and instruments (another dataset, or another convention)."
+            )
         return {
             "closed": self.closed.to_numpy(dtype=bool)[np.ix_(rows, columns)],
             "listed": self.listed.to_numpy(dtype=bool)[np.ix_(rows, columns)],
