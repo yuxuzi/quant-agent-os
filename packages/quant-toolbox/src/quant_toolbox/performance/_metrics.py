@@ -147,9 +147,9 @@ def bar_returns(
                 f"delisted needs one flag per asset ({values.shape[-1]}), got {declared.shape}."
             )
         delisted_now |= declared & (final >= 0) & (final < values.shape[0] - 1)
-    for asset in np.nonzero(delisted_now)[0]:
-        returns[final[asset] + 1, asset] = exit_returns[asset]
-        exits[final[asset] + 1, asset] = True
+    for asset_index in np.nonzero(delisted_now)[0]:
+        returns[final[asset_index] + 1, asset_index] = exit_returns[asset_index]
+        exits[final[asset_index] + 1, asset_index] = True
     return returns, exits
 
 
