@@ -39,7 +39,7 @@ def _write(directory: Path, name: str, rows: Rows, names: list[str], days: list[
 
 
 def _store(tmp_path: Path, frames: dict[str, tuple[Rows, list[str], list[date]]]) -> Any:
-    store = DirectoryDatasetStore(tmp_path / "datasets")
+    store = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     for name, (rows, names, days) in frames.items():
         store.put(name, _write(tmp_path, name, rows, names, days))
     return store

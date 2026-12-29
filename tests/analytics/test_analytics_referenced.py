@@ -28,7 +28,7 @@ def _csv(path: Path, columns: dict[str, list[float]], start: int = 1) -> Path:
 
 @pytest.fixture
 def store(tmp_path: Path) -> DirectoryDatasetStore:
-    datasets = DirectoryDatasetStore(tmp_path / "datasets")
+    datasets = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     datasets.put(
         "returns", _csv(tmp_path / "r.csv", {"fund": FUND, "market": MARKET, "bond": BOND})
     )

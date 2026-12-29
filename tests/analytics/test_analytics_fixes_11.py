@@ -32,7 +32,7 @@ def _write(path: Path, rows: list[list[str]], start: date = date(2023, 1, 2)) ->
 
 
 def _executor(tmp_path: Path, rows: list[list[str]]) -> ToolExecutor:
-    store = DirectoryDatasetStore(tmp_path / "store")
+    store = DirectoryDatasetStore(tmp_path / "store", units="decimal")
     store.put("rets", _write(tmp_path / "rets.csv", rows))
     signal = [[f"{(i * 7 + j) % 11 / 10:.2f}" for j in range(30)] for i in range(len(rows))]
     store.put("sig", _write(tmp_path / "sig.csv", signal))
@@ -88,7 +88,7 @@ def test_risk_reports_the_weight_it_left_out(tmp_path: Path) -> None:
     rows = _returns(60)
     for row in rows[:40]:
         row[2] = ""  # A02 has 20 of 60 dates: left out of the risk figures
-    store = DirectoryDatasetStore(tmp_path / "store")
+    store = DirectoryDatasetStore(tmp_path / "store", units="decimal")
     store.put("rets", _write(tmp_path / "rets.csv", rows))
     executor = ToolExecutor(analytics_tools(store), PermissionPolicy())
     weights = {"A00": 0.5, "A01": 0.3, "A02": -0.2}

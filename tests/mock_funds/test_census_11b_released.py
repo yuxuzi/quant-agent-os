@@ -24,7 +24,7 @@ import pytest  # noqa: E402
 from census_run import Observation  # noqa: E402
 
 from quant_agent_os.data import DirectoryDatasetStore  # noqa: E402
-from quant_agent_os.runtime import ToolExecutor  # noqa: E402
+from quant_agent_os.runtime import ToolCall, ToolExecutor  # noqa: E402
 from quant_agent_os.tools import PermissionPolicy, ToolRegistry  # noqa: E402
 from quant_platform import cli, compose  # noqa: E402
 
@@ -73,7 +73,9 @@ def _known(estate: Path, slug: str) -> dict[str, Any]:
 
 
 def _executor(folder: Path) -> ToolExecutor:
-    catalog = compose(policy=PermissionPolicy(), datasets=DirectoryDatasetStore(folder))
+    catalog = compose(
+        policy=PermissionPolicy(), datasets=DirectoryDatasetStore(folder, units="decimal")
+    )
     return ToolExecutor(ToolRegistry(catalog.tools), catalog.policy)
 
 
@@ -324,45 +326,38 @@ def test_a_duplicated_column_hides_the_returns_dataset_from_the_listing_today(
 # Percent units.
 
 
-def test_ulverston_daily_percent_returns_are_warned_yet_its_figures_are_wrong_today(
-    observed: dict[str, dict[str, Observation]], estate: Path
+@pytest.mark.parametrize("slug", ["ulverston", "penhallow"])
+def test_percent_returns_declared_percent_are_exact(
+    observed: dict[str, dict[str, Observation]], estate: Path, slug: str
 ) -> None:
-    item = observed["ulverston"]["analyze_performance"]
-    assert item.status == "ok"
-    assert any("look like percentages" in w for w in item.warnings)
-    # The warning says the results would be wrong; they are returned all the same.
-    assert item.figures["annualized_return"] > 1
-    assert _known(estate, "ulverston")["annualized_return"] < 0.1
+    """R-15, R-16, closed by decision 0047: declared percent, the NAV is read as decimals and
+    matches the known answer; it is no longer warned about or refused."""
+    item = observed[slug]["analyze_performance"]
+    assert item.status == "ok", item.error
+    assert not any("look like percentages" in w for w in item.warnings)
+    errors = census_run.compare(item, _known(estate, slug))
+    assert max(errors.values()) < EXACT, errors
+    assert observed[slug]["tear_sheet"].status == "ok"
 
 
-def test_penhallow_monthly_percent_returns_are_refused_naming_the_return_and_the_percent_hint(
-    observed: dict[str, dict[str, Observation]],
-) -> None:
-    item = observed["penhallow"]["analyze_performance"]
-    assert item.status == "error"
-    assert "above -1 (a loss of more than 100%)" in (item.error or "")
-    assert "return 16 is -1.34563" in (item.error or "")
-    assert "looks like percentages" in (item.error or "")
-    assert "give them as fractions, 0.01 for 1%" in (item.error or "")
-
-
-def test_penhallow_tear_sheet_refuses_impossible_percent_scaled_returns(
-    observed: dict[str, dict[str, Observation]],
-) -> None:
-    """An impossible NAV return is refused, with the percent-units diagnosis preserved."""
-    item = observed["penhallow"]["tear_sheet"]
-    assert item.status == "error"
-    assert "below -100%" in (item.error or "")
-    assert "look like percentages" in (item.error or "")
-
-
-# Figures at the fifteen funds with no round 1.1b habit.
+def test_percent_returns_declared_decimal_are_still_diagnosed(estate: Path) -> None:
+    """A wrong declaration is never second-guessed: penhallow's percent NAV declared decimal is
+    refused (a return below -100%), and the message still says it looks like percentages."""
+    record = _executor(estate / "penhallow").execute(
+        ToolCall(
+            tool="analyze_performance",
+            arguments={"returns": {"dataset": "penhallow_nav", "column": "fund"}},
+        )
+    )
+    assert record.status == "error"
+    assert "above -1 (a loss of more than 100%)" in (record.error or "")
+    assert "looks like percentages" in (record.error or "")
 
 
 def test_plain_funds_performance_matches_the_known_answers_or_is_refused_by_name(
     estate: Path, observed: dict[str, dict[str, Observation]]
 ) -> None:
-    refused = {"penhallow", "vellacott"}
+    refused = {"vellacott"}  # penhallow's percent NAV is declared percent (decision 0047)
     for slug in PLAIN:
         item = observed[slug]["analyze_performance"]
         if slug in refused:

@@ -36,7 +36,7 @@ from typing import Any
 import anyio
 from mcp import Client as MCPClient
 
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, write_units
 from quant_agent_os.mcp import build_server
 from quant_agent_os.runtime import ToolExecutor
 from quant_agent_os.tools import PermissionPolicy, ToolRegistry
@@ -348,6 +348,7 @@ def _datasets(workdir: Path) -> DirectoryDatasetStore:
     ]
     source = workdir / "daily.csv"
     source.write_text("\n".join(lines) + "\n", "utf-8")
+    write_units(workdir / "datasets", "decimal")  # declared, as a firm declares them
     store = DirectoryDatasetStore(workdir / "datasets")
     store.put("daily", source)
     # A panel of twenty instruments' daily returns, and a signal that partly knows the next one.

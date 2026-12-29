@@ -21,7 +21,7 @@ POLICY = PermissionPolicy(granted=PermissionPolicy().granted | {Permission.READ_
 
 def _store(tmp_path: Path, files: dict[str, str]) -> DirectoryDatasetStore:
     tmp_path.mkdir(parents=True, exist_ok=True)
-    store = DirectoryDatasetStore(tmp_path / "datasets")
+    store = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     for name, text in files.items():
         path = tmp_path / f"{name}.csv"
         path.write_text(text, "utf-8")

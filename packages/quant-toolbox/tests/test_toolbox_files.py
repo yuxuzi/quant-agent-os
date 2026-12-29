@@ -50,7 +50,8 @@ def test_a_saved_table_reads_back_with_its_provenance(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("date,A\n2024-02-01,0.1\n2024-01-01,0.1\n", "ascending"),
+        ("date,A\n2024-02-01,0.1\n2024-01-01,0.1\n", "newest first"),
+        ("date,A\n2024-01-01,0.1\n2024-03-01,0.1\n2024-02-01,0.1\n", "ascending"),
         ("date,A,A\n2024-02-01,0.1,0.1\n", "unique"),
         ("date,A\n2024/31/01,0.1\n", "not an ISO date"),
         ("date,A\n01/02/2024,0.1\n03/04/2024,0.1\n", "both day first and month first"),
@@ -104,7 +105,7 @@ def test_a_midnight_timestamp_as_text_is_its_date(label: str) -> None:
 
 
 def test_a_timestamp_with_a_time_of_day_is_refused() -> None:
-    with pytest.raises(TableError, match="has a time of day; use one row per date"):
+    with pytest.raises(TableError, match="has a time of day; a table takes one row per date"):
         data.parse_dates(["2026-01-31 16:00:00"])
 
 

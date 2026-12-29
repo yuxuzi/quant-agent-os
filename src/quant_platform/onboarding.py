@@ -20,7 +20,14 @@ from rich.table import Table
 from quant_agent_os import __version__
 from quant_agent_os.api import ApiKeyError, load_keys
 from quant_agent_os.config import get_settings, home_dir
-from quant_agent_os.data import DatasetError, DirectoryDatasetStore
+from quant_agent_os.data import (
+    UNITS_FILE,
+    DatasetError,
+    DirectoryDatasetStore,
+    declared_units,
+    read_units_file,
+    write_units,
+)
 from quant_agent_os.runs import RunStoreError, check_run_store
 from quant_agent_os.tools import READ_ONLY, AccessFileError
 from quant_agent_os.tools.access import load_access_rules
@@ -233,8 +240,9 @@ def init(
         if "monthly-returns" in store.ids():
             console.print("A dataset named monthly-returns exists, so it was kept.")
         else:
+            write_units(store.root, "decimal", "monthly-returns")  # its returns are decimals
             store.put("monthly-returns", SAMPLE / "datasets" / "monthly-returns.csv")
-            console.print("Sample dataset: monthly-returns.")
+            console.print("Sample dataset: monthly-returns (decimal returns).")
     console.print(
         "Next: `qaos connect claude` (or cursor, vscode); `qaos doctor` checks the setup."
     )
@@ -327,9 +335,23 @@ def doctor() -> None:
         )
 
     try:
-        ids = DirectoryDatasetStore(settings.datasets_dir).ids()
+        datasets = DirectoryDatasetStore(settings.datasets_dir)
+        ids = datasets.ids()
         if ids:
             add("datasets", "ok", f"{len(ids)} in {settings.datasets_dir}")
+            units = read_units_file(settings.datasets_dir / UNITS_FILE)
+            undeclared = [one for one in ids if declared_units(units, one) is None]
+            if undeclared:
+                named = ", ".join(undeclared[:3]) + (", ..." if len(undeclared) > 3 else "")
+                add(
+                    "units",
+                    "warn",
+                    f"{len(undeclared)} datasets declare no return units ({named}), so tools "
+                    "refuse to read them as returns; run `qaos data units decimal` (or percent, "
+                    "with --id for one).",
+                )
+            else:
+                add("units", "ok", "every dataset declares its return units")
         else:
             add("datasets", "warn", f"none in {settings.datasets_dir}; run `qaos data add FILE`.")
     except (DatasetError, OSError) as error:

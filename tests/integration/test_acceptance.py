@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, write_units
 from quant_platform.acceptance import GoldFileError, load_gold
 from quant_platform.cli import app
 from quant_research import open_research
@@ -26,6 +26,7 @@ RUNNER = CliRunner()
 
 
 def _prepare(home: Path, corpus: Path, data: dict[str, Path]) -> list[str]:
+    write_units(home / "datasets", "decimal")
     store = DirectoryDatasetStore(home / "datasets")
     for name, path in data.items():
         store.put(name, path)
@@ -299,6 +300,8 @@ def test_run_acceptance_takes_the_runs_caller_from_code(demo: list[str]) -> None
     from quant_agent_os.tools import Caller, FileAccessPolicy, PermissionPolicy
     from quant_platform import compose
     from quant_platform.acceptance import GoldFile, run_acceptance
+
+    write_units(Path(demo[3]), "decimal")
 
     datasets = DirectoryDatasetStore(Path(demo[3]))
     gold = GoldFile.model_validate(

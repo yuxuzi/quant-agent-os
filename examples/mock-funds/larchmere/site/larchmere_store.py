@@ -256,7 +256,7 @@ class LarchmereDatasetStore:
             cached = self._cache.get(dataset_id)
         if cached is not None:
             return cached
-        dataset = parse_dataset(dataset_id, self._build(entry).encode("utf-8"))
+        dataset = parse_dataset(dataset_id, self._build(entry).encode("utf-8"), units="decimal")
         with self._lock:
             self._cache[dataset_id] = dataset
         return dataset

@@ -44,7 +44,7 @@ demonstration, which runs one fictional firm's portfolio research and risk analy
 ```bash
 uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@v1.3.2"
 qaos ingest ~/research            # or `qaos init --sample` to try it first
-qaos data add returns.csv
+qaos data add returns.csv --units decimal
 qaos connect claude --write       # or cursor, vscode; `qaos doctor` explains anything missing
 ```
 

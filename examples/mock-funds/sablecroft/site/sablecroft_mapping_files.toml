@@ -2,6 +2,8 @@
 # which takes the export folder as the base of the paths below.
 # Only raw, single-series source tables are here: the views' derived series need SQL.
 
+units = "decimal"  # the fund's returns are decimals (decision 0047)
+
 [[tables.returns]]
 adapter = "csv"
 path = "mgr_returns.csv"

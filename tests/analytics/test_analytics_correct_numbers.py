@@ -58,7 +58,7 @@ def _compact(day: date) -> str:
 
 @pytest.fixture
 def store(tmp_path: Path) -> DirectoryDatasetStore:
-    return DirectoryDatasetStore(tmp_path / "datasets")
+    return DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
 
 
 def _call(store: DirectoryDatasetStore, tool: str, **arguments: Any) -> ToolCallRecord:

@@ -32,7 +32,7 @@ from quant_strategies import read_returns
 
 name, returns = sys.argv[1], Path(sys.argv[2])
 datasets = MemoryDatasetStore()
-datasets.put("returns", read_returns(returns))
+datasets.put("returns", read_returns(returns), units="decimal")  # decimal returns, declared
 examples = {
     "list_strategies": {},
     "strategy_weights": {"strategy": name, "returns": {"dataset": "returns"}},

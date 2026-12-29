@@ -12,7 +12,7 @@ reaches the firm through an upgrade. The two tools that read a returns table nee
 loads when the app is built.
 """
 
-from quant_agent_os.registration import FirmApp, Frame
+from quant_agent_os.registration import FirmApp, Returns
 from quant_strategies._protocol import StrategyResult
 from quant_strategies._store import Store, StrategyListing, WeightsSummary
 
@@ -71,12 +71,12 @@ def strategy_store(
     app.expose(list_strategies, convention="The store's strategies, as its code states them")
     app.expose(
         strategy_weights,
-        returns=Frame,
+        returns=Returns,
         convention="Target weights from the named strategy at the last bar",
     )
     app.expose(
         strategy_backtest,
-        returns=Frame,
+        returns=Returns,
         convention=(
             "Walk-forward, one-bar trade lag, linear costs, rebalanced on the period's last bar"
         ),

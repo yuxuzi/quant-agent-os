@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, write_units
 from quant_research import ResearchApp, open_research
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +27,7 @@ def datasets(tmp_path: Path) -> DirectoryDatasetStore:
     source.write_text(
         "month,fund\n" + "".join(f"2024-{m + 1:02d},{v}\n" for m, v in enumerate(FUND))
     )
+    write_units(tmp_path / "datasets", "decimal")  # declared, as a firm's folder is
     store = DirectoryDatasetStore(tmp_path / "datasets")
     store.put("returns", source)
     return store

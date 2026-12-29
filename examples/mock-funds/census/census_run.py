@@ -99,7 +99,7 @@ def _report(spec: FundSpec, folder: Path, store: DirectoryDatasetStore) -> Obser
     """Write the fund's tear sheet as an adopter would, with Quant Toolbox."""
     started = time.perf_counter()
     try:
-        nav = store.get(f"{spec.slug}_nav")
+        nav = store.get(f"{spec.slug}_nav").as_returns()  # by its declared units
         dates = parse_dates(nav.index or [])  # ISO, or a column written day first
         options = ReportOptions.load(folder / "report.toml")
         sections = None if spec.frequency in ("D", "D365") else LETTER_SECTIONS
@@ -127,10 +127,20 @@ def _report(spec: FundSpec, folder: Path, store: DirectoryDatasetStore) -> Obser
     )
 
 
+def declared_units(spec: FundSpec) -> dict[str, str]:
+    """The return units the adopter declares (decision 0047): decimal, and percent for the NAV
+    file of a fund whose administrator files percent. The adopter knows; the platform never guesses.
+    """
+    units = {"*": "decimal"}
+    if "percent_units" in spec.quirks:
+        units[f"{spec.slug}_nav"] = "percent"
+    return units
+
+
 def run_fund(spec: FundSpec, root: Path) -> list[Observation]:
     """Serve one built fund and record every call a client would make."""
     folder = root / spec.slug
-    store = DirectoryDatasetStore(folder)
+    store = DirectoryDatasetStore(folder, units=declared_units(spec))
     catalog = compose(policy=PermissionPolicy(), datasets=store)
     executor = ToolExecutor(ToolRegistry(catalog.tools), catalog.policy)
     nav, returns = f"{spec.slug}_nav", f"{spec.slug}_returns"

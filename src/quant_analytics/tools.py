@@ -22,6 +22,7 @@ output:
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from datetime import date
 from functools import partial
 from typing import Any, Literal, NamedTuple
@@ -391,10 +392,18 @@ class _Resolver:
     """Loads each referenced dataset once, records its version, and aligns the series used."""
 
     def __init__(
-        self, store: DatasetStore | None, start: date | None = None, end: date | None = None
+        self,
+        store: DatasetStore | None,
+        start: date | None = None,
+        end: date | None = None,
+        *,
+        returns: Iterable[str] = (),
     ) -> None:
+        """``returns`` names the datasets the call reads as returns: each is read by its declared
+        units, and refused when it declares none (decision 0047)."""
         self.store = store
         self.start, self.end = start, end
+        self.returns = frozenset(returns)
         self.loaded: dict[str, Dataset] = {}
         self.read_columns: dict[str, set[str]] = {}  # by dataset, where a call names its columns
 
@@ -403,6 +412,8 @@ class _Resolver:
             raise ValueError("This server has no datasets; pass the values instead.")
         if dataset_id not in self.loaded:
             table = within(self.store.get(dataset_id), self.start, self.end)
+            if dataset_id in self.returns:
+                table = table.as_returns()
             note_read(table.id, table.fingerprint, table.dates, table.rows)
             self.loaded[dataset_id] = table
         return self.loaded[dataset_id]
@@ -995,7 +1006,10 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         references=references,
     )
     def analyze_performance(params: PerformanceRequest) -> PerformanceOutput:
-        resolver = _Resolver(store)
+        read = [params.returns, params.benchmark]
+        resolver = _Resolver(
+            store, returns=[ref.dataset for ref in read if isinstance(ref, ColumnRef)]
+        )
         if params.benchmark is not None and isinstance(params.returns, list) != isinstance(
             params.benchmark, list
         ):
@@ -1056,8 +1070,13 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
         references=references,
     )
     def analyze_risk(params: RiskRequest) -> RiskOutput:
-        resolver = _Resolver(store)
         assets, factors = params.asset_returns, params.factor_returns
+        resolver = _Resolver(
+            store,
+            returns=[
+                ref.dataset for ref in (assets, factors) if isinstance(ref, DatasetRef | ColumnsRef)
+            ],
+        )
         dates: list[date] | None = None
         notes: list[str] = []
         dropped: tuple[int, int] | None = None
@@ -1171,7 +1190,7 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
     )
     def analyze_signal_tool(params: SignalRequest) -> SignalOutput:
         _in_study(params, params.signal.dataset, params.returns.dataset, params.lag)
-        resolver = _Resolver(store, params.start, params.end)
+        resolver = _Resolver(store, params.start, params.end, returns=[params.returns.dataset])
         panel, notes = resolver.panel(params.signal, params.returns)
         horizons, chosen = params.horizons, "given"
         if horizons is None:
@@ -1208,7 +1227,10 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
     )
     def run_backtest(params: BacktestRequest) -> BacktestOutput:
         _in_study(params, params.signal.dataset, params.returns.dataset, params.lag)
-        resolver = _Resolver(store, params.start, params.end)
+        read = [params.returns.dataset]
+        if params.benchmark is not None:
+            read.append(params.benchmark.dataset)
+        resolver = _Resolver(store, params.start, params.end, returns=read)
         panel, notes = resolver.panel(params.signal, params.returns)
         periods, chosen, disagreement = _frequency(
             params.periods_per_year,
@@ -1274,6 +1296,8 @@ def analytics_tools(store: DatasetStore | None = None) -> ToolRegistry:
     )
     def check_dataset_tool(params: CheckRequest) -> DatasetCheck:
         table = _Resolver(store).dataset(params.dataset)
+        if table.info().units is not None:  # checked as the returns it declares, never guessed
+            table = table.as_returns()
         return check_dataset(table, params)
 
     return ToolRegistry(

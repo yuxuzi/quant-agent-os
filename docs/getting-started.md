@@ -6,7 +6,7 @@ how to use it. You need [uv](https://docs.astral.sh/uv/). From nothing to a firs
 ```bash
 uv tool install --python 3.13 "quant-agent-os[analytics,server,factory] @ git+https://github.com/yuxuzi/quant-agent-os@v1.3.2"
 qaos ingest ~/research            # or `qaos init --sample` to try it first
-qaos data add returns.csv
+qaos data add returns.csv --units decimal
 qaos connect claude --write       # or cursor, vscode; restart the client
 ```
 
@@ -57,7 +57,7 @@ Ingesting documents and adding datasets are commands you run, never tools the mo
 
 ```bash
 qaos ingest ~/research
-qaos data add returns.csv         # the id is the file's name, or use --id
+qaos data add returns.csv --units decimal         # the id is the file's name, or use --id
 ```
 
 - **One home.** Everything lives in `~/.quant-agent-os`, or in `QUANT_AGENT_OS_HOME`, and every

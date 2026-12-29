@@ -23,7 +23,7 @@ from quant_agent_os.api.keys import (
     revoke_key,
 )
 from quant_agent_os.config import get_settings
-from quant_agent_os.data import DatasetError, DirectoryDatasetStore
+from quant_agent_os.data import DatasetError, DirectoryDatasetStore, write_units
 from quant_agent_os.runs import (
     AuditEvent,
     RunStoreError,
@@ -208,6 +208,12 @@ def data_add(
     index: Annotated[
         str | None, typer.Option("--index", help="The column holding the dates or row labels.")
     ] = None,
+    units: Annotated[
+        str | None,
+        typer.Option(
+            "--units", help="Its returns' units: decimal (0.012 for 1.2%) or percent (1.2)."
+        ),
+    ] = None,
     directory: DatasetsOption = None,
     tenant: DatasetTenantOption = None,
 ) -> None:
@@ -216,11 +222,16 @@ def data_add(
     The first column is the index when it is named date, datetime, time, or period, holds dates
     like 20240102 or 202401, or is not all numbers; --index names any other column. Every other
     column must be numeric; blank and NaN cells are kept as missing values. A Parquet file needs
-    the parquet extra, and is stored as CSV.
+    the parquet extra, and is stored as CSV. --units declares its return units in the folder's
+    units.toml; tools refuse to read as returns a dataset whose units are not declared.
     """
     try:
         store = DirectoryDatasetStore(_datasets_dir(directory, tenant))
-        info = store.put(dataset_id or source.stem, source, index_column=index)
+        name = dataset_id or source.stem
+        if units is not None:
+            write_units(store.root, units, name)
+        info = store.put(name, source, index_column=index)
+        info = store.get(info.id).info()
     except (DatasetError, TenantError, OSError) as error:
         errors.print(f"[red]error:[/red] {escape(str(error))}")
         raise typer.Exit(1) from error
@@ -238,6 +249,36 @@ def data_add(
         )
     if info.missing_cells:
         console.print(f"{info.missing_cells} cells are missing; tools leave those rows out.")
+    if info.units is None:
+        errors.print(
+            "[yellow]warning:[/yellow] its return units are not declared, so tools refuse to read "
+            "it as returns. Declare them for every dataset here with `qaos data units decimal` "
+            "(or percent), or for this one with `--units`."
+        )
+
+
+@data_app.command("units")
+def data_units(
+    units: Annotated[str, typer.Argument(help="decimal (0.012 for 1.2%) or percent (1.2).")],
+    dataset_id: Annotated[
+        str | None, typer.Option("--id", help="One dataset's units (default: every dataset's).")
+    ] = None,
+    directory: DatasetsOption = None,
+    tenant: DatasetTenantOption = None,
+) -> None:
+    """Declare the datasets' return units in the folder's units.toml (decision 0047).
+
+    Without --id it sets the default for every dataset in the folder; with --id, one dataset's.
+    The platform never infers units from the values: tools refuse to read as returns a dataset
+    whose units are not declared.
+    """
+    try:
+        path = write_units(_datasets_dir(directory, tenant), units, dataset_id)
+    except (DatasetError, TenantError, OSError) as error:
+        errors.print(f"[red]error:[/red] {escape(str(error))}")
+        raise typer.Exit(1) from error
+    which = f"dataset {dataset_id}" if dataset_id else "every dataset without its own"
+    console.print(f"Declared {units} returns for {which} in {path}.")
 
 
 @data_app.command("list")
@@ -249,7 +290,8 @@ def data_list(directory: DatasetsOption = None, tenant: DatasetTenantOption = No
         errors.print(f"[red]error:[/red] {escape(str(error))}")
         raise typer.Exit(1) from error
     table = Table(title=f"Datasets in {store.root}")
-    for column in ("Id", "Rows", "Columns", "Index range", "sha256"):
+    table.add_column("Id", no_wrap=True)  # an id is what a call names: never broken
+    for column in ("Rows", "Columns", "Index range", "Units", "sha256"):
         table.add_column(column)
     for dataset_id in store.ids():
         try:
@@ -258,7 +300,10 @@ def data_list(directory: DatasetsOption = None, tenant: DatasetTenantOption = No
             errors.print(f"[yellow]warning:[/yellow] {escape(str(error))}")
             continue
         span = f"{info.first_index} to {info.last_index}" if info.first_index else ""
-        table.add_row(info.id, str(info.rows), ", ".join(info.columns), span, info.fingerprint[:16])
+        units = info.units or "not declared"
+        table.add_row(
+            info.id, str(info.rows), ", ".join(info.columns), span, units, info.fingerprint[:16]
+        )
     console.print(table)
 
 

@@ -349,7 +349,9 @@ class CorvaneDatasetStore:
         if entry.bind:
             params = [dataset_id.removeprefix(entry.prefix).upper()] * entry.sql.count("?")
         rows = self.connection.fetch(entry.sql, params)
-        dataset = parse_dataset(dataset_id, pivot(entry.index_name, rows, entry.fill).encode())
+        dataset = parse_dataset(
+            dataset_id, pivot(entry.index_name, rows, entry.fill).encode(), units="decimal"
+        )
         with self._lock:
             self._cache[dataset_id] = (now, dataset)
         return dataset

@@ -1,6 +1,8 @@
 # Sablecroft's standard tables over the stand-in's SQL (round 6). Read by sablecroft_mapped.py.
 # The fund's own names, columns, and ids are unchanged; `as_of` is the publication date.
 
+units = "decimal"  # the fund's returns are decimals (decision 0047)
+
 # The strategy is a fund column (R6-S1): it is in ref.managers, so each part joins it.
 [[tables.returns]]
 adapter = "sql"

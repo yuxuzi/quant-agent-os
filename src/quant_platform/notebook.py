@@ -44,11 +44,12 @@ def open_platform(datasets: DatasetStore | None = None) -> NotebookPlatform:
 
     The tools are the ones `qaos serve` serves by default, under the same permissions from the
     settings, and every call is recorded where `qaos runs` reads it. The knowledge store opens
-    read-only. ``platform.data.put("fund", df)`` adds a pandas object for this session, on top of
-    the home's datasets, and writes nothing to the home:
+    read-only. ``platform.data.put("fund", df, units="decimal")`` adds a pandas object for this
+    session, on top of the home's datasets, and writes nothing to the home; its return units are
+    declared, never guessed (decision 0047):
 
         with open_platform() as platform:
-            platform.data.put("fund", returns)
+            platform.data.put("fund", returns, units="decimal")  # declared, never guessed
             series = {"dataset": "fund", "column": "fund"}
             metrics = platform.call("analyze_performance", returns=series).result()["metrics"]
 

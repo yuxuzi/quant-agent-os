@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, write_units
 from quant_agent_os.runtime import ToolCall, ToolExecutor
 from quant_agent_os.tools import Permission, PermissionPolicy
 from quant_analytics.tools import analytics_tools
@@ -41,6 +41,7 @@ def store(tmp_path: Path) -> DirectoryDatasetStore:
     _csv(files / "fund_q.csv", QUARTER_ENDS, {"fund": quarterly})
     _csv(files / "fund_d.csv", WEEK, {"fund": ["0.001", "-0.002", "0.003", "0.0", "0.001"]})
     _csv(files / "fund_x.csv", ODD, {"fund": ["0.01", "0.02", "-0.01", "0.0"]})
+    write_units(tmp_path / "datasets", "decimal")
     store = DirectoryDatasetStore(tmp_path / "datasets")
     for path in files.iterdir():
         store.put(path.stem, path)
@@ -179,6 +180,8 @@ def test_a_mapped_dataset_states_its_currency_and_the_vintage_served(tmp_path: P
     path = tmp_path / "mapping.toml"
     path.write_text(
         """
+units = "decimal"
+
 [[tables.returns]]
 adapter = "csv"
 path = "perf.csv"
@@ -272,6 +275,7 @@ def test_staleness_is_judged_on_the_column_a_call_reads(store: DirectoryDatasetS
 def test_a_dataset_indexed_by_no_date_has_no_source_date(tmp_path: Path) -> None:
     source = tmp_path / "obs.csv"
     source.write_text("obs,fund\n1,0.01\n2,0.02\n3,-0.01\n", encoding="utf-8")
+    write_units(tmp_path / "datasets", "decimal")
     store = DirectoryDatasetStore(tmp_path / "datasets")
     store.put("obs", source, index_column="obs")
 

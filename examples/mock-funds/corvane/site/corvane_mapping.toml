@@ -1,6 +1,8 @@
 # Corvane's datasets as the mapping preview reads them: SQL over the stand-in's views (round 6).
 # Each query runs on the DuckDB engine built by corvane_mapped.py; the zero fill of weights is in SQL.
 
+units = "decimal"  # the fund's returns are decimals (decision 0047)
+
 [[tables.prices]]
 adapter = "sql"
 source = "corvane"

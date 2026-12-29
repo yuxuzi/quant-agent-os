@@ -8,6 +8,30 @@ All notable changes to this project are documented here. The format follows
 
 ### For firms
 
+Three input rules change in this release ([decision 0047](docs/decisions/0047-declared-inputs.md), [the input
+contract](docs/input-contract.md)), and one backtest result. Before you upgrade:
+
+- **Result change: `walk_forward` rejects a return below -100%.** Before, such a return produced a result: the run
+  booked it and could end with a negative NAV, with no warning. Now the run is refused, naming the asset, the bar,
+  and the date. It means a price crossed zero (crude oil in April 2020) or a mistyped value; the served
+  `strategy_backtest` and `strategy_weights` refuse it too. Model an instrument whose price can be negative by its
+  P&L in money, or correct the value. A return of exactly -100% is still a total loss.
+- **Return units must be declared.** Every dataset a tool reads as returns declares `decimal` or `percent`; the
+  platform no longer infers units from the values, which no check can do for a low-volatility fund. Undeclared, the
+  call is refused, saying where to declare. Percent is divided by 100 when read. **To upgrade:** in each server's
+  datasets folder run `qaos data units decimal` once (it writes `units.toml`), and
+  `qaos data units percent --id ID` for each dataset filed in percent; in a mapping file add `units = "decimal"` to
+  each dataset; in code pass `units=` to `DirectoryDatasetStore`, `MemoryDatasetStore` (or `put`), and
+  `SqlDatasetStore`. `list_datasets` and `qaos data list` show each dataset's units. A firm tool parameter marked
+  `Returns` or `ReturnsSeries` is read the same way.
+- **A time of day is refused, not dropped.** The platform's datasets read `2026-01-30 16:00:00` as 2026-01-30 and
+  dropped the time; now, as in Quant Toolbox, only midnight (no offset, or UTC) is read as the date, and another
+  time is refused, naming the line. Write your dates alone.
+- **Newest-first files stay refused**, never reversed; Quant Toolbox's `Table` and `load_csv` now say "newest
+  first" too.
+- **Firm-hub template** (agent-tool): `publish` writes `units.toml` (`default = "decimal"`) with each snapshot. A hub
+  made earlier: run `qaos data units decimal --dir server/data` once, or publish again from a new hub's `publish`.
+
 - **A served backtest is the hub's own run** (BA-145). `Store(run_inputs=)` takes a function of the returns that
   gives `walk_forward`'s run keywords (`closed`, `listed`, `cash_return`, `funded`, `delisting_return`, and the
   rest). `Store.walk` and `Store.run`, so the served `strategy_backtest`, take them as defaults; a keyword given
@@ -71,6 +95,11 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
 - **Quant Toolbox:** a constant series is no longer called smoothed ("autocorrelation of 1.00"); numpy's standard
   deviation of a constant can round above zero (SC-07).
 
+- **Return units are declared, never inferred** (decision 0047): a dataset read as returns is refused without
+  `units`, and percent is read as decimals. `DatasetInfo.units` is new. The percent check stays a warning that says
+  to check the declaration.
+- **A time of day is refused by the datasets** as by Quant Toolbox: only a midnight stamp (no offset or UTC) is a
+  date (decision 0047).
 - **Result change: `walk_forward` refuses an asset return below -100%**, naming the asset, the bar, and the date.
   Such a return means a price crossed zero (crude oil in April 2020) or a mistyped value; before, the run booked
   it and could end with a negative NAV, with no warning. The served analytics tools already refused it. Model an
@@ -78,6 +107,10 @@ answers as 1.3 did. To take the change, migrate these files by hand, keeping you
 
 ### Added
 
+- **Declared return units:** `units.toml` in a datasets folder, `qaos data units` and `qaos data add --units`,
+  `units=` on `DirectoryDatasetStore`, `MemoryDatasetStore` (and `put`), and `SqlDatasetStore`, `units` in a mapping
+  file, `Dataset.as_returns`, `ReturnUnitsError`, and the `Returns` and `ReturnsSeries` markers for firm tools.
+- **[The input contract](docs/input-contract.md):** every rule a dataset must meet, and what each refuses.
 - **The census's 20 scenarios** (`examples/mock-funds/census/census_scenarios.py`, `scenarios.toml`): ten market
   scenarios (a 2008 drawdown, a flash crash, a real +400% bar, an exchange halt, a money-market and a crypto
   scale, a short history, and more) and ten delivery scenarios (an Excel export, pandas' timestamps, `#N/A`

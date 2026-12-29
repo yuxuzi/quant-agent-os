@@ -206,7 +206,7 @@ from quant_strategies.testing import assert_strategy_contract
 for strategy in STORE:
     assert_strategy_contract(strategy)
     print("ok", strategy.name)
-datasets = MemoryDatasetStore()
+datasets = MemoryDatasetStore(units="decimal")
 datasets.put("returns", read_returns(Path("data/sample_returns.csv")))
 examples = {
     "list_strategies": {},

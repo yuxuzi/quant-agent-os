@@ -127,44 +127,6 @@ citation = "findings-11b/released.md R-19"
 observed = "101 of 101 successful seeds"
 
 [[outcome]]
-fund = "ulverston"
-call = "analyze_performance"
-status = "ok"
-
-[[outcome.difference]]
-figure = "annualized_return"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
-citation = "findings-11b/released.md R-15, R-16"
-max_relative = 920
-measured_max = 610.082
-seeds = "20261225-20261324"
-observed = "101 of 101 successful seeds"
-
-[[outcome.difference]]
-figure = "annualized_volatility"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
-citation = "findings-11b/released.md R-15, R-16"
-max_relative = 150
-measured_max = 99
-seeds = "20261225-20261324"
-observed = "101 of 101 successful seeds"
-
-[[outcome.difference]]
-figure = "max_drawdown"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
-citation = "findings-11b/released.md R-15, R-16"
-max_relative = 86
-measured_max = 56.7933
-seeds = "20261225-20261324"
-observed = "101 of 101 successful seeds"
-
-[[outcome]]
 fund = "yarrowby"
 call = "analyze_performance"
 status = "refused"
@@ -344,65 +306,6 @@ explained_by = "warned_weight"
 reason = "The tool leaves out an asset with returns on fewer than 90% of the dates (a late, early-ending, stale, delisted, gappy or renamed id), names it with its weight, and keeps the other weights; the known answer sums every weight. The shortfall equals the warned weight."
 citation = "findings-11b/released.md R-11, R-12, R-19; findings-11b/released.md R-19"
 observed = "101 of 101 successful seeds"
-
-[[outcome]]
-fund = "penhallow"
-call = "analyze_performance"
-status = "refused"
-error_contains = "(a loss of more than 100%)"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "Monthly returns filed in percent units go below -100% as fractions; the tools refuse them, and the message says the series looks like percentages (R-16)."
-citation = "findings-11b/released.md R-7, R-8, R-13, R-16"
-seed_sensitive = true
-seed_note = "the random monthly draw: the percent-unit series reaches -100% on most seeds, and not on this one"
-observed = "refused on 93 of 101 seeds"
-
-[[outcome.difference]]
-figure = "annualized_return"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
-citation = "findings-11b/released.md R-15, R-16"
-max_relative = 430
-measured_max = 284.424
-seeds = "20261225-20261324"
-observed = "8 of 8 successful seeds"
-
-[[outcome.difference]]
-figure = "annualized_volatility"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
-citation = "findings-11b/released.md R-15, R-16"
-max_relative = 150
-measured_max = 99
-seeds = "20261225-20261324"
-observed = "8 of 8 successful seeds"
-
-[[outcome.difference]]
-figure = "max_drawdown"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "Returns filed in percent units are warned ('look like percentages'), yet the figures are returned as given, so they differ from the known answer by the unit."
-citation = "findings-11b/released.md R-15, R-16"
-max_relative = 130
-measured_max = 81.2676
-seeds = "20261225-20261324"
-observed = "8 of 8 successful seeds"
-
-[[outcome]]
-fund = "penhallow"
-call = "tear_sheet"
-status = "refused"
-error_contains = "a simple return cannot be below -100%"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "Monthly returns filed in percent units go below -100% as fractions; the tear sheet refuses them and names the percent hint."
-citation = "findings-11b/released.md R-16, R-17"
-seed_sensitive = true
-seed_note = "the random monthly draw: the percent-unit series reaches -100% on most seeds, and not on this one"
-observed = "refused on 95 of 101 seeds"
 
 [[outcome]]
 fund = "redhill"

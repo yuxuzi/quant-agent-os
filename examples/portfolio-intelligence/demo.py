@@ -31,7 +31,7 @@ from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from quant_agent_os.api import add_key
-from quant_agent_os.data import DirectoryDatasetStore, GuardedDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, GuardedDatasetStore, write_units
 from quant_agent_os.tools import FileAccessPolicy, PermissionPolicy
 from quant_platform import Catalog, compose, serve_http
 from quant_research import open_research
@@ -60,6 +60,7 @@ class Keys:
 
 def prepare(home: Path) -> Keys:
     """Do what an operator does once: add the datasets, ingest the notes, and issue the keys."""
+    write_units(home / "datasets", "decimal")  # declared once, as `qaos data units decimal` does
     store = DirectoryDatasetStore(home / "datasets")
     for path in sorted((HERE / "data").glob("*.csv")):
         store.put(path.stem, path)

@@ -1,6 +1,8 @@
 """Datasets that tools read by reference, and the read-only tool that lists them."""
 
 from quant_agent_os.data.datasets import (
+    RETURN_UNITS,
+    UNITS_FILE,
     CheckableDatasetStore,
     Dataset,
     DatasetError,
@@ -9,16 +11,23 @@ from quant_agent_os.data.datasets import (
     DirectoryDatasetStore,
     GuardedDatasetStore,
     MemoryDatasetStore,
+    ReturnUnitsError,
+    UnitsDeclaration,
     UnknownColumnError,
     UnknownDatasetError,
+    declared_units,
     infer_periods_per_year,
     parse_dataset,
     parse_date,
+    read_units_file,
     readiness_probe,
+    write_units,
 )
 from quant_agent_os.data.tools import dataset_resources, dataset_tools
 
 __all__ = [
+    "RETURN_UNITS",
+    "UNITS_FILE",
     "CheckableDatasetStore",
     "Dataset",
     "DatasetError",
@@ -27,12 +36,17 @@ __all__ = [
     "DirectoryDatasetStore",
     "GuardedDatasetStore",
     "MemoryDatasetStore",
+    "ReturnUnitsError",
+    "UnitsDeclaration",
     "UnknownColumnError",
     "UnknownDatasetError",
     "dataset_resources",
     "dataset_tools",
+    "declared_units",
     "infer_periods_per_year",
     "parse_dataset",
     "parse_date",
+    "read_units_file",
     "readiness_probe",
+    "write_units",
 ]

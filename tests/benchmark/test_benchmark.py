@@ -10,7 +10,7 @@ from typing import Any
 from benchmark import BASELINE, GATED_BASELINE, main, run_benchmark
 from generate import FAMILIES, load_seeds, strategy_task, write_datasets
 
-from quant_agent_os.data import DirectoryDatasetStore
+from quant_agent_os.data import DirectoryDatasetStore, write_units
 from quant_agent_os.sdk import Platform
 from quant_agent_os.tools import Permission, PermissionPolicy
 from quant_analytics.tools import analytics_tools
@@ -23,6 +23,7 @@ def _dev_run() -> dict[str, Any]:
 
 def _sharpe(workdir: Path, signal: str, lag: int) -> float:
     """The in-sample annual Sharpe ratio of one candidate, backtested through the Platform."""
+    write_units(workdir, "decimal")
     store = DirectoryDatasetStore(workdir)
     policy = PermissionPolicy(granted=frozenset({Permission.READ_LOCAL_DATA}))
     with Platform(analytics_tools(store), policy=policy) as platform:

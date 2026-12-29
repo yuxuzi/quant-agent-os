@@ -155,7 +155,8 @@ def test_a_missing_value_in_a_numeric_first_column_does_not_make_it_an_index() -
     [
         ("2024-01-31", date(2024, 1, 31)),
         ("2024/01/31", date(2024, 1, 31)),
-        ("2024-01-31T16:00:00", date(2024, 1, 31)),
+        ("2024-01-31T16:00:00", None),  # a time of day is refused, never dropped (decision 0047)
+        ("2024-01-31T00:00:00", date(2024, 1, 31)),
         ("20240131", date(2024, 1, 31)),
         ("2024-01", date(2024, 1, 1)),
         ("202401", date(2024, 1, 1)),

@@ -242,7 +242,7 @@ def idps(monkeypatch: pytest.MonkeyPatch, entra: Idp, cognito: Idp) -> list[Idp]
 
 @pytest.fixture
 def store(tmp_path: Path) -> DirectoryDatasetStore:
-    datasets = DirectoryDatasetStore(tmp_path / "datasets")
+    datasets = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     for name in ("equity-book", "macro-book"):
         source = tmp_path / f"{name}.csv"
         source.write_text(

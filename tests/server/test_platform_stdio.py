@@ -27,6 +27,7 @@ def test_one_server_offers_the_default_toolsets_and_records_each_call(tmp_path: 
     (datasets / "monthly.csv").write_text(
         "month,fund\n" + "".join(f"2024-{m:02d},{0.01 * (-1) ** m + 0.002}\n" for m in range(1, 13))
     )
+    (datasets / "units.toml").write_text('default = "decimal"\n')  # declared (decision 0047)
     parameters = StdioServerParameters(
         command=sys.executable,
         args=[

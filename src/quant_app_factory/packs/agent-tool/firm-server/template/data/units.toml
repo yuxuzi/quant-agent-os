@@ -1,0 +1,2 @@
+# Return units of these datasets (decision 0047): decimal (0.012) or percent (1.2).
+default = "decimal"

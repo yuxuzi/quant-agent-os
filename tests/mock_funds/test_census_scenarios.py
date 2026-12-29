@@ -104,7 +104,8 @@ def test_a_refused_scenario_names_its_cause_at_every_fund(tmp_path: Path) -> Non
 
 
 def test_the_tbill_scale_hides_percent_units_from_any_check(tmp_path: Path) -> None:
-    """SC-06: at a money-market fund's size, returns in percent look like ordinary fractions."""
+    """SC-06: at a money-market fund's size, returns in percent look like ordinary fractions, so
+    the file cannot tell; the adopter's declaration does (decision 0047, `declared_units`)."""
     spec = FUNDS["ulverston"]
     census_build.build_fund(spec, tmp_path, market=SCENARIOS["tbill_scale"].market)
     nav = np.genfromtxt(tmp_path / "ulverston" / "ulverston_nav.csv", delimiter=",", skip_header=1)

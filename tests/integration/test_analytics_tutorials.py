@@ -62,7 +62,7 @@ def cleaning(folder: Path, *args: str, exit_code: int = 0) -> str:
 
 
 def add_setup_data() -> list[str]:
-    return [qaos("data", "add", str(DATA / f"{name}.csv")) for name in SETUP]
+    return [qaos("data", "add", str(DATA / f"{name}.csv"), "--units", "decimal") for name in SETUP]
 
 
 def clean_calder(inbox: Path) -> Path:
@@ -178,14 +178,14 @@ def test_the_managers_file_is_refused_then_cleaned_as_shown(tmp_path: Path) -> N
     for line in (*changes[:3], *restated):
         assert line in doc
     assert len(restated) == 1
-    assert flat(qaos("data", "add", str(version), "--id", "calder")) in doc
+    assert flat(qaos("data", "add", str(version), "--id", "calder", "--units", "decimal")) in doc
 
 
 def test_manager_selection_shows_what_the_tools_return(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     add_setup_data()
-    qaos("data", "add", str(clean_calder(tmp_path)), "--id", "calder")
+    qaos("data", "add", str(clean_calder(tmp_path)), "--id", "calder", "--units", "decimal")
 
     assert_shown("3-manager-selection.md", walkthrough("managers", monkeypatch, capsys))
 
@@ -222,7 +222,7 @@ def test_the_study_refuses_counts_gates_and_opens_its_holdout_once_as_shown(
     doc = flat((DOCS / "7-is-the-best-one-real.md").read_text(encoding="utf-8"))
     contract = FILES / "studies" / "revision-score.toml"
     for name in ("signal_scores", "universe_returns"):
-        qaos("data", "add", str(DATA / f"{name}.csv"))
+        qaos("data", "add", str(DATA / f"{name}.csv"), "--units", "decimal")
     assert qaos("study", "new", str(contract)) in doc
     assert contract.read_text(encoding="utf-8").strip() in (
         DOCS / "7-is-the-best-one-real.md"

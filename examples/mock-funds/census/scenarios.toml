@@ -23,80 +23,13 @@ schema = 1
 name = "gfc_drawdown"
 expect = "judged"
 
-[[scenario.outcome]]
-fund = "ulverston"
-call = "analyze_performance"
-status = "refused"
-error_contains = "(a loss of more than 100%)"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "tear_sheet"
-status = "refused"
-error_contains = "a simple return cannot be below -100%"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "The tear sheet refuses the same return, and says the returns look like percentages."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
-
-
 [[scenario]]
 name = "vol_spike"
 expect = "judged"
 
-[[scenario.outcome]]
-fund = "ulverston"
-call = "analyze_performance"
-status = "refused"
-error_contains = "(a loss of more than 100%)"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "tear_sheet"
-status = "refused"
-error_contains = "a simple return cannot be below -100%"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "The tear sheet refuses the same return, and says the returns look like percentages."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
-
 [[scenario]]
 name = "flash_crash"
 expect = "judged"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "analyze_performance"
-status = "refused"
-error_contains = "(a loss of more than 100%)"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "tear_sheet"
-status = "refused"
-error_contains = "a simple return cannot be below -100%"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "The tear sheet refuses the same return, and says the returns look like percentages."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
 
 [[scenario]]
 name = "real_squeeze"
@@ -105,28 +38,6 @@ expect = "judged"
 [[scenario]]
 name = "near_wipeout"
 expect = "judged"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "analyze_performance"
-status = "refused"
-error_contains = "(a loss of more than 100%)"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "tear_sheet"
-status = "refused"
-error_contains = "a simple return cannot be below -100%"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "The tear sheet refuses the same return, and says the returns look like percentages."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
 
 [[scenario]]
 name = "market_halt"
@@ -140,59 +51,9 @@ expect = "judged"
 name = "tbill_scale"
 expect = "judged"
 
-[[scenario.outcome]]
-fund = "ulverston"
-call = "analyze_performance"
-status = "ok"
-
-[[scenario.outcome.difference]]
-figure = "annualized_return"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "SC-06: a money-market fund filed in percent has returns the size of an ordinary fund's fractions, so nothing can tell the unit and no warning is given. Only the administrator's statement of units can; the census records it as a limit of any detector."
-
-[[scenario.outcome.difference]]
-figure = "annualized_volatility"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "SC-06: a money-market fund filed in percent has returns the size of an ordinary fund's fractions, so nothing can tell the unit and no warning is given. Only the administrator's statement of units can; the census records it as a limit of any detector."
-
-[[scenario.outcome.difference]]
-figure = "max_drawdown"
-disposition = "known_limitation"
-habit = "percent_units"
-reason = "SC-06: a money-market fund filed in percent has returns the size of an ordinary fund's fractions, so nothing can tell the unit and no warning is given. Only the administrator's statement of units can; the census records it as a limit of any detector."
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "tear_sheet"
-status = "ok"
-
 [[scenario]]
 name = "crypto_scale"
 expect = "judged"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "analyze_performance"
-status = "refused"
-error_contains = "(a loss of more than 100%)"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "A stressed loss filed in percent reads below -100%, so the call is refused and the message says the series looks like percentages or mistyped. Where no loss reaches -100% the call is served, as without the scenario."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
-
-[[scenario.outcome]]
-fund = "ulverston"
-call = "tear_sheet"
-status = "refused"
-error_contains = "a simple return cannot be below -100%"
-disposition = "refused_by_design"
-habit = "percent_units"
-reason = "The tear sheet refuses the same return, and says the returns look like percentages."
-seed_sensitive = true
-seed_note = "whether a stressed loss, in percent, reaches -100%"
 
 [[scenario.outcome]]
 fund = "westleigh"

@@ -12,7 +12,7 @@ pandas = pytest.importorskip("pandas")
 
 @pytest.fixture
 def executor() -> ToolExecutor:
-    store = MemoryDatasetStore()
+    store = MemoryDatasetStore(units="decimal")
     frame = pandas.DataFrame({"A": [0.01], "B": [-0.02]}, index=pandas.to_datetime(["2024-01-02"]))
     store.put("one", frame)
     catalog = compose(policy=PermissionPolicy(), datasets=store)

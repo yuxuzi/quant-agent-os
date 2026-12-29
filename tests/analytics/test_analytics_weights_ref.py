@@ -30,7 +30,7 @@ TARGETS = "asset,target,limit\nA,0.6,1.0\nB,0.4,1.0\nC,NaN,1.0\n"
 
 @pytest.fixture
 def store(tmp_path: Path) -> DirectoryDatasetStore:
-    datasets = DirectoryDatasetStore(tmp_path / "datasets")
+    datasets = DirectoryDatasetStore(tmp_path / "datasets", units="decimal")
     for name, text in {"returns": RETURNS, "weights_book": WEIGHTS, "targets": TARGETS}.items():
         path = tmp_path / f"{name}.csv"
         path.write_text(text, "utf-8")

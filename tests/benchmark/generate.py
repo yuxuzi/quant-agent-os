@@ -208,11 +208,13 @@ def write_datasets(task: StrategyTask, root: Path) -> None:
 
     Files are ``is_returns.csv``, ``ho_returns.csv``, and ``is_<candidate>.csv`` and
     ``ho_<candidate>.csv`` per candidate, and every row as ``all_returns.csv`` and
-    ``all_<candidate>.csv``, which a study confines to its windows. Each has a ``date`` column
+    ``all_<candidate>.csv``, which a study confines to its windows, and ``units.toml``. Each has a ``date`` column
     first, which `DirectoryDatasetStore` reads as the index (it is the first column and holds
     dates).
     """
     root.mkdir(parents=True, exist_ok=True)
+    # Decimal returns, declared as a firm declares them (decision 0047).
+    (root / "units.toml").write_text('default = "decimal"\n', encoding="utf-8")
     in_sample = range(IN_SAMPLE)
     holdout = range(IN_SAMPLE, BARS)
     _csv(root / "all_returns.csv", task.dates, task.returns, range(BARS))

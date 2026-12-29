@@ -47,7 +47,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from quant_agent_os.data import Dataset, DatasetError, UnknownDatasetError, parse_dataset
+from quant_agent_os.data import (
+    RETURN_UNITS,
+    Dataset,
+    DatasetError,
+    UnknownDatasetError,
+    parse_dataset,
+)
 from quant_agent_os.data.datasets import check_dataset_id
 from quant_platform.sql_store import DatasetReadError, _database_errors
 from quant_toolbox.data import SqlError, TableError, fetch_rows, model, parse_date
@@ -55,7 +61,7 @@ from quant_toolbox.data import SqlError, TableError, fetch_rows, model, parse_da
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
-_TOP_KEYS = {"tables", "datasets"}
+_TOP_KEYS = {"tables", "datasets", "units"}
 _PART_KEYS = {"adapter", "source", "query", "path", "columns", "constants", "date_format"}
 _DATASET_KEYS = {
     "table",
@@ -67,6 +73,7 @@ _DATASET_KEYS = {
     "date",
     "known_on",
     "quality",
+    "units",
 }
 # How many of a table's problems a refusal lists before it says how many more there are.
 _SHOWN_PROBLEMS = 10
@@ -113,6 +120,7 @@ class MappedDataset:
     value: str = "value"
     index: str = "date"
     known_on: dt.date | None = None
+    units: str | None = None  # the declared return units, decimal or percent (decision 0047)
     quality: Path | None = None  # saved quality rules, applied on every read
     rules: Any = None  # the rules read from ``quality``, checked when the mapping is loaded
 
@@ -142,7 +150,7 @@ def parse_mapping(data: Mapping[str, Any], base: Path, sources: Iterable[str] = 
     """Check a mapping already read from TOML; see `load_mapping`."""
     known_sources = set(sources)
     problems = [
-        f"Unknown setting '{key}'; a mapping has tables and datasets."
+        f"Unknown setting '{key}'; a mapping has tables, datasets, and units."
         for key in data
         if key not in _TOP_KEYS
     ]
@@ -173,7 +181,13 @@ def parse_mapping(data: Mapping[str, Any], base: Path, sources: Iterable[str] = 
     mapped: dict[str, set[str]] = {}
     for part in parts:
         mapped.setdefault(part.table, set()).update({*part.columns, *part.constants})
+    default_units = data.get("units")  # every dataset's return units, unless it names its own
+    if default_units is not None and default_units not in RETURN_UNITS:
+        problems.append(f"units must be decimal or percent, not {default_units!r}.")
+        default_units = None
     for dataset_id, entry in _expanded(raw, problems):
+        if default_units is not None and isinstance(entry, dict):
+            entry = {"units": default_units, **entry}
         dataset = _dataset(dataset_id, entry, mapped, problems, base)
         if dataset is not None:
             datasets[dataset.id] = dataset
@@ -378,6 +392,9 @@ def _dataset(
                 known_on = parse_date(known_on)
             except TableError:
                 problems.append(f"{where}: known_on must be a date as YYYY-MM-DD.")
+    units = entry.get("units")
+    if units is not None and units not in RETURN_UNITS:
+        problems.append(f"{where}: units must be decimal or percent, not {units!r}.")
     quality, rules = _quality(
         where, entry.get("quality"), base, dated=_is_date(table, str(index)), problems=problems
     )
@@ -392,6 +409,7 @@ def _dataset(
         value=entry.get("value", "value"),
         index=str(index),
         known_on=known_on,
+        units=units,
         quality=quality,
         rules=rules,
     )
@@ -600,6 +618,8 @@ class MappedDatasetStore:
             text = _long_csv(dataset_id, item, rows, dated)
         dataset = parse_dataset(dataset_id, text.encode("utf-8"), index_column=item.index)
         context = _context(rows, item.known_on)
+        if item.units is not None:
+            context["units"] = item.units
         if item.rules is not None:
             dataset, context["quality"] = _apply_rules(dataset, item)
         dataset._context = context
